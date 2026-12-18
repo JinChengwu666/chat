@@ -894,12 +894,13 @@ kbd.wide{padding:0 10px}
   box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 14px rgba(217,111,30,.3)}
 .letter-box .lb-txt{flex:1;min-width:0;font-weight:800;font-size:14px;line-height:1.55}
 .letter-box .lb-txt small{display:block;color:var(--ink2);font-weight:700;font-size:12.5px}
-#regRedraw{flex:none;min-height:42px;padding:8px 14px;border-radius:999px;background:#fff;
+#regRedraw,.redraw-btn{flex:none;min-height:42px;padding:8px 14px;border-radius:999px;background:#fff;
   border:1px solid var(--line);font-weight:900;font-size:13.5px;color:var(--orange-d);
   display:inline-flex;align-items:center;gap:6px;transition:transform .12s,background .15s}
-#regRedraw:hover{background:#fdf0da}
-#regRedraw:active{transform:scale(.94)}
-#regRedraw:disabled{opacity:.45;cursor:not-allowed}
+#regRedraw:hover,.redraw-btn:hover{background:#fdf0da}
+#regRedraw:active,.redraw-btn:active{transform:scale(.94)}
+#regRedraw:disabled,.redraw-btn:disabled{opacity:.45;cursor:not-allowed}
+.redraw-btn svg.lucide{width:16px;height:16px}
 .bigbtn:disabled{opacity:.55;cursor:wait}
 /* 身分證卡片（申請成功跳出） */
 #idCardView{display:none}
@@ -1051,14 +1052,14 @@ kbd.wide{padding:0 10px}
           <label for="idInput">聊聊身分證</label>
           <input id="idInput" maxlength="5" placeholder="K4821" autocomplete="off"
             autocapitalize="characters" spellcheck="false">
-          <div class="hint">1 個大寫英文＋4 個數字，就是你的帳號密碼</div>
+          <div class="hint">1 個大寫英文＋4 個數字，範例：A1234</div>
         </div>
         <button class="bigbtn" type="submit" id="loginBtn"><i data-lucide="log-in"></i>登入進大廳</button>
         <div class="hint" style="text-align:center;margin-top:12px;font-size:12.5px;color:var(--ink2);font-weight:700">
           還沒有身分證？點上方「申請身分證」，全大廳只發 26 張</div>
       </form>
 
-      <!-- 申請身分證：先通關密語，再抽英文＋自選 4 數字 -->
+      <!-- 申請身分證：先通關密語，系統隨機跑英文＋4 數字，可換、可改數字 -->
       <form class="entry-panel" id="registerPanel">
         <div id="regStep1">
           <div class="field">
@@ -1073,13 +1074,16 @@ kbd.wide{padding:0 10px}
             <div class="letter-big" id="regLetter">?</div>
             <div class="lb-txt">你的英文是 <span id="regLetterTxt">?</span>
               <small id="regRemain">抽到的英文在申請完成時才鎖定</small></div>
-            <button type="button" id="regRedraw"><i data-lucide="refresh-cw"></i>換一個</button>
+            <button type="button" id="regRedraw" class="redraw-btn"><i data-lucide="refresh-cw"></i>換英文</button>
           </div>
           <div class="field">
-            <label for="regPinInput">自己選 4 個數字（這就是你的密碼）</label>
-            <input id="regPinInput" class="pin-input" maxlength="4" inputmode="numeric"
-              placeholder="••••" autocomplete="off">
-            <div class="hint">不要用生日、手機尾碼這種同事猜得到的數字</div>
+            <label for="regPinInput">4 個數字（這就是你的密碼）</label>
+            <div class="nick-row">
+              <input id="regPinInput" class="pin-input" maxlength="4" inputmode="numeric"
+                placeholder="••••" autocomplete="off">
+              <button type="button" id="regPinRedraw" class="redraw-btn"><i data-lucide="refresh-cw"></i>換數字</button>
+            </div>
+            <div class="hint">系統已先隨機跑一組，不喜歡可換英文或數字，也可以自己改數字；不要用生日、手機尾碼這種同事猜得到的</div>
           </div>
           <div class="field">
             <label for="regNickInput">暱稱（最多 12 字，之後可改）</label>
@@ -6203,6 +6207,14 @@ $("#guestPanel").addEventListener("submit",async e=>{
   enterLobby(name,{identity:{kind:"guest"}});
 });
 /* ---- 身分證登入：只打一組 ---- */
+$("#idInput").addEventListener("input",e=>{
+  const el=e.target, up=el.value.toUpperCase();
+  if(el.value!==up){
+    const s=el.selectionStart, en=el.selectionEnd;
+    el.value=up;
+    try{ el.setSelectionRange(s,en); }catch(_){}
+  }
+});
 $("#loginPanel").addEventListener("submit",async e=>{
   e.preventDefault();
   const raw=$("#idInput").value.replace(/[\s-]/g,"").toUpperCase();
@@ -6250,16 +6262,28 @@ async function loadRegLetters(){
   memberSystemReady=true; entryNote("");
   drawRegLetter(null);
 }
+function randomPin(except){
+  let p;
+  do{ p=String(Math.floor(Math.random()*10000)).padStart(4,"0"); }
+  while(p===except);
+  return p;
+}
 $("#regRedraw").onclick=()=>{ drawRegLetter(regLetter); SFX.pop(); };
+$("#regPinRedraw").onclick=()=>{
+  $("#regPinInput").value=randomPin($("#regPinInput").value.trim());
+  SFX.pop();
+};
 $("#registerPanel").addEventListener("submit",async e=>{
   e.preventDefault();
   /* 第一步：通關密語驗證，通過才抽英文 */
   if($("#regStep2").style.display==="none"){
     if(!await passphraseOk($("#regPassInput").value))
       return entryFail("通關密語不正確，再想想看");
-    const btn=$("#regStep1Btn"); setBusy(btn,true,"抽英文中…");
+    const btn=$("#regStep1Btn"); setBusy(btn,true,"隨機跑一組中…");
     try{
       await loadRegLetters();
+      /* 英文與數字都先隨機跑一組，申請者可換、可改數字 */
+      $("#regPinInput").value=randomPin(null);
       entryClearErr();
       $("#regStep1").style.display="none";
       $("#regStep2").style.display="";
@@ -6273,7 +6297,7 @@ $("#registerPanel").addEventListener("submit",async e=>{
     }finally{ setBusy(btn,false); }
     return;
   }
-  /* 第二步：自選 4 數字＋暱稱，送出申請 */
+  /* 第二步：隨機英文＋數字（可換、可改）＋暱稱，送出申請才鎖定英文 */
   const pin=$("#regPinInput").value.trim();
   const nick=$("#regNickInput").value.trim().slice(0,12);
   if(!regLetter) return entryFail("26 張身分證已經全部發完了，請以訪客進入");
