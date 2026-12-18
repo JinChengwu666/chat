@@ -8,6 +8,24 @@
 <title>大廳聊天室</title>
 <meta name="theme-color" content="#e9f0ec">
 <link rel="manifest" href="assets/manifest.json">
+<script>
+/* 記住我自動登入：頁面還沒畫出來前先看本機有沒有通行證，
+   有就先掛上載入遮罩、藏起登入口表單，避免重新整理時
+   先閃一下登入口才進大廳；沒有就照常直接顯示登入口。
+   判斷條件與 readRemember() 相同。安全計時器是保險：
+   主程式萬一沒跑起來，20 秒後自動放下遮罩回到登入口。 */
+(function(){
+  try{
+    var v=JSON.parse(localStorage.getItem("lobby_remember")||"null");
+    if(v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||"")){
+      document.documentElement.classList.add("auto-login-boot");
+      window.__autoLoginBootTimer=setTimeout(function(){
+        document.documentElement.classList.remove("auto-login-boot");
+      },20000);
+    }
+  }catch(e){}
+})();
+</script>
 <style>
 :root{
   --ink:#5a3820; --ink2:#8a6a4f; --cream:#fff8ec; --cream2:#fdf0da; --paper:#fffdf7;
@@ -898,6 +916,24 @@ kbd.wide{padding:0 10px}
 
 /* ---------- 聊聊身分證：入口兩頁籤 / 申請 / 身分證卡 ---------- */
 #entryCard{width:min(430px,94vw)}
+/* 記住我自動登入載入遮罩：<head> 的小程式在首繪前掛上
+   html.auto-login-boot，這段期間只顯示淺色毛玻璃載入卡、
+   藏起登入口表單；自動登入結束（成功進大廳／失敗回入口）
+   由 endAutoLoginBoot() 拿掉 class。沒有通行證時 class
+   不存在，登入口照常直接顯示、不多等。 */
+#bootOverlay{z-index:70}
+html.auto-login-boot #bootOverlay{display:flex}
+html.auto-login-boot #entryOverlay{display:none!important}
+#bootOverlay .card{width:min(320px,94vw);transform:none;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  padding:34px 28px 30px;text-align:center}
+.boot-spinner{width:46px;height:46px;border-radius:50%;flex:none;
+  border:5px solid rgba(239,143,60,.25);border-top-color:var(--orange);
+  animation:bootSpin .8s linear infinite}
+@keyframes bootSpin{to{transform:rotate(360deg)}}
+.boot-title{font-size:19px;font-weight:900;letter-spacing:1px}
+.boot-sub{font-size:13.5px;font-weight:700;color:var(--ink2)}
+@media (prefers-reduced-motion:reduce){ .boot-spinner{animation-duration:2.4s} }
 .entry-tabs{display:flex;gap:3px;padding:4px;border-radius:999px;margin-bottom:18px;
   background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.8)}
 .entry-tab{flex:1;min-height:42px;border-radius:999px;font-weight:900;font-size:14px;
@@ -1072,6 +1108,16 @@ kbd.wide{padding:0 10px}
     </form>
   </div>
 
+</div>
+
+<!-- boot: 記住我自動登入載入遮罩（有通行證時首繪前就顯示，
+     取代登入口表單；成功直接進大廳，失敗才露出登入口） -->
+<div class="overlay" id="bootOverlay" role="status" aria-live="polite" aria-label="正在自動登入">
+  <div class="card">
+    <div class="boot-spinner" aria-hidden="true"></div>
+    <div class="boot-title">正在自動登入…</div>
+    <div class="boot-sub">馬上就好</div>
+  </div>
 </div>
 
 <!-- entry: 聊聊身分證登入 / 申請身分證（所有人都要有身分證） -->
@@ -1337,6 +1383,15 @@ function writeRemember(v){
 }
 function clearRemember(){
   try{ localStorage.removeItem(REMEMBER_KEY); }catch(e){}
+}
+/* 結束自動登入載入遮罩：拿掉 <head> 掛上的 class，
+   成功時大廳已在底下、失敗時露出登入口表單 */
+function endAutoLoginBoot(){
+  if(window.__autoLoginBootTimer){
+    clearTimeout(window.__autoLoginBootTimer);
+    window.__autoLoginBootTimer=null;
+  }
+  document.documentElement.classList.remove("auto-login-boot");
 }
 /* 登入／申請成功且勾了記住我：存通行證 + 資料快照（不存數字） */
 function saveRemember(profile){
@@ -5692,7 +5747,7 @@ $$("[data-close]").forEach(b=>b.onclick=()=>{
   SFX.pop();
 });
 $$(".overlay").forEach(o=>o.addEventListener("pointerdown",e=>{
-  if(e.target!==o||o.id==="entryOverlay") return;
+  if(e.target!==o||o.id==="entryOverlay"||o.id==="bootOverlay") return;
   if(o.id==="styleOverlay") closeStylePanel();
   else o.classList.remove("show");
 }));
@@ -6659,15 +6714,25 @@ function commitStyleNick(){
    連不上網路則保留記住我、回到入口手動登入，不卡住。 */
 async function tryRememberedLogin(){
   const saved=readRemember();
-  if(!saved||!ONLINE||entered) return;
+  if(!saved||!ONLINE||entered){ endAutoLoginBoot(); return; }
   autoLoginPending=true;
   entryNote("正在自動登入…");
   const btn=$("#loginBtn"); setBusy(btn,true,"自動登入中…");
-  let cancelled=false;
-  const timer=setTimeout(()=>{ cancelled=true; },12000);
+  let cancelled=false, timedOut=false;
+  /* 逾時就先放下遮罩、露出登入口讓人手動登入，
+     不要卡在載入畫面等一個沒回應的請求 */
+  const timer=setTimeout(()=>{
+    cancelled=true; timedOut=true;
+    if(!entered){
+      autoLoginPending=false; setBusy(btn,false);
+      endAutoLoginBoot();
+      entryNote("自動登入逾時，請手動登入。");
+    }
+  },12000);
   const fail=(msg,clear)=>{
+    if(entered) return;
     if(clear) clearRemember();
-    if(!entered) entryNote(msg);
+    entryNote(msg);
   };
   try{
     const client=await getSbClient();
@@ -6676,7 +6741,7 @@ async function tryRememberedLogin(){
     const {data,error}=await client.auth.setSession({
       access_token:saved.access_token||"",
       refresh_token:saved.refresh_token});
-    if(cancelled){ if(!entered) await clearAuthSession();
+    if(cancelled){ if(!entered&&autoLoginPending) await clearAuthSession();
       return fail("自動登入逾時，請手動登入。",false); }
     if(error||!data||!data.session){
       const bad=error&&(error.status===400||error.status===401
@@ -6732,8 +6797,16 @@ async function tryRememberedLogin(){
     fail("自動登入連不上，請手動登入。",false);
   }finally{
     clearTimeout(timer);
-    autoLoginPending=false;
-    if(!entered) setBusy(btn,false);
+    /* 成功：enterLobby 已關掉登入口，這裡放下遮罩直接是大廳，
+       同一個 JS 任務內完成、不會閃登入口；失敗：露出登入口
+       表單，entryNote 已寫好失敗／過期提示。逾時已先放下
+       遮罩並開放手動登入，這裡不再動按鈕與 pending 狀態，
+       免得干擾使用者正在進行的手動登入。 */
+    endAutoLoginBoot();
+    if(!timedOut){
+      autoLoginPending=false;
+      if(!entered) setBusy(btn,false);
+    }
   }
 }
 
