@@ -16,7 +16,7 @@ create table if not exists public.members (
   letter       char(1) primary key
                check (letter ~ '^[A-Z]$'),          -- 身分證英文，全大廳唯一
   pin_hash     text not null,                        -- 4 位數字的 bcrypt 雜湊
-  nickname     text not null default '訪客'
+  nickname     text not null default '大廳成員'
                check (char_length(nickname) between 1 and 12),
   avatar       jsonb not null default '{}'::jsonb,   -- 造型（髮型/顏色/配件）
   status       text not null default 'online'
@@ -72,7 +72,7 @@ as $$
 declare
   v_nick text := btrim(coalesce(p_nickname, ''));
   v_pass_hash constant text :=
-    '9f2a1bf97eba6d34789f272805468df55a07aad62435c43da64daa425eede858';
+    'd33a15f5d36029d7c0247c978465481bf0f1ab2ff0e66e9a333e4940876544c6';
 begin
   if encode(digest(coalesce(p_passphrase, ''), 'sha256'), 'hex')
        <> v_pass_hash then

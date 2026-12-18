@@ -860,7 +860,7 @@ kbd.wide{padding:0 10px}
 #personPop .abtn:active{transform:scale(.95)}
 #personPop kbd{min-width:22px;height:22px;font-size:11px;padding:0 5px}
 
-/* ---------- 聊聊身分證：入口三頁籤 / 申請 / 身分證卡 ---------- */
+/* ---------- 聊聊身分證：入口兩頁籤 / 申請 / 身分證卡 ---------- */
 #entryCard{width:min(430px,94vw)}
 .entry-tabs{display:flex;gap:3px;padding:4px;border-radius:999px;margin-bottom:18px;
   background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.8)}
@@ -915,14 +915,11 @@ kbd.wide{padding:0 10px}
 .id-card .idc-nick{font-size:17px;font-weight:900}
 .id-card .idc-sub{font-size:12.5px;font-weight:700;opacity:.9;margin-top:8px;line-height:1.55}
 .id-warn{font-weight:800;font-size:13.5px;line-height:1.65;color:var(--ink);margin:16px 2px 16px}
-/* 名字旁的身分標記：英文徽章 / 訪客標籤（數字永遠不顯示） */
+/* 名字旁的身分標記：只秀英文徽章（數字永遠不顯示） */
 .badge-letter{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;
   border-radius:6px;background:linear-gradient(160deg,#ffb35c,#ef8f3c);color:#fff;
   font-size:11px;font-weight:900;line-height:1;flex:none}
-.badge-guest{display:inline-block;padding:1px 6px;border-radius:999px;background:rgba(138,106,79,.16);
-  color:#8a6a4f;font-size:10px;font-weight:900;line-height:1.5;flex:none}
 .nametag .badge-letter{min-width:15px;height:15px;font-size:10px;border-radius:5px}
-.nametag .badge-guest{font-size:9px;padding:0 5px}
 .msg .who .badge-letter{min-width:16px;height:16px;font-size:10.5px}
 .person-chip .badge-letter{min-width:16px;height:16px;font-size:10.5px}
 /* 造型面板裡的暱稱欄 */
@@ -1031,11 +1028,11 @@ kbd.wide{padding:0 10px}
 
 </div>
 
-<!-- entry: 聊聊身分證登入 / 申請身分證 / 訪客進入（CONFIG.requireEntry） -->
+<!-- entry: 聊聊身分證登入 / 申請身分證（所有人都要有身分證） -->
 <div class="overlay" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
   <div class="card" id="entryCard">
     <h1>歡迎來到<span class="hl">大廳</span> 🛋️</h1>
-    <p class="sub">一間溫馨的小客廳，大家都在這裡聊天打鬧。<br>用身分證登入、申請一張，或先以訪客身分進來坐坐。</p>
+    <p class="sub">一間溫馨的小客廳，大家都在這裡聊天打鬧。<br>用身分證登入，或申請一張新的；暱稱、造型與狀態都存在資料庫，在家在公司登入都一樣。</p>
     <div id="entryNote" role="status"></div>
     <div id="entryErr" role="alert"></div>
 
@@ -1043,7 +1040,6 @@ kbd.wide{padding:0 10px}
       <div class="entry-tabs" role="tablist" aria-label="進入方式">
         <button type="button" class="entry-tab sel" data-tab="login" role="tab" aria-selected="true">身分證登入</button>
         <button type="button" class="entry-tab" data-tab="register" role="tab" aria-selected="false">申請身分證</button>
-        <button type="button" class="entry-tab" data-tab="guest" role="tab" aria-selected="false">訪客進入</button>
       </div>
 
       <!-- 身分證登入：只打一組（英文＋4 數字） -->
@@ -1096,23 +1092,6 @@ kbd.wide{padding:0 10px}
         </div>
       </form>
 
-      <!-- 訪客：暱稱＋通關密語，造型不保存 -->
-      <form class="entry-panel" id="guestPanel">
-        <div class="field">
-          <label for="nickInput">暱稱（最多 12 字）</label>
-          <div class="nick-row">
-            <input id="nickInput" maxlength="12" placeholder="例如：小葵" autocomplete="off">
-            <button type="button" class="dice-btn" id="nickDice" aria-label="隨機換個暱稱"><i data-lucide="dices"></i></button>
-          </div>
-          <div class="hint">訪客的造型與暱稱不會保存，名字旁會標「訪客」</div>
-        </div>
-        <div class="field">
-          <label for="passInput">通關密語</label>
-          <input id="passInput" type="password" placeholder="輸入通關密語" autocomplete="off">
-          <div class="hint">通關密語向大廳主人索取</div>
-        </div>
-        <button class="bigbtn" type="submit"><i data-lucide="log-in"></i>以訪客身分進入</button>
-      </form>
     </div>
 
     <!-- 申請成功：身分證卡片 -->
@@ -1146,7 +1125,7 @@ kbd.wide{padding:0 10px}
             <input id="styleNick" maxlength="12" placeholder="例如：小葵" autocomplete="off">
             <button type="button" class="dice-btn" id="styleNickDice" aria-label="隨機換個暱稱"><i data-lucide="dices"></i></button>
           </div>
-          <div class="hint" id="styleNickHint">身分證登入者的暱稱、造型與狀態會存回身分證</div>
+          <div class="hint" id="styleNickHint">暱稱、造型與狀態會存回你的身分證（資料庫），換電腦登入就回來</div>
         </div>
         <div id="styleOpts"></div>
         <button class="ghostbtn" id="randomLook"><i data-lucide="dices"></i>隨機造型</button>
@@ -1176,7 +1155,7 @@ kbd.wide{padding:0 10px}
   <div class="card">
     <div class="modal-head"><h2><i data-lucide="door-open"></i>要離開大廳嗎？</h2>
       <button class="xbtn" data-close="leaveOverlay" aria-label="關閉"><i data-lucide="x"></i></button></div>
-    <p class="sub">「只離開」會保留暱稱、造型與聊天紀錄；「離開並清除」會把這台電腦的紀錄刪掉（身分證裡的造型不受影響，下次登入還在）。離開後會回到入口畫面。</p>
+    <p class="sub">「只離開」直接回到入口；「離開並清除」會把這台電腦的紀錄刪掉。暱稱、造型與狀態都存在身分證（資料庫）裡，不受影響，下次登入還在。</p>
     <button class="bigbtn" id="leaveOnly"><i data-lucide="log-out"></i>只離開（保留紀錄）</button>
     <button class="ghostbtn" id="leaveClear" style="color:#b5502e"><i data-lucide="trash-2"></i>離開並清除紀錄</button>
     <button class="ghostbtn" data-close="leaveOverlay">再坐一下</button>
@@ -1220,8 +1199,8 @@ kbd.wide{padding:0 10px}
 <script>
 "use strict";
 /* ================= CONFIG（上線前改這裡） =================
-   requireEntry：true = 入口三方式（身分證登入／申請身分證／
-     訪客暱稱＋通關密語，上線版）。身分證後端見 members-setup.sql。
+   入口只有兩種方式：身分證登入／申請身分證，所有人都要有
+     身分證，暱稱／造型／狀態都存資料庫。後端見 members-setup.sql。
    passphraseHash：通關密語的 SHA-256 雜湊（原始碼不放明文密語）。
      要換密語：算出新密語的 SHA-256（小寫 hex）換掉這一格，
      再把新密語告訴要進來的人（不要寫在網頁畫面上）。
@@ -1235,8 +1214,7 @@ kbd.wide{padding:0 10px}
      任一空白 = 本機 demo 模式（假人物陪聊，不連任何後端）。
    建表步驟見 supabase-setup.sql，完整上線步驟見 README.md。 */
 const CONFIG = {
-  requireEntry: true,
-  passphraseHash: "9f2a1bf97eba6d34789f272805468df55a07aad62435c43da64daa425eede858",
+  passphraseHash: "d33a15f5d36029d7c0247c978465481bf0f1ab2ff0e66e9a333e4940876544c6",
   supabase: { url: "https://yogskwovfuusroplggvu.supabase.co", anonKey: "sb_publishable_xRA5hK_54psAMuk8m0j8pA_Wn_CowNs" },
 };
 const ONLINE = !!(CONFIG.supabase.url && CONFIG.supabase.anonKey);
@@ -1381,14 +1359,18 @@ const NPC_DEFS=[
  {id:"npc3",name:"咪咪",status:"online",pos:[4.4,0.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",outfit:"#8a7fd6",acc:5}},
  {id:"npc4",name:"老陳",status:"working",  pos:[-3.9,-3.9],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",outfit:"#7dbb6a",acc:1}},
 ];
-let myLook = store.get("look",{hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",outfit:"#ef8f3c",acc:0});
-let myName = store.get("nick","");
-let myStatus = normStatus(store.get("status","online"));
+/* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
+   順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
+["nick","look","status"].forEach(k=>store.del(k));
+const DEFAULT_LOOK={hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",outfit:"#ef8f3c",acc:0};
+let myLook = {...DEFAULT_LOOK};
+let myName = "";
+let myStatus = "online";
 let entered=false;
-/* 聊聊身分證身分：member = 身分證登入（letter 公開、pin 只留記憶體，
-   永遠不存 localStorage、不進 presence/broadcast/messages）；
-   guest = 訪客（暱稱＋通關密語，造型只存本機）。 */
-let myIdentity={kind:"guest",letter:null,pin:null,loginAt:0};
+/* 聊聊身分證身分：member = 已用身分證登入（letter 公開、pin 只留
+   記憶體，永遠不存 localStorage、不進 presence/broadcast/messages）；
+   none = 尚未登入（入口畫面，進不了大廳）。 */
+let myIdentity={kind:"none",letter:null,pin:null,loginAt:0};
 /* per-tab session id（同身分證重複登入踢下線用，client_id 比對） */
 const SESSION_ID="s"+Date.now().toString(36)
   +Math.random().toString(36).slice(2,10);
@@ -1415,7 +1397,7 @@ function makeChar(def,isMe){
   chars.push(c); return c;
 }
 const me = makeChar({id:"me",name:myName||"我",status:myStatus,pos:[-0.4,3.5],look:myLook},true);
-me.letter=null; me.guest=true; /* 名字旁標記：英文徽章或「訪客」 */
+me.letter=null; /* 名字旁標記：身分證英文徽章 */
 if(!ONLINE) NPC_DEFS.forEach(d=>makeChar(d,false)); /* 真人模式只顯示真人 */
 const charById=id=>chars.find(c=>c.id===id);
 
@@ -3311,19 +3293,15 @@ function removeChar(c){
   if(followTarget===c) cancelFollow(true);
   if(selectedChar===c){ selectedChar=null; hidePops(); }
 }
-/* 名字旁的身分標記：身分證只秀英文徽章，訪客標「訪客」，
-   4 個數字永遠不顯示。NPC（demo）不標。 */
+/* 名字旁的身分標記：只秀身分證英文徽章，4 個數字永遠不顯示。 */
 function identityBadgeHTML(c){
-  if(!c) return "";
-  if(c.letter&&/^[A-Z]$/.test(c.letter))
+  if(c&&c.letter&&/^[A-Z]$/.test(c.letter))
     return '<span class="badge-letter" title="聊聊身分證 '+c.letter+'">'
       +c.letter+"</span>";
-  if(c.guest) return '<span class="badge-guest">訪客</span>';
   return "";
 }
 function identityBadgeText(c){
   if(c&&c.letter&&/^[A-Z]$/.test(c.letter)) return " "+c.letter;
-  if(c&&c.guest) return "（訪客）";
   return "";
 }
 function refreshLabels(){
@@ -5154,7 +5132,7 @@ function applyStatusChange(c,key,extra){
   if(!c||!key) return false;
   if(normStatus(c.status)===key) return false; /* same status: no repeat notice */
   c.status=key;
-  if(c.isMe){ myStatus=key; store.set("status",key); refreshStatusBtn(); }
+  if(c.isMe){ myStatus=key; refreshStatusBtn(); }
   renderOnline(); /* online list text + name-tag icon */
   notifyStatusChange(c,key,extra);
   return true;
@@ -5438,9 +5416,9 @@ function openStylePanel(){
   buildStylePanel();
   const nickEl=$("#styleNick"); if(nickEl) nickEl.value=me.name||"";
   const hintEl=$("#styleNickHint");
-  if(hintEl) hintEl.textContent=myIdentity.kind==="member"
-    ? "身分證 "+myIdentity.letter+"：暱稱、造型與狀態會存回身分證"
-    : "訪客的暱稱與造型只存在這台電腦，不會保存到大廳";
+  if(hintEl) hintEl.textContent=myIdentity.letter
+    ? "身分證 "+myIdentity.letter+"：暱稱、造型與狀態會存回資料庫，換電腦登入就回來"
+    : "暱稱、造型與狀態會存回你的身分證（資料庫），換電腦登入就回來";
   updatePreviewSummary();
   setPreviewView("front",true);
   previewChar.expr="normal"; previewExprT=0;
@@ -5529,7 +5507,7 @@ function buildStylePanel(){
   $$("#styleOpts [data-k]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.k;
     myLook[k]=(k==="hair"||k==="acc")?parseInt(b.dataset.v,10):b.dataset.v;
-    me.look=myLook; store.set("look",myLook);
+    me.look=myLook;
     rebuildLook(me); buildStylePanel(); renderOnline(); SFX.pop();
     syncMemberProfile(); /* 身分證登入者：造型存回身分證 */
     if(ONLINE&&Net) Net.trackPresence();
@@ -5541,7 +5519,7 @@ $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
   myLook={hair:Math.floor(rand(0,HAIR_STYLES.length)),hairColor:pick(HAIR_COLORS),
     skin:pick(SKINS),outfit:pick(OUTFITS),acc:Math.floor(rand(0,ACCESSORIES.length))};
-  me.look=myLook; store.set("look",myLook);
+  me.look=myLook;
   rebuildLook(me); buildStylePanel(); renderOnline(); SFX.boing(); confettiBurst(30);
   syncMemberProfile();
   if(ONLINE&&Net) Net.trackPresence();
@@ -5568,16 +5546,16 @@ function leaveToEntry(clear){
   if(clear){ ["nick","look","status","msgs","sound"].forEach(k=>store.del(k));
     messages=[]; msgsEl.innerHTML=""; myName=""; }
   entered=false;
-  /* 身分證登入狀態清除，4 個數字不留在記憶體 */
-  myIdentity={kind:"guest",letter:null,pin:null,loginAt:0};
-  me.letter=null; me.guest=true;
-  if(CONFIG.requireEntry){
-    $("#entryOverlay").classList.add("show");
-    refreshEntry();
-  } else {
-    /* demo: no entry gate — leaving/clearing drops straight back in */
-    enterLobby(clear?"我":(myName||store.get("nick","")||"我"),{quiet:true});
-  }
+  /* 身分證登入狀態清除，4 個數字不留在記憶體；本機不留用戶資料，
+     下一位登入者一律從資料庫還原自己的暱稱／造型／狀態 */
+  myIdentity={kind:"none",letter:null,pin:null,loginAt:0};
+  me.letter=null;
+  myName=""; me.name="我";
+  myLook={...DEFAULT_LOOK}; me.look=myLook; rebuildLook(me);
+  myStatus="online"; me.status=myStatus; refreshStatusBtn();
+  renderOnline(); refreshLabels();
+  $("#entryOverlay").classList.add("show");
+  refreshEntry();
 }
 function leave(clear){
   $("#leaveOverlay").classList.remove("show");
@@ -5655,11 +5633,10 @@ Net=(function(){
     outfit:cleanColor(l.outfit),
     acc:clamp(parseInt(l.acc,10)||0,0,ACCESSORIES.length-1)}; }
   const senderOf=p=>p?chars.find(x=>x.id===p.from&&x.remote):null;
-  /* presence 只公開英文（letter）或訪客標記，4 個數字永遠不進來 */
+  /* presence 只公開英文（letter），4 個數字永遠不進來 */
   function presencePayload(){ return {id:MY_ID,name:me.name,
     status:myStatus,look:myLook,x:me.pos.x,z:me.pos.z,
     letter:myIdentity.kind==="member"?myIdentity.letter:null,
-    guest:myIdentity.kind!=="member",
     session:SESSION_ID,loginAt:myIdentity.loginAt||0}; }
   function send(event,payload){
     if(!channel||!subscribed) return;
@@ -5673,7 +5650,9 @@ Net=(function(){
   /* ---------- presence: real people in / out ---------- */
   function upsertRemote(p){
     if(!p||!p.id||p.id===MY_ID) return null;
-    const name=String(p.name||"訪客").slice(0,12)||"訪客";
+    /* 所有人都要有身分證：沒有英文的連線（舊版入口）不進大廳 */
+    if(!p.letter||!/^[A-Z]$/.test(p.letter)) return null;
+    const name=String(p.name||"大廳成員").slice(0,12)||"大廳成員";
     let c=chars.find(x=>x.id===p.id);
     if(!c){
       const sx=clampNum(p.x,-6,6,rand(-3,3));
@@ -5688,8 +5667,7 @@ Net=(function(){
       c.name=name; c.look=cleanLook(p.look);
       c.status=normStatus(p.status); /* 通知文字走 messages 表 */
     }
-    c.letter=(p.letter&&/^[A-Z]$/.test(p.letter))?p.letter:null;
-    c.guest=!c.letter; /* 舊版入口進來的也算訪客 */
+    c.letter=p.letter;
     return c;
   }
   function syncPresence(){
@@ -5818,7 +5796,7 @@ Net=(function(){
     if(r.kind==="status"&&mine&&r.name&&text.indexOf(r.name)===0)
       text="你"+text.slice(r.name.length);
     return {from:r.client_id,
-      name:String(r.name||"訪客").slice(0,12),text,
+      name:String(r.name||"大廳成員").slice(0,12),text,
       t:r.created_at?new Date(r.created_at).getTime():Date.now(),
       sys:r.kind==="status",
       sysKind:r.kind==="status"?"status":null,
@@ -5984,12 +5962,12 @@ Net=(function(){
 })();
 
 /* ================= 聊聊身分證 + entry =================
-   入口三個方式：身分證登入 / 申請身分證 / 訪客進入。
+   入口兩個方式：身分證登入 / 申請身分證，所有人都要有身分證。
    身分證 = 1 個大寫英文（全大廳唯一，只發 26 張）+ 4 個數字（就是密碼）。
    後端是 Supabase members 表 + security definer RPC（見
    assets/members-setup.sql）；前端只用 publishable key 呼叫 RPC，
    pin_hash 永遠不離開後端。members 未建表（RPC 404）時入口顯示
-   「身分證系統尚未啟用」，訪客流程照常可用。 */
+   「身分證系統尚未啟用，請聯絡管理員」，不提供其他進入方式。 */
 const RANDOM_NAMES=[
   /* 可愛暱稱 */
   "小葵","阿哲","咪咪","小熊","奶茶","布丁","糰子","麻糬","小雨","晴天",
@@ -6045,7 +6023,7 @@ function entryFail(msg){
   card.classList.add("shake"); SFX.err();
 }
 function entryClearErr(){ $("#entryErr").classList.remove("show"); }
-const NOT_ENABLED_MSG="身分證系統尚未啟用，請先以訪客進入。";
+const NOT_ENABLED_MSG="身分證系統尚未啟用，請聯絡管理員處理，暫時無法進入大廳。";
 async function checkMemberSystem(){
   if(memberSystemReady===true) return true;
   if(!ONLINE){ memberSystemReady=false; entryNote(NOT_ENABLED_MSG);
@@ -6091,12 +6069,10 @@ function cleanLookGlobal(l){
 function applyMemberProfile(data){
   if(data.avatar&&Object.keys(data.avatar).length){
     myLook=cleanLookGlobal(data.avatar); me.look=myLook;
-    store.set("look",myLook); rebuildLook(me);
+    rebuildLook(me);
   }
-  if(data.status){
-    myStatus=normStatus(data.status); me.status=myStatus;
-    store.set("status",myStatus); refreshStatusBtn();
-  }
+  myStatus=normStatus(data.status||"online"); me.status=myStatus;
+  refreshStatusBtn();
 }
 /* ---- 入口畫面狀態 ---- */
 let regAvailable=[], regLetter=null, pendingIdentity=null;
@@ -6108,7 +6084,6 @@ function showEntryTab(tab){
   });
   $("#loginPanel").classList.toggle("show",tab==="login");
   $("#registerPanel").classList.toggle("show",tab==="register");
-  $("#guestPanel").classList.toggle("show",tab==="guest");
   entryClearErr();
 }
 function refreshEntry(){
@@ -6118,25 +6093,28 @@ function refreshEntry(){
   $("#regStep1").style.display="";
   $("#regStep2").style.display="none";
   $("#idInput").value=""; $("#regPinInput").value="";
-  $("#passInput").value=""; $("#regPassInput").value="";
-  /* 訪客與申請暱稱欄預填隨機中文名（避開大廳正在用的名字） */
-  const g=randomName();
-  $("#nickInput").value=g;
-  $("#regNickInput").value=randomName(g);
+  $("#regPassInput").value="";
+  /* 申請暱稱欄預填隨機中文名（避開大廳正在用的名字） */
+  $("#regNickInput").value=randomName();
   entryClearErr();
   if(memberSystemReady===false) entryNote(NOT_ENABLED_MSG);
   showEntryTab("login");
   checkMemberSystem();
 }
 function enterLobby(name,opts){
-  const quiet=!!(opts&&opts.quiet); // demo direct-entry on page load
-  const identity=(opts&&opts.identity)||{kind:"guest"};
-  myIdentity={kind:identity.kind==="member"?"member":"guest",
-    letter:identity.letter||null,pin:identity.pin||null,
+  const quiet=!!(opts&&opts.quiet);
+  const identity=(opts&&opts.identity)||{};
+  /* 沒有身分證就進不了大廳（用戶資料一律存資料庫） */
+  if(identity.kind!=="member"||!/^[A-Z]$/.test(identity.letter||"")
+     ||!/^[0-9]{4}$/.test(identity.pin||"")){
+    $("#entryOverlay").classList.add("show");
+    entryFail(NOT_ENABLED_MSG);
+    return;
+  }
+  myIdentity={kind:"member",letter:identity.letter,pin:identity.pin,
     loginAt:identity.loginAt||0};
-  me.letter=myIdentity.kind==="member"?myIdentity.letter:null;
-  me.guest=myIdentity.kind!=="member";
-  me.name=name; myName=name; store.set("nick",name);
+  me.letter=myIdentity.letter;
+  me.name=name; myName=name;
   entered=true;
   $("#entryOverlay").classList.remove("show");
   renderOnline(); refreshLabels();
@@ -6183,8 +6161,7 @@ function setBusy(btn,busy,label){
 /* ---- 頁籤切換 ---- */
 $$(".entry-tab").forEach(b=>b.onclick=()=>{
   showEntryTab(b.dataset.tab); SFX.pop();
-  const focusId={login:"#idInput",register:"#regPassInput",
-    guest:"#passInput"}[b.dataset.tab];
+  const focusId={login:"#idInput",register:"#regPassInput"}[b.dataset.tab];
   const el=$(focusId); if(el) setTimeout(()=>el.focus(),60);
 });
 /* ---- 骰子隨機暱稱 ---- */
@@ -6194,18 +6171,7 @@ function wireDice(btnId,inputId){
   btn.onclick=()=>{ inp.value=randomName(inp.value.trim());
     SFX.pop(); inp.focus(); };
 }
-wireDice("#nickDice","#nickInput");
 wireDice("#regNickDice","#regNickInput");
-/* ---- 訪客進入：暱稱＋通關密語 ---- */
-$("#guestPanel").addEventListener("submit",async e=>{
-  e.preventDefault();
-  const name=$("#nickInput").value.trim().slice(0,12);
-  if(!name) return entryFail("請先取一個暱稱喔");
-  if(!await passphraseOk($("#passInput").value))
-    return entryFail("通關密語不正確，再想想看");
-  entryClearErr();
-  enterLobby(name,{identity:{kind:"guest"}});
-});
 /* ---- 身分證登入：只打一組 ---- */
 $("#idInput").addEventListener("input",e=>{
   const el=e.target, up=el.value.toUpperCase();
@@ -6234,13 +6200,13 @@ $("#loginPanel").addEventListener("submit",async e=>{
     }
     memberSystemReady=true; entryNote(""); entryClearErr();
     applyMemberProfile(r);
-    enterLobby(String(r.nickname||"訪客").slice(0,12),{identity:{
+    enterLobby(String(r.nickname||("成員"+m[1])).slice(0,12),{identity:{
       kind:"member",letter:m[1],pin:m[2],
       loginAt:(r.server_time||0)*1000||Date.now()}});
   }catch(err){
     if(rpcNotEnabled(err)){ memberSystemReady=false;
       entryNote(NOT_ENABLED_MSG); entryFail(NOT_ENABLED_MSG); }
-    else entryFail("連不上身分證系統，請稍後再試，或先以訪客進入");
+    else entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
   }finally{ setBusy(btn,false); }
 });
 /* ---- 申請身分證 ---- */
@@ -6288,19 +6254,19 @@ $("#registerPanel").addEventListener("submit",async e=>{
       $("#regStep1").style.display="none";
       $("#regStep2").style.display="";
       if(!regAvailable.length)
-        entryFail("26 張身分證已經全部發完了，請以訪客進入");
+        entryFail("26 張身分證已經全部發完了，請聯絡管理員");
       else setTimeout(()=>$("#regPinInput").focus(),60);
     }catch(err){
       if(rpcNotEnabled(err)){ memberSystemReady=false;
         entryNote(NOT_ENABLED_MSG); entryFail(NOT_ENABLED_MSG); }
-      else entryFail("連不上身分證系統，請稍後再試，或先以訪客進入");
+      else entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
     }finally{ setBusy(btn,false); }
     return;
   }
   /* 第二步：隨機英文＋數字（可換、可改）＋暱稱，送出申請才鎖定英文 */
   const pin=$("#regPinInput").value.trim();
   const nick=$("#regNickInput").value.trim().slice(0,12);
-  if(!regLetter) return entryFail("26 張身分證已經全部發完了，請以訪客進入");
+  if(!regLetter) return entryFail("26 張身分證已經全部發完了，請聯絡管理員");
   if(!/^[0-9]{4}$/.test(pin))
     return entryFail("請輸入 4 個數字（這就是你的密碼）");
   if(!nick) return entryFail("請先取一個暱稱喔");
@@ -6338,7 +6304,7 @@ $("#registerPanel").addEventListener("submit",async e=>{
   }catch(err){
     if(rpcNotEnabled(err)){ memberSystemReady=false;
       entryNote(NOT_ENABLED_MSG); entryFail(NOT_ENABLED_MSG); }
-    else entryFail("連不上身分證系統，請稍後再試，或先以訪客進入");
+    else entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
   }finally{ setBusy(btn,false); }
 });
 $("#idCardOk").onclick=()=>{
@@ -6353,7 +6319,7 @@ function commitStyleNick(){
   const name=inp.value.trim().slice(0,12);
   if(!name){ inp.value=me.name; return; }
   if(name===me.name) return;
-  me.name=name; myName=name; store.set("nick",name);
+  me.name=name; myName=name;
   renderOnline(); refreshLabels(); updatePreviewSummary();
   if(ONLINE&&Net) Net.trackPresence();
   syncMemberProfile();
@@ -6378,13 +6344,9 @@ refreshSoundBtn();
 messages.forEach(renderMsg);
 renderOnline();
 refreshLabels();
-if(CONFIG.requireEntry){
-  refreshEntry();
-  $("#entryOverlay").classList.add("show");
-} else {
-  /* demo direct-entry: saved nickname if any, otherwise 「我」 */
-  enterLobby(store.get("nick","")||"我",{quiet:true});
-}
+/* 所有人都要用身分證登入（或申請一張），資料都在資料庫 */
+refreshEntry();
+$("#entryOverlay").classList.add("show");
 /* Build the flat scene just after first paint so the page itself loads fast;
    entry/chat are usable immediately, the room appears a moment later. */
 setTimeout(()=>{ initScene(); refreshLabels(); },40);
