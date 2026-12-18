@@ -9,21 +9,57 @@
 <meta name="theme-color" content="#e9f0ec">
 <link rel="manifest" href="assets/manifest.json">
 <script>
-/* 記住我自動登入：頁面還沒畫出來前先看本機有沒有通行證，
-   有就先掛上載入遮罩、藏起登入口表單，避免重新整理時
-   先閃一下登入口才進大廳；沒有就照常直接顯示登入口。
-   判斷條件與 readRemember() 相同。安全計時器是保險：
-   主程式萬一沒跑起來，20 秒後自動放下遮罩回到登入口。 */
+/* 重新整理直接回大廳、不要任何跳轉頁面：頁面還沒畫出來前
+   先看有沒有存下的登入狀態——勾「記住我」存在 localStorage
+   （關閉瀏覽器後下次開啟還在），沒勾存在 sessionStorage
+   （只限同一個分頁，關閉分頁／瀏覽器就清除）。有就掛上
+   html.hall-boot 藏起登入口，首繪直接是大廳畫面（主程式
+   用快照先畫自己與場景，聊天／在線連線完成後補上），
+   通行證在背景驗證；驗證失敗／過期才回登入口提示。
+   沒有存下的登入就照常直接顯示登入口。判斷條件與
+   readSavedLogin() 相同。安全計時器是保險：主程式萬一
+   沒跑起來，20 秒後自動拿掉 class 回到登入口。 */
 (function(){
-  try{
-    var v=JSON.parse(localStorage.getItem("lobby_remember")||"null");
-    if(v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||"")){
-      document.documentElement.classList.add("auto-login-boot");
-      window.__autoLoginBootTimer=setTimeout(function(){
-        document.documentElement.classList.remove("auto-login-boot");
-      },20000);
-    }
-  }catch(e){}
+  function saved(store,key){
+    try{
+      var v=JSON.parse(store.getItem(key)||"null");
+      return !!(v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""));
+    }catch(e){ return false; }
+  }
+  if(saved(sessionStorage,"lobby_session")
+     ||saved(localStorage,"lobby_remember")){
+    document.documentElement.classList.add("hall-boot");
+    window.__hallBootTimer=setTimeout(function(){
+      document.documentElement.classList.remove("hall-boot");
+    },20000);
+  }
+})();
+</script>
+<script>
+/* 重新整理快捷鍵明確接手：F5、Ctrl+R（Mac 為 Cmd+R）、Ctrl+Shift+R。
+   原本沒有任何處理器攔截這些鍵，但在 PWA 獨立視窗／內嵌環境裡，
+   瀏覽器不一定把 F5／Ctrl+R 綁成重新整理，按了會毫無反應。
+   這段放在最前面、用捕獲階段註冊：不論在登入口、大廳、Excel
+   老闆鍵畫面，或焦點在輸入框打字時，都能正常重新整理；
+   其他按鍵（Z/X/C/V、方向鍵、空白、反引號、Esc 與一般打字）
+   完全不碰，行為維持原樣。 */
+(function(){
+  var reloading=false;
+  document.addEventListener("keydown",function(e){
+    var key=(e.key||"").toLowerCase();
+    var isF5=(e.key==="F5"||e.code==="F5")&&!e.altKey&&!e.metaKey;
+    var isReloadCombo=(e.ctrlKey||e.metaKey)&&!e.altKey&&key==="r";
+    if(!isF5&&!isReloadCombo) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(reloading||e.repeat) return;
+    reloading=true;
+    /* Ctrl+Shift+R／Ctrl+F5 盡量繞過快取（不支援的瀏覽器會忽略參數、
+       照常重新整理）；其餘一般重新整理。 */
+    var hard=!!(e.shiftKey||(isF5&&e.ctrlKey));
+    try{ location.reload(hard); }
+    catch(err){ location.reload(); }
+  },true);
 })();
 </script>
 <style>
@@ -146,7 +182,6 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   background:radial-gradient(closest-side,rgba(255,255,255,.95),rgba(255,255,255,0))}
 .nametag .st-ico svg.lucide{width:58%;height:58%;stroke-width:2.6;position:relative;z-index:1;
   filter:drop-shadow(0 1px 1px rgba(255,255,255,.85))}
-.nametag .st-badge[data-status="welcome"] .st-ico svg.lucide{fill:currentColor}
 .nametag .st-badge[data-status="working"] .st-ico svg.lucide{fill:rgba(239,143,60,.35)}
 .nametag .st-badge[data-status="dnd"] .st-ico svg.lucide{fill:rgba(214,69,65,.22)}
 @media (prefers-reduced-motion:reduce){
@@ -693,6 +728,11 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .sico svg.lucide{width:16px;height:16px;stroke-width:2.5}
 .status-opt .sico svg.lucide{width:18px;height:18px;color:inherit}
 .person-chip .sico svg.lucide{width:14px;height:14px}
+/* 閒出屁來 = 🍵 emoji glyph, sized to sit where the line icons sit */
+.sico.emoji-ico{font-size:15px;line-height:1;align-items:center}
+.status-opt .sico.emoji-ico{font-size:17px}
+.person-chip .sico.emoji-ico{font-size:13px}
+.nametag .st-ico .emoji-ico{font-size:clamp(16px,calc(var(--u,52px)*.4),28px);line-height:1}
 /* chat panel fully inside the screen: clear margins on every side,
    bottom edge well above the floating composer, and the message
    scrollbar inset from the rounded corners so nothing looks cut */
@@ -916,24 +956,13 @@ kbd.wide{padding:0 10px}
 
 /* ---------- 聊聊身分證：入口兩頁籤 / 申請 / 身分證卡 ---------- */
 #entryCard{width:min(430px,94vw)}
-/* 記住我自動登入載入遮罩：<head> 的小程式在首繪前掛上
-   html.auto-login-boot，這段期間只顯示淺色毛玻璃載入卡、
-   藏起登入口表單；自動登入結束（成功進大廳／失敗回入口）
-   由 endAutoLoginBoot() 拿掉 class。沒有通行證時 class
-   不存在，登入口照常直接顯示、不多等。 */
-#bootOverlay{z-index:70}
-html.auto-login-boot #bootOverlay{display:flex}
-html.auto-login-boot #entryOverlay{display:none!important}
-#bootOverlay .card{width:min(320px,94vw);transform:none;
-  display:flex;flex-direction:column;align-items:center;gap:14px;
-  padding:34px 28px 30px;text-align:center}
-.boot-spinner{width:46px;height:46px;border-radius:50%;flex:none;
-  border:5px solid rgba(239,143,60,.25);border-top-color:var(--orange);
-  animation:bootSpin .8s linear infinite}
-@keyframes bootSpin{to{transform:rotate(360deg)}}
-.boot-title{font-size:19px;font-weight:900;letter-spacing:1px}
-.boot-sub{font-size:13.5px;font-weight:700;color:var(--ink2)}
-@media (prefers-reduced-motion:reduce){ .boot-spinner{animation-duration:2.4s} }
+/* 重新整理直接回大廳：<head> 的小程式在首繪前確認有存下
+   的登入狀態就掛上 html.hall-boot，這段期間藏起登入口、
+   首繪就是大廳本身，沒有載入遮罩之類的中間頁；背景
+   驗證結束（成功留在大廳／失敗回入口）由 endHallBoot()
+   拿掉 class。沒有存下的登入時 class 不存在，登入口
+   照常直接顯示。 */
+html.hall-boot #entryOverlay{display:none!important}
 .entry-tabs{display:flex;gap:3px;padding:4px;border-radius:999px;margin-bottom:18px;
   background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.8)}
 .entry-tab{flex:1;min-height:42px;border-radius:999px;font-weight:900;font-size:14px;
@@ -976,9 +1005,13 @@ html.auto-login-boot #entryOverlay{display:none!important}
 .bigbtn:disabled{opacity:.55;cursor:wait}
 /* 記住我 */
 .remember-row{display:flex;align-items:center;gap:9px;margin:2px 2px 14px;
-  font-weight:800;font-size:14px;color:var(--ink);cursor:pointer;user-select:none}
+  font-weight:800;font-size:14px;color:var(--ink);cursor:pointer;user-select:none;white-space:nowrap}
 .remember-row input{width:20px;height:20px;flex:none;accent-color:#ef8f3c;cursor:pointer}
-.remember-row small{color:var(--ink2);font-weight:700;font-size:12px}
+.remember-row small{color:var(--ink2);font-weight:700;font-size:12px;white-space:normal}
+@media (max-width:520px){
+  .remember-row{flex-wrap:wrap;row-gap:3px}
+  .remember-row small{flex-basis:100%;padding-left:29px}
+}
 /* 個人資料身分證卡 */
 .prof-actions{display:flex;gap:8px;margin-top:16px}
 .prof-actions .ghostbtn{flex:1;margin-top:0}
@@ -1021,7 +1054,7 @@ html.auto-login-boot #entryOverlay{display:none!important}
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
-        <span class="chip"><span class="dot conn-dot"></span>大廳客廳 · <span id="onlineCount">5</span> 人在線<span class="conn-txt">連線中</span></span>
+        <span class="chip"><span class="dot conn-dot"></span>大廳客廳 · <span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
         <div class="toolbox">
           <button class="toolbtn on" id="chatToggle" aria-label="收合或展開聊天面板" aria-expanded="true"><i data-lucide="messages-square"></i><span class="tl">聊天</span><span class="badge"></span></button>
           <button class="toolbtn" id="zoomOut" aria-label="縮小場景"><i data-lucide="minus"></i></button>
@@ -1049,7 +1082,7 @@ html.auto-login-boot #entryOverlay{display:none!important}
           <div class="head-actions">
           <div id="onlineWrap">
             <button id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單">
-              <span class="odot conn-dot"></span>在線 <span id="onlineCount2">5</span><span class="conn-txt2">連線中</span><i data-lucide="chevron-down"></i>
+              <span class="odot conn-dot"></span>在線 <span id="onlineCount2">1</span><span class="conn-txt2">連線中</span><i data-lucide="chevron-down"></i>
             </button>
             <div id="onlinePanel" role="menu" aria-label="在線名單">
               <div class="online-title">在線人物</div>
@@ -1110,17 +1143,9 @@ html.auto-login-boot #entryOverlay{display:none!important}
 
 </div>
 
-<!-- boot: 記住我自動登入載入遮罩（有通行證時首繪前就顯示，
-     取代登入口表單；成功直接進大廳，失敗才露出登入口） -->
-<div class="overlay" id="bootOverlay" role="status" aria-live="polite" aria-label="正在自動登入">
-  <div class="card">
-    <div class="boot-spinner" aria-hidden="true"></div>
-    <div class="boot-title">正在自動登入…</div>
-    <div class="boot-sub">馬上就好</div>
-  </div>
-</div>
-
-<!-- entry: 聊聊身分證登入 / 申請身分證（所有人都要有身分證） -->
+<!-- entry: 聊聊身分證登入 / 申請身分證（所有人都要有身分證；
+     有存下的登入狀態時首繪直接是大廳，這裡先藏起來，
+     背景驗證失敗才露出） -->
 <div class="overlay show" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
   <div class="card" id="entryCard">
     <h1>歡迎來到<span class="hl">大廳</span> 🛋️</h1>
@@ -1144,7 +1169,7 @@ html.auto-login-boot #entryOverlay{display:none!important}
         </div>
         <label class="remember-row" for="rememberMe">
           <input type="checkbox" id="rememberMe">記住我
-          <small>下次自動登入・共用電腦請勿勾選</small></label>
+          <small>勾了下次開啟自動登入・沒勾只到關閉分頁</small></label>
         <button class="bigbtn" type="submit" id="loginBtn"><i data-lucide="log-in"></i>登入進大廳</button>
         <div class="hint" style="text-align:center;margin-top:12px;font-size:12.5px;color:var(--ink2);font-weight:700">
           還沒有身分證？點上方「申請身分證」，全大廳只發 26 張</div>
@@ -1200,7 +1225,7 @@ html.auto-login-boot #entryOverlay{display:none!important}
         忘記 4 個數字沒辦法自己找回，要找管理員重設。</p>
       <label class="remember-row" for="rememberReg">
         <input type="checkbox" id="rememberReg" checked>記住我
-        <small>下次自動登入・共用電腦請勿勾選</small></label>
+        <small>勾了下次開啟自動登入・沒勾只到關閉分頁</small></label>
       <button class="bigbtn" id="idCardOk"><i data-lucide="check"></i>我記好了，進大廳</button>
     </div>
   </div>
@@ -1364,59 +1389,93 @@ const MODULES={ three:"packaged (flat scene uses Canvas 2D)", gsap:"bundled", lu
   gltf:"in three bundle" };
 
 /* ---- Supabase client（全站共用一個，含 Auth session）----
-   session 預設只放記憶體（persistSession:false），關閉分頁
-   就要重新登入；4 個數字永遠只在記憶體、不落地。
-   勾選「記住我」時才把通行證（access/refresh token）與
-   暱稱／造型／狀態快照存進這台電腦的 localStorage，下次
-   開啟自動登入；登出／被踢／通行證失效都會清掉。
+   4 個數字永遠只在記憶體、不落地。登入狀態（通行證
+   access/refresh token＋暱稱／造型／狀態快照）依「記住我」
+   存兩個地方之一，重新整理／強制更新都直接回大廳、
+   背景驗證通行證，不出現跳轉頁面：
+   勾記住我 → localStorage，關閉瀏覽器後下次開啟還在；
+   沒勾 → sessionStorage，只限同一個分頁，關閉分頁／
+   瀏覽器就清除，下次開啟要重新登入。
+   登出／被踢／通行證失效時兩種都清掉。
    authSession 是 member-auth 函數發的通行證。 */
 let sbClient=null, sbClientPromise=null, authSession=null;
-const REMEMBER_KEY="lobby_remember";
-function readRemember(){
-  try{ const v=JSON.parse(localStorage.getItem(REMEMBER_KEY)||"null");
-    return (v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""))?v:null;
+const REMEMBER_KEY="lobby_remember"; /* localStorage：記住我 */
+const SESSION_KEY="lobby_session";   /* sessionStorage：同分頁 */
+let savedLoginStore=null; /* "local" | "session" | null：這次登入存哪 */
+function savedLoginStorage(kind){
+  return kind==="session"?sessionStorage:localStorage;
+}
+function readSavedLoginFrom(kind){
+  try{
+    const key=kind==="session"?SESSION_KEY:REMEMBER_KEY;
+    const v=JSON.parse(savedLoginStorage(kind).getItem(key)||"null");
+    return (v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""))
+      ?Object.assign(v,{store:kind}):null;
   }catch(e){ return null; }
 }
-function writeRemember(v){
-  try{ localStorage.setItem(REMEMBER_KEY,JSON.stringify(v)); }
-  catch(e){}
+/* 先看同分頁的（這個分頁自己的登入），再看記住我的 */
+function readSavedLogin(){
+  return readSavedLoginFrom("session")||readSavedLoginFrom("local");
 }
-function clearRemember(){
+/* 目前這次登入的那一份（續期／快照更新只動它，不碰另一種） */
+function readCurrentSavedLogin(){
+  return savedLoginStore?readSavedLoginFrom(savedLoginStore)
+    :readSavedLogin();
+}
+function writeSavedLogin(v,kind){
+  try{
+    const key=kind==="session"?SESSION_KEY:REMEMBER_KEY;
+    const data=Object.assign({},v); delete data.store;
+    savedLoginStorage(kind).setItem(key,JSON.stringify(data));
+  }catch(e){}
+}
+function clearSavedLogin(){
+  savedLoginStore=null;
   try{ localStorage.removeItem(REMEMBER_KEY); }catch(e){}
+  try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
 }
-/* 結束自動登入載入遮罩：拿掉 <head> 掛上的 class，
-   成功時大廳已在底下、失敗時露出登入口表單 */
-function endAutoLoginBoot(){
-  if(window.__autoLoginBootTimer){
-    clearTimeout(window.__autoLoginBootTimer);
-    window.__autoLoginBootTimer=null;
+/* 背景驗證結束：拿掉 <head> 掛上的 class。成功時大廳
+   本來就在畫面上、登入口已關閉，不會閃；失敗時呼叫端
+   先把登入口打開再拿掉 class，登入口才露出來。 */
+function endHallBoot(){
+  if(window.__hallBootTimer){
+    clearTimeout(window.__hallBootTimer);
+    window.__hallBootTimer=null;
   }
-  document.documentElement.classList.remove("auto-login-boot");
+  document.documentElement.classList.remove("hall-boot");
 }
-/* 登入／申請成功且勾了記住我：存通行證 + 資料快照（不存數字） */
-function saveRemember(profile){
+/* 登入／申請成功：存通行證 + 資料快照（不存數字）。
+   remember=true 存 localStorage，false 存 sessionStorage；
+   另一種舊的清掉，同一時間只留一份。 */
+function saveSavedLogin(profile,remember){
   if(!authSession||!authSession.refresh_token) return false;
-  writeRemember({v:1,letter:profile.letter,
+  const kind=remember?"local":"session";
+  writeSavedLogin({v:1,letter:profile.letter,
     nickname:profile.nickname||"",avatar:profile.avatar||{},
     status:profile.status||"online",loginAt:profile.loginAt||0,
     access_token:authSession.access_token,
     refresh_token:authSession.refresh_token,
-    expires_at:authSession.expires_at||0});
+    expires_at:authSession.expires_at||0},kind);
+  try{
+    if(kind==="local") sessionStorage.removeItem(SESSION_KEY);
+    else localStorage.removeItem(REMEMBER_KEY);
+  }catch(e){}
+  savedLoginStore=kind;
   return true;
 }
-/* 通行證自動續期時同步新 token，記住我才不會用到舊的 */
-function updateRememberSession(session){
+/* 通行證自動續期時同步新 token，存下的登入才不會用到舊的 */
+function updateSavedSession(session){
   if(!session||!session.refresh_token) return;
-  const cur=readRemember(); if(!cur) return;
+  const cur=readCurrentSavedLogin(); if(!cur) return;
   cur.access_token=session.access_token;
   cur.refresh_token=session.refresh_token;
   cur.expires_at=session.expires_at||0;
-  writeRemember(cur);
+  writeSavedLogin(cur,cur.store);
 }
-function updateRememberProfile(){
-  const cur=readRemember(); if(!cur) return;
+function updateSavedProfile(){
+  const cur=readCurrentSavedLogin(); if(!cur) return;
   cur.nickname=me.name; cur.avatar=myLook; cur.status=myStatus;
-  writeRemember(cur);
+  writeSavedLogin(cur,cur.store);
 }
 async function getSbClient(){
   if(sbClient) return sbClient;
@@ -1434,7 +1493,7 @@ async function getSbClient(){
       if(session&&sbClient.realtime)
         try{ sbClient.realtime.setAuth(session.access_token); }catch(e){}
       if(event==="TOKEN_REFRESHED"||event==="SIGNED_IN")
-        updateRememberSession(session);
+        updateSavedSession(session);
       /* 通行證過期／被註銷（自己登出時 entered 已是 false，
          不會誤觸）：回入口提示重新登入，不要卡在大廳 */
       if(event==="SIGNED_OUT"&&typeof entered!=="undefined"&&entered)
@@ -1558,7 +1617,7 @@ const OUTFITS=["#ef8f3c","#e2607a","#5da9c4","#7dbb6a","#8a7fd6","#e8b84b","#4fb
 const ACCESSORIES=["無配件","圓框眼鏡","蝴蝶結","星星髮夾","耳機","小花"];
 const STATUS_DEFS={
   online:{label:"上線中",color:"#43b581",icon:"circle-dot",emoji:"🟢"},
-  welcome:{label:"閒出屁來",color:"#e2607a",icon:"heart",emoji:"💗"},
+  welcome:{label:"閒出屁來",color:"#e2607a",icon:null,emoji:"🍵"},
   away:{label:"暫離",color:"#9aa3a8",icon:"clock",emoji:"🕐"},
   meeting:{label:"會議",color:"#8a7fd6",icon:"users",emoji:"🎧"},
   working:{label:"工作中",color:"#ef8f3c",icon:"briefcase",emoji:"💼"},
@@ -1570,11 +1629,17 @@ const STATUS_ALIAS={chat:"welcome",busy:"working"};
 const normStatus=v=>STATUS_DEFS[v]?v:(STATUS_ALIAS[v]||"online");
 /* Status glyph for button / menu: the original coloured dot stays
    (上線中 keeps its green circle), except 勿擾 which drops the plain
-   red circle for a red bell-off icon. */
+   red circle for a red bell-off icon, and 閒出屁來 which shows
+   its 🍵 emoji instead of a line icon. The same 🍵 is used in
+   the online list, the character badge, the speech bubble and
+   the status-change notice (all read STATUS_DEFS.welcome.emoji). */
 function statusIconHTML(key){
   const s=STATUS_DEFS[key];
   if(key==="dnd") return '<span class="sico" style="color:'+s.color+'">'
     +'<i data-lucide="bell-off"></i></span>';
+  if(key==="welcome") return '<span class="sdot" style="background:'
+    +s.color+'"></span><span class="sico emoji-ico" aria-hidden="true">'
+    +s.emoji+'</span>';
   return '<span class="sdot" style="background:'+s.color+'"></span>'
     +'<span class="sico" style="color:'+s.color+'">'
     +'<i data-lucide="'+s.icon+'"></i></span>';
@@ -1593,6 +1658,15 @@ let myLook = {...DEFAULT_LOOK};
 let myName = "";
 let myStatus = "online";
 let entered=false;
+/* 重新整理直達大廳：有存下的登入狀態時，先用快照把大廳
+   畫出來（provisionalHall），通行證在背景驗證，成功才
+   entered=true 連線補上聊天／在線，失敗才回登入口。
+   這段期間可以走動、換造型／狀態（驗證成功後同步），
+   但聊天訊息要等連線完成才送得出去。 */
+let provisionalHall=false;
+let provisionalDirty=false; /* 背景驗證期間改過暱稱／造型／狀態 */
+let savedLoginGen=0; /* 登出時 +1，取消還在跑的背景驗證 */
+const inHall=()=>entered||provisionalHall;
 /* 聊聊身分證身分：member = 已用身分證登入。英文與 4 個數字
    都不公開：英文只在自己的個人資料卡顯示，pin 只留記憶體；
    兩者都不進 presence/broadcast/聊天訊息，內部識別改用
@@ -3537,7 +3611,10 @@ function refreshLabels(){
       +(c.isMe?"（我）":"")+"，狀態："+d.label);
     if(c._labelStatus!==key){
       c._labelStatus=key;
-      c.statusIcoEl.innerHTML='<i data-lucide="'+d.icon+'"></i>';
+      /* 閒出屁來徽章是 🍵，其他狀態是線條圖示 */
+      c.statusIcoEl.innerHTML=key==="welcome"
+        ?'<span class="emoji-ico" aria-hidden="true">'+d.emoji+'</span>'
+        :'<i data-lucide="'+d.icon+'"></i>';
       iconChanged=true;
     }
   });
@@ -4153,7 +4230,7 @@ function cancelAttack(){
    right up beside that exact person first — poop included — then act. */
 function tryAttack(kind,forced){
   cancelFollow(false); /* attacking ends following */
-  if(!entered||excelOpen()||document.querySelector(".overlay.show")) return false;
+  if(!inHall()||excelOpen()||document.querySelector(".overlay.show")) return false;
   if(me.grabbed||me.hop||me.falling||me.atkT>0||atkChase||me.atkCool>0) return false;
   const target=forced||nearestTarget();
   if(!target){ showBubble(me,"附近沒人可以打啦",1300); return false; }
@@ -5026,7 +5103,7 @@ function isTyping(){ const a=document.activeElement;
   return a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable); }
 const ARROW_KEYS=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
 function meInputVector(){
-  if(!entered||isTyping()||excelOpen()) return null;
+  if(!inHall()||isTyping()||excelOpen()) return null;
   if(document.querySelector(".overlay.show")) return null;
   let sx=(keysDown.ArrowRight?1:0)-(keysDown.ArrowLeft?1:0);
   let sy=(keysDown.ArrowDown?1:0)-(keysDown.ArrowUp?1:0);
@@ -5046,7 +5123,7 @@ document.addEventListener("keydown",e=>{
     setStickerOpen(false); setHelpOpen(false); closeStylePanel();
     $$(".overlay.show").forEach(o=>{ if(o.id!=="entryOverlay") o.classList.remove("show"); });
     return; }
-  if(isTyping()||!entered) return;
+  if(isTyping()||!inHall()) return;
   if(ARROW_KEYS.includes(e.key)){
     e.preventDefault();
     if(!keysDown[e.key]){
@@ -5160,9 +5237,12 @@ function addMsg(from,name,text,sys,extra){
 function renderOnline(){
   $("#online").innerHTML=chars.map(c=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
-    /* 勿擾 = red bell-off; 上線中 keeps the green circle (circle-dot) */
-    const glyph='<span class="sico" style="color:'+s.color+'">'
-      +'<i data-lucide="'+s.icon+'"></i></span>';
+    /* 勿擾 = red bell-off; 上線中 keeps the green circle (circle-dot);
+       閒出屁來 = 🍵 */
+    const glyph=key==="welcome"
+      ?'<span class="sico emoji-ico" aria-hidden="true">'+s.emoji+'</span>'
+      :'<span class="sico" style="color:'+s.color+'">'
+        +'<i data-lucide="'+s.icon+'"></i></span>';
     return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+'">'+
     '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
     esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
@@ -5211,22 +5291,29 @@ function npcReply(userText){
   },450+delay);
 }
 function sendChat(text){
-  text=text.trim().slice(0,120); if(!text) return;
+  text=text.trim().slice(0,120); if(!text) return false;
+  /* 重新整理直達大廳、背景驗證還沒完成：先不送（文字留在
+     輸入框），連線補上後再按一次送出，不假裝送成功 */
+  if(ONLINE&&!entered) return false;
   const mid=ONLINE?newMsgId():null;
   addMsg("me",me.name,text,false,mid?{msg_id:mid}:null); SFX.send();
   /* bubble reaches everyone via Broadcast (showBubble hook);
      the log line is stored in the messages table */
   if(ONLINE&&Net) Net.insertMsg({msg_id:mid,kind:"chat",text});
   else npcReply(text);
+  return true;
 }
 $("#composer").addEventListener("submit",e=>{
   e.preventDefault();
-  const inp=$("#chatInput"); sendChat(inp.value); inp.value=""; inp.focus();
+  const inp=$("#chatInput");
+  if(sendChat(inp.value)) inp.value="";
+  inp.focus();
 });
 /* stickers: pick one and it sends immediately — big sticker in the
    log, big sticker bubble + expression over my head */
 function sendSticker(def){
-  if(!def) return;
+  if(!def) return false;
+  if(ONLINE&&!entered) return false; /* 背景驗證中，連線後再送 */
   const mid=ONLINE?newMsgId():null;
   addMsg("me",me.name,def.label,false,
     mid?{sticker:def.id,msg_id:mid}:{sticker:def.id});
@@ -5234,6 +5321,7 @@ function sendSticker(def){
   if(ONLINE&&Net)
     Net.insertMsg({msg_id:mid,kind:"sticker",sticker:def.id,text:def.label});
   else npcReply(def.label);
+  return true;
 }
 function setStickerOpen(open){
   const panel=$("#stickerPanel"), wrap=$("#stickerWrap"), btn=$("#stickerBtn");
@@ -5252,9 +5340,10 @@ function setStickerOpen(open){
   ).join("");
   $$("#stickerGrid [data-sticker]").forEach(b=>b.onclick=e=>{
     e.stopPropagation();
-    setStickerOpen(false);
-    sendSticker(stickerById(b.dataset.sticker));
-    $("#chatInput").focus();
+    if(sendSticker(stickerById(b.dataset.sticker))){
+      setStickerOpen(false);
+      $("#chatInput").focus();
+    }
   });
   btn.onclick=e=>{ e.stopPropagation();
     const open=!panel.classList.contains("open");
@@ -5365,7 +5454,7 @@ function setMyStatus(key){
   if(changed){
     showBubble(me,STATUS_DEFS[key].emoji+" "+STATUS_DEFS[key].label,1600);
     syncMemberProfile(); /* 身分證登入者：狀態存回身分證 */
-    if(ONLINE&&Net){
+    if(ONLINE&&Net&&entered){
       Net.trackPresence(); /* 在線名單／名牌狀態即時更新 */
       Net.insertMsg({msg_id:mid,kind:"status",status:key,
         text:me.name+"切換為「"+STATUS_DEFS[key].emoji+" "
@@ -5747,7 +5836,7 @@ $$("[data-close]").forEach(b=>b.onclick=()=>{
   SFX.pop();
 });
 $$(".overlay").forEach(o=>o.addEventListener("pointerdown",e=>{
-  if(e.target!==o||o.id==="entryOverlay"||o.id==="bootOverlay") return;
+  if(e.target!==o||o.id==="entryOverlay") return;
   if(o.id==="styleOverlay") closeStylePanel();
   else o.classList.remove("show");
 }));
@@ -5765,10 +5854,14 @@ function leaveToEntry(clear){
   if(clear){ ["nick","look","status","msgs","sound"].forEach(k=>store.del(k));
     messages=[]; msgsEl.innerHTML=""; myName=""; }
   entered=false;
+  provisionalHall=false; provisionalDirty=false;
+  savedLoginGen++; /* 背景驗證還在跑也取消，不要登出後又進大廳 */
+  autoLoginPending=false;
   /* 身分證登入狀態清除，4 個數字不留在記憶體；登出／被踢／
-     通行證失效都清掉「記住我」，下次開啟要重新打身分證 */
+     通行證失效都把兩種存下的登入（記住我＋同分頁）清掉，
+     下次開啟要重新打身分證 */
   myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
-  clearRemember();
+  clearSavedLogin();
   clearAuthSession(); /* 通行證一併註銷 */
   me.uid=null;
   myName=""; me.name="我";
@@ -5776,6 +5869,7 @@ function leaveToEntry(clear){
   myStatus="online"; me.status=myStatus; refreshStatusBtn();
   renderOnline(); refreshLabels();
   $("#entryOverlay").classList.add("show");
+  endHallBoot(); /* 背景驗證期間登出也要露出登入口 */
   refreshEntry();
 }
 function leave(clear){
@@ -5786,7 +5880,7 @@ function leave(clear){
 /* 同一張身分證在別處登入：這邊被踢下線，回到入口並提示 */
 function kickedOut(){
   if(!entered||myIdentity.kind!=="member") return;
-  leaveToEntry(false); /* 同時清掉記住我，不會自動登入回去搶 */
+  leaveToEntry(false); /* 同時清掉存下的登入，不會自動登入回去搶 */
   entryNote("你的身分證已在另一個地方登入，這邊先下線了，請重新登入。");
   SFX.err();
 }
@@ -5812,10 +5906,10 @@ function renderProfile(){
   $("#profCopyLabel").textContent="複製身分證";
   $("#profWarn").textContent=pin
     ?"🔒 這組就是你的登入密碼，不要分享給任何人，別人拿到就能冒充你進大廳。"
-    :"🔒 你是用「記住我」自動登入的，4 個數字沒有存在這台電腦上，所以這裡看不到；登出後重新打身分證登入就能查看。";
+    :"🔒 你是自動登入進來的，4 個數字沒有存在這台電腦上，所以這裡看不到；登出後重新打身分證登入就能查看。";
 }
 $("#profileBtn").onclick=()=>{
-  if(!entered||myIdentity.kind!=="member") return;
+  if(!inHall()||myIdentity.kind!=="member") return;
   profShown=false; /* 每次打開都先遮住，避免旁人看到 */
   renderProfile();
   $("#profileOverlay").classList.add("show"); SFX.pop();
@@ -6047,7 +6141,7 @@ Net=(function(){
   /* 後登入者廣播 kick：同身分證的先前登入者收到就下線（只帶不公開 uid） */
   function onKick(p){
     if(!p||!entered||myIdentity.kind!=="member") return;
-    /* 只被「較晚的登入」踢：記住我自動登入帶的是舊 loginAt，
+    /* 只被「較晚的登入」踢：自動登入帶的是舊 loginAt，
        不會把別處較新的登入踢下線；舊版沒帶 loginAt 視為新登入 */
     if(myIdentity.uid&&p.uid===myIdentity.uid&&p.session
       &&p.session!==SESSION_ID
@@ -6336,7 +6430,7 @@ function rpcNotEnabled(e){
     ||/could not find the function/i.test(e.message||""));
 }
 let memberSystemReady=null; /* null=未確認 true=可用 false=尚未啟用 */
-let autoLoginPending=false; /* 記住我自動登入進行中，入口提示不被蓋掉 */
+let autoLoginPending=false; /* 存下的登入背景驗證進行中 */
 function entryNote(msg){
   const el=$("#entryNote"); if(!el) return;
   if(msg){ el.textContent=msg; el.classList.add("show"); }
@@ -6358,7 +6452,10 @@ async function checkMemberSystem(){
   try{
     await rpc("available_letters",{});
     memberSystemReady=true;
-    if(!autoLoginPending) entryNote("");
+    /* 只清掉「尚未啟用」提示，不要蓋掉登出／被踢／驗證失敗
+       之類剛寫好的入口提示 */
+    const noteEl=$("#entryNote");
+    if(noteEl&&noteEl.textContent===NOT_ENABLED_MSG) entryNote("");
     return true;
   }catch(e){
     if(rpcNotEnabled(e)){ memberSystemReady=false;
@@ -6370,9 +6467,12 @@ async function checkMemberSystem(){
 /* ---- 身分證資料同步（造型/暱稱/狀態綁身分證）---- */
 let syncTimer=null, syncWarned=false;
 function syncMemberProfile(){
+  /* 背景驗證期間改的暱稱／造型／狀態先記著，驗證成功後
+     再同步，不要被後端舊資料蓋掉 */
+  if(provisionalHall){ provisionalDirty=true; return; }
   /* 只靠通行證同步：身分由後端從 JWT 判斷，不送 4 個數字 */
   if(myIdentity.kind!=="member"||!myIdentity.auth) return;
-  updateRememberProfile(); /* 本機快照跟著更新 */
+  updateSavedProfile(); /* 本機快照跟著更新 */
   clearTimeout(syncTimer);
   syncTimer=setTimeout(async ()=>{
     if(myIdentity.kind!=="member"||!myIdentity.auth) return;
@@ -6434,10 +6534,12 @@ function enterLobby(name,opts){
   const quiet=!!(opts&&opts.quiet);
   const identity=(opts&&opts.identity)||{};
   /* 沒有身分證與有效通行證就進不了大廳（用戶資料一律
-     存資料庫）；記住我自動登入不帶 4 個數字，以通行證為準 */
+     存資料庫）；自動登入不帶 4 個數字，以通行證為準 */
   if(identity.kind!=="member"||!/^[A-Z]$/.test(identity.letter||"")
      ||!identity.auth||(ONLINE&&!authSession)){
+    provisionalHall=false;
     $("#entryOverlay").classList.add("show");
+    endHallBoot();
     entryFail("登入通行證建立失敗，請重新登入；一直失敗請聯絡管理員");
     return;
   }
@@ -6448,6 +6550,7 @@ function enterLobby(name,opts){
   me.uid=myIdentity.uid;
   me.name=name; myName=name;
   entered=true;
+  provisionalHall=false; /* 背景驗證完成，大廳本來就在畫面上 */
   $("#entryOverlay").classList.remove("show");
   renderOnline(); refreshLabels();
   if(!quiet) ac();
@@ -6545,12 +6648,11 @@ $("#loginPanel").addEventListener("submit",async e=>{
     applyMemberProfile(r);
     const nick=String(r.nickname||"大廳成員").slice(0,12);
     const loginAt=(r.server_time||0)*1000||Date.now();
-    /* 記住我：勾了才存通行證；沒勾就清掉舊的，
-       session 只留記憶體，關閉分頁要重新登入 */
-    if($("#rememberMe").checked)
-      saveRemember({letter:m[1],nickname:nick,avatar:myLook,
-        status:myStatus,loginAt});
-    else clearRemember();
+    /* 存登入狀態：勾記住我存 localStorage（下次開啟自動
+       登入），沒勾存 sessionStorage（同分頁重新整理直接回
+       大廳，關閉分頁／瀏覽器就清除） */
+    saveSavedLogin({letter:m[1],nickname:nick,avatar:myLook,
+      status:myStatus,loginAt},$("#rememberMe").checked);
     enterLobby(nick,{identity:{
       kind:"member",letter:m[1],pin:m[2],auth:true,loginAt}});
   }catch(err){
@@ -6675,11 +6777,13 @@ $("#registerPanel").addEventListener("submit",async e=>{
 $("#idCardOk").onclick=()=>{
   if(!pendingIdentity) return;
   const p=pendingIdentity; pendingIdentity=null;
-  /* 申請完成預設記住我（可取消勾選）；沒勾就不留 session */
-  if($("#rememberReg").checked&&p.auth)
-    saveRemember({letter:p.letter,nickname:p.nickname,
-      avatar:myLook,status:myStatus,loginAt:p.loginAt});
-  else clearRemember();
+  /* 申請完成預設記住我（可取消勾選）；沒勾只存同分頁，
+     關閉分頁／瀏覽器後下次開啟要重新登入 */
+  if(p.auth)
+    saveSavedLogin({letter:p.letter,nickname:p.nickname,
+      avatar:myLook,status:myStatus,loginAt:p.loginAt},
+      $("#rememberReg").checked);
+  else clearSavedLogin();
   enterLobby(p.nickname,{identity:p});
   syncMemberProfile(); /* 目前造型/狀態立刻綁上新身分證 */
 };
@@ -6708,52 +6812,85 @@ function commitStyleNick(){
     inp.value=randomName(inp.value.trim()); commitStyleNick(); };
 })();
 
-/* ---- 記住我：開啟網站自動登入 ----
-   用存下的通行證還原 session（過期會用 refresh token 續期），
-   再向後端確認這張身分證仍核准；失效就清掉並提示重新登入，
-   連不上網路則保留記住我、回到入口手動登入，不卡住。 */
-async function tryRememberedLogin(){
-  const saved=readRemember();
-  if(!saved||!ONLINE||entered){ endAutoLoginBoot(); return; }
+/* ---- 重新整理直達大廳：快照先畫，通行證背景驗證 ----
+   有存下的登入狀態（記住我 localStorage／同分頁
+   sessionStorage）時，首繪就是大廳：先用快照的暱稱／
+   造型／狀態畫自己與場景，聊天／在線等連線完成後補上，
+   中間不出現登入口或載入頁。背景用存下的通行證還原
+   session（過期會用 refresh token 續期），再向後端確認
+   這張身分證仍核准；成功就留在大廳連線，失效／過期才
+   清掉並回登入口提示，連不上網路則保留存下的登入、
+   回入口手動登入，不卡住。 */
+function showProvisionalHall(saved){
+  provisionalHall=true; provisionalDirty=false;
+  savedLoginStore=saved.store;
+  myIdentity={kind:"member",letter:saved.letter,pin:null,uid:null,
+    loginAt:saved.loginAt||0,auth:false};
+  applyMemberProfile({avatar:saved.avatar,status:saved.status});
+  const nick=String(saved.nickname||"大廳成員").slice(0,12)||"大廳成員";
+  me.name=nick; myName=nick;
+  $("#entryOverlay").classList.remove("show");
+  renderOnline(); refreshLabels();
+}
+/* 背景驗證失敗／逾時：這時才回登入口並提示 */
+function returnToEntry(msg){
+  provisionalHall=false; provisionalDirty=false;
+  closeStylePanel();
+  $$(".overlay.show").forEach(o=>{
+    if(o.id!=="entryOverlay") o.classList.remove("show"); });
+  hidePops(); setStatusOpen(false); setStickerOpen(false);
+  setHelpOpen(false); closeOnline();
+  cancelFollow(false); me.path=null; me.target=null; me.state="idle";
+  myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
+  me.uid=null;
+  myName=""; me.name="我";
+  myLook={...DEFAULT_LOOK}; me.look=myLook; rebuildLook(me);
+  myStatus="online"; me.status=myStatus; refreshStatusBtn();
+  renderOnline(); refreshLabels();
+  refreshEntry();
+  $("#entryOverlay").classList.add("show");
+  endHallBoot();
+  if(msg) entryNote(msg);
+}
+async function trySavedLogin(saved){
+  if(!saved||!ONLINE||entered){ endHallBoot(); return; }
   autoLoginPending=true;
-  entryNote("正在自動登入…");
-  const btn=$("#loginBtn"); setBusy(btn,true,"自動登入中…");
+  const gen=savedLoginGen;
   let cancelled=false, timedOut=false;
-  /* 逾時就先放下遮罩、露出登入口讓人手動登入，
-     不要卡在載入畫面等一個沒回應的請求 */
+  const stale=()=>cancelled||gen!==savedLoginGen;
+  /* 逾時就回登入口讓人手動登入，不要卡在大廳等一個
+     沒回應的請求（登出取消時 gen 已變，不再動畫面） */
   const timer=setTimeout(()=>{
     cancelled=true; timedOut=true;
-    if(!entered){
-      autoLoginPending=false; setBusy(btn,false);
-      endAutoLoginBoot();
-      entryNote("自動登入逾時，請手動登入。");
+    if(!entered&&gen===savedLoginGen){
+      autoLoginPending=false;
+      returnToEntry("自動登入逾時，請手動登入。");
     }
   },12000);
   const fail=(msg,clear)=>{
-    if(entered) return;
-    if(clear) clearRemember();
-    entryNote(msg);
+    if(entered||gen!==savedLoginGen) return;
+    if(clear) clearSavedLogin();
+    returnToEntry(msg);
   };
   try{
     const client=await getSbClient();
-    if(cancelled) return fail("自動登入逾時，請手動登入。",false);
+    if(stale()) return; /* 逾時已回入口／已登出，不再動畫面 */
     if(!client) return fail("自動登入失敗，請手動登入。",false);
     const {data,error}=await client.auth.setSession({
       access_token:saved.access_token||"",
       refresh_token:saved.refresh_token});
-    if(cancelled){ if(!entered&&autoLoginPending) await clearAuthSession();
-      return fail("自動登入逾時，請手動登入。",false); }
+    if(stale()) return;
     if(error||!data||!data.session){
       const bad=error&&(error.status===400||error.status===401
         ||error.status===403
         ||/refresh|invalid|expired|not.?found/i
           .test((error.code||"")+" "+(error.message||"")));
-      return fail(bad?"記住的登入已失效，請重新登入。"
+      return fail(bad?"存下的登入已失效，請重新登入。"
         :"自動登入連不上，請手動登入。",!!bad);
     }
     authSession=data.session;
     try{ client.realtime.setAuth(authSession.access_token); }catch(e){}
-    updateRememberSession(authSession);
+    updateSavedSession(authSession);
     const user=data.session.user||data.user||{};
     const metaLetter=(user.app_metadata||{}).lobby_letter;
     const mailLetter=/^member-([a-z])@example\.com$/i
@@ -6761,7 +6898,7 @@ async function tryRememberedLogin(){
     const letter=(metaLetter||(mailLetter&&mailLetter[1])||"")
       .toUpperCase();
     if(letter!==saved.letter)
-      return fail("記住的登入已失效，請重新登入。",true);
+      return fail("存下的登入已失效，請重新登入。",true);
     /* 資料優先向後端拿最新（get_my_member，見
        security-upgrade.sql）；後端還沒建這個函數時，
        先驗證核准狀態，再用本機快照進大廳 */
@@ -6769,14 +6906,14 @@ async function tryRememberedLogin(){
     try{
       const r=await rpc("get_my_member",{},true);
       if(r&&r.ok) profile=r;
-      else return fail("記住的登入已失效，請重新登入。",true);
+      else return fail("存下的登入已失效，請重新登入。",true);
     }catch(e){
       if(!rpcNotEnabled(e))
         return fail("自動登入連不上，請手動登入。",false);
       try{
         const mine=await rpc("my_member_letter",{},true);
         if(mine!==saved.letter)
-          return fail("記住的登入已失效，請重新登入。",true);
+          return fail("存下的登入已失效，請重新登入。",true);
       }catch(e2){
         if(!rpcNotEnabled(e2))
           return fail("自動登入連不上，請手動登入。",false);
@@ -6784,28 +6921,42 @@ async function tryRememberedLogin(){
       profile={nickname:saved.nickname,avatar:saved.avatar,
         status:saved.status};
     }
-    if(cancelled||entered) return;
+    if(stale()||entered) return;
     memberSystemReady=true; entryNote(""); entryClearErr();
-    applyMemberProfile(profile);
-    const nick=String(profile.nickname||saved.nickname
-      ||"大廳成員").slice(0,12);
+    /* 背景驗證期間改過暱稱／造型／狀態就保留改的，
+       沒改才套後端最新資料；畫面一直都是大廳，不跳轉 */
+    const dirty=provisionalDirty;
+    if(!dirty){
+      applyMemberProfile(profile);
+      /* 造型面板正開著就跟著後端資料重畫選項 */
+      if($("#styleOverlay").classList.contains("show")){
+        buildStylePanel();
+        const nickEl=$("#styleNick");
+        if(nickEl&&profile.nickname) nickEl.value=profile.nickname;
+      }
+    }
+    const nick=dirty?me.name
+      :String(profile.nickname||saved.nickname||"大廳成員").slice(0,12);
     enterLobby(nick,{quiet:true,identity:{kind:"member",
       letter:saved.letter,pin:null,auth:true,
       loginAt:saved.loginAt||Date.now()}});
-    updateRememberProfile(); /* 快照同步成後端最新資料 */
+    provisionalDirty=false;
+    if(entered){
+      updateSavedProfile(); /* 快照同步成最新資料 */
+      if(dirty) syncMemberProfile(); /* 期間改的存回身分證 */
+    }
   }catch(e){
-    fail("自動登入連不上，請手動登入。",false);
+    if(!stale()) fail("自動登入連不上，請手動登入。",false);
   }finally{
     clearTimeout(timer);
-    /* 成功：enterLobby 已關掉登入口，這裡放下遮罩直接是大廳，
-       同一個 JS 任務內完成、不會閃登入口；失敗：露出登入口
-       表單，entryNote 已寫好失敗／過期提示。逾時已先放下
-       遮罩並開放手動登入，這裡不再動按鈕與 pending 狀態，
-       免得干擾使用者正在進行的手動登入。 */
-    endAutoLoginBoot();
-    if(!timedOut){
-      autoLoginPending=false;
-      if(!entered) setBusy(btn,false);
+    /* 成功：大廳本來就在畫面上，拿掉 hall-boot 不會閃
+       登入口；失敗：returnToEntry 已露出登入口並寫好提示。
+       逾時已先回入口並開放手動登入，這裡不再動 pending，
+       免得干擾使用者正在進行的手動登入；登出取消（gen
+       已變）則完全不碰畫面與狀態。 */
+    if(gen===savedLoginGen){
+      endHallBoot();
+      if(!timedOut) autoLoginPending=false;
     }
   }
 }
@@ -6816,14 +6967,23 @@ refreshSoundBtn();
 messages.forEach(renderMsg);
 renderOnline();
 refreshLabels();
-/* 所有人都要用身分證登入（或申請一張），資料都在資料庫；
-   勾過記住我的人開啟就自動登入 */
-refreshEntry();
-$("#entryOverlay").classList.add("show");
-tryRememberedLogin();
-/* Build the flat scene just after first paint so the page itself loads fast;
-   entry/chat are usable immediately, the room appears a moment later. */
-setTimeout(()=>{ initScene(); refreshLabels(); },40);
+/* 所有人都要用身分證登入（或申請一張），資料都在資料庫。
+   有存下的登入狀態（記住我／同分頁）就直接呈現大廳、
+   背景驗證，不出現登入口或任何跳轉頁面；沒有才顯示
+   登入口。 */
+const savedBoot=ONLINE?readSavedLogin():null;
+if(savedBoot){
+  showProvisionalHall(savedBoot);
+  trySavedLogin(savedBoot);
+}else{
+  endHallBoot(); /* 保險：<head> 誤判也露出登入口 */
+  refreshEntry();
+  $("#entryOverlay").classList.add("show");
+}
+/* 直達大廳時場景立刻建好（快照的自己一起畫出來）；
+   登入口時維持首繪後再建，入口先可用。 */
+if(provisionalHall){ initScene(); refreshLabels(); updateLabels(); }
+else setTimeout(()=>{ initScene(); refreshLabels(); },40);
 /* small handle for manual verification of pan / zoom / support behaviour */
 window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSurface,walkTo,
   tryAttack,nearestTarget,projectiles,get atkChase(){return atkChase;},setMyStatus,
