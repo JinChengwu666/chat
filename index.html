@@ -929,6 +929,22 @@ kbd.wide{padding:0 10px}
   box-shadow:inset 0 2px 6px rgba(90,50,15,.07),inset 0 1px 0 rgba(255,255,255,.9)}
 .style-nick .nick-row input:focus{border-color:rgba(239,143,60,.8);background:rgba(255,255,255,.78)}
 .style-nick .dice-btn{width:46px;height:46px;border-radius:14px}
+
+/* ---------- entry cover: fully opaque, shown from first paint ----------
+   The login / register screen is a solid page of its own, not glass:
+   the hall, chat panel and composer underneath must never show
+   through it (hard refresh included). The overlay also carries
+   .show in the markup, so it covers the screen before any script
+   runs instead of flashing the layer below. Other overlays
+   (style / leave) keep their glass look. */
+#entryOverlay{background:radial-gradient(120% 90% at 50% 0%,#f7f4ea,#e9f0ec 55%,#dde7df);
+  backdrop-filter:none;-webkit-backdrop-filter:none}
+#entryCard{background:var(--cream);border:1px solid var(--line);
+  backdrop-filter:none;-webkit-backdrop-filter:none}
+#entryCard .field input{background:#fff}
+#entryCard .field input:focus{background:#fff}
+#entryCard .entry-tabs{background:#fdf0da;border:1px solid var(--line)}
+#entryCard .letter-box{background:#fff;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -1029,7 +1045,7 @@ kbd.wide{padding:0 10px}
 </div>
 
 <!-- entry: 聊聊身分證登入 / 申請身分證（所有人都要有身分證） -->
-<div class="overlay" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
+<div class="overlay show" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
   <div class="card" id="entryCard">
     <h1>歡迎來到<span class="hl">大廳</span> 🛋️</h1>
     <p class="sub">一間溫馨的小客廳，大家都在這裡聊天打鬧。<br>用身分證登入，或申請一張新的；暱稱、造型與狀態都存在資料庫，在家在公司登入都一樣。</p>
