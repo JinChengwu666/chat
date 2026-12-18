@@ -1092,7 +1092,6 @@ kbd.wide{padding:0 10px}
                 placeholder="••••" autocomplete="off">
               <button type="button" id="regPinRedraw" class="redraw-btn"><i data-lucide="refresh-cw"></i>換數字</button>
             </div>
-            <div class="hint">英文由系統隨機給，不喜歡按「換英文」重抽（不能自己打英文）；數字系統先隨機一組，不喜歡按「換數字」，或直接自己改數字。不要用生日、手機尾碼這種同事猜得到的。</div>
           </div>
           <div class="field">
             <label for="regNickInput">暱稱（最多 12 字，之後可改）</label>
@@ -1247,11 +1246,13 @@ kbd.wide{padding:0 10px}
      位置朝向／聊天泡泡／貼圖／表情／ZXCV 互動／抓放／
      跟隨目標、messages 表存聊天紀錄與狀態通知（最近 100 則）。
      任一空白 = 本機 demo 模式（假人物陪聊，不連任何後端）。
-   資安升級後：登入／申請先經 Edge Function「member-auth」
+   資安升級後：登入／申請只經 Edge Function「member-auth」
      驗證身分證、拿到 Auth session（通行證），聊天紀錄與
      私有即時頻道只放行已核准會員，沒登入的人拿公開金鑰
-     讀不到。函數尚未建立時自動退回舊 RPC 登入（過渡相容），
-     鎖定步驟見 assets/security-upgrade.sql 與 README.md。 */
+     讀不到；沒有通行證就進不了大廳，也沒有舊路徑可退。
+     passphraseHash 只作申請第一步的即時提示，通關密語
+     送出申請時後端會再驗一次（並計入猜錯鎖定），前端
+     預檢不作安全依據。鎖定步驟見 assets/README.md。 */
 const CONFIG = {
   passphraseHash: "d33a15f5d36029d7c0247c978465481bf0f1ab2ff0e66e9a333e4940876544c6",
   supabase: { url: "https://yogskwovfuusroplggvu.supabase.co", anonKey: "sb_publishable_xRA5hK_54psAMuk8m0j8pA_Wn_CowNs" },
@@ -1352,19 +1353,6 @@ async function getSbClient(){
     return sbClient;
   })();
   return sbClientPromise;
-}
-/* 過渡相容用：未升級（函數/SQL 還沒好）時 messages 還靠
-   anon 權限讀寫；鎖定後這個 client 什麼都讀不到。 */
-let anonClient=null;
-async function getAnonClient(){
-  if(anonClient) return anonClient;
-  const main=await getSbClient();
-  if(!main||!window.supabase) return null;
-  anonClient=window.supabase.createClient(
-    CONFIG.supabase.url,CONFIG.supabase.anonKey,
-    {auth:{persistSession:false,autoRefreshToken:false,
-      detectSessionInUrl:false,storageKey:"lobby-auth-anon"}});
-  return anonClient;
 }
 /* 把 member-auth 發的 session 裝進 client（登入通行證） */
 async function applyAuthSession(session){
@@ -6008,20 +5996,13 @@ Net=(function(){
     return div;
   }
   async function loadHistory(){
-    if(historyLoaded||!client) return;
+    /* 聊天紀錄只用通行證讀：沒有 Auth session 就不讀 */
+    if(historyLoaded||!client||!authSession) return;
     historyLoaded=true;
     try{
-      let {data,error}=await client.from("messages")
+      const {data,error}=await client.from("messages")
         .select("msg_id,client_id,name,text,kind,sticker,status,color,created_at")
         .order("created_at",{ascending:false}).limit(100);
-      if(error&&myIdentity.auth){
-        /* 過渡相容：升級 SQL 還沒跑時 authenticated 還讀不到，
-           退回 anon 讀（鎖定後 anon 也讀不到，不影響安全） */
-        const anon=await getAnonClient();
-        if(anon) ({data,error}=await anon.from("messages")
-          .select("msg_id,client_id,name,text,kind,sticker,status,color,created_at")
-          .order("created_at",{ascending:false}).limit(100));
-      }
       if(error) throw error;
       const rows=(data||[]).slice().reverse(); /* 最近 100 則 */
       if(!rows.length){
@@ -6036,42 +6017,27 @@ Net=(function(){
       if(anchor) divs.forEach(d=>msgsEl.insertBefore(d,anchor));
       msgsEl.scrollTop=msgsEl.scrollHeight;
     }catch(e){
-      connToast("聊天紀錄載入失敗，請確認 messages 表已建立","warn",5200);
+      connToast("聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
     }
   }
   async function insertMsg(m){
     if(m.msg_id) seenMsgIds.add(m.msg_id); /* 自己的回音不重複顯示 */
-    if(!client) return;
-    const base={
+    /* 訊息只用通行證寫：沒有 Auth session 就不送 */
+    if(!client||!authSession) return;
+    /* member_letter 只送給後端核對發話者身分（防冒名），
+       不顯示、查詢也不撈它；後端政策要求它等於登入者
+       自己的英文，缺了或不符都會被拒。 */
+    const row={
       msg_id:m.msg_id||null,client_id:MY_ID,name:me.name,
       text:String(m.text||"").slice(0,200),kind:m.kind||"chat",
       sticker:m.sticker||null,status:m.status||null,
-      color:myLook.outfit};
-    /* member_letter 只送給後端核對發話者身分（防冒名），
-       不顯示、查詢也不撈它；升級 SQL 還沒跑、欄位不存在
-       時退回舊格式重送一次。msg_id 唯一，重送不會變兩則。 */
-    const attempts=[{c:client,row:{...base,
-      member_letter:myIdentity.letter||null}},
-      {c:client,row:base}];
+      color:myLook.outfit,member_letter:myIdentity.letter||null};
     try{
-      let lastErr=null, done=false;
-      for(const a of attempts){
-        const {error}=await a.c.from("messages").insert(a.row);
-        if(!error){ done=true; break; }
-        lastErr=error;
-      }
-      if(!done&&myIdentity.auth){
-        /* 過渡相容：authenticated 政策還沒建立時退回 anon */
-        const anon=await getAnonClient();
-        if(anon){
-          const {error}=await anon.from("messages").insert(base);
-          if(!error) done=true; else lastErr=error;
-        }
-      }
-      if(!done) throw lastErr||new Error("insert failed");
+      const {error}=await client.from("messages").insert(row);
+      if(error) throw error;
     }catch(e){
       if(!insertWarned){ insertWarned=true;
-        connToast("訊息沒存進資料庫，請確認 messages 表與權限","warn",5200); }
+        connToast("訊息沒存進資料庫，請稍後再試；一直失敗請聯絡管理員","warn",5200); }
     }
   }
   /* ---------- position broadcast (10x/s + heartbeat) ---------- */
@@ -6103,6 +6069,12 @@ Net=(function(){
     if(!ONLINE) return null;
     if(channel&&subscribed){ trackPresence(); return client; }
     if(channel) return client; /* 連線進行中 */
+    /* 只走私有頻道：沒有通行證就不加入任何頻道 */
+    if(!myIdentity.auth||!authSession){
+      setConnectionState("failed");
+      connToast("登入通行證已失效，請登出後重新登入","err",5200);
+      return null;
+    }
     setConnectionState(navigator.onLine===false?"failed":"connecting");
     client=await getSbClient();
     if(!client){
@@ -6112,14 +6084,12 @@ Net=(function(){
     }
     BackendAdapter.client=client;
     intentionalClose=false;
-    /* 有通行證（已核准會員）走私有頻道：後端 realtime 政策
-       只放行已核准會員，沒登入的人加入不了、也廣播不了。
-       函數尚未建立的過渡期沒有通行證，維持舊公開頻道。 */
-    const priv=!!(myIdentity.auth&&authSession);
-    if(priv){ try{ client.realtime.setAuth(authSession.access_token); }
-      catch(e){} }
+    /* 私有頻道：後端 realtime 政策只放行已核准會員，
+       沒登入的人加入不了、也廣播不了。 */
+    try{ client.realtime.setAuth(authSession.access_token); }
+    catch(e){}
     channel=client.channel("lobby-room",{config:{
-      private:priv,presence:{key:MY_ID},broadcast:{self:false}}});
+      private:true,presence:{key:MY_ID},broadcast:{self:false}}});
     channel
       .on("presence",{event:"sync"},syncPresence)
       .on("broadcast",{event:"pos"},({payload})=>onPos(payload))
@@ -6151,10 +6121,10 @@ Net=(function(){
         }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
           subscribed=false; firstSync=true;
           setConnectionState("interrupted"); /* 黃燈：重連中 */
-          if(priv&&err&&/private|unauthor|permission|policy/i
+          if(err&&/private|unauthor|permission|policy/i
               .test(String(err.message||err)))
-            connToast("即時頻道被後端拒絕，請確認資安升級 SQL "
-              +"已完成、且身分證已核准","warn",6200);
+            connToast("即時頻道連不上，請稍後重新整理再試；"
+              +"一直失敗請聯絡管理員","warn",6200);
         }else if(status==="CLOSED"){
           subscribed=false;
           if(!intentionalClose) setConnectionState("failed"); /* 紅燈 */
@@ -6193,10 +6163,9 @@ Net=(function(){
    身分證 = 1 個大寫英文（全大廳唯一，只發 26 張）+ 4 個數字（就是密碼）。
    後端是 Supabase members 表 + security definer RPC（見
    assets/members-setup.sql）；pin_hash 永遠不離開後端。
-   資安升級後登入／申請先經 Edge Function「member-auth」
+   資安升級後登入／申請只經 Edge Function「member-auth」
    驗證並取得 Auth session，聊天與私有頻道只放行已核准
-   會員；函數尚未建立時退回舊 RPC（過渡相容，鎖定後舊
-   RPC 已撤權，退回會失敗並提示聯絡管理員）。
+   會員；函數暫時連不上時提示稍後重試，不退回舊路徑。
    members 未建表（RPC 404）時入口顯示「身分證系統尚未
    啟用，請聯絡管理員」，不提供其他進入方式。 */
 const RANDOM_NAMES=[
@@ -6246,10 +6215,9 @@ async function rpc(fn,args,useAuth){
   return data;
 }
 /* ---- Edge Function member-auth（資安升級）----
-   回傳函數的 JSON（ok true/false 都是正常回應）；
-   函數尚未建立／連不上／伺服器錯誤時 throw，呼叫端退回
-   舊 RPC 登入（過渡相容）。憑證錯誤不 throw，避免退回
-   舊路徑繞過函數的鎖定計數。 */
+   回傳函數的 JSON（ok true/false 都是正常回應，憑證
+   錯誤與鎖定計數都由函數判定）；連不上／逾時／伺服器
+   錯誤時 throw，呼叫端提示稍後重試，不退回舊路徑。 */
 async function memberAuth(payload){
   if(!ONLINE){ const e=new Error("offline"); e.code="OFFLINE"; throw e; }
   const ctrl=("AbortController" in window)?new AbortController():null;
@@ -6310,25 +6278,15 @@ async function checkMemberSystem(){
 /* ---- 身分證資料同步（造型/暱稱/狀態綁身分證）---- */
 let syncTimer=null, syncWarned=false;
 function syncMemberProfile(){
-  /* 記住我自動登入沒有 4 個數字：靠通行證同步即可 */
-  if(myIdentity.kind!=="member"||(!myIdentity.pin&&!myIdentity.auth))
-    return;
+  /* 只靠通行證同步：身分由後端從 JWT 判斷，不送 4 個數字 */
+  if(myIdentity.kind!=="member"||!myIdentity.auth) return;
   updateRememberProfile(); /* 本機快照跟著更新 */
   clearTimeout(syncTimer);
   syncTimer=setTimeout(async ()=>{
-    if(myIdentity.kind!=="member"||(!myIdentity.pin&&!myIdentity.auth))
-      return;
+    if(myIdentity.kind!=="member"||!myIdentity.auth) return;
     try{
-      let r=null;
-      if(myIdentity.auth){
-        /* 有通行證：身分由後端從 JWT 判斷，不送 4 個數字 */
-        try{ r=await rpc("update_my_member",{
-          p_nickname:me.name,p_avatar:myLook,p_status:myStatus},true);
-        }catch(e){ if(!rpcNotEnabled(e)||!myIdentity.pin) throw e; }
-      }
-      if(!r&&myIdentity.pin) r=await rpc("update_member",{
-        p_letter:myIdentity.letter,p_pin:myIdentity.pin,
-        p_nickname:me.name,p_avatar:myLook,p_status:myStatus});
+      const r=await rpc("update_my_member",{
+        p_nickname:me.name,p_avatar:myLook,p_status:myStatus},true);
       if(r&&r.ok) syncWarned=false;
       else throw new Error((r&&r.error)||"sync failed");
     }catch(e){
@@ -6383,12 +6341,12 @@ function refreshEntry(){
 function enterLobby(name,opts){
   const quiet=!!(opts&&opts.quiet);
   const identity=(opts&&opts.identity)||{};
-  /* 沒有身分證就進不了大廳（用戶資料一律存資料庫）；
-     記住我自動登入不帶 4 個數字，改以有效通行證為準 */
+  /* 沒有身分證與有效通行證就進不了大廳（用戶資料一律
+     存資料庫）；記住我自動登入不帶 4 個數字，以通行證為準 */
   if(identity.kind!=="member"||!/^[A-Z]$/.test(identity.letter||"")
-     ||(!/^[0-9]{4}$/.test(identity.pin||"")&&!identity.auth)){
+     ||!identity.auth||(ONLINE&&!authSession)){
     $("#entryOverlay").classList.add("show");
-    entryFail(NOT_ENABLED_MSG);
+    entryFail("登入通行證建立失敗，請重新登入；一直失敗請聯絡管理員");
     return;
   }
   myIdentity={kind:"member",letter:identity.letter,
@@ -6471,18 +6429,16 @@ $("#loginPanel").addEventListener("submit",async e=>{
   if(!m) return entryFail("身分證格式是 1 個英文＋4 個數字，例如 K4821");
   const btn=$("#loginBtn"); setBusy(btn,true,"登入中…");
   try{
-    /* 先走 member-auth 函數：驗證身分證並取得通行證。
-       函數尚未建立（過渡期）才退回舊 RPC 登入。 */
-    let r=null, authed=false;
+    /* 只走 member-auth 函數：驗證身分證並取得通行證。
+       函數暫時連不上就提示重試，不退回舊路徑。 */
+    let r=null;
     try{ r=await memberAuth({action:"login",letter:m[1],pin:m[2]}); }
-    catch(_){ r=null; }
+    catch(_){ return entryFail(
+      "登入服務暫時連不上，請稍後再按一次登入；一直連不上請聯絡管理員"); }
     if(r&&r.ok){
-      authed=await applyAuthSession(r.session);
+      const authed=await applyAuthSession(r.session);
       if(!authed) return entryFail(
         "登入通行證建立失敗，請稍後再試；一直失敗請聯絡管理員");
-    }else if(!r){
-      await clearAuthSession();
-      r=await rpc("login_member",{p_letter:m[1],p_pin:m[2]});
     }
     if(!r||!r.ok){
       if(r&&r.error==="locked")
@@ -6499,22 +6455,14 @@ $("#loginPanel").addEventListener("submit",async e=>{
     const loginAt=(r.server_time||0)*1000||Date.now();
     /* 記住我：勾了才存通行證；沒勾就清掉舊的，
        session 只留記憶體，關閉分頁要重新登入 */
-    if($("#rememberMe").checked&&authed)
+    if($("#rememberMe").checked)
       saveRemember({letter:m[1],nickname:nick,avatar:myLook,
         status:myStatus,loginAt});
-    else{
-      clearRemember();
-      if($("#rememberMe").checked&&!authed)
-        setTimeout(()=>connToast(
-          "這次登入沒有通行證，無法記住我；下次開啟要重新登入",
-          "warn",5200),600);
-    }
+    else clearRemember();
     enterLobby(nick,{identity:{
-      kind:"member",letter:m[1],pin:m[2],auth:authed,loginAt}});
+      kind:"member",letter:m[1],pin:m[2],auth:true,loginAt}});
   }catch(err){
-    if(rpcNotEnabled(err)){ memberSystemReady=false;
-      entryNote(NOT_ENABLED_MSG); entryFail(NOT_ENABLED_MSG); }
-    else entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
+    entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
   }finally{ setBusy(btn,false); }
 });
 /* ---- 申請身分證 ---- */
@@ -6580,21 +6528,18 @@ $("#registerPanel").addEventListener("submit",async e=>{
   if(!nick) return entryFail("請先取一個暱稱喔");
   const btn=$("#regBtn"); setBusy(btn,true,"申請中…");
   try{
-    /* 先走 member-auth 函數：通關密語在後端再驗一次、
-       建立身分證並取得通行證；函數尚未建立才退回舊 RPC。 */
-    let r=null, authed=false;
+    /* 只走 member-auth 函數：通關密語在後端再驗一次、
+       建立身分證並取得通行證；函數暫時連不上就提示重試，
+       不退回舊路徑。 */
+    let r=null;
     try{ r=await memberAuth({action:"register",letter:regLetter,
       pin,nickname:nick,passphrase:$("#regPassInput").value}); }
-    catch(_){ r=null; }
+    catch(_){ return entryFail(
+      "申請服務暫時連不上，請稍後再按一次申請；一直連不上請聯絡管理員"); }
     if(r&&r.ok){
-      authed=await applyAuthSession(r.session);
+      const authed=await applyAuthSession(r.session);
       if(!authed) return entryFail(
         "身分證已申請完成，但通行證建立失敗，請改用身分證登入");
-    }else if(!r){
-      await clearAuthSession();
-      r=await rpc("register_member",
-        {p_letter:regLetter,p_pin:pin,p_nickname:nick,
-         p_passphrase:$("#regPassInput").value});
     }
     if(!r||!r.ok){
       if(r&&r.error==="register_locked")
@@ -6622,7 +6567,7 @@ $("#registerPanel").addEventListener("submit",async e=>{
       return entryFail("申請沒有成功，請確認數字與暱稱再試一次");
     }
     entryClearErr();
-    pendingIdentity={kind:"member",letter:regLetter,pin,auth:authed,
+    pendingIdentity={kind:"member",letter:regLetter,pin,auth:true,
       loginAt:(r.server_time||0)*1000||Date.now(),nickname:nick};
     $("#idCardNo").textContent=regLetter+pin;
     $("#idCardNick").textContent=nick;
