@@ -10,6 +10,9 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `index.html` | 網頁本體（含場景、人物、聊天、連線程式） |
 | `assets/` 整個資料夾 | 程式庫（Supabase、圖示、音效等，全部本機打包） |
 | `supabase-setup.sql` | Supabase 建表指令（備份用，網站本身不會讀它） |
+| `assets/security-upgrade.sql` | 資安升級第 1 段 SQL（貼到 Supabase SQL Editor） |
+| `assets/security-lock.sql` | 資安升級第 2 段 SQL（測試成功後才貼，鎖定 anon） |
+| `assets/member-auth.ts` | 後端函數 member-auth（貼到 Supabase Edge Functions） |
 | `README.md` | 本說明 |
 
 ## 第一步：申請 Supabase（免費）
@@ -46,7 +49,8 @@ const CONFIG = {
 - `url`、`anonKey` 兩格都填 = 真人連線模式（只顯示真人，假人物消失）；
   任一空白 = 本機 demo 模式（假人物陪聊，不連任何後端）。
 - anon key 本來就是設計給前端公開用的，放在網頁裡沒問題；
-  資料庫權限已用 RLS 鎖成「只能讀＋新增」，網頁端刪改不了紀錄。
+  資料庫權限用 RLS 鎖定：完成資安升級後只有已核准會員能讀＋新增，
+  網頁端刪改不了別人的紀錄。
 
 ## 第三步：用現有 GitHub 開新儲存庫上線
 
@@ -68,6 +72,66 @@ const CONFIG = {
 之後要改密語或更新網頁：改好 `index.html` 後在儲存庫重新上傳覆蓋
 （或直接在 GitHub 網頁上編輯 commit），Pages 會自動更新。
 
+## 資安升級（鎖定聊天紀錄與即時頻道，全部免費）
+
+升級前：沒登入的人只要懂一點技術，拿網頁裡的公開金鑰就能繞過入口
+讀聊天紀錄、冒充發訊息、加入即時頻道。升級後：登入／申請身分證時
+後端函數驗證身分證、發一張通行證（Auth session），聊天紀錄與私有
+即時頻道只放行已核准會員；外人拿公開金鑰什麼都讀不到。
+身分證格式與登入方式不變，同事無感，不用綁卡、不用提供任何金鑰。
+
+照順序做，每一步做完網站都還能用：
+
+1. **先更新網站**（新版 `index.html` 上線）。這時後端還沒升級，
+   登入會自動用舊方式，功能照常。
+2. **貼第一段 SQL**：Supabase 後台左側 **SQL Editor** → New query →
+   把 `assets/security-upgrade.sql` 整份貼上 → **Run**。
+   這段只新增欄位與已核准會員的權限，不拿掉舊權限，跑完照常運作，
+   可重複執行、不刪資料。
+3. **關閉公開註冊**：左側 **Authentication → Sign In / Providers** →
+   找到 **User Signups** 區塊，把 **Allow new users to sign up**
+   關閉 → **Save**。（Email provider 本身保持開啟，登入還要用；
+   也不需要關 email 確認，帳號由函數建立時直接核准，不寄信。）
+4. **建立後端函數**：左側 **Edge Functions** →
+   **Deploy a new function → Via Editor** → 名稱填 `member-auth`
+   （一字不差）→ 把編輯器裡的範例全選刪掉，貼上
+   `assets/member-auth.ts` 整份 → **Deploy**。
+   部署後點進 `member-auth` 函數，在 **Details / Settings** 把
+   **Verify JWT** 關閉並 Save（登入時使用者還沒有通行證，
+   函數自己驗身分證；不關的話所有登入都會被擋）。
+   函數用的 secret key 是 Supabase 自動提供的環境變數，
+   不用自己填、不要把任何金鑰貼給任何人。
+5. **測試**：回網站重新整理，用身分證登入（或申請一張新的），
+   確認能進大廳、看得到聊天紀錄、能發訊息、在線名單正常。
+   這一步成功，代表通行證流程通了；不成功先不要做下一步，
+   把畫面訊息告訴管理員（舊方式還在，不會被鎖在外面）。
+6. **貼第二段 SQL 鎖定**：SQL Editor 開 New query，貼上
+   `assets/security-lock.sql` 整份 → **Run**。
+   這段拿掉沒登入者讀寫聊天、直接呼叫登入／申請函數的權限。
+7. **關閉公開頻道**：左側 **Realtime → Settings**，把
+   **Allow public access to channels** 關閉 → Save。
+   關閉當下所有連線會斷一次，大家重新整理登入即可；
+   之後即時頻道只放行已核准會員。
+8. **最後驗證**：重新整理網站登入一次，聊天與在線名單正常，
+   就完成了。之後沒登入的人讀不到聊天紀錄、不能冒充發訊息、
+   不能加入頻道冒充在線。
+
+注意事項：
+
+- 順序不要顛倒：先測試成功（第 5 步）再鎖定（第 6、7 步）。
+- 鎖定後不要重跑 `supabase-setup.sql` / `members-setup.sql`，
+  那會把舊權限加回來（等於解鎖）。換通關密語需要重跑
+  `members-setup.sql` 時，跑完務必再重跑 `security-upgrade.sql`
+  與 `security-lock.sql`。
+- 萬一鎖定後進不去：重跑 `supabase-setup.sql` 與
+  `members-setup.sql` 可暫時復原舊權限，修好函數後再重跑
+  升級兩段 SQL 重新鎖定，並確認 Realtime 公開頻道開關狀態。
+- 4 個數字連續猜錯 5 次鎖 10 分鐘（後端計數）；申請時通關密語
+  連續猜錯 10 次鎖 10 分鐘。Auth 帳號密碼由後端用專案 secret
+  衍生，外人無法繞過函數直接登入 Auth 猜數字。
+- 已核准會員之間仍是互相信任的小圈子：政策會核對發話者英文
+  防冒名，但同事本人能看到全部聊天紀錄，這是聊天室本來的設計。
+
 ## 上線後自我測試（2 分鐘）
 
 1. 用兩個不同的瀏覽器（或一個正常視窗＋一個無痕視窗）開網址。
@@ -81,9 +145,10 @@ const CONFIG = {
 
 - **免費方案久未使用會暫停**：Supabase 免費專案閒置約一週會自動暫停，
   到 Supabase 後台按 **Restore** 即可恢復，資料不會不見。
-- **通關密語是前端門檻，不是帳號系統**：知道網址的人理論上能繞過密語
-  直接讀寫聊天紀錄（anon key 是公開的）。只把網址給朋友，
-  不要在裡面聊敏感內容；想換密語就改 `CONFIG.passphraseHash` 重新上傳。
+- **通關密語＋身分證是帳號系統**：完成上面「資安升級」後，
+  沒登入的人拿公開金鑰也讀不到聊天紀錄。升級完成前仍是前端門檻，
+  網址只給朋友、不要聊敏感內容。想換密語：改 `CONFIG.passphraseHash`、
+  同步改 `members-setup.sql` 的 `v_pass_hash` 重跑，再重跑升級兩段 SQL。
 - **清理聊天紀錄**：登入 Supabase 後台 → Table Editor → `messages` 表，
   可以直接看／刪紀錄。
 - 暱稱、造型、狀態會記在各自的瀏覽器裡，下次進來按「快速回大廳」即可。
