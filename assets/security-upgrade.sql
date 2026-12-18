@@ -205,6 +205,56 @@ create policy "approved members can send lobby"
     and public.is_approved_member()
   );
 
+-- ------------------------------------------------------------
+-- get_my_member：記住我自動登入時，用通行證拿回自己的
+-- 暱稱／造型／狀態（不回傳英文以外的身分資料，英文只給
+-- 本人前端顯示在個人資料卡，不公開給其他人）。
+-- ------------------------------------------------------------
+create or replace function public.get_my_member()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  r public.members%rowtype;
+begin
+  select * into r from public.members
+   where auth_uid = auth.uid() and approved;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_approved');
+  end if;
+  return jsonb_build_object(
+    'ok', true, 'letter', r.letter, 'nickname', r.nickname,
+    'avatar', r.avatar, 'status', r.status,
+    'server_time', extract(epoch from now()));
+end;
+$$;
+
+revoke execute on function public.get_my_member()
+  from public, anon;
+grant execute on function public.get_my_member()
+  to authenticated;
+
+-- ------------------------------------------------------------
+-- 英文不公開：即時推播 messages 時不帶 member_letter 欄位，
+-- 其他人從即時訊息也拿不到發話者的英文（後端核對照常）。
+-- ------------------------------------------------------------
+do $$
+begin
+  if exists (
+    select 1 from pg_publication_tables
+     where pubname = 'supabase_realtime'
+       and schemaname = 'public' and tablename = 'messages'
+  ) then
+    alter publication supabase_realtime drop table public.messages;
+  end if;
+  alter publication supabase_realtime add table public.messages
+    (msg_id, client_id, name, text, kind, sticker, status,
+     color, created_at);
+end $$;
+
 -- ============================================================
 -- 跑完這一段後，照 README 做：
 -- 1. Authentication → Sign In / Providers → User Signups：
