@@ -929,22 +929,6 @@ kbd.wide{padding:0 10px}
   box-shadow:inset 0 2px 6px rgba(90,50,15,.07),inset 0 1px 0 rgba(255,255,255,.9)}
 .style-nick .nick-row input:focus{border-color:rgba(239,143,60,.8);background:rgba(255,255,255,.78)}
 .style-nick .dice-btn{width:46px;height:46px;border-radius:14px}
-
-/* ---------- entry cover: fully opaque, shown from first paint ----------
-   The login / register screen is a solid page of its own, not glass:
-   the hall, chat panel and composer underneath must never show
-   through it (hard refresh included). The overlay also carries
-   .show in the markup, so it covers the screen before any script
-   runs instead of flashing the layer below. Other overlays
-   (style / leave) keep their glass look. */
-#entryOverlay{background:radial-gradient(120% 90% at 50% 0%,#f7f4ea,#e9f0ec 55%,#dde7df);
-  backdrop-filter:none;-webkit-backdrop-filter:none}
-#entryCard{background:var(--cream);border:1px solid var(--line);
-  backdrop-filter:none;-webkit-backdrop-filter:none}
-#entryCard .field input{background:#fff}
-#entryCard .field input:focus{background:#fff}
-#entryCard .entry-tabs{background:#fdf0da;border:1px solid var(--line)}
-#entryCard .letter-box{background:#fff;border:1px solid var(--line)}
 </style>
 </head>
 <body>
