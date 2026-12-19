@@ -34,7 +34,7 @@ function createPersonalRoomState(ownerUid){
     spawn:{x:0.25,z:2.95},
     rug:{x:0.1,z:0.15,w:5.7,d:4.9},
     items:[
-      {id:"bed",kind:"bed",svg:"img-bed",x:-5.35,z:-3.55,w:2.3,d:3.9,h:0.78,depth:-8.9,rot:0,
+      {id:"bed",kind:"bed",svg:"img-bed",x:-5.35,z:-3.55,w:2.3,d:3.9,h:0.78,depth:-8.9,rot:0,baseRot:0,
        material:"wood",color:"#c98a4b",
        colors:{blanket:"#8fc7a8",throw:"#f49a4e",pillow:"#fffaf0",pillow2:"#f8c9d4"},
        surfaces:[{name:"床",h:0.78}]},
@@ -102,7 +102,7 @@ function buildRoomScene(state){
        衍生：rot 四方向旋轉時中心偏移與長寬互換自動處理 */
     surfaces.push(...itemSurfaces(item));
     solids.push(...itemSolids(item));
-    furniture.push({d:itemDepth(item),
+    furniture.push({d:itemDepth(item),rect:itemRect(item),h:item.h,
       f:()=>{ if(!drawFurnitureSVG(item)) ROOM_DRAWERS[item.kind](item); }});
   });
   return {surfaces,solids,furniture,dims:PERSONAL_ROOM};
@@ -818,6 +818,8 @@ function onRemoteRoomChange(c){
 $("#roomBtn").onclick=()=>{
   if(!inHall()) return;
   ac();
+  /* 擺放模式中切換房間：先取消擺放（不保存），避免快照套錯房間 */
+  if(typeof placeMode!=="undefined"&&placeMode) exitPlaceMode(false);
   if(inPersonalRoom()) exitPersonalRoom();
   else enterPersonalRoom();
 };

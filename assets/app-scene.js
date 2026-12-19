@@ -96,6 +96,37 @@ function rotOffset(dx,dz,rot){
 }
 function rotSize(w,d,rot){ return ((rot||0)%2)?[d,w]:[w,d]; }
 function itemDepth(item){ return item.depth!==undefined?item.depth:item.x+item.z; }
+/* 家具佔地矩形（世界座標）：有 w/d 直接用（rot 奇數長寬互換）；
+   盆栽／坐墩／落地燈沒有 w/d，改用支撐面／實體的最大半徑。
+   人物與家具的前後遮擋用這個矩形判，不用中心點——長形家具
+   （床、沙發、書桌）若只比中心 x+z，站在床頭旁邊的人深度比
+   床中心小，會被整張床圖蓋住只剩腳（2026-12-19 使用者截圖）。 */
+function itemRect(item){
+  if(item.w&&item.d){
+    const [w,d]=rotSize(item.w,item.d,item.rot);
+    return {x0:item.x-w/2,x1:item.x+w/2,z0:item.z-d/2,z1:item.z+d/2};
+  }
+  let r=.4;
+  (item.surfaces||[]).concat(item.extraSolids||[]).forEach(sf=>{
+    if(sf.r) r=Math.max(r,sf.r);
+    if(sf.w) r=Math.max(r,sf.w/2);
+    if(sf.d) r=Math.max(r,sf.d/2);
+  });
+  return {x0:item.x-r,x1:item.x+r,z0:item.z-r,z1:item.z+r};
+}
+/* 人物 vs 家具誰在前：拿人物位置對佔地矩形的「最近點」比深度。
+   站在家具東邊（x 超過右緣）或南邊（z 超過前緣）＝在家具前面，
+   不管站在長邊的哪一段；站在西／北邊＝在後面被遮；斜角落用
+   最近角落的 x+z 分界。人站在家具上（被抓上去）或飛越家具
+   高度時永遠畫在家具前面。回傳 >0 表示人物在前（後畫）。 */
+function charVsFurniture(c,f){
+  if(f.h!==undefined&&c.pos.y>f.h+.02) return 1;
+  const r=f.rect;
+  const near=clamp(c.pos.x,r.x0,r.x1)+clamp(c.pos.z,r.z0,r.z1);
+  const diff=(c.pos.x+c.pos.z)-near;
+  if(Math.abs(diff)<.0001) return 1; /* 站在佔地內（家具上） */
+  return diff>0?1:-1;
+}
 function itemSurfaces(item){
   return (item.surfaces||[]).map(sf=>{
     const [dx,dz]=rotOffset(sf.dx||0,sf.dz||0,item.rot);
@@ -173,13 +204,13 @@ const HALL_ITEMS=[
   {id:"record-cabinet",kind:"recordCabinet",svg:"record-cabinet",x:-4.6,z:-8.13,w:1.9,d:.75,h:.82,rot:0,
    material:"wood",color:"#d29a58",
    surfaces:[{name:"唱片櫃",h:.82}]},
-  {id:"sofa-main",kind:"sofa",svg:"img-sofa",x:2.8,z:-7.68,w:3.95,d:1.3,h:1.42,rot:2,
+  {id:"sofa-main",kind:"sofa",svg:"img-sofa",x:2.8,z:-7.68,w:3.95,d:1.3,h:1.42,rot:2,baseRot:2,baseFlip:true,
    material:"fabric",colors:{body:"#71b886",cushion:"#a2d8ae"},
    pillows:["#fff3d6","#f79c42"],withBook:true,surfaces:sofaSpecs(3.95)},
   {id:"armchair-reading",kind:"armchair",svg:"armchair-lavender",x:-6.65,z:-0.2,w:1.17,d:1.44,h:1.3,rot:0,
    material:"fabric",colors:{body:"#8fbf97",cushion:"#b7dcbc",back:"#cde9d0"},
    feet:"wood",surfaces:armchairSpecs()},
-  {id:"coffee-main",kind:"coffeeTable",svg:"img-table",x:2.8,z:-5.95,w:2.35,d:1.1,h:.64,rot:0,
+  {id:"coffee-main",kind:"coffeeTable",svg:"img-table",x:2.8,z:-5.95,w:2.35,d:1.1,h:.64,rot:0,baseRot:0,
    variant:"wood",phase:.71,surfaces:[{name:"茶几",h:.64}]},
   {id:"tv-console",kind:"tvConsole",svg:"tv-console",x:-8.13,z:4.7,w:.7,d:2.9,h:.6,rot:0,
    material:"wood",color:"#c98a4b",
@@ -201,10 +232,10 @@ const HALL_ITEMS=[
   {id:"low-shelf",kind:"lowShelf",svg:"low-shelf",x:6.55,z:-8.13,w:2.2,d:.75,h:1.18,rot:0,
    material:"wood",color:"#d29a58",
    surfaces:[{name:"矮書架",h:1.18}]},
-  {id:"armchair-pair-a",kind:"armchair",svg:"img-chair",x:3.45,z:2.35,w:1.17,d:1.44,h:1.3,rot:0,
+  {id:"armchair-pair-a",kind:"armchair",svg:"img-chair",x:3.45,z:2.35,w:1.17,d:1.44,h:1.3,rot:0,baseRot:0,
    material:"fabric",colors:{body:"#f49a4e",cushion:"#ffb37a",back:"#ffc493"},
    surfaces:armchairSpecs()},
-  {id:"armchair-pair-b",kind:"armchair",svg:"img-chair",x:6.65,z:2.35,w:1.17,d:1.44,h:1.3,rot:2,
+  {id:"armchair-pair-b",kind:"armchair",svg:"img-chair",x:6.65,z:2.35,w:1.17,d:1.44,h:1.3,rot:2,baseRot:2,baseFlip:true,
    material:"fabric",colors:{body:"#f29a3e",cushion:"#ffb35c",back:"#ffc987"},
    feet:"wood",armTop:"#c99a63",surfaces:armchairSpecs()},
   {id:"round-table",kind:"roundTable",svg:"round-table-glass",x:5.05,z:2.35,w:1.16,d:1.16,h:.62,rot:0,
@@ -1773,7 +1804,7 @@ const HALL_DRAWERS={
    圖裡、每件 80–100KB，單張素材以水平鏡像涵蓋相對方向，
    隱形立體方塊（佔地／碰撞／支撐）與 SVG 版共用不變。素材
    還沒載入或載入失敗時，退回上面的向量畫法，畫面永遠完整。 */
-const FURN_SVG_META={"armchair-lavender-r0":{"src":"assets/furniture/armchair-lavender-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r0":{"src":"assets/furniture/armchair-pink-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r0":{"src":"assets/furniture/armchair-mustard-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r0":{"src":"assets/furniture/reading-chair-r0.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r0":{"src":"assets/furniture/sofa-blue-r0.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r0":{"src":"assets/furniture/sofa-pink-r0.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r0":{"src":"assets/furniture/coffee-wood-r0.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r0":{"src":"assets/furniture/coffee-glass-r0.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r0":{"src":"assets/furniture/long-table-r0.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r0":{"src":"assets/furniture/bed-r0.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r0":{"src":"assets/furniture/desk-r0.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r0":{"src":"assets/furniture/desk-chair-r0.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"armchair-lavender-r2":{"src":"assets/furniture/armchair-lavender-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r2":{"src":"assets/furniture/armchair-pink-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r2":{"src":"assets/furniture/armchair-mustard-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r2":{"src":"assets/furniture/reading-chair-r2.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r2":{"src":"assets/furniture/sofa-blue-r2.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r2":{"src":"assets/furniture/sofa-pink-r2.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r2":{"src":"assets/furniture/coffee-wood-r2.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r2":{"src":"assets/furniture/coffee-glass-r2.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r2":{"src":"assets/furniture/long-table-r2.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r2":{"src":"assets/furniture/bed-r2.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r2":{"src":"assets/furniture/desk-r2.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r2":{"src":"assets/furniture/desk-chair-r2.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"bookshelf":{"src":"assets/furniture/bookshelf.svg","w":3.817,"h":6.09,"ax":1.909,"ay":4.895},"room-bookshelf":{"src":"assets/furniture/room-bookshelf.svg","w":3.384,"h":5.44,"ax":1.692,"ay":4.37},"record-cabinet":{"src":"assets/furniture/record-cabinet.svg","w":2.735,"h":3.115,"ax":1.367,"ay":2.232},"tv-console":{"src":"assets/furniture/tv-console.svg","w":3.558,"h":3.59,"ax":1.779,"ay":2.47},"side-stool":{"src":"assets/furniture/side-stool.svg","w":2.033,"h":2.66,"ax":1.017,"ay":1.98},"side-table-glass":{"src":"assets/furniture/side-table-glass.svg","w":2.311,"h":2.64,"ax":1.155,"ay":1.88},"round-table-glass":{"src":"assets/furniture/round-table-glass.svg","w":2.796,"h":2.9,"ax":1.398,"ay":2.0},"low-shelf":{"src":"assets/furniture/low-shelf.svg","w":2.995,"h":3.665,"ax":1.497,"ay":2.708},"nightstand":{"src":"assets/furniture/nightstand.svg","w":1.912,"h":2.94,"ax":0.956,"ay":2.295},"dresser":{"src":"assets/furniture/dresser.svg","w":3.558,"h":4.49,"ax":1.779,"ay":3.37},"stool-pink":{"src":"assets/furniture/stool-pink.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-blue":{"src":"assets/furniture/stool-blue.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-mustard":{"src":"assets/furniture/stool-mustard.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-sage":{"src":"assets/furniture/stool-sage.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-lavender":{"src":"assets/furniture/stool-lavender.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"pouf-pink":{"src":"assets/furniture/pouf-pink.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-blue":{"src":"assets/furniture/pouf-blue.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-lavender":{"src":"assets/furniture/pouf-lavender.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-mustard":{"src":"assets/furniture/pouf-mustard.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"plant-pink":{"src":"assets/furniture/plant-pink.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-blue":{"src":"assets/furniture/plant-blue.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-lavender":{"src":"assets/furniture/plant-lavender.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"floor-lamp":{"src":"assets/furniture/floor-lamp.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27},"floor-lamp-pink":{"src":"assets/furniture/floor-lamp-pink.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27},"img-sofa":{"src":"assets/furniture/img-sofa.webp","w":4.9,"h":4.255,"ax":2.45,"ay":3.36},"img-table":{"src":"assets/furniture/img-table.webp","w":3.35,"h":2.702,"ax":1.675,"ay":2.11},"img-chair":{"src":"assets/furniture/img-chair.webp","w":2.5,"h":2.622,"ax":1.25,"ay":2.1},"img-bed":{"src":"assets/furniture/img-bed.webp","w":5.6,"h":5.128,"ax":2.8,"ay":4.28}};
+const FURN_SVG_META={"armchair-lavender-r0":{"src":"assets/furniture/armchair-lavender-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r0":{"src":"assets/furniture/armchair-pink-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r0":{"src":"assets/furniture/armchair-mustard-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r0":{"src":"assets/furniture/reading-chair-r0.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r0":{"src":"assets/furniture/sofa-blue-r0.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r0":{"src":"assets/furniture/sofa-pink-r0.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r0":{"src":"assets/furniture/coffee-wood-r0.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r0":{"src":"assets/furniture/coffee-glass-r0.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r0":{"src":"assets/furniture/long-table-r0.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r0":{"src":"assets/furniture/bed-r0.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r0":{"src":"assets/furniture/desk-r0.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r0":{"src":"assets/furniture/desk-chair-r0.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"armchair-lavender-r2":{"src":"assets/furniture/armchair-lavender-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r2":{"src":"assets/furniture/armchair-pink-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r2":{"src":"assets/furniture/armchair-mustard-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r2":{"src":"assets/furniture/reading-chair-r2.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r2":{"src":"assets/furniture/sofa-blue-r2.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r2":{"src":"assets/furniture/sofa-pink-r2.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r2":{"src":"assets/furniture/coffee-wood-r2.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r2":{"src":"assets/furniture/coffee-glass-r2.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r2":{"src":"assets/furniture/long-table-r2.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r2":{"src":"assets/furniture/bed-r2.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r2":{"src":"assets/furniture/desk-r2.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r2":{"src":"assets/furniture/desk-chair-r2.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"bookshelf":{"src":"assets/furniture/bookshelf.svg","w":3.817,"h":6.09,"ax":1.909,"ay":4.895},"room-bookshelf":{"src":"assets/furniture/room-bookshelf.svg","w":3.384,"h":5.44,"ax":1.692,"ay":4.37},"record-cabinet":{"src":"assets/furniture/record-cabinet.svg","w":2.735,"h":3.115,"ax":1.367,"ay":2.232},"tv-console":{"src":"assets/furniture/tv-console.svg","w":3.558,"h":3.59,"ax":1.779,"ay":2.47},"side-stool":{"src":"assets/furniture/side-stool.svg","w":2.033,"h":2.66,"ax":1.017,"ay":1.98},"side-table-glass":{"src":"assets/furniture/side-table-glass.svg","w":2.311,"h":2.64,"ax":1.155,"ay":1.88},"round-table-glass":{"src":"assets/furniture/round-table-glass.svg","w":2.796,"h":2.9,"ax":1.398,"ay":2.0},"low-shelf":{"src":"assets/furniture/low-shelf.svg","w":2.995,"h":3.665,"ax":1.497,"ay":2.708},"nightstand":{"src":"assets/furniture/nightstand.svg","w":1.912,"h":2.94,"ax":0.956,"ay":2.295},"dresser":{"src":"assets/furniture/dresser.svg","w":3.558,"h":4.49,"ax":1.779,"ay":3.37},"stool-pink":{"src":"assets/furniture/stool-pink.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-blue":{"src":"assets/furniture/stool-blue.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-mustard":{"src":"assets/furniture/stool-mustard.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-sage":{"src":"assets/furniture/stool-sage.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-lavender":{"src":"assets/furniture/stool-lavender.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"pouf-pink":{"src":"assets/furniture/pouf-pink.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-blue":{"src":"assets/furniture/pouf-blue.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-lavender":{"src":"assets/furniture/pouf-lavender.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-mustard":{"src":"assets/furniture/pouf-mustard.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"plant-pink":{"src":"assets/furniture/plant-pink.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-blue":{"src":"assets/furniture/plant-blue.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-lavender":{"src":"assets/furniture/plant-lavender.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"floor-lamp":{"src":"assets/furniture/floor-lamp.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27},"floor-lamp-pink":{"src":"assets/furniture/floor-lamp-pink.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27},"img-sofa":{"src":"assets/furniture/img-sofa.webp","w":4.9,"h":4.255,"ax":2.45,"ay":3.36},"img-table":{"src":"assets/furniture/img-table.webp","w":3.35,"h":2.702,"ax":1.675,"ay":2.11},"img-chair":{"src":"assets/furniture/img-chair.webp","w":2.5,"h":2.622,"ax":1.25,"ay":2.1},"img-bed":{"src":"assets/furniture/img-bed.webp","w":5.6,"h":5.128,"ax":2.8,"ay":4.28},"img-sofa-r2":{"src":"assets/furniture/img-sofa-r2.webp","w":4.9,"h":3.973,"ax":2.45,"ay":3.139},"img-table-r2":{"src":"assets/furniture/img-table-r2.webp","w":3.35,"h":2.609,"ax":1.675,"ay":2.038},"img-chair-r2":{"src":"assets/furniture/img-chair-r2.webp","w":2.5,"h":2.503,"ax":1.25,"ay":2.005},"img-bed-r2":{"src":"assets/furniture/img-bed-r2.webp","w":5.6,"h":4.894,"ax":2.8,"ay":4.086}};
 /* img-* 圖片素材：優先用 app-furniture-img.js 內嵌的 data URI */
 if(window.FURN_IMG_DATA) Object.keys(window.FURN_IMG_DATA).forEach(k=>{
   if(FURN_SVG_META[k]) FURN_SVG_META[k].src=window.FURN_IMG_DATA[k];
@@ -1782,12 +1813,21 @@ const FURN_SVG_IMGS={};
 Object.keys(FURN_SVG_META).forEach(k=>{
   const img=new Image();
   const _src=FURN_SVG_META[k].src;
-  img.src=_src.indexOf("data:")===0?_src:_src+"?v=20261219s12";
+  img.src=_src.indexOf("data:")===0?_src:_src+"?v=20261219s13";
   FURN_SVG_IMGS[k]=img;
 });
 function furnitureSvgKey(item){
   if(!item.svg) return null;
   const rot=((item.rot||0)%4+4)%4;
+  /* 圖片家具四方向：以 baseRot（原始擺放方向）為基準，
+     轉 0° 正面、90° 正面鏡像、180° 背面素材（img-*-r2）、
+     270° 背面鏡像；佔地長寬在奇數方向由 rotSize 互換，
+     與鏡像後的長軸方向一致。 */
+  if(item.svg.indexOf("img-")===0&&FURN_SVG_META[item.svg+"-r2"]){
+    const view=((rot-(item.baseRot||0))%4+4)%4;
+    const flip=!!item.baseFlip!==(view%2===1);
+    return {key:view<2?item.svg:item.svg+"-r2",flip};
+  }
   if(FURN_SVG_META[item.svg+"-r"+rot]) return {key:item.svg+"-r"+rot,flip:false};
   if(rot%2&&FURN_SVG_META[item.svg+"-r"+(rot-1)])
     return {key:item.svg+"-r"+(rot-1),flip:true};   /* 奇數方向翻轉共用 */
@@ -1826,7 +1866,7 @@ function drawFurnitureSVG(item){
   }
   return true;
 }
-const FURNITURE=HALL_ITEMS.map(it=>({d:itemDepth(it),
+const FURNITURE=HALL_ITEMS.map(it=>({d:itemDepth(it),rect:itemRect(it),h:it.h,
   f:()=>{ if(!drawFurnitureSVG(it)) HALL_DRAWERS[it.kind](it); }}));
 /* ---------- characters: simple front-facing little people ---------- */
 const PANTS={me:"#33415e",npc1:"#7a4a63",npc2:"#3c4a3a",npc3:"#4a3a6b",npc4:"#5a4632"};
@@ -2945,14 +2985,19 @@ function drawScene(){
   }else{
     drawBackground(); drawWalls(); drawPlatformAndFloor();
   }
-  const items=FURNITURE.map(f=>({d:f.d,f:f.f}));
+  const items=FURNITURE.map(f=>({d:f.d,rect:f.rect,h:f.h,f:f.f}));
   chars.filter(charVisibleInScene).forEach(c=>{
-    const sup=supportAt(c.pos.x,c.pos.z);
-    const d=(sup.h>0&&c.pos.y>=sup.h-.05)?Math.max(c.pos.x+c.pos.z,sup.depth)+.03
-                                         :c.pos.x+c.pos.z+.02;
-    items.push({d,f:()=>drawChar(c)});
+    items.push({d:c.pos.x+c.pos.z+.02,char:c,f:()=>drawChar(c)});
   });
-  items.sort((a,b)=>a.d-b.d).forEach(it=>it.f());
+  /* 前後排序：家具之間比中心深度；人物對家具改比佔地矩形最近點
+     （charVsFurniture），站在長形家具旁邊不會被整件蓋住；
+     人物之間比腳下深度。擺放模式的半透明預覽最後疊上。 */
+  items.sort((a,b)=>{
+    if(a.char&&b.rect) return charVsFurniture(a.char,b);
+    if(b.char&&a.rect) return -charVsFurniture(b.char,a);
+    return a.d-b.d;
+  }).forEach(it=>it.f());
+  if(typeof drawPlacementPreview==="function") drawPlacementPreview();
   /* poop in flight: floor shadow, motion trail, spinning swirl */
   projectiles.forEach(pr=>{
     const p=clamp(pr.t/pr.dur,0,1), pos=projectilePos(pr,p);
