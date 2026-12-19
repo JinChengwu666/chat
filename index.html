@@ -1295,6 +1295,42 @@ html.hall-boot #entryOverlay{display:none!important}
 #floatHelpOverlay .card h2{margin:0 0 10px;font-size:22px;font-weight:900}
 #floatHelpOverlay .card p{color:var(--ink2);font-weight:700;
   font-size:14.5px;line-height:1.7;margin:0 0 18px}
+/* 通知教學談話視窗：第一次未設定（先說明再請求權限）與
+   權限被拒（照步驟去網站設定改允許）共用同一張卡，
+   內容由 JS 切換。關閉視窗不退出最小化，維持標題
+   未讀＋音效提醒。 */
+#notifyHelpOverlay{z-index:95}
+#notifyHelpOverlay .card{width:min(440px,94vw)}
+#notifyHelpOverlay .card h2{margin:0;font-size:22px;font-weight:900;
+  display:flex;gap:9px;align-items:center}
+#notifyHelpIntro{color:var(--ink2);font-weight:700;font-size:14.5px;
+  line-height:1.7;margin:10px 0 16px}
+#notifyHelpIntro b{color:var(--ink)}
+.notify-steps{list-style:none;margin:0 0 16px;padding:0;
+  display:flex;flex-direction:column;gap:10px;counter-reset:notify-step}
+.notify-steps li{display:flex;gap:12px;align-items:flex-start;
+  background:rgba(255,255,255,.62);border:1px solid var(--line);
+  border-radius:18px;padding:12px 14px;font-size:14.5px;
+  font-weight:700;line-height:1.6;color:var(--ink)}
+.notify-steps li::before{counter-increment:notify-step;
+  content:counter(notify-step);flex:none;width:28px;height:28px;
+  border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(180deg,#ffa04d,var(--orange));
+  color:#fff;font-size:15px;font-weight:900;
+  box-shadow:0 3px 0 var(--orange-d)}
+.notify-steps b{color:var(--orange-d)}
+.notify-once{background:#e7f3dd;border:1px solid #bcd9a8;
+  border-radius:18px;padding:13px 16px;margin:0 0 12px;
+  font-size:15px;font-weight:900;color:#3d6628;line-height:1.6}
+.notify-once small{display:block;margin-top:3px;font-size:13px;
+  font-weight:700;color:#5c7a4a;line-height:1.65}
+.notify-fallback{color:var(--ink2);font-weight:700;font-size:13.5px;
+  line-height:1.7;margin:0 0 18px}
+#notifyHelpStatus{display:none;background:#ffe1d6;color:#a03d1c;
+  font-weight:900;font-size:13.5px;line-height:1.6;
+  border-radius:14px;padding:10px 14px;margin:0 0 14px}
+#notifyHelpStatus.show{display:block}
+#notifyHelpPrimary:disabled{opacity:.55;cursor:wait}
 /* 最小化＝系統通知模式（不用子母畫面）：聊天面板收起、
    最小化鈕亮起可再按取消、標題顯示未讀數；通知模式內
    不提供浮動入口，兩者只能各自從大廳進入。 */
@@ -1810,6 +1846,29 @@ body.float-mode .composer #chatInput{padding-right:13px}
     <p id="floatHelpText">這個瀏覽器不支援子母畫面浮動。請用桌面版 Chrome 或 Edge 開大廳，再按「浮動」，大廳就會變成永遠置頂的小視窗，切分頁、切程式都還在。</p>
     <button type="button" class="bigbtn" id="floatPopupBtn">改用一般小視窗開啟</button>
     <button type="button" class="ghostbtn" id="floatHelpClose">知道了</button>
+  </div>
+</div>
+
+<!-- 通知教學談話視窗：按「最小化」時通知權限第一次未設定
+     （先說明、再由按鈕請求）或已被封鎖（照步驟去網站設定
+     改允許）才跳出；已允許直接進最小化、不跳。視窗可關閉
+     （✕／點外面／Esc／下方次要按鈕），關閉後維持最小化的
+     標題未讀＋音效提醒，不退出。內容兩種版本由 JS 切換。 -->
+<div class="overlay" id="notifyHelpOverlay" role="dialog" aria-modal="true"
+  aria-labelledby="notifyHelpTitle">
+  <div class="card">
+    <div class="modal-head">
+      <h2 id="notifyHelpTitle"><i data-lucide="bell-ring"></i><span id="notifyHelpTitleTxt">第一次開啟系統通知</span></h2>
+      <button type="button" class="xbtn" data-close="notifyHelpOverlay" aria-label="關閉"><i data-lucide="x"></i></button>
+    </div>
+    <p id="notifyHelpIntro"></p>
+    <ol class="notify-steps" id="notifyHelpSteps"></ol>
+    <p class="notify-once">只要設定一次，永久可用
+      <small>設定好之後，重新整理、重新登入、換身分登入都不用再設定；只有換電腦或換瀏覽器時，才需要再設定一次。</small></p>
+    <p class="notify-fallback">還沒設定好也沒關係：最小化已經開啟，先用分頁標題的未讀數＋音效提醒你。關閉這個視窗，就會繼續用這個方式。</p>
+    <p id="notifyHelpStatus" role="alert"></p>
+    <button type="button" class="bigbtn" id="notifyHelpPrimary"></button>
+    <button type="button" class="ghostbtn" data-close="notifyHelpOverlay">先用標題未讀＋音效就好</button>
   </div>
 </div>
 
@@ -6196,15 +6255,19 @@ const msgsEl=$("#msgs");
    leaving the hall) clears it. */
 let unreadCount=0, unreadBumpTimer=0;
 /* ================= 最小化＝系統通知模式 =================
-   不用子母畫面：按「最小化」請求 Notification 權限
-   （已允許直接進），聊天面板收起、最小化鈕亮起可再按
-   取消、分頁標題顯示未讀數；他人新訊息／貼圖／狀態
-   跳系統通知（暱稱＋內容），點通知聚焦回大廳、退出
-   通知模式並開聊天。自己的訊息不通知，歷史載入不
-   通知。權限被拒（或瀏覽器不支援）時提示並退回標題
-   未讀＋音效，模式照常運作。通知模式內不提供浮動
-   入口（CSS 藏浮動鈕＋JS 守衛），浮動 PiP 內也沒有
-   最小化鈕——兩者只能各自從大廳進入、回大廳再選。 */
+   不用子母畫面：按「最小化」先進模式（聊天面板收起、
+   最小化鈕亮起可再按取消、分頁標題顯示未讀數），
+   他人新訊息／貼圖／狀態跳系統通知（暱稱＋內容），
+   點通知聚焦回大廳、退出通知模式並開聊天。自己的
+   訊息不通知，歷史載入不通知。通知權限已允許直接
+   用；第一次未設定先跳教學談話視窗說明、按按鈕才
+   請求權限；已被封鎖跳教學視窗教去網站設定改允許
+   （註明只要設定一次永久可用）。教學視窗可關閉，
+   關閉後維持標題未讀＋音效，模式照常運作；瀏覽器
+   不支援通知同樣退回標題未讀＋音效。通知模式內不
+   提供浮動入口（CSS 藏浮動鈕＋JS 守衛），浮動 PiP
+   內也沒有最小化鈕——兩者只能各自從大廳進入、回
+   大廳再選。 */
 let notifyMode=false, notifyUnread=0;
 const BASE_TITLE="大廳聊天室";
 function refreshNotifyUnread(){
@@ -6256,13 +6319,89 @@ function noteNotifyActivity(m){
   }
   if(!shown){ try{ SFX.recv(); }catch(e){} }
 }
-async function enterNotifyMode(){
-  if(notifyMode||(floatWin&&!floatWin.closed)||!inHall()) return;
-  let perm=("Notification" in window)?Notification.permission:"unsupported";
-  if(perm==="default"){
-    try{ perm=await Notification.requestPermission(); }
-    catch(e){ perm=Notification.permission; }
+/* 教學談話視窗兩種版本：default＝第一次未設定，先說明
+   再由主按鈕請求權限；denied＝已被封鎖，照步驟去網站
+   設定改允許，主按鈕當場再檢查一次（等同回來再按
+   最小化確認，但不退出已開啟的最小化）。 */
+let notifyHelpKind="default";
+function showNotifyHelp(kind){
+  notifyHelpKind=kind;
+  const denied=kind==="denied";
+  $("#notifyHelpTitleTxt").textContent=denied
+    ?"通知被瀏覽器擋住了":"第一次開啟系統通知";
+  $("#notifyHelpIntro").innerHTML=denied
+    ?"這個網站的通知目前被瀏覽器<b>封鎖</b>，所以跳不出系統通知。照下面 4 步改成「允許」就好："
+    :"最小化後，有新訊息會在螢幕角落跳出<b>系統通知</b>，點通知直接回大廳。第一次使用要先讓瀏覽器允許通知：";
+  $("#notifyHelpSteps").innerHTML=(denied?[
+      "點瀏覽器<b>網址列左邊的圖示</b>（在網址左邊，長得像滑桿或鎖頭）",
+      "點「<b>網站設定</b>」",
+      "找到「<b>通知</b>」，改成「<b>允許</b>」",
+      "回到大廳，點下方「<b>設定好了，再試一次</b>」",
+    ]:[
+      "點下方「<b>好，開啟通知</b>」",
+      "瀏覽器跳出詢問視窗時，按「<b>允許</b>」",
+      "完成！之後直接按「<b>最小化</b>」就好",
+    ]).map(s=>"<li><span>"+s+"</span></li>").join("");
+  const primary=$("#notifyHelpPrimary");
+  primary.textContent=denied?"設定好了，再試一次":"好，開啟通知";
+  primary.disabled=false;
+  const status=$("#notifyHelpStatus");
+  status.textContent=""; status.classList.remove("show");
+  $("#notifyHelpOverlay").classList.add("show");
+  SFX.pop();
+  primary.focus();
+}
+function hideNotifyHelp(){
+  $("#notifyHelpOverlay").classList.remove("show");
+}
+function notifyHelpStatus(msg){
+  const status=$("#notifyHelpStatus");
+  status.textContent=msg; status.classList.add("show");
+  const card=$("#notifyHelpOverlay .card");
+  card.classList.remove("shake"); void card.offsetWidth;
+  card.classList.add("shake");
+}
+async function onNotifyHelpPrimary(){
+  if(!notifyMode){ hideNotifyHelp(); return; }
+  if(notifyHelpKind==="denied"){
+    /* 已去網站設定改好：當場檢查，允許就關窗慶祝，
+       還沒改好留在視窗裡提醒，不退出最小化 */
+    if("Notification" in window&&Notification.permission==="granted"){
+      hideNotifyHelp();
+      connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次「最小化」取消");
+      SFX.pop();
+    }else{
+      notifyHelpStatus("還沒允許喔：請照上面步驟，把「通知」改成「允許」再試一次。");
+      SFX.pop();
+    }
+    return;
   }
+  /* 第一次未設定：說明看完才請求，瀏覽器跳詢問視窗 */
+  const primary=$("#notifyHelpPrimary");
+  primary.disabled=true;
+  let perm="unsupported";
+  try{ perm=await Notification.requestPermission(); }
+  catch(e){ perm=("Notification" in window)
+    ?Notification.permission:"unsupported"; }
+  if(!notifyMode){ hideNotifyHelp(); return; }
+  if(perm==="granted"){
+    hideNotifyHelp();
+    connToast("已最小化：新訊息會跳系統通知，點通知回大廳；再按一次「最小化」取消");
+    SFX.pop();
+  }else if(perm==="denied"){
+    /* 在詢問視窗按了封鎖：直接換成被拒教學版 */
+    showNotifyHelp("denied");
+  }else{
+    primary.disabled=false;
+    notifyHelpStatus("剛剛沒有按到「允許」：再按一次「好，開啟通知」，瀏覽器詢問時選「允許」。");
+  }
+}
+function enterNotifyMode(){
+  if(notifyMode||(floatWin&&!floatWin.closed)||!inHall()) return;
+  const perm=("Notification" in window)
+    ?Notification.permission:"unsupported";
+  /* 先進最小化（標題未讀＋音效兜底），教學視窗關閉後
+     模式維持不變；權限允許後系統通知自動開始跳 */
   notifyMode=true; notifyUnread=0;
   document.body.classList.add("notify-mode");
   const b=$("#miniBtn");
@@ -6274,18 +6413,21 @@ async function enterNotifyMode(){
   }
   setChatOpen(false);
   refreshNotifyUnread();
-  if(perm==="granted")
+  if(perm==="granted"){
     connToast("已最小化：新訊息會跳系統通知，點通知回大廳；再按一次「最小化」取消");
-  else if(perm==="denied")
-    connToast("通知權限被拒：改用標題未讀＋音效提醒；想跳系統通知請在瀏覽器網站設定允許通知","warn",5600);
-  else
+    SFX.pop();
+  }else if(perm==="denied"||perm==="default"){
+    showNotifyHelp(perm);
+  }else{
     connToast("這個瀏覽器不支援系統通知：改用標題未讀＋音效提醒","warn",5200);
-  SFX.pop();
+    SFX.pop();
+  }
 }
 function exitNotifyMode(openChat){
   if(!notifyMode) return;
   notifyMode=false; notifyUnread=0;
   document.body.classList.remove("notify-mode");
+  hideNotifyHelp(); /* 退出最小化（點通知／登出）教學視窗一起關 */
   const b=$("#miniBtn");
   if(b){
     b.classList.remove("on");
@@ -7329,6 +7471,11 @@ $("#miniBtn").onclick=()=>{
   if(notifyMode){ exitNotifyMode(true); SFX.pop(); }
   else enterNotifyMode();
 };
+/* 教學視窗主按鈕：第一次請求權限／被拒後再檢查一次。
+   ✕ 與「先用標題未讀＋音效就好」走 data-close 通用關閉，
+   點外面與 Esc 走通用 overlay 關閉——都只關視窗，
+   最小化維持標題未讀＋音效模式。 */
+$("#notifyHelpPrimary").onclick=()=>onNotifyHelpPrimary();
 $("#pipReturnBtn").onclick=()=>restoreFloat(true);
 $("#floatHelpClose").onclick=()=>{ hideFloatHelp(); SFX.pop(); };
 $("#floatPopupBtn").onclick=()=>{
