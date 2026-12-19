@@ -797,12 +797,22 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .opt-section .opt-group h3{font-size:12.5px;letter-spacing:.4px}
 /* 「上線中」不掛徽章：只有其他狀態才在角色旁漂浮 */
 .nametag .st-badge[data-status="online"]{display:none}
-/* status icon: 上線中 keeps its original green circle; every other
-   status is a full-colour glyph (🍵📝🪑🔕; 工作中 = 自繪彩色鍵盤 SVG) */
+/* status icon: 上線中 is one glossy green ball (radial gradient +
+   upper-left highlight, no concentric ring, no extra dot); every
+   other status is a full-colour glyph (🍵📝🪑🔕; 工作中 = 自繪彩色鍵盤 SVG) */
 .sico{display:inline-flex;line-height:0;flex:none}
-.sico svg.lucide{width:16px;height:16px;stroke-width:2.5}
-.status-opt .sico svg.lucide{width:18px;height:18px;color:inherit}
-.person-chip .sico svg.lucide{width:14px;height:14px}
+.sico.online-ball{position:relative;width:16px;height:16px;border-radius:50%;
+  background:radial-gradient(circle at 32% 27%,#e6ffe9 0%,#9fe8a8 26%,
+    #4cc273 58%,#2c9457 86%,#1f7a46 100%);
+  box-shadow:inset -2px -3px 5px rgba(0,80,40,.38),
+    inset 2px 2px 4px rgba(255,255,255,.5),
+    0 1px 3px rgba(30,110,70,.4)}
+.sico.online-ball::after{content:"";position:absolute;left:18%;top:11%;
+  width:38%;height:26%;border-radius:50%;transform:rotate(-28deg);
+  background:radial-gradient(closest-side,rgba(255,255,255,.95),rgba(255,255,255,0))}
+.status-opt .sico.online-ball{width:18px;height:18px}
+.person-chip .sico.online-ball{width:14px;height:14px}
+.msg.sys .sico.online-ball{width:14px;height:14px;vertical-align:-2px;margin:0 1px}
 /* emoji status glyph, sized to sit where the line icons sat */
 .sico.emoji-ico{font-size:15px;line-height:1;align-items:center}
 .status-opt .sico.emoji-ico{font-size:17px}
@@ -2118,7 +2128,7 @@ function normalizeLook(l){
   };
 }
 const STATUS_DEFS={
-  online:{label:"上線中",color:"#43b581",icon:"circle-dot",emoji:"🟢"},
+  online:{label:"上線中",color:"#43b581",icon:null,emoji:"🟢"},
   welcome:{label:"閒出屁來",color:"#e2607a",icon:null,emoji:"🍵"},
   away:{label:"暫離",color:"#9aa3a8",icon:null,emoji:"🪑"},
   meeting:{label:"會議",color:"#8a7fd6",icon:null,emoji:"📝"},
@@ -2129,8 +2139,8 @@ const STATUS_TXT={}; for(const k in STATUS_DEFS) STATUS_TXT[k]=STATUS_DEFS[k].la
 /* older saved values map onto the new six */
 const STATUS_ALIAS={chat:"welcome",busy:"working"};
 const normStatus=v=>STATUS_DEFS[v]?v:(STATUS_ALIAS[v]||"online");
-/* Status glyph for button / menu: 上線中 keeps its original green
-   circle; every other status follows 閒出屁來 🍵 — a coloured dot
+/* Status glyph for button / menu: 上線中 is a single glossy green
+   ball (.online-ball); every other status follows 閒出屁來 🍵 — a coloured dot
    plus the full-colour emoji (📝🪑🔕), no line icons. 工作中 still
    means a keyboard, but the grey flat ⌨️ emoji was hard to see, so
    it is a hand-drawn colourful keyboard (inline SVG: pink
@@ -2151,6 +2161,8 @@ const KEYBOARD_SVG='<svg viewBox="0 0 36 24" aria-hidden="true" focusable="false
   +'<rect x="28.2" y="11.6" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
   +'</svg>';
 function statusGlyphHTML(key){
+  if(key==="online")
+    return '<span class="sico online-ball" aria-hidden="true"></span>';
   if(key==="working")
     return '<span class="sico kb-ico" aria-hidden="true">'+KEYBOARD_SVG+'</span>';
   return '<span class="sico emoji-ico" aria-hidden="true">'
@@ -2160,13 +2172,13 @@ function statusGlyphHTML(key){
    glyphs (🎧→📝, 💤→🪑, 💼/⌨️→彩色鍵盤); input must already be escaped */
 function statusTextHTML(escaped){
   return escaped.replace(/🎧/g,"📝").replace(/💤/g,"🪑")
+    .replace(/🟢/g,statusGlyphHTML("online"))
     .replace(/💼|⌨️?/g,statusGlyphHTML("working"));
 }
 function statusIconHTML(key){
   const s=STATUS_DEFS[key];
-  if(key==="online") return '<span class="sdot" style="background:'
-    +s.color+'"></span><span class="sico" style="color:'+s.color+'">'
-    +'<i data-lucide="'+s.icon+'"></i></span>';
+  /* 上線中：單顆綠色圓球，不再加實心點＋同心圓 */
+  if(key==="online") return statusGlyphHTML(key);
   return '<span class="sdot" style="background:'+s.color+'"></span>'
     +statusGlyphHTML(key);
 }
@@ -6058,12 +6070,9 @@ function addMsg(from,name,text,sys,extra){
 function renderOnline(){
   $("#online").innerHTML=chars.map(c=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
-    /* 上線中 keeps the green circle (circle-dot);
-       其他狀態一律完整彩色圖案（🍵📝🪑🔕，工作中為彩色鍵盤） */
-    const glyph=key==="online"
-      ?'<span class="sico" style="color:'+s.color+'">'
-        +'<i data-lucide="'+s.icon+'"></i></span>'
-      :statusGlyphHTML(key);
+    /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
+       （🍵📝🪑🔕，工作中為彩色鍵盤） */
+    const glyph=statusGlyphHTML(key);
     return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+'">'+
     '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
     esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
