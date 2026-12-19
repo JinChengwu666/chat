@@ -1410,7 +1410,8 @@ body.float-mode .bubble{max-width:150px}
    「最小化」與「浮動」共用同一套節點搬移（不重登、不斷線、
    互斥），差別只在小視窗文件多掛 body.minimized-mode：
    大廳場景與造型／背包／縮放／貼圖／偽裝等 UI 全部藏起，
-   只留頂部聊天室／未讀數／在線／回大廳與 LINE 式訊息
+   只留頂部聊天室(N)（N＝在線人數，不再下拉）／未讀數／
+   回大廳與 LINE 式訊息
    動態列表（頭像＋暱稱＋內容＋時間，狀態通知置中）：
    純看有沒有新訊息，沒有輸入框／送出／狀態／貼圖。
    聊天面板滿版貼齊視窗，新訊息進場動畫＋短暫高亮
@@ -1441,9 +1442,10 @@ body.float-mode.minimized-mode #app.chat-collapsed #chat{
   transform:none;opacity:1;pointer-events:auto}
 /* 頂欄永遠完整：不參與 flex 收縮，矮高度時由訊息區讓位 */
 body.float-mode.minimized-mode .chat-head{padding:10px 10px 8px;flex:none}
-/* 頂欄三元素（聊天室／在線／回大廳）同一行不換行：
-   在線膠囊與回大廳鎖定不收縮、文字不換行（否則窄視窗
-   會把「在線」擠成直式兩行），標題彈性收縮讓位 */
+/* 頂欄同一行不換行：標題「聊天室(N)」(N＝即時在線人數，
+   最小化時拿掉在線下拉膠囊)＋未讀徽章＋回大廳，
+   回大廳鎖定不收縮、文字不換行，標題彈性收縮讓位。
+   原頁／浮動聊天面板的在線下拉保留不動。 */
 body.float-mode.minimized-mode .chat-head .row{flex-wrap:nowrap;gap:6px}
 body.float-mode.minimized-mode .chat-head h2{font-size:16px;white-space:nowrap;
   gap:5px;flex:0 1 auto;min-width:0}
@@ -1451,11 +1453,9 @@ body.float-mode.minimized-mode .chat-head h2 svg.lucide{
   width:17px;height:17px;flex:none}
 body.float-mode.minimized-mode .chat-head .head-actions{
   flex:none;flex-wrap:nowrap;gap:6px}
-body.float-mode.minimized-mode #onlineWrap{display:block;flex:none}
-body.float-mode.minimized-mode #onlineToggle{padding:6px 9px;font-size:12.5px;
-  gap:4px;white-space:nowrap;flex:none}
-body.float-mode.minimized-mode #onlineToggle .odot{flex:none}
-body.float-mode.minimized-mode #onlineToggle .conn-txt2{display:none}
+body.float-mode.minimized-mode #onlineWrap{display:none!important}
+#chatTitleCount{display:none}
+body.float-mode.minimized-mode #chatTitleCount{display:inline}
 body.float-mode.minimized-mode #minReturnBtn{display:inline-flex;flex:none;
   align-items:center;gap:4px;min-height:36px;padding:6px 10px;
   border-radius:999px;font-weight:900;font-size:12.5px;color:var(--ink);
@@ -1488,14 +1488,13 @@ body.float-mode.minimized-mode.has-unread .chat-head{
 @media (prefers-reduced-motion:reduce){
   body.float-mode.minimized-mode #minUnread.show{animation:none}}
 /* 拉到只剩頂欄的矮高度：訊息區收起、頂欄置中完整顯示，
-   在線／回大廳膠囊略縮高，任何高度都不裁切頂欄與未讀徽章 */
+   回大廳膠囊略縮高，任何高度都不裁切頂欄與未讀徽章 */
 @media (max-height:130px){
   body.float-mode.minimized-mode #chat{left:4px;right:4px;top:4px;
     bottom:calc(4px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
     border-radius:18px;justify-content:center}
   body.float-mode.minimized-mode .chat-head{padding:5px 10px;border-bottom:0}
   body.float-mode.minimized-mode .chat-head h2{font-size:15px}
-  body.float-mode.minimized-mode #onlineToggle,
   body.float-mode.minimized-mode #minReturnBtn{min-height:32px;padding-top:4px;padding-bottom:4px}
   body.float-mode.minimized-mode #msgs{display:none}
 }
@@ -1591,7 +1590,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
         aria-label="拖曳調整聊天室高度" title="拖曳調整聊天室高度" tabindex="0"></div>
       <div class="chat-head">
         <div class="row">
-          <h2><i data-lucide="messages-square"></i>聊天室<span id="minUnread" role="status" aria-label=""></span></h2>
+          <h2><i data-lucide="messages-square"></i><span>聊天室<span id="chatTitleCount" title="1 人在聊天室">(1)</span></span><span id="minUnread" role="status" aria-label=""></span></h2>
           <div class="head-actions">
           <div id="onlineWrap">
             <button id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單">
@@ -6311,6 +6310,9 @@ function renderOnline(){
   refreshIcons();
   $("#onlineCount").textContent=chars.length;
   const oc2=$("#onlineCount2"); if(oc2) oc2.textContent=chars.length;
+  const oc3=$("#chatTitleCount");
+  if(oc3){ oc3.textContent="("+chars.length+")";
+    oc3.title=chars.length+" 人在聊天室"; }
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
     if(floatMode==="minimized"){ closeOnline(); return; }
     const inp=$("#chatInput");
@@ -6735,7 +6737,7 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
    兩種模式共用這套搬移、互斥（同一時間只有一個小視窗）：
    「浮動」小視窗只留場景、人物泡泡、聊天輸入/送出、聊天
    紀錄開關與未讀、狀態、偽裝與回原頁；「最小化」再簡化，
-   只看新訊息：聊天室標題／未讀數／在線／回大廳＋訊息
+   只看新訊息：聊天室(N)標題／未讀數／回大廳＋訊息
    動態列表，沒有輸入框（body.minimized-mode 樣式）。
    造型、背包、個人資料、登出、按鍵教學、縮放、貼圖、
    音效等非必要 UI 隱藏，搬回原分頁後完整恢復。 */
@@ -6852,7 +6854,7 @@ function setupFloatWindow(win,kind,mode){
      浮動大廳 fit 到面板上方可用區、resetView 回預設比例，
      最小化不動場景視角、未讀從 0 開始累計、列表捲到最底 */
   if(!floatChatWasOpen) setChatOpen(true);
-  if(minimized){ minUnread=0; refreshMinUnread(); clearUnread(); }
+  if(minimized){ closeOnline(); minUnread=0; refreshMinUnread(); clearUnread(); }
   restartLoop();
   if(!minimized){ resizeScene(); resetView(); }
   win.setTimeout(()=>{
