@@ -9224,7 +9224,7 @@ window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSur
 onDocument("pointerdown",()=>ac(),{once:true});
 
 /* ================= 新版自動更新 =================
-   每約 30 秒對自己這頁發一次 HEAD 輕量檢查（只拿標頭、
+   每約 5 秒對自己這頁發一次 HEAD 輕量檢查（只拿標頭、
    不下載整頁、不碰 Supabase；HEAD 拿不到版本標頭時退回
    GET 只讀標頭、立刻取消內文）：比對 ETag／Last-Modified／
    Content-Length 與載入時版本，不同就是有新版。請求帶
@@ -9263,7 +9263,7 @@ onDocument("pointerdown",()=>ac(),{once:true});
    檢查出錯而誤刷。 */
 (function(){
   if(!/^https?:$/.test(location.protocol)) return;
-  const CHECK_MS=30000, IDLE_MS=3000, FLOAT_IDLE_MS=60000, SAFE_MS=500;
+  const CHECK_MS=5000, IDLE_MS=3000, FLOAT_IDLE_MS=60000, SAFE_MS=500;
   const CONFIRM_MS=1000, TOAST_MS=500;
   const FETCH_TIMEOUT_MS=10000, RETRY_AFTER_MS=600000, MAX_ATTEMPTS=3;
   let baseETag=null, baseLen=null;
