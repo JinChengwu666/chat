@@ -436,10 +436,10 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-2.85,0.55], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:1,outfit:"#e2607a",bottom:5,bottomColor:"#7a4a63",shoe:1,shoeColor:"#fdfaf2",acc:2}},
- {id:"npc2",name:"阿哲",status:"online",pos:[0.7,-0.7],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#5da9c4",bottom:3,bottomColor:"#3c4a3a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
- {id:"npc3",name:"咪咪",status:"online",pos:[4.4,0.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#8a7fd6",bottom:2,bottomColor:"#4a3a6b",shoe:4,shoeColor:"#3a3f4a",acc:5}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-3.9,-3.9],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#7dbb6a",bottom:0,bottomColor:"#5a4632",shoe:4,shoeColor:"#8a5a2b",acc:1}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-3.9,0.9], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:1,outfit:"#e2607a",bottom:5,bottomColor:"#7a4a63",shoe:1,shoeColor:"#fdfaf2",acc:2}},
+ {id:"npc2",name:"阿哲",status:"online",pos:[1.9,-1.5],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#5da9c4",bottom:3,bottomColor:"#3c4a3a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
+ {id:"npc3",name:"咪咪",status:"online",pos:[2.2,3.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#8a7fd6",bottom:2,bottomColor:"#4a3a6b",shoe:4,shoeColor:"#3a3f4a",acc:5}},
+ {id:"npc4",name:"老陳",status:"working",  pos:[-5.4,-5.3],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#7dbb6a",bottom:0,bottomColor:"#5a4632",shoe:4,shoeColor:"#8a5a2b",acc:1}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
@@ -502,7 +502,7 @@ function makeChar(def,isMe){
   c.pos={x:c.home[0],y:0,z:c.home[1]};
   chars.push(c); return c;
 }
-const me = makeChar({id:"me",name:myName||"我",status:myStatus,pos:[-0.4,3.5],look:myLook},true);
+const me = makeChar({id:"me",name:myName||"我",status:myStatus,pos:[-1.8,5.6],look:myLook},true);
 me.uid=null; /* 內部識別（不公開顯示） */
 if(!ONLINE) NPC_DEFS.forEach(d=>makeChar(d,false)); /* 真人模式只顯示真人 */
 const charById=id=>chars.find(c=>c.id===id);

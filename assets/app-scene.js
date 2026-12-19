@@ -21,10 +21,27 @@ let chatOpen=1; /* 1 = chat panel open, 0 = collapsed (animated) */
 let S=40, ox=0, oy=0, viewW=800, viewH=600;
 const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
   ||/Mobi|Android|iPhone/.test(navigator.userAgent));
-/* Square floor plan: both sides 13.2 world units (was 12.4 x 9),
-   so the two walls are equal length and the diamond is symmetric. */
-const BOUNDS={x:5.9,zMin:-4.8,zMax:5.9};
-const ROOM={x:6.6,z:6.6,wall:4.15,thick:.68};
+/* Square floor plans, same wall height / platform thickness and the
+   same character + furniture scale in both places:
+   - hall: 17.16 x 17.16 world units (13.2 enlarged by 30% per side,
+     about 1.69x the floor area) — a public lounge with several
+     seating groups, a TV wall, a communal long table and a notice
+     board;
+   - personal room: the original 13.2 x 13.2 bedroom / study,
+     layout untouched (app-room.js).
+   ROOM is the *current* scene's dimensions; applySceneSet() swaps it
+   together with the surfaces / solids / furniture, so collision,
+   pathfinding, grabbing, throwing, fit / pan / zoom and PiP all
+   follow whichever room is on screen. */
+const HALL_ROOM={x:8.58,z:8.58,wall:4.15,thick:.68};
+const PERSONAL_ROOM={x:6.6,z:6.6,wall:4.15,thick:.68};
+let ROOM=HALL_ROOM;
+/* Character-centre limit for the current scene (pad = clearance from
+   the floor edge; .32 is the usual walking limit). */
+const worldLimit=pad=>ROOM.x-(pad===undefined?.32:pad);
+/* Hall coordinates arriving over the network are always hall-sized,
+   even while I am looking at my personal room. */
+const hallLimit=pad=>HALL_ROOM.x-(pad===undefined?.32:pad);
 const CHAR_SCALE=1.24;
 /* Camera pan (screen px offset from the fitted full-bleed centre) and the
    active scene drag / pinch, declared early so computeView can clamp pan. */
@@ -50,31 +67,87 @@ let followTarget=null, followPathing=false, followRepath=0;
 const FLOOR_SURFACE={name:"地板",h:0,depth:-999};
 const _rect=(name,h,depth,x0,x1,z0,z1)=>({name,h,depth,x0,x1,z0,z1});
 const _disc=(name,h,depth,cx,cz,r)=>({name,h,depth,cx,cz,rx:r,rz:r});
+/* Hall layout (17.16 x 17.16): the original furniture keeps its exact
+   size and is spread out to the new walls; the extra floor is filled
+   with public-lounge pieces — a second armchair pair, a front
+   loveseat, a communal long table with stools, a low game shelf —
+   never bedroom furniture. Every piece below has a matching draw
+   entry in FURNITURE and the same depth key, so standing on it,
+   walking around it and draw order all agree. */
+/* armchair centred (cx,cz), back on the -dir x side, facing dir x */
+function armchairSurfaces(cx,cz,dir,depth){
+  const bx0=cx+Math.min(dir*-.63,dir*-.27), bx1=cx+Math.max(dir*-.63,dir*-.27);
+  const sx0=cx+Math.min(dir*-.36,dir*.49), sx1=cx+Math.max(dir*-.36,dir*.49);
+  return [
+    _rect("扶手椅靠背",1.3,depth,bx0,bx1,cz-.66,cz+.66),
+    _rect("扶手椅扶手",1.05,depth,cx-.54,cx+.54,cz-.72,cz-.4),
+    _rect("扶手椅扶手",1.05,depth,cx-.54,cx+.54,cz+.4,cz+.72),
+    _rect("扶手椅座面",0.86,depth,sx0,sx1,cz-.42,cz+.42),
+  ];
+}
+/* sofa centred (cx,cz), back on the dir z side, facing -dir z */
+function sofaSurfaces(cx,cz,dir,length,depth){
+  const bz0=cz+Math.min(dir*.41,dir*.79), bz1=cz+Math.max(dir*.41,dir*.79);
+  const az0=cz+Math.min(dir*-.65,dir*.65), az1=cz+Math.max(dir*-.65,dir*.65);
+  const sz0=cz+Math.min(dir*-.6,dir*.45), sz1=cz+Math.max(dir*-.6,dir*.45);
+  const arm=length/2-.22, seatW=length>3.6?1.5:1.15, seatOff=length*.215;
+  return [
+    _rect("沙發靠背",1.42,depth,cx-length/2,cx+length/2,bz0,bz1),
+    _rect("沙發扶手",1.12,depth,cx-arm-.22,cx-arm+.22,az0,az1),
+    _rect("沙發扶手",1.12,depth,cx+arm-.22,cx+arm+.22,az0,az1),
+    _rect("沙發座面",0.9,depth,cx-seatOff-seatW/2,cx-seatOff+seatW/2,sz0,sz1),
+    _rect("沙發座面",0.9,depth,cx+seatOff-seatW/2,cx+seatOff+seatW/2,sz0,sz1),
+  ];
+}
+/* plants / poufs / floor lamps: one list drives the pot-rim surface,
+   the solid collider and the drawing, so they can never drift apart */
+const HALL_PLANTS=[
+  {x:-7.85,z:-7.85,scale:1.15,pot:"#c96f4a",rimH:.6,rimR:.26,solidH:1.35,solidR:.45},
+  {x:-7.8,z:7.8,scale:1.25,pot:"#2e7d8a",rimH:.65,rimR:.28,solidH:1.4,solidR:.47},
+  {x:-2.7,z:-8.0,scale:1.0,pot:"#c96f4a",rimH:.52,rimR:.24,solidH:1.3,solidR:.42},
+  {x:-7.85,z:1.85,scale:.95,pot:"#5b7fc4",rimH:.5,rimR:.23,solidH:1.25,solidR:.4},
+  {x:7.9,z:-6.55,scale:1.05,pot:"#c96f4a",rimH:.55,rimR:.25,solidH:1.35,solidR:.44},
+  {x:7.85,z:-3.35,scale:1.0,pot:"#2e7d8a",rimH:.52,rimR:.24,solidH:1.3,solidR:.42},
+  {x:7.8,z:4.9,scale:1.0,pot:"#5b7fc4",rimH:.52,rimR:.24,solidH:1.3,solidR:.42},
+  {x:3.45,z:7.75,scale:.95,pot:"#c96f4a",rimH:.5,rimR:.23,solidH:1.25,solidR:.4},
+  {x:7.85,z:7.75,scale:1.1,pot:"#5b7fc4",rimH:.57,rimR:.26,solidH:1.35,solidR:.45},
+];
+const HALL_POUFS=[
+  {x:-4.9,z:4.9,color:"#e8a0a8"},
+  {x:-1.35,z:6.9,color:"#8ecae6"},
+  {x:5.05,z:4.85,color:"#7dbb6a"},
+  {x:6.85,z:6.05,color:"#f2c14e"},
+];
+const HALL_LAMPS=[
+  {x:5.05,z:-7.95,phase:0},
+  {x:-7.35,z:-1.65,phase:2.1},
+  {x:5.05,z:0.55,phase:4.2},
+];
+/* stools around the communal long table */
+const HALL_STOOLS=[[-1.9,-1.5],[-0.8,-1.5],[0.3,-1.5],[-1.35,-3.7],[-0.25,-3.7]];
 const SURFACES=[
-  _rect("書櫃頂部",3.15,-7.8,-6.5,-5.8,-3.2,0),
-  _rect("唱片櫃",0.82,-8.7,-3.5,-1.6,-6.53,-5.78),
-  _rect("沙發靠背",1.42,-3.5,0.38,4.33,-6.47,-6.09),
-  _rect("沙發扶手",1.12,-3.5,0.36,0.8,-6.33,-5.03),
-  _rect("沙發扶手",1.12,-3.5,3.9,4.34,-6.33,-5.03),
-  _rect("沙發座面",0.9,-3.5,0.75,2.25,-6.13,-5.08),
-  _rect("沙發座面",0.9,-3.5,2.45,3.95,-6.13,-5.08),
-  _rect("扶手椅靠背",1.3,-3.8,-5.38,-5.02,0.34,1.66),
-  _rect("扶手椅扶手",1.05,-3.8,-5.29,-4.21,0.28,0.6),
-  _rect("扶手椅扶手",1.05,-3.8,-5.29,-4.21,1.4,1.72),
-  _rect("扶手椅座面",0.86,-3.8,-5.11,-4.26,0.58,1.42),
-  _rect("茶几",0.64,-1.6,1.18,3.53,-4.5,-3.4),
-  _rect("電視櫃",0.6,-2.3,-6.5,-5.8,2.45,5.35),
-  _disc("邊几",0.64,-10.0,-5.7,-4.3,0.36),
-  _disc("邊桌",0.6,-4.7,0,-4.7,0.34),
-  _disc("坐墩",0.42,0.0,-4.55,4.55,0.38),
-  _disc("坐墩",0.42,5.9,0.95,4.95,0.38),
-  _disc("坐墩",0.42,9.45,5.0,4.45,0.38),
-  _disc("坐墩",0.42,7.1,3.85,3.25,0.38),
-  _disc("盆栽盆緣",0.6,-11.7,-5.85,-5.85,0.26),
-  _disc("盆栽盆緣",0.65,0.05,-5.8,5.85,0.28),
-  _disc("盆栽盆緣",0.52,-6.9,-0.85,-6.0,0.24),
-  _disc("盆栽盆緣",0.55,0.1,5.9,-5.8,0.25),
-  _disc("盆栽盆緣",0.57,11.6,5.85,5.75,0.26),
+  _rect("書櫃頂部",3.15,-10.83,-8.48,-7.78,-4.3,-1.1),
+  _rect("唱片櫃",0.82,-12.74,-5.55,-3.65,-8.51,-7.76),
+  ...sofaSurfaces(2.8,-7.68,-1,3.95,-4.88),
+  ...armchairSurfaces(-6.65,-0.2,1,-6.85),
+  _rect("茶几",0.64,-3.15,1.63,3.98,-6.5,-5.4),
+  _rect("電視櫃",0.6,-3.43,-8.48,-7.78,3.25,6.15),
+  _disc("邊几",0.64,-13.55,-7.65,-5.9,0.36),
+  _disc("邊桌",0.6,-6.45,0.25,-6.7,0.34),
+  /* communal long table + stools (centre-back public zone) */
+  _rect("長桌",0.95,-3.4,-2.5,0.9,-3.13,-2.08),
+  ...HALL_STOOLS.map(([x,z])=>_disc("吧凳",0.58,x+z,x,z,0.32)),
+  /* low game / book shelf along the far end of the right wall */
+  _rect("矮書架",1.18,-1.58,5.45,7.65,-8.51,-7.76),
+  /* second seating group: armchair pair + round table (front-right) */
+  ...armchairSurfaces(3.45,2.35,1,5.8),
+  ...armchairSurfaces(6.65,2.35,-1,9.0),
+  _disc("圓茶几",0.62,7.4,5.05,2.35,0.58),
+  /* front loveseat + its coffee table (bottom-centre public zone) */
+  ...sofaSurfaces(1.15,7.55,1,3.2,8.7),
+  _rect("茶几",0.64,7.1,0.15,2.15,5.48,6.43),
+  ...HALL_POUFS.map(p=>_disc("坐墩",0.42,p.x+p.z,p.x,p.z,0.38)),
+  ...HALL_PLANTS.map(p=>_disc("盆栽盆緣",p.rimH,p.x+p.z,p.x,p.z,p.rimR)),
 ];
 function insideSurface(sf,x,z){
   if(sf.cx!==undefined){
@@ -96,21 +169,20 @@ function supportAt(x,z){
    a character the user placed on a surface (and for drop placement);
    floor movement uses floorBlockedAt()/canMoveTo() instead. */
 const STEP_UP=.45, CHAR_R=.32;
-const SOLIDS=SURFACES.filter(sf=>sf.name!=="盆栽盆緣").concat([
-  _disc("盆栽",1.35,0,-5.85,-5.85,.45),
-  _disc("盆栽",1.4,0,-5.8,5.85,.47),
-  _disc("盆栽",1.3,0,-0.85,-6.0,.42),
-  _disc("盆栽",1.35,0,5.9,-5.8,.44),
-  _disc("盆栽",1.35,0,5.85,5.75,.45),
-  _disc("落地燈",1.9,0,4.95,-5.95,.26),
-]);
+const SOLIDS=SURFACES.filter(sf=>sf.name!=="盆栽盆緣").concat(
+  HALL_PLANTS.map(p=>_disc("盆栽",p.solidH,0,p.x,p.z,p.solidR)),
+  HALL_LAMPS.map(l=>_disc("落地燈",1.9,0,l.x,l.z,.26)),
+  /* TV-wall speakers standing on the media console: solid, not a
+     surface, so nobody can be placed inside one */
+  [_rect("喇叭",1.12,0,-8.42,-7.84,3.32,3.72),
+   _rect("喇叭",1.12,0,-8.42,-7.84,5.68,6.08)]);
 function solidDist(sf,x,z){
   if(sf.cx!==undefined) return Math.max(0,Math.hypot(x-sf.cx,z-sf.cz)-sf.rx);
   const dx=Math.max(sf.x0-x,0,x-sf.x1), dz=Math.max(sf.z0-z,0,z-sf.z1);
   return Math.hypot(dx,dz);
 }
 function collidesAt(x,z,y,pad){
-  if(Math.abs(x)>6.28||Math.abs(z)>6.28) return true;
+  if(Math.abs(x)>worldLimit()||Math.abs(z)>worldLimit()) return true;
   for(const sf of SOLIDS){
     if(sf.h<=y+STEP_UP) continue;
     if(sf.name==="盆栽"&&y>=.5&&Math.hypot(x-sf.cx,z-sf.cz)<.34) continue; /* standing on its pot */
@@ -120,7 +192,7 @@ function collidesAt(x,z,y,pad){
 }
 /* side collision while airborne: a taller top beside you is a wall */
 function collidesSide(x,z,y){
-  if(Math.abs(x)>6.28||Math.abs(z)>6.28) return true;
+  if(Math.abs(x)>worldLimit()||Math.abs(z)>worldLimit()) return true;
   for(const sf of SOLIDS)
     if(sf.h>y+.08&&solidDist(sf,x,z)<.26) return true;
   return false;
@@ -130,7 +202,7 @@ function collidesSide(x,z,y){
    exempts one surface — the piece a placed character is stepping off, so
    its own ring does not trap them at the edge. */
 function floorBlockedAt(x,z,ignore){
-  if(Math.abs(x)>6.28||Math.abs(z)>6.28) return true;
+  if(Math.abs(x)>worldLimit()||Math.abs(z)>worldLimit()) return true;
   if(supportAt(x,z).h>0) return true;
   for(const sf of SOLIDS){
     if(sf===ignore) continue;
@@ -162,7 +234,7 @@ function canStandAt(c,x,z){
    - placed on a surface: small moves on that same surface, or off its
      edge to the floor — never onto a neighbouring surface. */
 function canMoveTo(c,x,z){
-  if(Math.abs(x)>6.28||Math.abs(z)>6.28) return false;
+  if(Math.abs(x)>worldLimit()||Math.abs(z)>worldLimit()) return false;
   const sup=supportAt(x,z);
   if(onPlacedSurface(c)){
     if(sup===c.placedOn){
@@ -199,13 +271,18 @@ function canMoveTo(c,x,z){
    user placed the character on, or to escape a ring they landed in.
    Cells on that one placed surface are passable until the route reaches
    the floor; from the floor there is no way back up. */
-const GRID={min:-6.3,cell:.3,n:43};
+/* One grid sized for the hall; the personal room simply leaves the
+   outer cells blocked (cellKind checks the current scene's limit).
+   The -8.7 origin keeps cell centres on the same lattice the
+   13.2 room used, so personal-room pathfinding is unchanged. */
+const GRID={min:-8.7,cell:.3,n:58};
 const cellIdx=v=>clamp(Math.floor((v-GRID.min)/GRID.cell),0,GRID.n-1);
 const cellCenter=i=>GRID.min+(i+.5)*GRID.cell;
 /* Nearest clean floor spot to (x,z): the point itself when it already is
    one, otherwise the closest clean floor cell centre (beside the object). */
 function nearestFloorSpot(x,z){
-  x=clamp(x,-6.28,6.28); z=clamp(z,-6.28,6.28);
+  const lim=worldLimit();
+  x=clamp(x,-lim,lim); z=clamp(z,-lim,lim);
   if(isFloorSpot(x,z)) return {x,z};
   let best=null, bestD=Infinity;
   for(let ix=0;ix<GRID.n;ix++) for(let iz=0;iz<GRID.n;iz++){
@@ -237,6 +314,7 @@ function findPath(c,tx,tz){
   /* cell kinds: placed | floor | ring | blocked */
   const cellKind=(ix,iz)=>{
     const x=cellCenter(ix), z=cellCenter(iz), sup=supportAt(x,z);
+    if(Math.abs(x)>worldLimit()||Math.abs(z)>worldLimit()) return "blocked";
     if(placed&&sup===placed) return "placed";
     if(sup.h>0) return "blocked";
     if(SOLIDS.some(sf=>solidDist(sf,x,z)===0)) return "blocked"; /* lamp / foliage footprint */
@@ -337,7 +415,7 @@ if(motionQuery.addEventListener) motionQuery.addEventListener("change",e=>{ redu
 const excelOpen=()=>$("#excel").classList.contains("show");
 /* floating dust motes (fewer on small screens) */
 const DUST=Array.from({length:44},(_,i)=>({
-  x:-6+((i*37)%121)/10, z:-6+((i*53)%121)/10,
+  x:-8+((i*37)%161)/10, z:-8+((i*53)%161)/10,
   y:.5+((i*29)%27)/10, r:.8+(i%4)*.45, ph:i*1.37, sp:.12+(i%5)*.035
 }));
 const markerObj={x:0,z:0,y:0,alpha:0};
@@ -436,7 +514,7 @@ function drawWalls(){
 }
 function drawWallDecor(){
   // ---- clock on left wall (front, above TV): hands show the real time ----
-  wallL(-6.56,2.02,3.05,()=>{
+  wallL(-8.54,2.85,3.05,()=>{
     wcirc(0,0,.4,"#8a5a33"); wcirc(0,0,.35,"#fdf6e9");
     for(let i=0;i<12;i++){ const a=i/12*Math.PI*2;
       wcirc(Math.sin(a)*.29,Math.cos(a)*.29,i%3?.016:.026,"#5a4632"); }
@@ -451,8 +529,16 @@ function drawWallDecor(){
     hand(sec/60*Math.PI*2,.3,.012,"#e2607a");
     wcirc(0,0,.035,"#e2607a");
   });
+  // ---- TV wall: wood-slat panels flanking the screen ----
+  [3.02,6.08].forEach(z0=>{
+    wallL(-8.54,z0,.72,()=>{
+      wrect(0,0,.26,2.05,"#a9743f",.02);
+      for(let i=0;i<3;i++) wrect(.035+i*.085,.06,.04,1.93,"#8a5a33",.015);
+      wrect(.02,1.98,.22,.035,"rgba(255,214,140,.85)",.015);
+    });
+  });
   // ---- TV on left wall: slow sunset drift, birds crossing, soft glow ----
-  wallL(-6.52,2.55,1.02,()=>{
+  wallL(-8.5,3.35,1.02,()=>{
     wrect(0,0,2.65,1.52,"#22302e",.05);
     const drift=.5+.5*Math.sin(ambientT*.07);
     const g=ctx.createLinearGradient(0,0,0,1.52);
@@ -481,7 +567,7 @@ function drawWallDecor(){
     ctx.restore();
   });
   // ---- picture + wall shelf on right wall ----
-  wallR(-6.55,-5.35,2.05,()=>{
+  wallR(-8.53,-7.45,2.05,()=>{
     wrect(0,0,1.2,1.42,"#8a5a33",.03); wrect(.09,.09,1.02,1.24,"#f2e3c2");
     const g=ctx.createLinearGradient(0,.09,0,1.33);
     g.addColorStop(0,"#a8d8c8"); g.addColorStop(1,"#f7d9a0");
@@ -491,7 +577,7 @@ function drawWallDecor(){
     ctx.lineTo(.5,.72); ctx.lineTo(.82,.36); ctx.lineTo(1.11,.65); ctx.lineTo(1.11,.09);
     ctx.closePath(); ctx.fill();
   });
-  wallR(-6.52,-3.55,1.9,()=>{
+  wallR(-8.5,-5.55,1.9,()=>{
     const cols=["#e2607a","#5da9c4","#f2c14e","#7dbb6a","#8a7fd6","#ef8f3c"];
     _seed=42; let u=.04;
     for(let i=0;i<11;i++){ const w=.09+srand()*.05,h=.44+srand()*.17;
@@ -503,7 +589,7 @@ function drawWallDecor(){
     wrect(1.5,.07,.16,.14,"#e8e0d0",.02);
   });
   // ---- night window on right wall: twinkling stars, drifting clouds/moon ----
-  wallR(-6.54,0.15,1.28,()=>{
+  wallR(-8.52,0.72,1.28,()=>{
     const W=4.15,H=2.52;
     wrect(-.1,-.08,W+.2,H+.16,"#e8dcc4",.04);
     const g=ctx.createLinearGradient(0,0,0,H);
@@ -557,10 +643,45 @@ function drawWallDecor(){
     wcirc(W-.72+sway,.07,.12,"#3e9b6a"); wcirc(W-.83+sway,.15,.085,"#57b47e");
     wcirc(W-.61+sway,.16,.085,"#57b47e");
   });
+  // ---- notice board on the left wall (public hall, not a bedroom) ----
+  wallL(-8.52,0.65,1.72,()=>{
+    wrect(-.06,-.06,2.12,1.47,"#8a5a33",.04);
+    wrect(0,0,2.0,1.35,"#d9b380",.03);
+    wrect(.12,1.08,1.76,.18,"#2e7d6b",.03);
+    wrect(.24,1.14,.5,.06,"rgba(255,255,255,.85)",.02);
+    wrect(.86,1.14,.34,.06,"rgba(255,255,255,.55)",.02);
+    const notes=[[.14,.58,.42,.4,"#fdf6e9"],[.66,.62,.38,.36,"#f7c4cc"],
+      [1.14,.56,.44,.42,"#cfe8f5"],[1.66,.64,.26,.34,"#fde9a8"],
+      [.2,.12,.36,.36,"#d8efd2"],[.68,.1,.44,.4,"#fdf6e9"],
+      [1.24,.14,.34,.34,"#f7d9b8"],[1.68,.12,.24,.38,"#e3dcf7"]];
+    notes.forEach(([u,v,w,h,col],i)=>{
+      const sway=Math.sin(ambientT*1.3+i*1.7)*.006;
+      ctx.save(); ctx.translate(u+w/2,v+h); ctx.rotate(sway+(i%3-1)*.025);
+      wrect(-w/2,-h,w,h,col,.015);
+      wrect(-w/2+.05,-h+.07,w-.1,.035,"rgba(90,70,50,.45)",.01);
+      wrect(-w/2+.05,-h+.16,w-.16,.03,"rgba(90,70,50,.3)",.01);
+      wrect(-w/2+.05,-h+.24,w-.22,.03,"rgba(90,70,50,.3)",.01);
+      ctx.restore();
+      wcirc(u+w/2,v+h+.015,.028,i%2?"#e2607a":"#f2c14e");
+    });
+  });
+  // ---- wall shelf above the low game shelf (right wall far end) ----
+  wallR(-8.5,5.75,2.02,()=>{
+    const cols=["#5da9c4","#f2c14e","#e2607a","#7dbb6a","#8a7fd6"];
+    _seed=123; let u=.05;
+    for(let i=0;i<7;i++){ const w=.09+srand()*.05,h=.4+srand()*.16;
+      wrect(u,.07,w,h,cols[i%5],.015); u+=w+.02; }
+    const sway=Math.sin(ambientT*1.5+2)*.02;
+    wcirc(1.42+sway,.24,.11,"#3e9b6a"); wcirc(1.32+sway,.35,.08,"#57b47e");
+    wcirc(1.53+sway,.36,.07,"#57b47e");
+    wrect(1.34,.07,.17,.15,"#e8a0a8",.02);
+    wrect(-.05,0,1.78,.07,"#8a5a33",.02);
+  });
 }
-/* Ceiling decor (option D), kept sparse: just five pieces in total —
-   three woven rattan pendants with a warm breathing glow and two
-   glass terrarium globes — plus two short trailing vines. Heights,
+/* Ceiling decor (option D), kept sparse for the bigger hall: woven
+   rattan pendants with a warm breathing glow, glass terrarium
+   globes and short trailing vines along both walls, plus two
+   pendants over the communal long table. Heights,
    spacing and sizes are deliberately irregular (no even row, plenty
    of empty wall between pieces). Everything hangs in front of the
    wall but is drawn with the walls — before furniture, characters and
@@ -684,21 +805,25 @@ function drawCeilingDecor(){
     });
     ctx.restore();
   };
-  /* Sparse, irregular layout — five pieces total, uneven gaps,
-     drop heights and sizes, lots of empty wall left over.
-     Left wall: one big high pendant toward the back, then a long
-     empty stretch, one short vine, and a small low terrarium
-     well toward the front. */
-  pendant(-6.02,-3.55,.8,1.3,1.12);
-  vine(-6.02,.55,.6,3.1);
-  terrarium(-6.02,3.1,1.14,4.0,.8);
-  /* Right wall: a small pendant hanging lowest near the corner,
-     a big high terrarium past the middle, a short vine, then a
-     medium pendant near the far end at yet another height. */
-  pendant(-2.15,-6.02,1.24,2.6,.85);
-  terrarium(1.55,-6.02,.64,3.6,1.08);
-  vine(3.35,-6.02,.52,5.2);
-  pendant(4.85,-6.02,.97,.9,.98);
+  /* Irregular layout spread over the longer walls — uneven gaps,
+     drop heights and sizes, still plenty of empty wall between.
+     Left wall: big high pendant toward the back, a terrarium past
+     the notice board, then a pendant over the TV wall. */
+  pendant(-8.0,-5.75,.8,1.3,1.12);
+  terrarium(-8.0,0.7,1.14,4.0,.8);
+  vine(-8.0,2.2,.55,3.1);
+  pendant(-8.0,5.2,.95,.6,.92);
+  /* Right wall: small low pendant near the corner, big terrarium
+     over the record cabinet, a vine, a pendant in front of the
+     window, and a terrarium over the low shelf. */
+  pendant(-6.3,-8.0,1.24,2.6,.85);
+  terrarium(-2.2,-8.0,.64,3.6,1.08);
+  vine(0.1,-8.0,.52,5.2);
+  pendant(3.1,-8.0,1.05,.9,.98);
+  terrarium(6.4,-8.0,.82,1.8,.88);
+  /* Two pendants over the communal long table. */
+  pendant(-1.7,-2.6,1.18,2.2,.85);
+  pendant(0.1,-2.6,1.18,4.6,.85);
 }
 function drawPlatformAndFloor(){
   const {x:X,z:Z,thick:T}=ROOM;
@@ -713,33 +838,50 @@ function drawPlatformAndFloor(){
   ctx.save(); ctx.beginPath();
   corners.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
   ctx.closePath(); ctx.clip();
-  for(let i=0;i<18;i++){ const z=-Z+i*(2*Z/18);
-    if(i%2) poly([P(-X,0,z),P(X,0,z),P(X,0,z+2*Z/18),P(-X,0,z+2*Z/18)],"rgba(255,220,170,.10)");
+  /* 24 plank rows over the bigger floor keeps each plank the same
+     width it had in the 13.2 hall (18 rows) */
+  for(let i=0;i<24;i++){ const z=-Z+i*(2*Z/24);
+    if(i%2) poly([P(-X,0,z),P(X,0,z),P(X,0,z+2*Z/24),P(-X,0,z+2*Z/24)],"rgba(255,220,170,.10)");
     seg(...P(-X,0,z),...P(X,0,z),Math.max(1,S*.028),"rgba(122,74,32,.5)");
   }
   _seed=555;
-  for(let i=0;i<18;i++){ const z=-Z+i*(2*Z/18);
-    for(let j=0;j<5;j++){ const x=-X+((i*3.7+j*2.9)%(2*X));
-      seg(...P(x,0,z),...P(x,0,z+2*Z/18),Math.max(1,S*.024),"rgba(122,74,32,.45)"); }
-    for(let j=0;j<7;j++){ const x=-X+srand()*2*X, zz=z+srand()*(2*Z/18);
+  for(let i=0;i<24;i++){ const z=-Z+i*(2*Z/24);
+    for(let j=0;j<6;j++){ const x=-X+((i*3.7+j*2.9)%(2*X));
+      seg(...P(x,0,z),...P(x,0,z+2*Z/24),Math.max(1,S*.024),"rgba(122,74,32,.45)"); }
+    for(let j=0;j<7;j++){ const x=-X+srand()*2*X, zz=z+srand()*(2*Z/24);
       const a=P(x,0,zz),b=P(x+.5+srand()*.8,0,zz);
       seg(a[0],a[1],b[0],b[1],Math.max(.8,S*.016),"rgba(150,95,45,.35)"); }
   }
   // warm pool of light centre room
   const [cx,cy]=P(.3,0,.4);
   const breathe=.17+.035*Math.sin(ambientT*.6);
-  const g=ctx.createRadialGradient(cx,cy,10,cx,cy,S*7.6);
+  const g=ctx.createRadialGradient(cx,cy,10,cx,cy,S*9.8);
   g.addColorStop(0,"rgba(255,214,150,"+breathe+")"); g.addColorStop(1,"rgba(255,214,150,0)");
   ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
   ctx.restore();
-  // rugs: sofa zone (right), round gathering rug (left-centre), front runner
-  poly([P(-0.35,0,-6.4),P(5.55,0,-6.4),P(5.55,0,-2.85),P(-0.35,0,-2.85)],"#c97b5a");
-  poly([P(-0.1,0,-6.15),P(5.3,0,-6.15),P(5.3,0,-3.1),P(-0.1,0,-3.1)],"#d98d68");
-  const [rx,ry]=P(-1.7,0,2.3);
-  ell(rx,ry,2.5*1.225*S,2.5*.707*S,0,"#1d6a63");
-  ell(rx,ry,2.0*1.225*S,2.0*.707*S,0,"#22776d");
-  ell(rx,ry,1.34*1.225*S,1.34*.707*S,0,"#1d6a63");
-  poly([P(-6.0,0,5.3),P(-.5,0,5.3),P(-.5,0,6.25),P(-6.0,0,6.25)],"rgba(201,123,90,.55)");
+  /* rugs mark out the public zones: main sofa (right wall), communal
+     long table (centre-back), reading corner, round gathering rug
+     (left-centre), armchair pair (front-right), front loveseat and
+     the front-left runner */
+  const rugRect=(x0,x1,z0,z1,outer,inner)=>{
+    poly([P(x0,0,z0),P(x1,0,z0),P(x1,0,z1),P(x0,0,z1)],outer);
+    poly([P(x0+.25,0,z0+.25),P(x1-.25,0,z0+.25),
+          P(x1-.25,0,z1-.25),P(x0+.25,0,z1-.25)],inner);
+  };
+  const rugRound=(x,z,r,cols)=>{
+    const [px,py]=P(x,0,z);
+    cols.forEach((col,i)=>{
+      const rr=r*(1-i*.2);
+      ell(px,py,rr*1.225*S,rr*.707*S,0,col);
+    });
+  };
+  rugRect(-0.05,5.65,-8.4,-4.7,"#c97b5a","#d98d68");
+  rugRect(-3.0,1.4,-4.15,-1.05,"#7fae9d","#9cc4b2");
+  rugRound(-6.55,-0.2,1.6,["#b8d4c8","#d3e7dc","#b8d4c8"]);
+  rugRound(-2.3,3.0,2.5,["#1d6a63","#22776d","#1d6a63"]);
+  rugRound(5.05,2.65,2.35,["#c97b8a","#dda3ad","#c97b8a"]);
+  rugRect(-0.85,3.15,5.35,8.35,"#8aa8b8","#a8c2d0");
+  poly([P(-8.0,0,7.3),P(-2.5,0,7.3),P(-2.5,0,8.25),P(-8.0,0,8.25)],"rgba(201,123,90,.55)");
   // walk marker
   if(markerObj.alpha>0){
     const [mx,my]=P(markerObj.x,markerObj.y||0,markerObj.z);
@@ -772,10 +914,157 @@ function pouf(x,z,col){
   ell(bx,by-.42*S,.48*S,.18*S,0,col);
   circ(bx,by-.44*S,.05*S,shade(col,.75));
 }
+/* Shared hall furniture painters. Geometry matches the SURFACES /
+   SOLIDS entries above exactly; sizes are the original hall sizes —
+   only positions (and the extra public pieces) are new. */
+/* One-piece armchair: base, back and arms are one solid shell in a
+   single colour family (no gaps, no separate blocks), the back
+   cushion is attached flat to the back and the seat cushion is
+   embedded between the arms — no loose pillow. Local coords: u
+   runs back(-) -> front(+) along the facing dir, v runs across.
+   Footprint and heights match the collision surfaces: back top =
+   backH, arm tops = armH, seat top = seatH. */
+function drawOnePieceArmchair(cx,cz,dir,pal,o){
+  const uB=o.uBack,uF=o.uFront,hD=o.halfD;
+  const backH=o.backH,armH=o.armH,seatH=o.seatH;
+  const depth=uF-uB, midU=(uB+uF)/2;
+  const X=u=>cx+dir*u;
+  const pt=(u,y,v)=>P(cx+dir*u,y,cz+v);
+  /* soft shadow under the shell */
+  const [shx,shy]=P(cx,0,cz);
+  ell(shx,shy+.02*S,.82*S,.29*S,0,"rgba(20,30,25,.16)");
+  /* solid shell: plinth base + full-width back + full-height arms,
+     all overlapping in the same colours so they read as one body */
+  box(X(midU),cz,depth,2*hD,seatH-.22,pal[0],pal[1],pal[2]);
+  box(X(uB+.18),cz,.36,2*hD,backH,pal[0],pal[1],pal[2]);
+  box(X(midU+.03),cz-(hD-.15),depth-.06,.3,armH,pal[0],pal[2],pal[1]);
+  box(X(midU+.03),cz+(hD-.15),depth-.06,.3,armH,pal[0],pal[1],pal[2]);
+  /* back cushion attached to the back, seat cushion embedded */
+  box(X(uB+.43),cz,.18,2*hD-.58,backH-seatH,pal[4],pal[3],shade(pal[3],.92),
+      seatH-.06);
+  box(X(midU+.17),cz,depth-.44,2*hD-.58,.18,pal[3],shade(pal[3],.88),
+      shade(pal[3],.8),seatH-.18);
+  /* rolled rim: one continuous line over both arms and the back */
+  ctx.beginPath();
+  const rim=[pt(uF-.05,armH,-(hD-.15)),pt(uB+.18,armH+.12,-(hD-.15)),
+             pt(uB+.18,backH,-(hD-.15)),pt(uB+.18,backH,hD-.15),
+             pt(uB+.18,armH+.12,hD-.15),pt(uF-.05,armH,hD-.15)];
+  rim.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.strokeStyle=pal[0]; ctx.lineWidth=.13*S;
+  ctx.lineJoin="round"; ctx.lineCap="round"; ctx.stroke();
+  /* rounded arm fronts */
+  [-(hD-.15),hD-.15].forEach(v=>{
+    const [ax,ay]=pt(uF-.05,armH,v);
+    ell(ax,ay,.15*S,.08*S,0,pal[0]);
+  });
+}
+function drawArmchair(cx,cz,dir,pal){
+  drawOnePieceArmchair(cx,cz,dir,pal,
+    {uBack:-.63,uFront:.54,halfD:.72,backH:1.3,armH:1.05,seatH:.86});
+}
+/* One-piece moulded desk chair: seat and back are a single shell
+   (back cushion attached flat to the back) on a
+   central pedestal — no separate blocks and no stick legs. Faces
+   -z (toward the desk); footprint and heights match its collision
+   surfaces (back top 1.05, seat top .58). */
+function drawOnePieceDeskChair(cx,cz,pal){
+  const pt=(dx,y,dz)=>P(cx+dx,y,cz+dz);
+  /* pedestal base + column, joined to the shell underside */
+  const [bx,by]=P(cx,0,cz+.02);
+  ell(bx,by+.02*S,.52*S,.19*S,0,"rgba(20,30,25,.16)");
+  ell(bx,by,.46*S,.16*S,0,shade(pal[1],.85));
+  ell(bx,by-.05*S,.4*S,.14*S,0,pal[1]);
+  const [tx,ty]=P(cx,.44,cz+.06);
+  poly([[bx-.1*S,by-.06*S],[bx+.1*S,by-.06*S],
+        [tx+.14*S,ty],[tx-.14*S,ty]],shade(pal[1],.92));
+  /* shell: seat slab + back panel, one colour family */
+  box(cx,cz-.05,.92,.9,.16,pal[3],shade(pal[3],.88),shade(pal[3],.8),.42);
+  box(cx,cz+.42,.92,.26,.63,pal[2],pal[1],pal[2],.42);
+  /* back cushion attached flat to the back panel */
+  box(cx,cz+.3,.7,.14,.42,pal[4],pal[3],shade(pal[3],.92),.6);
+  /* rolled rim over the back top */
+  ctx.beginPath();
+  const rim=[pt(-.42,.82,.42),pt(-.42,1.02,.42),pt(0,1.05,.42),
+             pt(.42,1.02,.42),pt(.42,.82,.42)];
+  rim.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.strokeStyle=pal[2]; ctx.lineWidth=.12*S;
+  ctx.lineJoin="round"; ctx.lineCap="round"; ctx.stroke();
+}
+function drawSofa(cx,cz,dir,length,pal,pillows,withBook){
+  const arm=length/2-.22, seatW=length>3.6?1.5:1.15, seatOff=length*.215;
+  box(cx,cz+dir*.6,length,.38,1.42,pal[0],pal[1],pal[2]);
+  box(cx,cz,length,1.25,.56,pal[3],pal[2],pal[1],.14);
+  box(cx-arm,cz,.44,1.3,1.02,pal[0],pal[1],pal[2],.1);
+  box(cx+arm,cz,.44,1.3,1.02,pal[0],pal[2],pal[1],.1);
+  box(cx-seatOff,cz-dir*.08,seatW,1.05,.22,pal[4],pal[0],pal[2],.68);
+  box(cx+seatOff,cz-dir*.08,seatW,1.05,.22,pal[4],pal[0],pal[2],.68);
+  const pillow=(x,col,rot)=>{ const [px,py]=P(x,1.2,cz+dir*.3);
+    ctx.save(); ctx.translate(px,py); ctx.rotate(rot);
+    rrect(-.29*S,-.29*S,.58*S,.58*S,.15*S,col); ctx.restore(); };
+  pillow(cx-(length/2-.72),pillows[0],-.28);
+  pillow(cx+(length/2-.72),pillows[1],.24);
+  if(!withBook) return;
+  /* open book on the sofa, page fluttering now and then */
+  const [fx,fy]=P(cx+.25,.96,cz-dir*.2);
+  poly([[fx-.34*S,fy-.04*S],[fx,fy-.1*S],[fx,fy+.08*S],[fx-.34*S,fy+.05*S]],"#fdf6e9");
+  poly([[fx,fy-.1*S],[fx+.34*S,fy-.04*S],[fx+.34*S,fy+.05*S],[fx,fy+.08*S]],"#f7ecd4");
+  const flip=Math.max(0,Math.sin(ambientT*.55)) ** 6;
+  if(flip>.02){
+    const pw=Math.cos(flip*Math.PI)*.32*S;
+    poly([[fx,fy-.1*S],[fx+pw,fy-.1*S-Math.sin(flip*Math.PI)*.16*S],
+          [fx+pw,fy+.06*S-Math.sin(flip*Math.PI)*.14*S],[fx,fy+.08*S]],"rgba(255,252,242,.96)");
+  }
+  seg(fx,fy-.1*S,fx,fy+.08*S,2,"rgba(90,70,50,.4)");
+}
+function drawCoffeeTable(cx,cz,w,d,phase){
+  [[cx-w/2+.17,cz-d/2+.15],[cx+w/2-.17,cz-d/2+.15],
+   [cx-w/2+.17,cz+d/2-.15],[cx+w/2-.17,cz+d/2-.15]].forEach(([x,z])=>
+    box(x,z,.11,.11,.52,"#8a5a33","#7c4f2a","#8a5a33"));
+  box(cx,cz,w,d,.12,"#b9834c","#96653a","#a9743f",.52);
+  const [bx,by]=P(cx-.5,.64,cz+.05);
+  rrect(bx-.28*S,by-.1*S,.56*S,.1*S,.03*S,"#5da9c4");
+  rrect(bx-.24*S,by-.19*S,.48*S,.09*S,.03*S,"#e2607a");
+  const [mx,my]=P(cx+.5,.64,cz-.23);
+  rrect(mx-.12*S,my-.21*S,.24*S,.21*S,.05*S,"#fdf6e9");
+  ctx.beginPath(); ctx.arc(mx+.16*S,my-.11*S,.085*S,-1.2,1.2);
+  ctx.strokeStyle="#fdf6e9"; ctx.lineWidth=.04*S; ctx.stroke();
+  drawSteam(mx,my-.23*S,.75,phase);
+  const [vx,vy]=P(cx+.1,.64,cz+.35);
+  rrect(vx-.075*S,vy-.26*S,.15*S,.26*S,.04*S,"#4fb3a9");
+  const sway=Math.sin(ambientT*1.7+phase*3)*.02*S;
+  circ(vx+sway,vy-.37*S,.095*S,"#f2a0a8"); circ(vx-.11*S+sway,vy-.29*S,.075*S,"#f7c4cc");
+  circ(vx+.11*S+sway,vy-.29*S,.075*S,"#f7c4cc"); circ(vx+sway,vy-.37*S,.038*S,"#f2c14e");
+}
+function drawFloorLamp(x,z,phase){
+  const [bx,by]=P(x,0,z);
+  ell(bx,by,.32*S,.12*S,0,"rgba(0,0,0,.22)");
+  ell(bx,by-.03*S,.28*S,.11*S,0,"#5a4632");
+  seg(bx,by,bx,by-1.85*S,.055*S,"#7c5a38");
+  const breathe=.5+.5*Math.sin(ambientT*.85+phase);
+  const gr=S*(1.55+.35*breathe);
+  const g=ctx.createRadialGradient(bx,by-1.98*S,4,bx,by-1.98*S,gr);
+  g.addColorStop(0,"rgba(255,214,140,"+(.34+.24*breathe)+")");
+  g.addColorStop(1,"rgba(255,214,140,0)");
+  ctx.fillStyle=g; ctx.fillRect(bx-gr,by-1.98*S-gr,gr*2,gr*2);
+  poly([[bx-.32*S,by-1.74*S],[bx+.32*S,by-1.74*S],[bx+.45*S,by-2.3*S],[bx-.45*S,by-2.3*S]],"#f2d492");
+  poly([[bx-.32*S,by-1.74*S],[bx,by-1.74*S],[bx,by-2.3*S],[bx-.45*S,by-2.3*S]],"#e8c47e");
+  ell(bx,by-2.3*S,.45*S,.11*S,0,"#fdf0d5");
+}
+function drawStool(x,z,col){
+  const [bx,by]=P(x,0,z);
+  ell(bx,by,.36*S,.13*S,0,"rgba(0,0,0,.2)");
+  seg(bx-.16*S,by,bx-.1*S,by-.5*S,.05*S,"#7c4f2a");
+  seg(bx+.16*S,by,bx+.1*S,by-.5*S,.05*S,"#7c4f2a");
+  seg(bx-.14*S,by-.18*S,bx+.14*S,by-.18*S,.04*S,"#96653a");
+  rrect(bx-.34*S,by-.58*S,.68*S,.14*S,.06*S,shade(col,.88));
+  ell(bx,by-.58*S,.34*S,.13*S,0,col);
+}
 const FURNITURE=[
- {d:-11.7,f:()=>plant(-5.85,-5.85,1.15,"#c96f4a")},
- {d:-10.0,f:()=>{ /* side stool + steaming teapot */
-    const [bx,by]=P(-5.7,0,-4.3);
+ ...HALL_PLANTS.map(p=>({d:p.x+p.z,f:()=>plant(p.x,p.z,p.scale,p.pot)})),
+ ...HALL_POUFS.map(p=>({d:p.x+p.z,f:()=>pouf(p.x,p.z,p.color)})),
+ ...HALL_LAMPS.map(l=>({d:l.x+l.z,f:()=>drawFloorLamp(l.x,l.z,l.phase)})),
+ {d:-13.55,f:()=>{ /* side stool + steaming teapot */
+    const [bx,by]=P(-7.65,0,-5.9);
     ell(bx,by,.42*S,.16*S,0,"rgba(0,0,0,.2)");
     seg(bx,by,bx,by-.62*S,.09*S,"#7c4f2a");
     ell(bx,by-.64*S,.46*S,.18*S,0,"#a9743f");
@@ -785,9 +1074,9 @@ const FURNITURE=[
     drawSteam(bx+.3*S,by-1.06*S,.8,.13);
     rrect(bx+.16*S,by-.8*S,.3*S,.09*S,.02*S,"#e2607a");
  }},
- {d:-7.8,f:()=>{ /* bookshelf against left wall */
-    box(-6.15,-1.6,.7,3.2,3.15,"#96653a","#7c4f2a","#8a5a33");
-    wallL(-5.78,-3.12,.12,()=>{
+ {d:-10.83,f:()=>{ /* bookshelf against left wall */
+    box(-8.13,-2.7,.7,3.2,3.15,"#96653a","#7c4f2a","#8a5a33");
+    wallL(-7.76,-4.22,.12,()=>{
       wrect(0,0,3.04,2.9,"#6e4525",.03);
       const cols=["#e2607a","#5da9c4","#f2c14e","#7dbb6a","#8a7fd6","#ef8f3c","#4fb3a9","#e8e0d0"];
       _seed=2024;
@@ -802,77 +1091,54 @@ const FURNITURE=[
       });
       wrect(.05,2.78,2.94,.07,"#96653a",.02);
     });
-    const [px,py]=P(-6.15,3.15,-2.45);
+    const [px,py]=P(-8.13,3.15,-3.55);
     const sway=Math.sin(ambientT*1.4)*.02*S;
     rrect(px-.15*S,py-.25*S,.3*S,.25*S,.04*S,"#e8e0d0");
     circ(px+sway,py-.38*S,.18*S,"#57b47e"); circ(px-.16*S+sway,py-.3*S,.13*S,"#3e9b6a");
     circ(px+.16*S+sway,py-.3*S,.13*S,"#3e9b6a");
  }},
- {d:-8.7,f:()=>{ /* record cabinet against right wall, vinyl spinning */
-    box(-2.55,-6.15,1.9,.75,.82,"#a9743f","#8a5a33","#96653a");
-    wallR(-5.76,-3.38,.12,()=>{
+ {d:-12.74,f:()=>{ /* record cabinet against right wall, vinyl spinning */
+    box(-4.6,-8.13,1.9,.75,.82,"#a9743f","#8a5a33","#96653a");
+    wallR(-7.74,-5.43,.12,()=>{
       wrect(0,0,.8,.54,"#7c4f2a",.02); wrect(.9,0,.8,.54,"#7c4f2a",.02);
       wcirc(.4,.27,.035,"#f2c14e"); wcirc(1.3,.27,.035,"#f2c14e");
     });
-    const [bx,by]=P(-2.78,.82,-6.15);
+    const [bx,by]=P(-4.83,.82,-8.13);
     ell(bx,by,.52*S,.21*S,0,"#3d4750");
     ell(bx,by-.02*S,.47*S,.19*S,0,"#232a30");
     ell(bx,by-.02*S,.16*S,.065*S,0,"#e2607a");
     const a=ambientT*2.4;
     circ(bx+Math.cos(a)*.34*S,by-.02*S+Math.sin(a)*.135*S,.045*S,"rgba(255,255,255,.75)");
     circ(bx,by-.02*S,.035*S,"#fdf6e9");
-    const [ax,ay]=P(-2.08,.82,-6.38);
+    const [ax,ay]=P(-4.13,.82,-8.36);
     circ(ax,ay-.06*S,.07*S,"#5a4632");
     seg(ax,ay-.06*S,bx+.3*S,by-.1*S+Math.sin(ambientT*2.4)*.012*S,.035*S,"#8a6a4f");
-    const [vx,vy]=P(-1.92,.82,-5.95);
+    const [vx,vy]=P(-3.97,.82,-7.93);
     rrect(vx-.05*S,vy-.34*S,.1*S,.34*S,.03*S,"#e8a0a8");
     circ(vx,vy-.42*S,.09*S,"#f2a0a8"); circ(vx-.09*S,vy-.35*S,.07*S,"#f7c4cc");
  }},
- {d:-2.3,f:()=>{ /* TV stand */
-    box(-6.15,3.9,.7,2.9,.6,"#a9743f","#8a5a33","#96653a");
-    wallL(-5.78,2.62,.1,()=>{
+ {d:-3.43,f:()=>{ /* TV-wall media console + speakers */
+    box(-8.13,4.7,.7,2.9,.6,"#a9743f","#8a5a33","#96653a");
+    wallL(-7.76,3.42,.1,()=>{
       wrect(0,0,1.05,.38,"#7c4f2a",.02); wrect(1.22,0,1.05,.38,"#7c4f2a",.02);
       wcirc(.52,.19,.035,"#f2c14e"); wcirc(1.74,.19,.035,"#f2c14e");
     });
+    [3.52,5.88].forEach(z=>{
+      box(-8.13,z,.58,.4,.52,"#3d4750","#2c343b","#343e46",.6);
+      const [sx,sy]=P(-7.82,.88,z);
+      circ(sx,sy,.11*S,"#232a30"); circ(sx,sy,.05*S,"#5da9c4");
+      circ(sx,sy-.24*S,.07*S,"#232a30");
+    });
+    /* soundbar under the screen */
+    box(-8.2,4.7,.34,1.5,.16,"#3d4750","#2c343b","#343e46",.6);
  }},
- {d:0.05,f:()=>plant(-5.8,5.85,1.25,"#2e7d8a")},
- {d:-6.9,f:()=>plant(-0.85,-6.0,1.0,"#c96f4a")},
- {d:-3.8,f:()=>{ /* reading armchair, left-centre */
-    box(-5.2,1.0,.36,1.32,1.3,"#4f8a94","#3a6b73","#437a83");
-    box(-4.75,1.0,1.05,1.32,.55,"#5da0aa","#4f8a94","#437a83",.12);
-    box(-4.75,0.44,1.08,.32,.95,"#4f8a94","#437a83","#3a6b73",.1);
-    box(-4.75,1.56,1.08,.32,.95,"#4f8a94","#4f8a94","#437a83",.1);
-    box(-4.68,1.0,.85,.84,.2,"#7db8c0","#5da0aa","#4f8a94",.66);
-    const [px,py]=P(-5.0,1.1,1.0);
-    ctx.save(); ctx.translate(px,py); ctx.rotate(-.22);
-    rrect(-.24*S,-.24*S,.48*S,.48*S,.13*S,"#f2c14e"); ctx.restore();
- }},
- {d:-3.5,f:()=>{ /* sofa against right wall, under the window */
-    box(2.35,-6.28,3.95,.38,1.42,"#e3b356","#c98f36","#d9a441");
-    box(2.35,-5.68,3.95,1.25,.56,"#e8bc66","#d9a441","#c98f36",.14);
-    box(0.58,-5.68,.44,1.3,1.02,"#e3b356","#c98f36","#d9a441",.1);
-    box(4.12,-5.68,.44,1.3,1.02,"#e3b356","#d9a441","#c98f36",.1);
-    box(1.5,-5.6,1.5,1.05,.22,"#f0c87e","#e3b356","#d9a441",.68);
-    box(3.2,-5.6,1.5,1.05,.22,"#f0c87e","#e3b356","#d9a441",.68);
-    const pillow=(x,y,z,col,rot)=>{ const [px,py]=P(x,y,z);
-      ctx.save(); ctx.translate(px,py); ctx.rotate(rot);
-      rrect(-.29*S,-.29*S,.58*S,.58*S,.15*S,col); ctx.restore(); };
-    pillow(1.05,1.2,-5.98,"#2e7d8a",-.28);
-    pillow(3.7,1.2,-5.98,"#e8a0a8",.24);
-    /* open book on the sofa, page fluttering now and then */
-    const [fx,fy]=P(2.6,.96,-5.48);
-    poly([[fx-.34*S,fy-.04*S],[fx,fy-.1*S],[fx,fy+.08*S],[fx-.34*S,fy+.05*S]],"#fdf6e9");
-    poly([[fx,fy-.1*S],[fx+.34*S,fy-.04*S],[fx+.34*S,fy+.05*S],[fx,fy+.08*S]],"#f7ecd4");
-    const flip=Math.max(0,Math.sin(ambientT*.55)) ** 6;
-    if(flip>.02){
-      const pw=Math.cos(flip*Math.PI)*.32*S;
-      poly([[fx,fy-.1*S],[fx+pw,fy-.1*S-Math.sin(flip*Math.PI)*.16*S],
-            [fx+pw,fy+.06*S-Math.sin(flip*Math.PI)*.14*S],[fx,fy+.08*S]],"rgba(255,252,242,.96)");
-    }
-    seg(fx,fy-.1*S,fx,fy+.08*S,2,"rgba(90,70,50,.4)");
- }},
- {d:-4.7,f:()=>{ /* side table by the sofa with a steaming mug */
-    const [bx,by]=P(0.0,0,-4.7);
+ {d:-6.85,f:()=>drawArmchair(-6.65,-0.2,1,
+    ["#4f8a94","#3a6b73","#437a83","#5da0aa","#7db8c0"])},
+ {d:-4.88,f:()=>drawSofa(2.8,-7.68,-1,3.95,
+    ["#e3b356","#c98f36","#d9a441","#e8bc66","#f0c87e"],
+    ["#2e7d8a","#e8a0a8"],true)},
+ {d:-6.45,f:()=>{ /* side table by the sofa with a steaming mug */
+    const [bx,by]=P(0.25,0,-6.7);
     ell(bx,by,.38*S,.14*S,0,"rgba(0,0,0,.2)");
     seg(bx,by,bx,by-.58*S,.08*S,"#7c4f2a");
     ell(bx,by-.6*S,.42*S,.16*S,0,"#a9743f");
@@ -880,45 +1146,79 @@ const FURNITURE=[
     rrect(bx+.08*S,by-.82*S,.2*S,.18*S,.05*S,"#fdf6e9");
     drawSteam(bx+.18*S,by-.84*S,.65,.47);
  }},
- {d:0.0,f:()=>pouf(-4.55,4.55,"#e8a0a8")},
- {d:-1.6,f:()=>{ /* coffee table */
-    [[1.35,-4.35],[3.35,-4.35],[1.35,-3.55],[3.35,-3.55]].forEach(([x,z])=>
-      box(x,z,.11,.11,.52,"#8a5a33","#7c4f2a","#8a5a33"));
-    box(2.35,-3.95,2.35,1.1,.12,"#b9834c","#96653a","#a9743f",.52);
-    const [bx,by]=P(1.85,.64,-3.9);
-    rrect(bx-.28*S,by-.1*S,.56*S,.1*S,.03*S,"#5da9c4");
-    rrect(bx-.24*S,by-.19*S,.48*S,.09*S,.03*S,"#e2607a");
-    const [mx,my]=P(2.85,.64,-4.18);
-    rrect(mx-.12*S,my-.21*S,.24*S,.21*S,.05*S,"#fdf6e9");
-    ctx.beginPath(); ctx.arc(mx+.16*S,my-.11*S,.085*S,-1.2,1.2);
-    ctx.strokeStyle="#fdf6e9"; ctx.lineWidth=.04*S; ctx.stroke();
-    drawSteam(mx,my-.23*S,.75,.71);
-    const [vx,vy]=P(2.45,.64,-3.6);
-    rrect(vx-.075*S,vy-.26*S,.15*S,.26*S,.04*S,"#4fb3a9");
-    const sway=Math.sin(ambientT*1.7+.6)*.02*S;
-    circ(vx+sway,vy-.37*S,.095*S,"#f2a0a8"); circ(vx-.11*S+sway,vy-.29*S,.075*S,"#f7c4cc");
-    circ(vx+.11*S+sway,vy-.29*S,.075*S,"#f7c4cc"); circ(vx+sway,vy-.37*S,.038*S,"#f2c14e");
+ {d:-3.15,f:()=>drawCoffeeTable(2.8,-5.95,2.35,1.1,.71)},
+ {d:-3.4,f:()=>{ /* communal long table: laptops, mugs, shared plant */
+    [[-2.3,-2.95],[0.7,-2.95],[-2.3,-2.25],[0.7,-2.25]].forEach(([x,z])=>
+      box(x,z,.13,.13,.83,"#7c4f2a","#6e4525","#7c4f2a"));
+    box(-0.8,-2.6,3.4,1.05,.12,"#c08a52","#96653a","#a9743f",.83);
+    box(-0.8,-2.6,3.15,.8,.05,"#d9a86a","#b9834c","#c08a52",.95);
+    [[-1.95,-2.78,1],[-0.35,-2.42,-1],[0.45,-2.8,1]].forEach(([x,z,dir],i)=>{
+      const [lx,ly]=P(x,.98,z);
+      ctx.save(); ctx.translate(lx,ly); ctx.scale(1,dir);
+      rrect(-.3*S,-.05*S,.6*S,.1*S,.03*S,"#3d4750");
+      rrect(-.28*S,-.42*S,.56*S,.38*S,.04*S,i%2?"#5da9c4":"#8ecae6");
+      rrect(-.22*S,-.36*S,.44*S,.26*S,.02*S,"rgba(255,255,255,.75)");
+      ctx.restore();
+    });
+    [[-1.25,-2.3],[0.05,-2.88]].forEach(([x,z],i)=>{
+      const [mx,my]=P(x,.98,z);
+      rrect(mx-.11*S,my-.2*S,.22*S,.2*S,.05*S,i?"#e8a0a8":"#fdf6e9");
+      drawSteam(mx,my-.22*S,.6,.3+i*.4);
+    });
+    const [px,py]=P(-0.85,.98,-2.62);
+    rrect(px-.13*S,py-.2*S,.26*S,.2*S,.04*S,"#4fb3a9");
+    const sway=Math.sin(ambientT*1.5)*.02*S;
+    circ(px+sway,py-.34*S,.15*S,"#57b47e");
+    circ(px-.14*S+sway,py-.27*S,.11*S,"#3e9b6a");
+    circ(px+.14*S+sway,py-.27*S,.11*S,"#3e9b6a");
  }},
- {d:-1.0,f:()=>{ /* floor lamp, glow breathing */
-    const [bx,by]=P(4.95,0,-5.95);
-    ell(bx,by,.32*S,.12*S,0,"rgba(0,0,0,.22)");
-    ell(bx,by-.03*S,.28*S,.11*S,0,"#5a4632");
-    seg(bx,by,bx,by-1.85*S,.055*S,"#7c5a38");
-    const breathe=.5+.5*Math.sin(ambientT*.85);
-    const gr=S*(1.55+.35*breathe);
-    const g=ctx.createRadialGradient(bx,by-1.98*S,4,bx,by-1.98*S,gr);
-    g.addColorStop(0,"rgba(255,214,140,"+(.34+.24*breathe)+")");
-    g.addColorStop(1,"rgba(255,214,140,0)");
-    ctx.fillStyle=g; ctx.fillRect(bx-gr,by-1.98*S-gr,gr*2,gr*2);
-    poly([[bx-.32*S,by-1.74*S],[bx+.32*S,by-1.74*S],[bx+.45*S,by-2.3*S],[bx-.45*S,by-2.3*S]],"#f2d492");
-    poly([[bx-.32*S,by-1.74*S],[bx,by-1.74*S],[bx,by-2.3*S],[bx-.45*S,by-2.3*S]],"#e8c47e");
-    ell(bx,by-2.3*S,.45*S,.11*S,0,"#fdf0d5");
+ ...HALL_STOOLS.map(([x,z],i)=>({d:x+z,
+    f:()=>drawStool(x,z,["#e8a0a8","#8ecae6","#f2c14e","#7dbb6a","#c9b8e8"][i])})),
+ {d:-1.58,f:()=>{ /* low game / book shelf, right wall far end */
+    box(6.55,-8.13,2.2,.75,1.18,"#a9743f","#8a5a33","#96653a");
+    wallR(-7.74,5.58,.1,()=>{
+      wrect(0,0,1.94,.92,"#6e4525",.03);
+      const cols=["#e2607a","#5da9c4","#f2c14e","#7dbb6a","#8a7fd6","#ef8f3c"];
+      _seed=314; let u=.08;
+      while(u<1.05){ const w=.09+srand()*.06,h=.34+srand()*.14;
+        wrect(u,.08,w,h,cols[Math.floor(srand()*6)],.015); u+=w+.02; }
+      wrect(.05,.02,1.84,.06,"#96653a",.02);
+      /* stacked board-game boxes on the right half */
+      [[1.22,.08,.6,.2,"#5da9c4"],[1.26,.3,.52,.18,"#e2607a"],
+       [1.3,.5,.44,.18,"#f2c14e"]].forEach(([u,v,w,h,col])=>{
+        wrect(u,v,w,h,col,.02);
+        wrect(u+.06,v+h/2-.025,w-.2,.05,"rgba(255,255,255,.7)",.01);
+      });
+      wrect(.05,.56,1.84,.06,"#96653a",.02);
+      let u2=.1;
+      while(u2<1.7){ const w=.09+srand()*.05,h=.24+srand()*.08;
+        wrect(u2,.64,w,h,cols[Math.floor(srand()*6)],.015); u2+=w+.02; }
+    });
+    const [px,py]=P(7.25,1.18,-8.13);
+    rrect(px-.14*S,py-.22*S,.28*S,.22*S,.04*S,"#e8e0d0");
+    const sway=Math.sin(ambientT*1.4+1)*.02*S;
+    circ(px+sway,py-.35*S,.16*S,"#57b47e");
+    circ(px-.14*S+sway,py-.28*S,.11*S,"#3e9b6a");
+    circ(px+.14*S+sway,py-.28*S,.11*S,"#3e9b6a");
  }},
- {d:5.9,f:()=>pouf(0.95,4.95,"#8ecae6")},
- {d:9.45,f:()=>pouf(5.0,4.45,"#f2c14e")},
- {d:11.6,f:()=>plant(5.85,5.75,1.1,"#5b7fc4")},
- {d:0.1,f:()=>plant(5.9,-5.8,1.05,"#c96f4a")},
- {d:7.1,f:()=>pouf(3.85,3.25,"#7dbb6a")},
+ {d:5.8,f:()=>drawArmchair(3.45,2.35,1,
+    ["#c96f4a","#a85538","#b86240","#d98d68","#e8b08a"])},
+ {d:9.0,f:()=>drawArmchair(6.65,2.35,-1,
+    ["#7a9a5b","#5f7a45","#6b8a50","#93b374","#b5cf9a"])},
+ {d:7.4,f:()=>{ /* round table between the armchair pair */
+    const [bx,by]=P(5.05,0,2.35);
+    ell(bx,by,.62*S,.22*S,0,"rgba(0,0,0,.2)");
+    seg(bx,by,bx,by-.58*S,.1*S,"#7c4f2a");
+    ell(bx,by-.6*S,.68*S,.26*S,0,"#b9834c");
+    ell(bx,by-.64*S,.62*S,.23*S,0,"#cfa06a");
+    rrect(bx-.42*S,by-.78*S,.5*S,.09*S,.02*S,"#8a7fd6");
+    rrect(bx+.08*S,by-.86*S,.2*S,.18*S,.05*S,"#fdf6e9");
+    drawSteam(bx+.18*S,by-.88*S,.6,.85);
+ }},
+ {d:8.7,f:()=>drawSofa(1.15,7.55,1,3.2,
+    ["#5da0aa","#437a83","#4f8a94","#7db8c0","#a8d0d8"],
+    ["#f2c14e","#e8a0a8"],false)},
+ {d:7.1,f:()=>drawCoffeeTable(1.15,5.95,2.0,.95,.29)},
 ];
 /* ---------- characters: simple front-facing little people ---------- */
 const PANTS={me:"#33415e",npc1:"#7a4a63",npc2:"#3c4a3a",npc3:"#4a3a6b",npc4:"#5a4632"};
@@ -1960,18 +2260,15 @@ function drawScene(){
 }
 function computeView(){
   viewW=wrap.clientWidth||800; viewH=wrap.clientHeight||600;
-  /* 預設 fit：大廳填滿「可用區」——扣除頂部工具列、底部輸入列，
+  /* 預設 fit：整間完整入鏡——扣除頂部工具列、底部輸入列，
      以及聊天面板（桌面／寬浮動在右側、手機／窄浮動在下方，
-     含子母畫面預設展開的聊天面板上方區域），四周只留約
-     16–24px 小邊距，不要大留白。房間是等角菱形，嚴格 fit
-     （整間塞進可用區）在寬螢幕會被高度卡住、左右很空，所以
-     預設再放大到嚴格 fit 的 1.38 倍（但不超過寬度 fit，左右
-     邊角不被裁）：多出來的高度主要裁掉上方空牆的尖角
-     （65%），其餘往下沉到輸入列／聊天面板後方，書櫃、窗戶、
-     沙發與人物都還看得到——就是使用者手動縮放到的合適比例。
+     含子母畫面預設展開的聊天面板上方區域）後，把目前場景
+     （大廳 17.16 或個人房 13.2）的菱形完整塞進可用區，
+     四周只留約 16–24px 小邊距，不裁牆尖也不裁平台底。
      zoom=1 即這個預設比例；手動縮放／平移後 viewManual=true，
-     可用區變化（resize、聊天收合）時補償 zoom/pan 保持絕對
-     大小位置，不拉回預設；未手動時則自動重新 fit。 */
+     可用區變化（resize、聊天收合、進出個人房、PiP 搬移）時
+     補償 zoom/pan 保持絕對大小位置，不拉回預設；未手動時
+     則自動重新 fit。雙擊回到完整入鏡。 */
   const span=ROOM.x+ROOM.z;
   const mobile=appWin().innerWidth<=820; /* 浮動時以小視窗寬度為準，與 CSS 媒體查詢一致 */
   /* Measure the real overlays (the shell may add --bottom-padding for its
@@ -2014,15 +2311,10 @@ function computeView(){
   const availH=Math.max(120,availBottom-availTop);
   const ROOM_W=span*1.732;                 /* 菱形寬（世界單位換算） */
   const ROOM_H=span+ROOM.wall+ROOM.thick;  /* 牆尖到平台底 */
-  const fitS=inPersonalRoom()
-    ? Math.min(availW/ROOM_W,availH/ROOM_H)
-    : Math.min(availW/ROOM_W,(availH/ROOM_H)*1.38);
+  const fitS=Math.min(availW/ROOM_W,availH/ROOM_H);
   const centerX=(availLeft+availRight)/2;
   const roomH=ROOM_H*fitS;
-  const roomTop=roomH<=availH
-    ? availTop+(availH-roomH)/2
-    : availTop-(roomH-availH)*(inPersonalRoom()?.5:.65);
-    /* 大廳裁切多放上方空牆尖角；個人房置中 */
+  const roomTop=availTop+(availH-roomH)/2;
   const centerY=roomTop+roomH/2;
   const fitOy=centerY+fitS*(ROOM.wall-ROOM.thick)/2;
   /* 手動縮放／平移後：可用區變了也保持絕對大小與位置，
@@ -2049,7 +2341,13 @@ function computeView(){
 }
 /* Clamp a pan offset so the room can never be dragged fully off screen. */
 function clampPanValues(px,py,extra){
-  const S0=viewBase.S, halfW=11.43*S0, roomH=18.03*S0;
+  /* extents of the current scene's diamond around the origin:
+     halfW sideways, topExtent up to the wall corner, bottomExtent
+     down to the platform's front corner */
+  const S0=viewBase.S, span=ROOM.x+ROOM.z;
+  const halfW=span*.866*S0, roomH=(span+ROOM.wall+ROOM.thick)*S0;
+  const topExtent=(span/2+ROOM.wall)*S0;
+  const bottomExtent=(span/2+ROOM.thick)*S0;
   /* at least ~68% of the room (or of the viewport, when zoomed in)
      must stay on screen; dragging allows a little overshoot */
   const needX=Math.min(halfW*2,viewW)*.68-(extra||0);
@@ -2058,7 +2356,7 @@ function clampPanValues(px,py,extra){
   const cxMin=needX-halfW, cxMax=viewW-needX+halfW;
   if(cx<cxMin) px+=cxMin-cx;
   else if(cx>cxMax) px-=cx-cxMax;
-  const cyMin=needY-7.28*S0, cyMax=viewH-needY+10.75*S0;
+  const cyMin=needY-bottomExtent, cyMax=viewH-needY+topExtent;
   if(cy<cyMin) py+=cyMin-cy;
   else if(cy>cyMax) py-=cy-cyMax;
   return {x:px,y:py};
@@ -2083,9 +2381,11 @@ function animateView(toZoom,toPanX,toPanY,dur){
    之後 resize 與聊天收合都自動維持 fit。 */
 function resetView(){ viewManual=false; animateView(1,0,0,440); }
 /* Zoom keeping the world point under (px,py) fixed on screen.
-   預設 fit 已比嚴格 fit 大，下限放寬到 .55 才能縮小看到整間房。 */
+   預設 zoom=1 是完整入鏡；可縮到 .55 看更多周邊，也可放大到
+   3.25（大廳完整入鏡時人物較小，放大後能回到接近個人房的
+   人物大小再近看）。 */
 function setZoomAt(newZoom,px,py){
-  newZoom=clamp(newZoom,.55,2.5);
+  newZoom=clamp(newZoom,.55,3.25);
   viewManual=true;
   if(Math.abs(newZoom-zoom)<.0001) return;
   appWin().cancelAnimationFrame(_viewAnim);

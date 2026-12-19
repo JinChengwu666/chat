@@ -201,8 +201,8 @@ function jump(c,inPlace){
     for(const rot of rots){
       const dx=Math.cos(baseAng+rot), dz=Math.sin(baseAng+rot);
       for(let d=dMax;d>=dMin;d-=.11){
-        const tx=clamp(c.pos.x+dx*d,-6.28,6.28);
-        const tz=clamp(c.pos.z+dz*d,-6.28,6.28);
+        const tx=clamp(c.pos.x+dx*d,-worldLimit(),worldLimit());
+        const tz=clamp(c.pos.z+dz*d,-worldLimit(),worldLimit());
         if(!isFloorSpot(tx,tz)) continue;
         const score=-Math.abs(rot)*1.4-Math.abs(d-dPref);
         if(!best||score>best.score) best={tx,tz,score};
@@ -297,7 +297,7 @@ function findLanding(fx,fz,dirX,dirZ,dMax,dMin){
     const cs=Math.cos(rot), sn=Math.sin(rot);
     const ux=dirX*cs-dirZ*sn, uz=dirX*sn+dirZ*cs;
     for(let d=dMax;d>=dMin;d-=.12){
-      const x=clamp(fx+ux*d,-6.28,6.28), z=clamp(fz+uz*d,-6.28,6.28);
+      const x=clamp(fx+ux*d,-worldLimit(),worldLimit()), z=clamp(fz+uz*d,-worldLimit(),worldLimit());
       if(!isFloorSpot(x,z)) continue;
       const score=-Math.abs(rot)*1.6-Math.abs(d-dMax*.85);
       if(!best||score>best.score) best={x,z,score};
@@ -514,8 +514,8 @@ function updateAttacks(dt){
       const sp=(e-LIFT)/SPIN;
       vt.angle=vt.angle0+Math.PI*2*Math.pow(sp,1.3);
       const r=.95+.3*sp;
-      me.pos.x=clamp(a.pos.x+Math.cos(vt.angle)*r,-6.3,6.3);
-      me.pos.z=clamp(a.pos.z+Math.sin(vt.angle)*r,-6.3,6.3);
+      me.pos.x=clamp(a.pos.x+Math.cos(vt.angle)*r,-worldLimit(.3),worldLimit(.3));
+      me.pos.z=clamp(a.pos.z+Math.sin(vt.angle)*r,-worldLimit(.3),worldLimit(.3));
       me.pos.y=a.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
       me.grabSpeed=16+sp*16;
       const dx=me.pos.x-a.pos.x, dz=me.pos.z-a.pos.z;
@@ -573,8 +573,8 @@ function updateAttacks(dt){
         const sp=(e-LIFT)/SPIN;
         me.atkAngle=me.atkAngle0+me.atkSpinDir*Math.PI*2*Math.pow(sp,1.3);
         const r=.95+.3*sp;
-        t.pos.x=clamp(me.pos.x+Math.cos(me.atkAngle)*r,-6.3,6.3);
-        t.pos.z=clamp(me.pos.z+Math.sin(me.atkAngle)*r,-6.3,6.3);
+        t.pos.x=clamp(me.pos.x+Math.cos(me.atkAngle)*r,-worldLimit(.3),worldLimit(.3));
+        t.pos.z=clamp(me.pos.z+Math.sin(me.atkAngle)*r,-worldLimit(.3),worldLimit(.3));
         t.pos.y=me.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
         t.grabSpeed=16+sp*16;
         faceToward(me,t,true);
@@ -983,8 +983,8 @@ function dropChar(c,fromGrab){
     for(let r=.12;r<=.72;r+=.12)
       for(let i=0;i<12;i++){
         const a=i/12*Math.PI*2;
-        const nx=clamp(c.pos.x+Math.cos(a)*r,-6.28,6.28);
-        const nz=clamp(c.pos.z+Math.sin(a)*r,-6.28,6.28);
+        const nx=clamp(c.pos.x+Math.cos(a)*r,-worldLimit(),worldLimit());
+        const nz=clamp(c.pos.z+Math.sin(a)*r,-worldLimit(),worldLimit());
         const ns=supportAt(nx,nz);
         if(!fromGrab&&ns.h>0&&ns!==c.placedOn) continue;
         if(!collidesAt(nx,nz,ns.h)){ c.pos.x=nx; c.pos.z=nz; sup=ns; break outer; }
@@ -1134,8 +1134,8 @@ sceneEl.addEventListener("pointermove",e=>{
     d.lastX=e.clientX; d.lastY=e.clientY;
     const pt=floorPoint(e,d.refY);
     if(pt){
-      d.char.pos.x=clamp(pt.x,-6.35,6.35);
-      d.char.pos.z=clamp(pt.z,-6.35,6.35);
+      d.char.pos.x=clamp(pt.x,-worldLimit(.25),worldLimit(.25));
+      d.char.pos.z=clamp(pt.z,-worldLimit(.25),worldLimit(.25));
       /* hover above whatever is underneath, so the drop target is clear */
       const gy=Math.max(1.0,supportAt(d.char.pos.x,d.char.pos.z).h+.55);
       d.char.pos.y+=(gy-d.char.pos.y)*.35;

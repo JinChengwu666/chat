@@ -24,6 +24,9 @@
 #app.personal-room #chat,
 #app.personal-room #chatToggle,
 #app.personal-room #composer{display:none!important}
+/* 個人房內不顯示角色旁的狀態懸浮泡泡（名字標籤保留）；
+   回大廳拿掉 personal-room class 後自動恢復 */
+#app.personal-room .nametag .st-badge{display:none!important}
 /* 手機搖桿在個人房照常可用（聊天收合規則不該把它藏掉） */
 @media (max-width:820px){
   #app.personal-room #joystick.on{display:block!important}

@@ -66,8 +66,8 @@ Net=(function(){
     let c=chars.find(x=>x.id===p.id);
     const wasInRoom=c?!!c.inRoom:false;
     if(!c){
-      const sx=clampNum(p.x,-6,6,rand(-3,3));
-      const sz=clampNum(p.z,-6,6,rand(0,3));
+      const sx=clampNum(p.x,-hallLimit(.6),hallLimit(.6),rand(-4,4));
+      const sz=clampNum(p.z,-hallLimit(.6),hallLimit(.6),rand(0,4));
       c=makeChar({id:p.id,name,status:normStatus(p.status),
         pos:[sx,sz],look:cleanLook(p.look)},false);
       c.remote=true; c.netPos={x:sx,y:0,z:sz};
@@ -138,15 +138,15 @@ Net=(function(){
   }
   function onPos(p){
     const c=senderVisible(p); if(!c) return;
-    c.netPos={x:clampNum(p.x,-6.35,6.35,c.pos.x),
-      y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-6.35,6.35,c.pos.z)};
+    c.netPos={x:clampNum(p.x,-hallLimit(.25),hallLimit(.25),c.pos.x),
+      y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-hallLimit(.25),hallLimit(.25),c.pos.z)};
     c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
     c.netMoving=!!p.moving;
     c.followId=p.followId||null; /* 他跟隨的目標 */
     if(p.grab&&p.grab.id===MY_ID){
-      me.grabPos={x:clampNum(p.grab.x,-6.35,6.35,me.pos.x),
+      me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
         y:clampNum(p.grab.y,0,3.2,1),
-        z:clampNum(p.grab.z,-6.35,6.35,me.pos.z)};
+        z:clampNum(p.grab.z,-hallLimit(.25),hallLimit(.25),me.pos.z)};
       if(!me.grabbedByRemote&&!victimThrow) startGrabbedBy(c);
     }else if(me.grabbedByRemote===p.from&&!p.grab){
       endGrabbedBy(); /* 放下事件遺失時的保險 */
@@ -159,8 +159,8 @@ Net=(function(){
       startGrabbedBy(a);
     else if(p.phase==="drop"){
       if(p.x!=null){
-        me.pos.x=clampNum(p.x,-6.35,6.35,me.pos.x);
-        me.pos.z=clampNum(p.z,-6.35,6.35,me.pos.z);
+        me.pos.x=clampNum(p.x,-hallLimit(.25),hallLimit(.25),me.pos.x);
+        me.pos.z=clampNum(p.z,-hallLimit(.25),hallLimit(.25),me.pos.z);
       }
       endGrabbedBy();
     }

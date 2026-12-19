@@ -110,12 +110,15 @@ function buildRoomScene(state){
       solids.push(roomSurfaceOf(item,sf)));
     furniture.push({d:item.depth,f:()=>ROOM_DRAWERS[item.kind](item)});
   });
-  return {surfaces,solids,furniture};
+  return {surfaces,solids,furniture,dims:PERSONAL_ROOM};
 }
 const HALL_SCENE={surfaces:SURFACES.slice(),solids:SOLIDS.slice(),
-  furniture:FURNITURE.slice()};
+  furniture:FURNITURE.slice(),dims:HALL_ROOM};
 let roomScene=buildRoomScene(myRoomState);
 function applySceneSet(set){
+  /* 尺寸跟著場景一起換：大廳 17.16、個人房 13.2（佈置不變），
+     碰撞／尋路／抓人丟人邊界／fit 平移縮放都讀 ROOM */
+  ROOM=set.dims;
   SURFACES.length=0; SURFACES.push(...set.surfaces);
   SOLIDS.length=0; SOLIDS.push(...set.solids);
   FURNITURE.length=0; FURNITURE.push(...set.furniture);
@@ -544,15 +547,12 @@ const ROOM_DRAWERS={
   },
   readingChair(it){
     const {x,z}=it;
-    box(x-.47,z,.36,1.3,1.25,"#d98a9a","#c06a7c","#cc7a8a");
-    box(x+.05,z,1.05,1.3,.5,"#e3a0ae","#d98a9a","#cc7a8a",.12);
-    box(x,z-.52,1.3,.26,.85,"#d98a9a","#cc7a8a","#c06a7c",.1);
-    box(x,z+.52,1.3,.26,.85,"#d98a9a","#d98a9a","#cc7a8a",.1);
-    box(x+.12,z,.85,.8,.2,"#f0bcc6","#e3a0ae","#d98a9a",.52);
-    const [px,py]=P(x-.18,1.02,z);
-    ctx.save(); ctx.translate(px,py); ctx.rotate(.2);
-    rrect(-.23*S,-.23*S,.46*S,.46*S,.13*S,"#f2c14e"); ctx.restore();
-    /* 椅邊攤開的書 */
+    /* 一體成型椅身（與大廳扶手椅同一套畫法）：連體圓潤扶手與
+       椅背、座墊嵌入，沒有分離靠枕；尺寸／高度同碰撞面 */
+    drawOnePieceArmchair(x,z,1,
+      ["#d98a9a","#c06a7c","#cc7a8a","#e3a0ae","#f0bcc6"],
+      {uBack:-.65,uFront:.65,halfD:.65,backH:1.25,armH:.95,seatH:.72});
+    /* 座面上攤開的書 */
     const [fx,fy]=P(x+.28,.74,z+.18);
     poly([[fx-.3*S,fy-.03*S],[fx,fy-.09*S],[fx,fy+.07*S],
           [fx-.3*S,fy+.04*S]],"#fdf6e9");
@@ -623,16 +623,10 @@ const ROOM_DRAWERS={
     ell(dx+.3*S,dy-.58*S,.22*S,.06*S,0,"#fdf0d5");
   },
   deskChair(it){
-    const {x,z}=it;
-    [[x-.36,z-.3],[x+.36,z-.3],[x-.36,z+.28],[x+.36,z+.28]]
-      .forEach(([lx,lz])=>{
-        const [px,py]=P(lx,0,lz);
-        seg(px,py,px,py-.52*S,.05*S,"#6b4a35");
-        circ(px,py,.045*S,"#4a3520");
-      });
-    box(x,z-.08,.92,.78,.14,"#8ecae6","#6aa8c8","#7ab8d4",.44);
-    box(x,z+.42,1.0,.26,1.05,"#7ab8d4","#5da9c4","#6aa8c8");
-    box(x,z+.42,.8,.14,.62,"#a8d4ea","#8ecae6","#7ab8d4",.34);
+    /* 一體成型殼椅：座面與椅背連成一體、中央底座，
+       尺寸／高度同碰撞面（椅背 1.05、座面 .58） */
+    drawOnePieceDeskChair(it.x,it.z,
+      ["#8ecae6","#5da9c4","#7ab8d4","#8ecae6","#a8d4ea"]);
   },
   floorLamp(it){
     const [bx,by]=P(it.x,0,it.z);
