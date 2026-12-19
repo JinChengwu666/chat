@@ -764,7 +764,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 /* 「上線中」不掛徽章：只有其他狀態才在角色旁漂浮 */
 .nametag .st-badge[data-status="online"]{display:none}
 /* status icon: 上線中 keeps its original green circle; every other
-   status is a full-colour emoji glyph (🍵🎧💼💤🔕), everywhere */
+   status is a full-colour glyph (🍵📝🪑🔕; 工作中 = 自繪彩色鍵盤 SVG) */
 .sico{display:inline-flex;line-height:0;flex:none}
 .sico svg.lucide{width:16px;height:16px;stroke-width:2.5}
 .status-opt .sico svg.lucide{width:18px;height:18px;color:inherit}
@@ -774,6 +774,17 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .status-opt .sico.emoji-ico{font-size:17px}
 .person-chip .sico.emoji-ico{font-size:13px}
 .nametag .st-ico .emoji-ico{font-size:clamp(16px,calc(var(--u,52px)*.4),28px);line-height:1}
+/* 工作中：自繪彩色鍵盤（粉紅底座 #ff8fab＋白色鍵帽），取代灰扁的 ⌨️，
+   小尺寸也一眼看得出來；各處共用同一張 inline SVG */
+.sico.kb-ico{align-items:center;vertical-align:-.16em}
+.kb-ico svg{display:block;width:1.5em;height:1em;flex:none}
+.status-opt .kb-ico{font-size:17px}
+#statusBtn .kb-ico{font-size:15px}
+.person-chip .kb-ico{font-size:13px}
+.msg.sys .kb-ico{font-size:14px;margin:0 1px}
+.bubble .kb-ico{font-size:15px;margin-right:2px}
+.nametag .st-ico .kb-ico svg{width:clamp(23px,calc(var(--u,52px)*.54),39px);height:auto;
+  filter:drop-shadow(0 1px 1px rgba(255,255,255,.85))}
 /* chat panel fully inside the screen: clear margins on every side,
    bottom edge well above the floating composer, and the message
    scrollbar inset from the rounded corners so nothing looks cut */
@@ -1741,9 +1752,9 @@ const ACCESSORIES=["無配件","圓框眼鏡","蝴蝶結","星星髮夾","耳機
 const STATUS_DEFS={
   online:{label:"上線中",color:"#43b581",icon:"circle-dot",emoji:"🟢"},
   welcome:{label:"閒出屁來",color:"#e2607a",icon:null,emoji:"🍵"},
-  away:{label:"暫離",color:"#9aa3a8",icon:null,emoji:"💤"},
-  meeting:{label:"會議",color:"#8a7fd6",icon:null,emoji:"🎧"},
-  working:{label:"工作中",color:"#ef8f3c",icon:null,emoji:"💼"},
+  away:{label:"暫離",color:"#9aa3a8",icon:null,emoji:"🪑"},
+  meeting:{label:"會議",color:"#8a7fd6",icon:null,emoji:"📝"},
+  working:{label:"工作中",color:"#ef8f3c",icon:null,emoji:"⌨️"},
   dnd:{label:"勿擾",color:"#d64541",icon:null,emoji:"🔕"},
 };
 const STATUS_TXT={}; for(const k in STATUS_DEFS) STATUS_TXT[k]=STATUS_DEFS[k].label;
@@ -1752,17 +1763,44 @@ const STATUS_ALIAS={chat:"welcome",busy:"working"};
 const normStatus=v=>STATUS_DEFS[v]?v:(STATUS_ALIAS[v]||"online");
 /* Status glyph for button / menu: 上線中 keeps its original green
    circle; every other status follows 閒出屁來 🍵 — a coloured dot
-   plus the full-colour emoji (🎧💼💤🔕), no line icons. The same
-   emoji is used in the online list, the character badge, the
-   speech bubble and the status-change notice (all read
-   STATUS_DEFS[key].emoji). */
+   plus the full-colour emoji (📝🪑🔕), no line icons. 工作中 still
+   means a keyboard, but the grey flat ⌨️ emoji was hard to see, so
+   it is a hand-drawn colourful keyboard (inline SVG: pink
+   #ff8fab base, white keycaps) shown everywhere the glyph appears —
+   menu, status button, online list, character badge, speech
+   bubble and status-change notice. Stored notice text may keep
+   the ⌨️ character; it is swapped for this SVG at display time. */
+const KEYBOARD_SVG='<svg viewBox="0 0 36 24" aria-hidden="true" focusable="false">'
+  +'<rect x="1.2" y="2.2" width="33.6" height="19.6" rx="4.5" fill="#ff8fab" stroke="#d94f70" stroke-width="1.6"/>'
+  +'<rect x="4.2" y="5.2" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'<rect x="10.2" y="5.2" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'<rect x="16.2" y="5.2" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'<rect x="22.2" y="5.2" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'<rect x="28.2" y="5.2" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'<rect x="4.2" y="11.6" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'<rect x="10.2" y="11.6" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'<rect x="16.2" y="11.6" width="10.4" height="4.4" rx="1.6" fill="#ffffff"/>'
+  +'<rect x="28.2" y="11.6" width="4.4" height="4.4" rx="1.3" fill="#ffffff"/>'
+  +'</svg>';
+function statusGlyphHTML(key){
+  if(key==="working")
+    return '<span class="sico kb-ico" aria-hidden="true">'+KEYBOARD_SVG+'</span>';
+  return '<span class="sico emoji-ico" aria-hidden="true">'
+    +STATUS_DEFS[key].emoji+'</span>';
+}
+/* display-time swap for text records that still carry the old
+   glyphs (🎧→📝, 💤→🪑, 💼/⌨️→彩色鍵盤); input must already be escaped */
+function statusTextHTML(escaped){
+  return escaped.replace(/🎧/g,"📝").replace(/💤/g,"🪑")
+    .replace(/💼|⌨️?/g,statusGlyphHTML("working"));
+}
 function statusIconHTML(key){
   const s=STATUS_DEFS[key];
   if(key==="online") return '<span class="sdot" style="background:'
     +s.color+'"></span><span class="sico" style="color:'+s.color+'">'
     +'<i data-lucide="'+s.icon+'"></i></span>';
   return '<span class="sdot" style="background:'+s.color+'"></span>'
-    +'<span class="sico emoji-ico" aria-hidden="true">'+s.emoji+'</span>';
+    +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
  {id:"npc1",name:"小葵",status:"welcome", pos:[-2.85,0.55], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",outfit:"#e2607a",acc:2}},
@@ -3734,9 +3772,8 @@ function refreshLabels(){
       +(c.isMe?"（我）":"")+"，狀態："+d.label);
     if(c._labelStatus!==key){
       c._labelStatus=key;
-      /* 徽章一律完整彩色 emoji（🍵🎧💼💤🔕），不用線條圖示 */
-      c.statusIcoEl.innerHTML=
-        '<span class="emoji-ico" aria-hidden="true">'+d.emoji+'</span>';
+      /* 徽章一律完整彩色圖案（🍵📝🪑🔕，工作中為自繪彩色鍵盤） */
+      c.statusIcoEl.innerHTML=statusGlyphHTML(key);
       iconChanged=true;
     }
   });
@@ -3829,7 +3866,10 @@ const STRONG_EXPR=["surprised","angry","cry","dizzy","pain","fight","love","laug
 function showBubble(c,text,ms,mood){
   if(!c.bubbleEl) return;
   const m=mood||detectMood(text);
-  c.bubbleEl.textContent=text.length>42?text.slice(0,42)+"…":text;
+  const shown=text.length>42?text.slice(0,42)+"…":text;
+  /* 狀態泡泡的 ⌨️ 換自繪彩色鍵盤、舊版 💤 換 🪑（傳輸文字不變） */
+  if(/⌨|💤/.test(shown)) c.bubbleEl.innerHTML=statusTextHTML(esc(shown));
+  else c.bubbleEl.textContent=shown;
   c.bubbleEl.className="bubble show"+(m?" mood-"+m:"");
   clearTimeout(c.bubbleTimer);
   c.bubbleTimer=setTimeout(()=>{ c.bubbleEl.classList.remove("show"); },
@@ -5316,10 +5356,14 @@ function renderMsg(m){
     const time=new Date(m.t).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
     /* 狀態通知一律顯示暱稱（含自己、當下與歷史紀錄）：
        用暱稱＋狀態重組文字，舊紀錄裡的「你切換為」也一併正規化 */
-    const d=STATUS_DEFS[normStatus(m.status)];
-    const text=m.name?m.name+"切換為「"+d.emoji+" "+d.label+"」":m.text;
+    const key=normStatus(m.status), d=STATUS_DEFS[key];
+    /* 顯示時換圖示：工作中用彩色鍵盤 SVG，其餘 emoji；舊紀錄
+       文字裡的 🎧/💼/⌨️ 也一併換掉（儲存文字可保留 ⌨️） */
+    const body=m.name
+      ?esc(m.name)+"切換為「"+statusGlyphHTML(key)+" "+esc(d.label)+"」"
+      :statusTextHTML(esc(String(m.text||"")));
     div.className="msg sys status-sys";
-    div.innerHTML='<div class="txt">'+esc(text)+' <time>· '+time+"</time></div>";
+    div.innerHTML='<div class="txt">'+body+' <time>· '+time+"</time></div>";
   }
   else if(m.sys){ div.className="msg sys"; div.innerHTML='<div class="txt">'+esc(m.text)+"</div>"; }
   else{
@@ -5363,11 +5407,11 @@ function renderOnline(){
   $("#online").innerHTML=chars.map(c=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
     /* 上線中 keeps the green circle (circle-dot);
-       其他狀態一律完整彩色 emoji（🍵🎧💼💤🔕） */
+       其他狀態一律完整彩色圖案（🍵📝🪑🔕，工作中為彩色鍵盤） */
     const glyph=key==="online"
       ?'<span class="sico" style="color:'+s.color+'">'
         +'<i data-lucide="'+s.icon+'"></i></span>'
-      :'<span class="sico emoji-ico" aria-hidden="true">'+s.emoji+'</span>';
+      :statusGlyphHTML(key);
     return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+'">'+
     '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
     esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
@@ -5546,7 +5590,7 @@ function setStatusOpen(open){
   $("#statusBtn").setAttribute("aria-expanded",open?"true":"false");
 }
 /* Status-change system notice: centred grey text in the chat log
-   (「暱稱切換為「💼 工作中」」), not a chat bubble. Everyone — including
+   (「暱稱切換為「⌨️ 工作中」」), not a chat bubble. Everyone — including
    myself — is shown by nickname, never 「你」, so the live notice matches
    the history record. One shared path for my own switch, other
    characters, and a future Supabase presence update
