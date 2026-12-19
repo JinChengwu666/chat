@@ -287,11 +287,6 @@
           <button class="bigbtn" type="submit" id="regBtn"><i data-lucide="id-card"></i>申請身分證</button>
         </div>
       </form>
-
-      <!-- 家具圖鑑免登入：新風格已換進正式大廳與單人房，
-           這裡逐件編號 F01–F65 供調整溝通 -->
-      <label class="ghostbtn" id="entryPreviewBtn" for="newStylePreviewToggle" role="button" tabindex="0"
-        style="color:#5c6b3c;cursor:pointer;touch-action:manipulation">家具圖鑑 F01–F65（免登入）</label>
     </div>
 
     <!-- 申請成功：身分證卡片 -->
@@ -317,7 +312,6 @@
 #newStylePreview{position:fixed;inset:0;z-index:99999;background:#e9ede6;overflow-y:auto;display:none;padding:20px 16px calc(40px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 #newStylePreviewToggle{position:fixed;left:8px;top:8px;width:1px;height:1px;opacity:0;pointer-events:none}
 #newStylePreviewToggle:checked~#newStylePreview{display:block}
-body:has(#newStylePreviewToggle:focus-visible) #entryPreviewBtn{outline:3px solid #ffb35c;outline-offset:2px}
 #newStylePreview .wrap{max-width:980px;margin:0 auto;color:#33413a;font-family:inherit}
 #newStylePreview ul{line-height:1.7;margin:6px 0;padding-left:22px}
 #newStylePreview h2{font-size:26px;margin:6px 0 4px}
