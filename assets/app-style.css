@@ -18,7 +18,7 @@
   background:
     radial-gradient(90% 55% at 50% 30%,rgba(255,233,187,.20),rgba(255,233,187,0) 70%),
     linear-gradient(180deg,#dcebe0 0%,#bcd4c6 71%,#c49a63 71.5%,#a97a45 100%)}
-#stylePreview{width:222px;height:348px;max-width:100%;display:block;
+#stylePreview{width:222px;height:348px;max-width:100%;display:block;background-repeat:no-repeat;background-position:50% 100%;background-size:contain;
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 #stylePreview:active{cursor:grabbing}
 /* 名稱／搭配／方向／提示收進同一張淺色資訊卡，不跨淺綠與棕色的交界 */

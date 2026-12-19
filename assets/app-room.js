@@ -1,15 +1,11 @@
 /* 聊聊基地 — app-room.js（單人房＋參觀，載入順序見 index.html，勿調換）
-   大廳工具列「個人房」→ 切到自己的單人房：與大廳同一套
-   F01–F65 新圖檔，個人房家具（F07–F11、F30–F37）＋部分
-   大廳家具以固定種子隨機放置（randomRoomFItems），地板
-   地板 F45–F48 與雙色牆紙 F61–F65 種子隨機挑選、地毯與壁掛隨機位置。
-   舊家具／舊裝飾繪製已全數刪除，只剩 F 圖檔。
-   參觀：在線名單點別人的「參觀」→ 進他的個人房走動，訪客
-   不能動家具，房主擺放拖曳即時廣播給訪客看。
-   房間狀態以 owner 為單位、整份可序列化；碰撞／支撐／繪製
-   都由 items 資料衍生。presence room 值："hall"／
-   "room:<ownerUid>"。進個人房不中斷聊天連線與通知。
-   所在房間存同分頁 sessionStorage，重新整理留在原房間。 */
+   大廳工具列「個人房」→ 切到自己的單人房：單人房 3D 場景（Three.js 建模，家具固定）＋隱形碰撞資料，
+   與大廳同一套走動／碰撞／尋路／人物圖層。
+   參觀：在線名單點別人的「參觀」→ 進他的個人房走動，
+   所有人的單人房都是同一張場景圖。
+   presence room 值："hall"／"room:<ownerUid>"。進個人房
+   不中斷聊天連線與通知。所在房間存同分頁 sessionStorage，
+   重新整理留在原房間。 */
 "use strict";
 
 /* ================= 房間狀態（owner 單位、可序列化） ================= */
@@ -17,9 +13,9 @@ function createPersonalRoomState(ownerUid){
   return {
     version:2,
     ownerUid:ownerUid||null,
-    layout:"f-random-v1",
+    layout:"three-3d-v1",
     spawn:{x:0.25,z:2.95},
-    items:randomRoomFItems(),
+    items:[],
   };
 }
 let myRoomState=createPersonalRoomState(null);
@@ -27,32 +23,21 @@ function serializePersonalRoomState(){
   return JSON.parse(JSON.stringify(myRoomState));
 }
 
-/* 由房間狀態衍生碰撞面／實體／家具繪製清單。
-   大廳與個人房共用同一套走動／碰撞／尋路／人物繪製，
-   切換時把 SURFACES／SOLIDS／FURNITURE 的內容整組換掉
-   （陣列本身是 const，只換內容），大廳邏輯不用改。 */
-function buildRoomScene(state){
-  const surfaces=[], solids=[], furniture=[];
-  state.items.forEach(item=>{
-    /* 支撐／碰撞由 app-scene.js 的 itemSurfaces/itemSolids 統一
-       衍生：rot 四方向旋轉時中心偏移與長寬互換自動處理 */
-    surfaces.push(...itemSurfaces(item));
-    solids.push(...itemSolids(item));
-    furniture.push({d:itemDepth(item),rect:itemRect(item),h:item.h,
-      f:()=>{ drawF2Item(item); }});
-  });
-  return {surfaces,solids,furniture,dims:PERSONAL_ROOM};
+/* 場景組：大廳／單人房各一份固定的碰撞面／實體清單，
+   切換時把 SURFACES／SOLIDS 的內容整組換掉（陣列本身是
+   const，只換內容），3D 模型由 drawScene 依所在房間切換。 */
+function buildSceneSet(items,dims){
+  return {surfaces:items.flatMap(itemSurfaces),
+    solids:items.flatMap(itemSolids),dims};
 }
-const HALL_SCENE={surfaces:SURFACES.slice(),solids:SOLIDS.slice(),
-  furniture:FURNITURE.slice(),dims:HALL_ROOM};
-let roomScene=buildRoomScene(myRoomState);
+const HALL_SCENE=buildSceneSet(HALL_ITEMS,HALL_ROOM);
+const ROOM_SCENE=buildSceneSet(ROOM_ITEMS,PERSONAL_ROOM);
+let roomScene=ROOM_SCENE;
 function applySceneSet(set){
-  /* 尺寸跟著場景一起換：大廳 17.16、個人房 13.2（佈置不變），
-     碰撞／尋路／抓人丟人邊界／fit 平移縮放都讀 ROOM */
   ROOM=set.dims;
   SURFACES.length=0; SURFACES.push(...set.surfaces);
   SOLIDS.length=0; SOLIDS.push(...set.solids);
-  FURNITURE.length=0; FURNITURE.push(...set.furniture);
+  if(sceneOK) drawScene(); /* 切換 3D 模型顯示 */
 }
 
 /* ================= 模式與 presence 通用值 ================= */
@@ -151,108 +136,6 @@ function charVisibleInScene(c){
     ||(!!c.remote&&c.roomValue===presenceRoomValue());
 }
 
-/* ================= 個人房場景繪製（原創家具，扁平等角） ================= */
-function drawRoomBackground(){
-  /* 與大廳同一套中性鼠尾草灰底＋平台投影 */
-  const g=ctx.createRadialGradient(viewW/2,viewH*.3,60,
-    viewW/2,viewH*.55,Math.max(viewW,viewH)*.85);
-  g.addColorStop(0,"#f4f6f0"); g.addColorStop(.55,"#e9ede6");
-  g.addColorStop(1,"#d8dfd2");
-  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  const [px,py]=P(0,-ROOM.thick,0);
-  const sg=ctx.createRadialGradient(px,py+ROOM.x*.42*S,10,px,py+ROOM.x*.42*S,ROOM.x*1.5*S);
-  sg.addColorStop(0,"rgba(70,85,95,.20)"); sg.addColorStop(1,"rgba(70,85,95,0)");
-  ctx.fillStyle=sg;
-  ctx.beginPath(); ctx.ellipse(px,py+ROOM.x*.42*S,ROOM.x*1.5*S,ROOM.x*.5*S,0,0,Math.PI*2);
-  ctx.fill();
-  [[viewW*.8,viewH*.22,"rgba(170,215,245,.18)"],[viewW*.18,viewH*.3,"rgba(255,240,205,.16)"]]
-  .forEach(([gx,gy,col])=>{
-    const lg=ctx.createRadialGradient(gx,gy,4,gx,gy,Math.min(viewW,viewH)*.42);
-    lg.addColorStop(0,col); lg.addColorStop(1,"rgba(255,255,255,0)");
-    ctx.fillStyle=lg; ctx.fillRect(0,0,viewW,viewH);
-  });
-}
-function drawRoomWalls(){
-  const {x:X,z:Z,wall:H}=ROOM;
-  /* 牆體（厚度＋可換牆面）與大廳共用 drawWallShell */
-  drawWallShell(()=>{
-    const [lx,ly]=P(-1.2,3.2,-2.4);
-    const g=ctx.createRadialGradient(lx,ly,10,lx,ly,S*7);
-    g.addColorStop(0,"rgba(255,240,205,.20)");
-    g.addColorStop(1,"rgba(255,240,205,0)");
-    ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  });
-  /* 護牆板板線已由雙色牆紙畫出（F62／F53） */
-  drawRoomWallDecor();
-}
-function drawRoomWallDecor(){
-  /* 壁掛只用 F54–F60 新圖檔，隨機位置（ROOM_WALL_ITEMS） */
-  ROOM_WALL_ITEMS.forEach(it=>
-    drawWallF2(it.side,it.pos,it.v0,it.w,it.h,it.f2));
-}
-function drawRoomFloor(){
-  const {x:X,z:Z,thick:T}=ROOM;
-  const pl=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
-  pl.addColorStop(0,"#a98a68"); pl.addColorStop(1,"#8a6f52");
-  poly([P(-X-WALL_THICK,0,Z),P(X,0,Z),P(X,-T,Z),P(-X-WALL_THICK,-T,Z)],pl);
-  const pr=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
-  pr.addColorStop(0,"#9a7c5c"); pr.addColorStop(1,"#7d6247");
-  poly([P(X,0,-Z-WALL_THICK),P(X,0,Z),P(X,-T,Z),P(X,-T,-Z-WALL_THICK)],pr);
-  [.35,.68].forEach(t=>{
-    seg(...P(-X-WALL_THICK,-T*t,Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.35)");
-    seg(...P(X,-T*t,-Z-WALL_THICK),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.4)");
-  });
-  seg(...P(-X-WALL_THICK,0,Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,-Z-WALL_THICK),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(-X-WALL_THICK,-T,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
-  seg(...P(X,-T,-Z-WALL_THICK),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
-  seg(...P(-X-WALL_THICK,0,Z),...P(-X-WALL_THICK,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,-Z-WALL_THICK),...P(X,-T,-Z-WALL_THICK),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  /* 平台奶油收邊＋側面木紋 */
-  poly([P(-X-WALL_THICK,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X-WALL_THICK,-.13,Z)],"#fbfaf6");
-  poly([P(X,-.02,-Z-WALL_THICK),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z-WALL_THICK)],"#eef0e4");
-  _seed=999;
-  for(let i=0;i<11;i++){
-    const x=-X+srand()*2*X, y=-.2-srand()*(T-.28);
-    seg(...P(x,y,Z),...P(x+.7+srand()*.9,y,Z),Math.max(.8,S*.016),
-        "rgba(110,69,37,.35)");
-    const z=-Z+srand()*2*Z;
-    seg(...P(X,y,z),...P(X,y,z+.7+srand()*.9),Math.max(.8,S*.016),
-        "rgba(90,55,28,.38)");
-  }
-  /* 地板整片換 F47 魚骨拼（tex 鋪滿，圖未載入用底色） */
-  const corners=[P(-X,0,-Z),P(X,0,-Z),P(X,0,Z),P(-X,0,Z)];
-  poly(corners,"#c9a878");
-  ctx.save(); ctx.beginPath();
-  corners.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
-  ctx.closePath(); ctx.clip();
-  drawFloorTex(ROOM_FLOOR_TEX,3.4);
-  const fl=ctx.createLinearGradient(P(-X,0,-Z)[0],P(-X,0,-Z)[1],
-                                    P(X,0,Z)[0],P(X,0,Z)[1]);
-  fl.addColorStop(0,"rgba(255,246,223,.18)");
-  fl.addColorStop(.55,"rgba(255,255,255,0)");
-  fl.addColorStop(1,"rgba(65,84,108,.14)");
-  poly(corners,fl);
-  const [cx,cy]=P(-.4,0,-.6);
-  const breathe=.14+.03*Math.sin(ambientT*.6+1);
-  const g=ctx.createRadialGradient(cx,cy,10,cx,cy,S*7.4);
-  g.addColorStop(0,"rgba(255,240,205,"+breathe+")");
-  g.addColorStop(1,"rgba(255,240,205,0)");
-  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  ctx.restore();
-  /* 地毯 F17／F41／F42 隨機位置，只用新圖檔 */
-  ROOM_RUGS.forEach(rg=>drawRugF2(rg.f2,rg.x,rg.z,rg.w,rg.d));
-  if(markerObj.alpha>0){
-    const [mx,my]=P(markerObj.x,markerObj.y||0,markerObj.z);
-    const rr=(.34+Math.sin(elapsed*8)*.045)*S;
-    ctx.globalAlpha=markerObj.alpha;
-    ctx.beginPath(); ctx.ellipse(mx,my,rr*1.225,rr*.707,0,0,Math.PI*2);
-    ctx.strokeStyle="#ffd166"; ctx.lineWidth=Math.max(2,S*.05); ctx.stroke();
-    ctx.globalAlpha=1;
-  }
-}
-
 /* ================= 進／出個人房 ================= */
 function snapshotMe(){
   return {pos:{x:me.pos.x,y:me.pos.y,z:me.pos.z},
@@ -344,12 +227,12 @@ function syncRoomChrome(){
     ?"聊聊基地-參觀・"+(visitOwnerName||"朋友")+"的房間・"
     :inRoom?"聊聊基地-個人房・":"聊聊基地-大廳・";
   sceneEl.setAttribute("aria-label",isVisitingRoom()
-    ?"扁平向量等角個人房（參觀中）：點地板走動，方向鍵移動，"
-      +"拖曳空白處移動房間，滾輪縮放，雙擊置中；參觀中不能動主人的家具"
+    ?"個人房（參觀中）：點地板走動，方向鍵移動，"
+      +"拖曳空白處移動房間，滾輪縮放，雙擊置中"
     :inRoom
-    ?"扁平向量等角個人房：臥室與書房，點地板走動，方向鍵移動，"
+    ?"個人房：臥室與書房，點地板走動，方向鍵移動，"
       +"抓起自己可放到床或書桌上，拖曳空白處移動房間，滾輪縮放，雙擊置中"
-    :"扁平向量等角客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去");
+    :"大廳客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到沙發桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去");
   syncRoomBtn();
   /* 浮動小視窗標題跟著房間走，未讀數由 refreshUnreadBadge 維護 */
   if(floatWin&&!floatWin.closed&&typeof refreshUnreadBadge==="function")
@@ -363,8 +246,6 @@ function leaveSceneSnapshot(){
   if(typeof setStatusOpen==="function") setStatusOpen(false);
   if(typeof setStickerOpen==="function") setStickerOpen(false);
   if(typeof setHelpOpen==="function") setHelpOpen(false);
-  if(typeof placeMode!=="undefined"&&placeMode
-     &&typeof exitPlaceMode==="function") exitPlaceMode(false);
   clearMyInteractions();
   settleMe();
   if(roomMode==="hall")
@@ -414,13 +295,7 @@ function enterPersonalRoom(opts){
     myRoomState=createPersonalRoomState(uid);
     roomSaved=null;
   }
-  /* 進房首繪先套上次已知擺放快取（跟大廳一樣），
-     不管房間剛重建、早就建好、或 uid 還在背景驗證
-     （用房間紀錄的 uid 認快取）：畫出個人房之前套完，
-     不得先畫預設狀態再跳成擺好的樣子。 */
-  if(typeof placeApplyOwnLastKnown==="function")
-    placeApplyOwnLastKnown(uid);
-  roomScene=buildRoomScene(myRoomState);
+  roomScene=ROOM_SCENE;
   roomMode="room";
   visitRoomState=null; visitScene=null; visitOwnerName="";
   applySceneSet(roomScene);
@@ -432,9 +307,7 @@ function enterPersonalRoom(opts){
   if(!opts.restore) showBubble(me,"回自己的房間休息一下 🛏️",2200);
   return true;
 }
-/* 參觀別人的個人房：房間狀態以房主為單位重建，套房主雲端
-   擺放（快取先套、再向雲端抓最新一份）；只能走動，
-   不能擺放（app-place.js 擋），主人擺放中即時看得到。 */
+/* 參觀別人的個人房：同一張單人房場景圖，自由走動。 */
 function enterVisitRoom(ownerUid,ownerName,opts){
   opts=opts||{};
   if(!inHall()||!ownerUid) return false;
@@ -444,10 +317,7 @@ function enterVisitRoom(ownerUid,ownerName,opts){
     return false;
   leaveSceneSnapshot();
   visitRoomState=createPersonalRoomState(ownerUid);
-  if(typeof placeApplyRoomPlacementTo==="function")
-    placeApplyRoomPlacementTo(visitRoomState,ownerUid);
-  visitScene=buildRoomScene(visitRoomState);
-  visitOwnerName=String(ownerName||"朋友").slice(0,12);
+  visitScene=ROOM_SCENE;
   roomMode="visit";
   applySceneSet(visitScene);
   spawnInRoom(visitRoomState,opts.pos);
@@ -455,18 +325,15 @@ function enterVisitRoom(ownerUid,ownerName,opts){
   saveRoomScene();
   if(!opts.restore){
     showBubble(me,"來參觀"+visitOwnerName+"的房間 👋",2400);
-    connToast("參觀中：可以自由走動，不能動主人的家具；"
-      +"主人擺放時你會即時看到");
+    connToast("參觀中：可以自由走動；"
+      +"房間裡的家具都固定好了");
   }
-  if(!opts.deferFetch
-     &&typeof placeFetchRoomPlacement==="function")
-    placeFetchRoomPlacement(ownerUid);
   return true;
 }
 /* 重新整理首繪還原：存下的登入 letter 對上就先進原房間
    畫面（背景驗證還沒完成，不連線、不抓雲端），驗證失敗
    returnToEntry 會回大廳；成功後 restoreRoomSceneAfterLogin
-   再核 uid 並補抓擺放。 */
+   再核 uid 並補齊狀態。 */
 function restoreRoomSceneEarly(saved){
   const v=readRoomScene();
   if(!v||v.mode==="hall"||!saved||v.letter!==saved.letter)
@@ -497,12 +364,6 @@ function restoreRoomSceneAfterLogin(){
          &&myRoomState.ownerUid!==myIdentity.uid){
         myRoomState.ownerUid=myIdentity.uid;
       }
-      /* 首繪還原時 uid 還沒到、可能還沒套到自己快取：
-         登入一完成立刻套上次擺放，不等雲端讀回才跳 */
-      if(typeof placeApplyOwnLastKnown==="function"
-         &&placeApplyOwnLastKnown(myIdentity.uid)
-         &&typeof placeRebuild==="function")
-        placeRebuild();
       saveRoomScene();
     }else enterPersonalRoom({restore:true,pos:v.pos});
   }else if(v.mode==="visit"){
@@ -511,8 +372,6 @@ function restoreRoomSceneAfterLogin(){
     }else if(isVisitingRoom()
              &&currentRoomOwnerUid()===v.ownerUid){
       saveRoomScene();
-      if(typeof placeFetchRoomPlacement==="function")
-        placeFetchRoomPlacement(v.ownerUid);
     }else{
       if(inPersonalRoom()) resetPersonalRoom();
       enterVisitRoom(v.ownerUid,v.ownerName,
@@ -566,7 +425,7 @@ function resetPersonalRoom(){
   if(hallSaved) restoreMe(hallSaved);
   hallSaved=null; roomSaved=null;
   myRoomState=createPersonalRoomState(null);
-  roomScene=buildRoomScene(myRoomState);
+  roomScene=ROOM_SCENE;
   syncRoomChrome();
   applyView(null);
 }
@@ -607,8 +466,6 @@ function onRemoteRoomChange(c,prevValue){
 $("#roomBtn").onclick=()=>{
   if(!inHall()) return;
   ac();
-  /* 擺放模式中切換房間：先取消擺放（不保存），避免快照套錯房間 */
-  if(typeof placeMode!=="undefined"&&placeMode) exitPlaceMode(false);
   if(inPersonalRoom()) exitPersonalRoom();
   else enterPersonalRoom();
 };

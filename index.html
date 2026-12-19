@@ -15,7 +15,7 @@
      樣式與程式都在 assets/app-*，依下面順序載入、不可調換
      （傳統 script 共用全域作用域，後檔用前檔的定義）。
        app-boot.js    首繪前：直達大廳判斷／重新整理鍵／更新參數清理
-       app-base.css   變數／場景／名牌泡泡
+       app-base.css   變數／場景圖層／名牌泡泡
        app-chat.css   聊天／面板／偽裝／在線／輸入列
        app-style.css  造型面板／貼圖／按鍵說明
        app-auth.css   身分證入口／個人資料卡
@@ -23,13 +23,14 @@
        app-float.css  浮動子母畫面／通知教學／鈴鐺
        app-room.css   個人房按鈕／房內隱藏聊天面板與輸入列
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
-       app-f2data.js  家具／地板／人物 79 張 webp 的 base64 內嵌圖（不讀外部圖檔）
-       app-scene.js   場景繪製／人物／標籤／表情
+       app-f2data.js  人物圖檔 base64 內嵌（char-/act-）
+       three.min.js   Three.js（真 3D 場景渲染）
+       app-scene.js   Three.js 3D 大廳／單人房／隱形碰撞／
+                      人物 sprite 走路幀（char-walk.webp）
        app-actions.js 移動／攻擊／指標／鍵盤
-       app-room.js    個人房＋參觀（房間狀態／場景／進出／presence room 值）
+       app-room.js    個人房＋參觀（進出／presence room 值）
        app-chat.js    聊天／通知／貼圖／在線狀態
        app-ui.js      UI 動作／連線燈／聊天面板開合
-       app-place.js   家具擺放（大廳全員共用＋個人房房主，拖曳即時廣播帶暱稱標示；右鍵只開選單、固定預設視角）
        app-float.js   浮動子母畫面
        app-panels.js  造型／離開／個人資料／兌換序號／背包／Excel 偽裝
        app-net.js     Supabase 即時連線
@@ -38,14 +39,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261219s31"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261219s31">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261219s31">
-<link rel="stylesheet" href="assets/app-style.css?v=20261219s31">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261219s31">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261219s31">
-<link rel="stylesheet" href="assets/app-float.css?v=20261219s31">
-<link rel="stylesheet" href="assets/app-room.css?v=20261219s31">
+<script src="assets/app-boot.js?v=20261219s33"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261219s33">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261219s33">
+<link rel="stylesheet" href="assets/app-style.css?v=20261219s33">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261219s33">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261219s33">
+<link rel="stylesheet" href="assets/app-float.css?v=20261219s33">
+<link rel="stylesheet" href="assets/app-room.css?v=20261219s33">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -73,7 +74,7 @@
 <div id="app">
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
-      <div id="scene" tabindex="0" aria-label="扁平向量等角客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
+      <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到沙發桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
@@ -102,17 +103,6 @@
       <div id="zoomStack" aria-label="場景縮放">
         <button class="toolbtn" id="zoomIn" aria-label="放大場景" title="放大（雙擊場景回到預設大小）"><i data-lucide="plus"></i></button>
         <button class="toolbtn" id="zoomOut" aria-label="縮小場景" title="縮小（雙擊場景回到預設大小）"><i data-lucide="minus"></i></button>
-      </div>
-      <div id="placeBar" role="toolbar" aria-label="擺放模式" hidden>
-        <button type="button" id="placeReset">還原預設</button>
-        <button type="button" id="placeCancel">取消</button>
-        <button type="button" id="placeConfirm">確定</button>
-      </div>
-      <!-- 擺放浮動按鈕：跟隨選中家具（app-place.js 每幀定位） -->
-      <div id="placeTools" role="toolbar" aria-label="選中家具操作" hidden>
-        <button type="button" id="placeRotL" title="向左轉" aria-label="向左轉"><i data-lucide="rotate-ccw"></i>左轉</button>
-        <button type="button" id="placeRotR" title="向右轉" aria-label="向右轉"><i data-lucide="rotate-cw"></i>右轉</button>
-        <button type="button" id="placeToolsConfirm" title="確定保存" aria-label="確定保存"><i data-lucide="check"></i>確定</button>
       </div>
     </section>
 
@@ -323,7 +313,7 @@
         <button class="bigbtn" data-close="styleOverlay" style="margin-top:10px"><i data-lucide="check"></i>完成</button>
       </section>
       <aside class="style-preview-col" aria-label="人物即時預覽">
-        <canvas id="stylePreview" aria-label="人物全身預覽，拖曳可轉向"></canvas>
+        <div id="stylePreview" role="img" aria-label="人物全身預覽，拖曳可轉向"></div>
         <div class="preview-side">
           <div>
             <div class="preview-name"><span id="previewName">我</span> · <span id="previewViewLabel">正面</span></div>
@@ -388,12 +378,6 @@
   </div>
 </div>
 
-<!-- 右鍵選單：擺放模式入口（右鍵點家具或地板） -->
-<div class="pop" id="placePop" role="dialog" aria-label="家具選單">
-  <h3 id="placePopName">家具</h3>
-  <button class="pbtn" id="placeStartBtn"><i data-lucide="move"></i><span>擺放</span></button>
-</div>
-
 <!-- excel -->
 <div id="excel" aria-hidden="true">
   <div class="xl-title"><span class="xl-ico">X</span><span>2026_Q4_部門預算彙總.xlsx - Excel</span><span class="sp"></span><span>— ▢ ✕</span></div>
@@ -437,31 +421,27 @@
 </div>
 
 <!-- All libraries are bundled locally in assets/ (free / open-source), no CDN.
-     The room itself is original flat-vector isometric art drawn with Canvas 2D
-     (light walls, thick wood platform, rattan pendants with glass
-     terrariums and trailing vines, night window).
+     The scene is two painted room images with DOM sprite layers (no Canvas).
      Loaded up front: gsap.min.js, lucide.min.js, confetti.min.js
      Lazy-loaded after entering (keeps first screen fast):
        tone.min.js (Tone.js), rapier.min.js (Rapier physics),
-       nipplejs.min.js (touch joystick), supabase.min.js (only if configured).
-     three.min.js stays packaged in assets/ for future 3D work; this flat
-     scene does not load it. -->
+       nipplejs.min.js (touch joystick), supabase.min.js (only if configured). -->
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261219s31"></script>
-<script src="assets/app-f2data.js?v=20261219s31"></script>
-<script src="assets/app-scene.js?v=20261219s31"></script>
-<script src="assets/app-actions.js?v=20261219s31"></script>
-<script src="assets/app-room.js?v=20261219s31"></script>
-<script src="assets/app-chat.js?v=20261219s31"></script>
-<script src="assets/app-ui.js?v=20261219s31"></script>
-<script src="assets/app-place.js?v=20261219s31"></script>
-<script src="assets/app-float.js?v=20261219s31"></script>
-<script src="assets/app-panels.js?v=20261219s31"></script>
-<script src="assets/app-net.js?v=20261219s31"></script>
-<script src="assets/app-auth.js?v=20261219s31"></script>
-<script src="assets/app-init.js?v=20261219s31"></script>
-<script src="assets/app-update.js?v=20261219s31"></script>
+<script src="assets/three.min.js"></script>
+<script src="assets/app-core.js?v=20261219s33"></script>
+<script src="assets/app-f2data.js?v=20261219s33"></script>
+<script src="assets/app-scene.js?v=20261219s33"></script>
+<script src="assets/app-actions.js?v=20261219s33"></script>
+<script src="assets/app-room.js?v=20261219s33"></script>
+<script src="assets/app-chat.js?v=20261219s33"></script>
+<script src="assets/app-ui.js?v=20261219s33"></script>
+<script src="assets/app-float.js?v=20261219s33"></script>
+<script src="assets/app-panels.js?v=20261219s33"></script>
+<script src="assets/app-net.js?v=20261219s33"></script>
+<script src="assets/app-auth.js?v=20261219s33"></script>
+<script src="assets/app-init.js?v=20261219s33"></script>
+<script src="assets/app-update.js?v=20261219s33"></script>
 </body>
 </html>

@@ -346,7 +346,7 @@ function setupFloatWindow(win,kind){
   win.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
   /* 關閉小視窗（含標題列 X／回分頁鈕）→ pagehide 當下立刻
      把節點搬回原分頁（子母文件還活著時搬，標準作法）。
-     以前延遲等 win.closed 才搬，文件已銷毀，canvas 跟著
+     以前延遲等 win.closed 才搬，文件已銷毀節點跟著
      失效：回原頁 UI 與名字標籤都在、場景全白。萬一
      pagehide 後視窗還開著（假訊號），大廳已回原頁，
      把空白小視窗關掉，不留空白。 */
@@ -390,9 +390,8 @@ function restoreFloat(closeWindow){
      回大廳時 exitPersonalRoom 處理） */
   if(!inPersonalRoom()&&chatNowOpen!==floatChatWasOpen)
     setChatOpen(floatChatWasOpen);
-  /* 回原頁場景復活：換全新 canvas、強制依原頁尺寸/DPR
-     重設畫布並同步重繪、重啟主迴圈、重新 fit 視角——
-     不再只剩名字與狀態泡泡、場景全白。版面還在沉澱時
+  /* 回原頁場景復活：依原頁尺寸同步重繪、重啟主迴圈、
+     重新 fit 視角。版面還在沉澱時
      70/300ms 再強制 resize 重繪補上（期間若已重開小
      視窗就不插手）。 */
   reviveScene(true);
@@ -486,8 +485,8 @@ function activateFloatMode(win){
   /* 強制 460×640（inner）：舊版 Chrome 還原上次矮尺寸
      時在這裡校正，rAF/100/300/600/1200ms 重試到達標 */
   floatSizeEnforcer.force(win);
-  /* 場景復活：全新 canvas＋強制依小視窗尺寸/DPR 重繪＋
-     重新 fit；尺寸校正落地後 90ms 再強制 resize 補上 */
+  /* 場景復活：依小視窗尺寸重繪＋重新 fit；
+     尺寸校正落地後 90ms 再強制 resize 補上 */
   reviveScene(true);
   win.setTimeout(()=>{
     if(win===floatWin&&floatMode==="float") resizeScene(true); },90);

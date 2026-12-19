@@ -1,11 +1,7 @@
 /* 聊聊基地 — app-panels.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
-/* style panel + live preview.
-   The preview reuses drawChar itself (same flat-vector person, same
-   hair / skin / outfit / accessory drawing) on its own canvas, with
-   the scene globals ctx/S/ox/oy swapped in for the duration of the
-   call and restored after — so what you see is exactly the character
-   in the hall, full body, updating the instant an option changes. */
+/* style panel + live preview：人物圖檔直接顯示（不用 Canvas），
+   正面／側面／背面切換圖檔，側面左向水平翻轉。 */
 const previewChar={id:"me",look:myLook,pos:{x:-0.4,y:0,z:3.5},
   faceX:0,faceY:1,face:1,phase:1.3,walkPhase:0,legSwing:0,armSwing:0,
   bob:0,tilt:0,spin:0,sx:1,sy:1,turnT:0,moving:false,grabbed:false,
@@ -40,29 +36,18 @@ function updatePreviewSummary(){
 }
 function previewHappy(){ previewChar.expr="happy"; previewExprT=.9; }
 function drawStylePreview(now){
-  const cv=$("#stylePreview"); if(!cv) return;
-  const dpr=Math.min(devicePixelRatio||1,2);
-  const w=cv.clientWidth||222, h=cv.clientHeight||348;
-  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
-    cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
-  }
-  const pctx=cv.getContext("2d");
-  pctx.setTransform(dpr,0,0,dpr,0,0);
-  pctx.clearRect(0,0,w,h);
-  /* soft floor shadow under the feet */
-  pctx.beginPath();
-  pctx.ellipse(w/2,h-30,w*.34,15,0,0,Math.PI*2);
-  pctx.fillStyle="rgba(64,38,14,.26)"; pctx.fill();
+  const el=$("#stylePreview"); if(!el) return;
   previewChar.look=myLook;
   previewChar.bob=reducedMotion?0:Math.sin(now/480)*.014;
-  const u=Math.min(w*.58,(h-54)/2.32); /* character unit, px */
-  const savedCtx=ctx, savedS=S, savedOx=ox, savedOy=oy;
-  ctx=pctx; S=u/CHAR_SCALE;
-  const feetY=h-28;
-  ox=w/2-(previewChar.pos.x-previewChar.pos.z)*0.866*S;
-  oy=feetY-(previewChar.pos.x+previewChar.pos.z)*0.5*S;
-  try{ drawChar(previewChar); }
-  finally{ ctx=savedCtx; S=savedS; ox=savedOx; oy=savedOy; }
+  const name=previewView==="back"?"char-back"
+    :previewView==="front"?"char-front":"char-side";
+  if(el.dataset.pose!==name){
+    el.dataset.pose=name;
+    el.style.backgroundImage='url("'+window.F2_DATA[name]+'")';
+  }
+  const flip=previewView==="sideL"?-1:1;
+  const bobY=previewChar.bob*300;
+  el.style.transform="translateY("+bobY.toFixed(1)+"px) scaleX("+flip+")";
 }
 function stylePreviewLoop(){
   if(!$("#styleOverlay").classList.contains("show")){ stylePreviewRAF=0; return; }

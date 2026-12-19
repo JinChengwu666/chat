@@ -1,54 +1,36 @@
 /* 聊聊基地 — app-scene.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
-/* ============ 厚塗插圖等角場景（Canvas 2D＋F01–F65 新圖檔） ============
-   舊家具（SVG 素材／向量繪製／img-* 舊圖）與舊人物畫法已全數刪除，
-   場景裡只剩新圖檔：家具 F01–F40、地毯 F41–F44（F17 亦地毯）、
-   地板 F45–F48、牆紙 F49–F53 與雙色牆紙 F61–F65（上段花色＋
-   下段護牆板成套，無獨立圖檔）、壁掛 F54–F60，人物 char-／act-
-   厚塗圖。F 圖載不到就留空，不退回任何舊家具。
-   大廳與單人房的 F 編號以固定種子隨機放置（每台裝置同一佈局、
-   多人畫面一致）：大廳放大廳屬性家具，單人房放個人房家具＋
-   部分大廳家具（屬性規則：大廳家具兩處可放、個人房限單人房），
-   隨機位置／方向／翻轉，彼此留走道、不壓出生點；高櫃類偏靠牆。
-   隱形立體方塊（佔地 w/d、高度 h、支撐面 surfaces、深度錨點）
-   由同一份 item 資料衍生，碰撞／尋路／擺放四方向旋轉共用。
+/* ============ Three.js 真 3D 場景 ============
+   大廳／單人房以 Three.js 即時建模（家具固定、不可搬移
+   不可轉向），人物是面向鏡頭的 sprite 圖層在 3D 空間走動，
+   前後遮擋由深度緩衝處理。每件家具另有一份隱形佔地資料
+   （SCENE_PIECES）做碰撞／尋路／支撐面。走路用
+   char-walk.webp 三方向（前／側／後）各 4 幀循環。
    World coords: x right-down, z left-down. */
 const wrap=$("#sceneWrap"), sceneEl=$("#scene"), labelsEl=$("#labels");
-let canvas=null, ctx=null, sceneOK=false, zoom=1;
+let sceneOK=false, zoom=1;
 /* false = 預設 fit：大廳自動填滿可用區（見 computeView），視窗
    resize、聊天面板收合／開啟都維持 fit；使用者手動縮放（+/−、
    滾輪、捏合）或拖曳平移後改 true，之後可用區變化只補償
    zoom/pan 保持絕對大小與位置，不強制拉回預設。雙擊場景
    （resetView）回到預設 fit 並清掉手動狀態。 */
 let viewManual=false;
-/* 固定標準等角視角（30°）：不給玩家調整高低視角，擺設
-   才不會看起來歪掉。viewTilt 恆為 1，地板兩軸為
-   (.866,.5)／(-.866,.5)（與水平夾 30°、高度倍率 1），
-   與家具素材本身的繪製角度一致，家具底邊正好貼齊
-   等角格線。右鍵只開選單（app-place.js）。所有場景繪製都走
-   P()／wallL／wallR；逆運算在 app-actions.js 的
-   floorPoint／screenToWorld 用同一組函數。 */
-const viewTilt=1;
-const tiltAxisX=()=>Math.sqrt(Math.max(.25,1-.25*viewTilt*viewTilt));
-const tiltHeightScale=()=>Math.sqrt(Math.max(.2,2-viewTilt*viewTilt));
+/* 等角投影：地板兩軸 (.866,.425)／(-.866,.425) 左右，
+   viewTilt 依場景圖實際地板角度校準（大廳 .85／單人房 .89，
+   applySceneSet 切換），人物腳下座標與圖面地板嚴密貼合。
+   所有投影走 P()；逆運算在 app-actions.js 的 floorPoint
+   用同一組函數。 */
+const viewTilt=.85;
+const tiltAxisX=()=>Math.SQRT1_2;
+const tiltHeightScale=()=>.799;
 let chatOpen=1; /* 1 = chat panel open, 0 = collapsed (animated) */
 let S=40, ox=0, oy=0, viewW=800, viewH=600;
 const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
   ||/Mobi|Android|iPhone/.test(navigator.userAgent));
-/* Square floor plans, same wall height / platform thickness and the
-   same character + furniture scale in both places:
-   - hall: 17.16 x 17.16 world units (13.2 enlarged by 30% per side,
-     about 1.69x the floor area) — a public lounge with several
-     seating groups, a TV wall, a communal long table and a notice
-     board;
-   - personal room: the original 13.2 x 13.2 bedroom / study,
-     layout untouched (app-room.js).
-   ROOM is the *current* scene's dimensions; applySceneSet() swaps it
-   together with the surfaces / solids / furniture, so collision,
-   pathfinding, grabbing, throwing, fit / pan / zoom and PiP all
-   follow whichever room is on screen. */
-const HALL_ROOM={x:8.58,z:8.58,wall:4.15,thick:.68};
-const PERSONAL_ROOM={x:6.6,z:6.6,wall:4.15,thick:.68};
+/* 大廳 17.16x17.16、單人房 13.2x13.2（世界單位）；
+   wall／thick 是 3D 牆高／平台厚，供 fit 計算。 */
+const HALL_ROOM={x:8.58,z:8.58,wall:4.7,thick:.68,bg:"#c9cfa8"};
+const PERSONAL_ROOM={x:6.6,z:6.6,wall:4.3,thick:.68,bg:"#d8dcc0"};
 let ROOM=HALL_ROOM;
 /* Character-centre limit for the current scene (pad = clearance from
    the floor edge; .32 is the usual walking limit). */
@@ -56,7 +38,7 @@ const worldLimit=pad=>ROOM.x-(pad===undefined?.32:pad);
 /* Hall coordinates arriving over the network are always hall-sized,
    even while I am looking at my personal room. */
 const hallLimit=pad=>HALL_ROOM.x-(pad===undefined?.32:pad);
-const CHAR_SCALE=1.24;
+const CHAR_SCALE=1.55; /* 人物對 3D 家具的比例 */
 /* Camera pan (screen px offset from the fitted full-bleed centre) and the
    active scene drag / pinch, declared early so computeView can clamp pan. */
 const pan={x:0,y:0};
@@ -158,184 +140,52 @@ function itemSolids(item){
   });
   return out;
 }
-/* ---- F01–F65 新圖檔目錄（名稱／單位盒 x×y×z／屬性）----
-   尺寸以人物 1×1×2 為基準，正式場景放大 F_UNIT 倍。
-   kind 只作分類標籤；繪製一律走 drawF2Item 新圖檔。 */
-const F_UNIT=1.45;
-const F_CATALOG={
- F01:["三人沙發",2.5,1,1,"hall"],F02:["扶手椅／閱讀椅",1,1,1,"hall"],
- F03:["茶几",1.5,1,.5,"hall"],F04:["共用長桌",3,1.5,1,"hall"],
- F05:["電視櫃（含電視）",2,1,1.5,"hall"],F06:["書櫃",1.5,1,2.5,"hall"],
- F07:["單人床",1,2.5,1,"room"],F08:["床頭櫃",.5,.5,.5,"room"],
- F09:["梳妝櫃（含鏡）",1.5,1,2,"room"],F10:["書桌",1.5,1,1,"room"],
- F11:["書桌椅",.5,.5,1,"room"],F12:["邊几",.5,.5,.5,"hall"],
- F13:["凳子",.5,.5,.5,"hall"],F14:["坐墩",.5,.5,.5,"hall"],
- F15:["盆栽",.5,.5,1,"hall"],F16:["落地燈",.5,.5,2,"hall"],
- F17:["地毯（抽象色塊）",2.5,2,0,"rug"],F18:["雙人沙發",2,1,1,"hall"],
- F19:["貴妃椅",2,1,1,"hall"],F20:["搖椅",1,1,1,"hall"],
- F21:["圓餐桌",1.5,1.5,1,"hall"],F22:["餐椅",.5,.5,1,"hall"],
- F23:["高腳椅",.5,.5,1.5,"hall"],F24:["鞋櫃",1.5,.5,1,"hall"],
- F25:["玄關邊櫃",2,.5,1,"hall"],F26:["玻璃展示櫃",1,.5,2,"hall"],
- F27:["餐邊櫃",1.5,.5,1.5,"hall"],F28:["屏風",2,.5,2,"hall"],
- F29:["吊椅",1,1,2,"hall"],F30:["雙人床",1.5,2.5,1,"room"],
- F31:["衣櫃",2,1,2.5,"room"],F32:["抽屜櫃",1.5,1,1.5,"room"],
- F33:["全身鏡",.5,.5,2,"room"],F34:["梳妝凳",.5,.5,.5,"room"],
- F35:["筆電書桌",2,1,1,"room"],F36:["遊戲椅",.5,.5,1.5,"room"],
- F37:["床尾凳",1.5,.5,.5,"room"],F38:["衣帽架",.5,.5,2,"hall"],
- F39:["寵物窩",1,1,.5,"hall"],F40:["貓跳台",1,1,2,"hall"],
- F41:["圓地毯",2,2,0,"rug"],F42:["長地毯",3,1,0,"rug"],
- F43:["方地毯",2,2,0,"rug"],F44:["小地墊",1.5,1,0,"rug"],
- F45:["淺灰白蠟木地板",2,2,0,"floor"],F46:["胡桃木地板",2,2,0,"floor"],
- F47:["魚骨拼地板",2,2,0,"floor"],F48:["棋盤格地磚",2,2,0,"floor"],
- F49:["鼠尾草綠牆紙",2.5,0,2.5,"wallpaper"],F50:["霧藍牆紙",2.5,0,2.5,"wallpaper"],
- F51:["米白條紋牆紙",2.5,0,2.5,"wallpaper"],F52:["陶土色牆紙",2.5,0,2.5,"wallpaper"],
- F53:["小花圖案牆紙",2.5,0,2.5,"wallpaper"],
- F54:["畫框（山景）",1.5,0,1,"wall"],F55:["畫框（抽象）",1.5,0,1,"wall"],
- F56:["掛鐘",.5,0,.5,"wall"],F57:["壁掛層板",1.5,0,1,"wall"],
- F58:["壁燈",.5,0,1,"wall"],F59:["掛毯",1,0,2,"wall"],
- F60:["壁掛鏡",1,0,1,"wall"],
- F61:["雙色牆紙（鼠尾草綠＋象牙白）",2.5,0,2.5,"wallpaper"],
- F62:["雙色牆紙（霧藍＋象牙白）",2.5,0,2.5,"wallpaper"],
- F63:["雙色牆紙（米白條紋＋淺灰藍）",2.5,0,2.5,"wallpaper"],
- F64:["雙色牆紙（陶土色＋象牙白）",2.5,0,2.5,"wallpaper"],
- F65:["雙色牆紙（小花圖案＋鼠尾草）",2.5,0,2.5,"wallpaper"],
-};
-/* 窄高件在單位盒裡會被寬度撐太寬，逐件微調顯示比例 */
-const F_SCALE={F08:1.3,F11:1.25,F12:1.2,F13:1.15,F14:1.15,F15:.92,
- F16:.62,F22:1.25,F23:.82,F26:.9,F33:.8,F34:1.1,F36:1.08,F38:.68};
-/* 支撐面高度：座面／桌面取盒高六成半，高櫃取櫃頂；
-   盆栽／落地燈／衣帽架／屏風只作實體碰撞、不站人 */
-const F_TOP=new Set(["F05","F06","F09","F24","F25","F26","F27","F31","F32","F40"]);
-const F_SOLID_ONLY=new Set(["F15","F16","F28","F33","F38"]);
-function fSeedRand(seed){
-  let a=seed>>>0;
-  return ()=>{ a=(a+0x6D2B79F5)>>>0; let t=a;
-    t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61);
-    return ((t^(t>>>14))>>>0)/4294967296; };
-}
-function fShuffle(arr,rng){
-  const out=arr.slice();
-  for(let i=out.length-1;i>0;i--){
-    const j=Math.floor(rng()*(i+1)); [out[i],out[j]]=[out[j],out[i]];
-  }
-  return out;
-}
-function makeFItem(id,x,z,rot,flip){
-  const [name,cx,cy,cz]=F_CATALOG[id];
-  const w=cx*F_UNIT, d=cy*F_UNIT, h=Math.max(cz*F_UNIT,.3);
-  const item={id:id.toLowerCase(),kind:"furniture",f2:id,name,
-    x,z,w,d,h,rot,f2flip:!!flip,f2rot:rot,
-    f2scale:F_SCALE[id]||1,phase:(parseInt(id.slice(1),10)%7)*.9};
-  if(F_SOLID_ONLY.has(id)){
-    item.surfaces=[];
-    item.extraSolids=[{name,h,shape:"disc",
-      r:Math.max(.24,Math.min(w,d)*.42)}];
-  }else{
-    const top=F_TOP.has(id)?h:Math.max(.34,Math.min(1.55,h*.65));
-    item.surfaces=[{name,h:top}];
-  }
+/* ---- 場景圖家具的隱形資料（碰撞／支撐／遮擋）----
+   每件一列：[名稱, x0,x1,z0,z1（佔地）, 高度, 支撐面高
+   （0＝不能站）, 圖面輪廓多邊形（圖片比例座標）]。
+   家具畫死在場景圖裡，這份資料只讓人物走路時繞開它、
+   被抓起來時能放到沙發／桌／床上、走到它後面時被遮住。 */
+const HALL_PIECES=[
+ ["盆栽",-8.3,-6.8,6.7,8.3,2.6,0],
+ ["電視櫃",-8.4,-6.9,1.5,6.0,2.6,0],
+ ["書櫃",-8.2,-7.2,-4.5,-0.5,4.5,0],
+ ["共用長桌",-7.0,-2.6,-7.4,-2.4,1.5,1.5],
+ ["窗邊盆栽",-3.1,-1.7,-8.4,-7.1,2.8,0],
+ ["沙發",-1.5,3.5,-8.4,-6.4,2.1,1.15],
+ ["茶几",-0.6,2.6,-5.9,-3.9,.9,.9],
+ ["唱片櫃",4.6,7.0,-8.4,-7.0,1.4,0],
+ ["落地燈",3.7,4.4,-8.3,-7.5,3.5,0],
+ ["扶手椅",6.2,8.3,-5.4,-3.3,2.0,1.1],
+ ["邊几",5.0,6.2,-2.8,-1.6,1.1,1.08],
+ ["扶手椅",3.9,5.8,-1.0,0.9,2.0,1.1],
+ ["盆栽",7.0,8.4,-8.4,-7.0,2.2,0],
+ ["盆栽",7.2,8.4,0.9,2.3,2.0,0],
+];
+const ROOM_PIECES=[
+ ["床",-6.4,-3.2,-4.5,0.7,2.2,1.3],
+ ["床頭櫃",-3.0,-1.9,-4.6,-3.5,1.2,0],
+ ["盆栽",-1.7,-0.3,-6.5,-5.1,2.9,0],
+ ["衣櫃",-6.4,-4.9,1.2,4.2,4.2,0],
+ ["書櫃",-6.4,-5.5,4.5,6.5,4.5,0],
+ ["落地燈",-4.9,-4.2,0.6,1.3,3.5,0],
+ ["扶手椅",-4.3,-2.4,2.9,4.8,2.0,1.1],
+ ["邊几",-4.1,-2.9,5.3,6.4,1.1,1.06],
+ ["書桌",1.2,4.6,-6.4,-4.9,1.6,1.55],
+ ["書桌椅",2.3,3.5,-4.6,-3.5,2.3,1.05],
+ ["梳妝櫃",5.0,6.4,-4.2,-1.2,1.8,0],
+ ["盆栽",4.7,5.9,-6.4,-5.1,2.1,0],
+ ["盆栽",5.2,6.5,5.2,6.5,2.1,0],
+];
+function makePiece(row){
+  const [name,x0,x1,z0,z1,h,top]=row;
+  const item={name,x:(x0+x1)/2,z:(z0+z1)/2,w:x1-x0,d:z1-z0,h,rot:0,
+    rect:{x0,x1,z0,z1},surfaces:[],extraSolids:[]};
+  if(top) item.surfaces=[{name,h:top,w:item.w*.92,d:item.d*.92}];
+  else item.extraSolids=[{name,h,w:item.w,d:item.d}];
   return item;
 }
-/* 種子隨機放置：大件先放、隨機位置與方向、彼此留走道、
-   不壓出生點；高櫃與靠牆件偏貼牆，放不下逐步縮小間距。 */
-function randomFItems(ids,half,seed,avoid){
-  const rng=fSeedRand(seed);
-  const order=fShuffle(ids,rng).sort((a,b)=>{
-    const area=id=>F_CATALOG[id][1]*F_CATALOG[id][2];
-    return area(b)*(0.72+rng()*0.56)-area(a)*(0.72+rng()*0.56);
-  });
-  const placed=avoid?(Array.isArray(avoid)?avoid.slice():[avoid]):[], items=[];
-  const hits=(r,gap)=>placed.some(o=>
-    !(r.x1+gap<=o.x0||r.x0-gap>=o.x1||r.z1+gap<=o.z0||r.z0-gap>=o.z1));
-  for(const id of order){
-    const [,cx,cy,cz]=F_CATALOG[id];
-    const w=cx*F_UNIT, d=cy*F_UNIT, wallish=cz>=1.5
-      ||["F24","F25","F27"].includes(id);
-    let done=false;
-    for(const gap of [.62,.42,.24]){
-      for(let t=0;t<600&&!done;t++){
-        const rot=Math.floor(rng()*4);
-        const [fw,fd]=rotSize(w,d,rot);
-        let x=(rng()*2-1)*(half-fw/2-.18);
-        let z=(rng()*2-1)*(half-fd/2-.18);
-        if(wallish&&t<420){ /* 偏靠一面牆（左牆 x=-half／右牆 z=-half） */
-          if(rng()<.5) x=-half+fw/2+.18+rng()*1.1;
-          else z=-half+fd/2+.18+rng()*1.1;
-        }
-        const r={x0:x-fw/2,x1:x+fw/2,z0:z-fd/2,z1:z+fd/2};
-        if(hits(r,gap)) continue;
-        placed.push(r);
-        items.push(makeFItem(id,+x.toFixed(2),+z.toFixed(2),rot,rng()<.5));
-        done=true;
-      }
-      if(done) break;
-    }
-  }
-  return items;
-}
-/* 地毯隨機位置（貼地、不擋路，可壓在家具下） */
-function randomFRugs(ids,half,seed){
-  const rng=fSeedRand(seed);
-  return ids.map(id=>{
-    const [,cx,cy]=F_CATALOG[id];
-    const w=cx*F_UNIT*1.55, d=cy*F_UNIT*1.55;
-    return {f2:id,
-      x:+((rng()*2-1)*(half-w/2-.3)).toFixed(2),
-      z:+((rng()*2-1)*(half-d/2-.3)).toFixed(2),w,d};
-  });
-}
-/* 壁掛隨機分配左右牆與沿牆位置（不重疊、留間距） */
-function randomFWallItems(ids,half,seed){
-  const rng=fSeedRand(seed), out=[];
-  const slots={L:[],R:[]};
-  fShuffle(ids,rng).forEach((id,i)=>{
-    const side=i%2?"R":"L";
-    const [,cx,,cz]=F_CATALOG[id];
-    const w=Math.max(cx*F_UNIT,.85), h=Math.max(cz*F_UNIT,.85);
-    let pos=-half+.7+rng()*1.6;
-    for(const o of slots[side]) pos=Math.max(pos,o.pos+o.w+.8+rng()*2.1);
-    if(pos+w>half-.5) return;
-    const v0=Math.max(.75,Math.min(1.72+rng()*.75,3.95-h));
-    const it={side,pos:+pos.toFixed(2),w,h,v0:+v0.toFixed(2),f2:id};
-    slots[side].push(it); out.push(it);
-  });
-  return out;
-}
-const HALL_F_IDS=Object.keys(F_CATALOG)
-  .filter(id=>F_CATALOG[id][4]==="hall");
-const ROOM_F_IDS=Object.keys(F_CATALOG)
-  .filter(id=>F_CATALOG[id][4]==="room")
-  .concat(["F02","F06","F12","F15","F16"]);
-/* 避開自己與 NPC 的出生／站位 */
-const HALL_ITEMS=randomFItems(HALL_F_IDS,HALL_ROOM.x,20261219,
-  [[-1.8,5.6],[-3.9,.9],[1.9,-1.5],[2.2,3.9],[-5.4,-5.3]]
-    .map(([x,z])=>({x0:x-.85,x1:x+.85,z0:z-.85,z1:z+.85})));
-const HALL_RUGS=randomFRugs(["F17","F41","F43","F44"],HALL_ROOM.x,20261221);
-const HALL_WALL_ITEMS=randomFWallItems(
-  ["F54","F55","F56","F57","F58","F59","F60"],HALL_ROOM.x,20261222);
-const ROOM_RUGS=randomFRugs(["F17","F41","F42"],PERSONAL_ROOM.x,20261223);
-const ROOM_WALL_ITEMS=randomFWallItems(
-  ["F54","F55","F56","F57","F58","F60"],PERSONAL_ROOM.x,20261224);
-/* 地板 F45–F48、雙色牆紙 F61–F65 種子隨機挑選（兩處不同） */
-const F_DUAL={
- F61:{tex:"F49",base:"#b7c4a8",lower:"#f3efe4",line:"#cfc6b2"},
- F62:{tex:"F50",base:"#b9cdd6",lower:"#f3efe4",line:"#cfc6b2"},
- F63:{tex:"F51",base:"#efe8d8",lower:"#d7e0e4",line:"#a9bcc2"},
- F64:{tex:"F52",base:"#d9a184",lower:"#f3efe4",line:"#c9a184"},
- F65:{tex:"F53",base:"#f3e9d8",lower:"#cfd8c2",line:"#a3b18c"},
-};
-const _fPickRng=fSeedRand(20261225);
-const _floorPicks=fShuffle(["F45","F46","F47","F48"],_fPickRng);
-const HALL_FLOOR_TEX=_floorPicks[0], ROOM_FLOOR_TEX=_floorPicks[1];
-const _wallPicks=fShuffle(Object.keys(F_DUAL),_fPickRng);
-const WALL_SCHEMES={
-  hall:{left:F_DUAL[_wallPicks[0]],right:F_DUAL[_wallPicks[1]]},
-  room:{left:F_DUAL[_wallPicks[2]],right:F_DUAL[_wallPicks[3]]},
-};
-function randomRoomFItems(){
-  return randomFItems(ROOM_F_IDS,PERSONAL_ROOM.x,20261220,
-    {x0:-1.15,x1:1.45,z0:1.65,z1:4.35});
-}
+const HALL_ITEMS=HALL_PIECES.map(makePiece);
+const ROOM_ITEMS=ROOM_PIECES.map(makePiece);
 const SURFACES=HALL_ITEMS.flatMap(itemSurfaces);
 function insideSurface(sf,x,z){
   if(sf.cx!==undefined){
@@ -356,7 +206,7 @@ function supportAt(x,z){
    collidesAt() below is only the taller-than-feet physical check used for
    a character the user placed on a surface (and for drop placement);
    floor movement uses floorBlockedAt()/canMoveTo() instead. */
-const STEP_UP=.45, CHAR_R=.32;
+const STEP_UP=.45, CHAR_R=.42;
 const SOLIDS=HALL_ITEMS.flatMap(itemSolids);
 function solidDist(sf,x,z){
   if(sf.cx!==undefined) return Math.max(0,Math.hypot(x-sf.cx,z-sf.cz)-sf.rx);
@@ -591,421 +441,430 @@ chars.forEach(c=>{
 /* Ambient-animation clock: frozen for prefers-reduced-motion, paused while
    the Excel boss key covers the scene. */
 let ambientT=2.4;
+const markerObj={x:0,z:0,y:0,alpha:0};
 const motionQuery=matchMedia("(prefers-reduced-motion: reduce)");
 let reducedMotion=motionQuery.matches;
 if(motionQuery.addEventListener) motionQuery.addEventListener("change",e=>{ reducedMotion=e.matches; });
 const excelOpen=()=>$("#excel").classList.contains("show");
-/* floating dust motes (fewer on small screens) */
-const DUST=Array.from({length:44},(_,i)=>({
-  x:-8+((i*37)%161)/10, z:-8+((i*53)%161)/10,
-  y:.5+((i*29)%27)/10, r:.8+(i%4)*.45, ph:i*1.37, sp:.12+(i%5)*.035
-}));
-const markerObj={x:0,z:0,y:0,alpha:0};
-let _seed=7;
-function srand(){ _seed=(_seed*16807)%2147483647; return _seed/2147483647; }
-function shade(hex,f){
-  const n=parseInt(hex.slice(1),16);
-  const r=clamp(Math.round((n>>16&255)*f),0,255), g=clamp(Math.round((n>>8&255)*f),0,255),
-        b=clamp(Math.round((n&255)*f),0,255);
-  return "rgb("+r+","+g+","+b+")";
-}
 function P(x,y,z){ return [ox+(x-z)*tiltAxisX()*S,
   oy+(x+z)*0.5*S*viewTilt-(y||0)*S*tiltHeightScale()]; }
-function poly(pts,fill){ ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
-  ctx.closePath(); ctx.fillStyle=fill; ctx.fill(); }
-function ell(cx,cy,rx,ry,rot,fill){ ctx.beginPath(); ctx.ellipse(cx,cy,Math.abs(rx),Math.abs(ry),rot||0,0,Math.PI*2);
-  ctx.fillStyle=fill; ctx.fill(); }
-function circ(cx,cy,r,fill){ ell(cx,cy,r,r,0,fill); }
-function rrect(x,y,w,h,r,fill){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); ctx.fillStyle=fill; ctx.fill(); }
-function seg(x1,y1,x2,y2,w,color){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2);
-  ctx.strokeStyle=color; ctx.lineWidth=w; ctx.lineCap="round"; ctx.stroke(); }
-/* iso box: centre (x,z), width along x, depth along z, height h, base y0.
-   Every box shares the same P() iso basis, and gets the same soft edge
-   definition (top outline + front corner, low-alpha warm brown) so
-   adjoining faces of one piece read as one solid instead of pasted
-   planes, without a hard cartoon outline. */
-function wallL(x,z0,y0,fn){
-  const o=P(x,y0,z0);
-  ctx.save(); ctx.transform(-tiltAxisX()*S,0.5*S*viewTilt,0,-S*tiltHeightScale(),o[0],o[1]); fn(); ctx.restore();
-}
-function wallR(z,x0,y0,fn){
-  const o=P(x0,y0,z);
-  ctx.save(); ctx.transform(tiltAxisX()*S,0.5*S*viewTilt,0,-S*tiltHeightScale(),o[0],o[1]); fn(); ctx.restore();
-}
-function wrect(u,v,w,h,fill,r){ ctx.beginPath();
-  if(r) ctx.roundRect(u,v,w,h,r); else ctx.rect(u,v,w,h);
-  ctx.fillStyle=fill; ctx.fill(); }
-function wcirc(u,v,r,fill){ ctx.beginPath(); ctx.arc(u,v,r,0,Math.PI*2); ctx.fillStyle=fill; ctx.fill(); }
-/* soft rising steam wisps above a cup / teapot (screen coords) */
-function drawSteam(x,y,sc,phase){
-  for(let i=0;i<3;i++){
-    const p=((ambientT*.22+i/3+phase)%1+1)%1;
-    const yy=y-p*.62*S*sc, xx=x+Math.sin(ambientT*1.6+phase*7+i*2.1+p*4)*.07*S*sc;
-    ctx.globalAlpha=Math.sin(p*Math.PI)*.5;
-    seg(xx,yy,xx+Math.sin(p*5+phase)*.05*S*sc,yy-.16*S*sc,
-        Math.max(1.4,.035*S*sc),"rgba(255,250,238,.9)");
-  }
-  ctx.globalAlpha=1;
-}
-
-function drawBackground(){
-  /* 新風格中性底色（鼠尾草灰）：中央微亮、邊緣沉一點，
-     讓房間像擺在桌面上的等角小模型 */
-  const g=ctx.createRadialGradient(viewW/2,viewH*.3,60,viewW/2,viewH*.55,Math.max(viewW,viewH)*.85);
-  g.addColorStop(0,"#f4f6f0"); g.addColorStop(.55,"#e9ede6"); g.addColorStop(1,"#d8dfd2");
-  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  /* 平台下方的柔和投影，讓厚平台落地 */
-  const [px,py]=P(0,-ROOM.thick,0);
-  const sg=ctx.createRadialGradient(px,py+ROOM.x*.42*S,10,px,py+ROOM.x*.42*S,ROOM.x*1.5*S);
-  sg.addColorStop(0,"rgba(70,85,95,.20)"); sg.addColorStop(1,"rgba(70,85,95,0)");
-  ctx.fillStyle=sg;
-  ctx.beginPath(); ctx.ellipse(px,py+ROOM.x*.42*S,ROOM.x*1.5*S,ROOM.x*.5*S,0,0,Math.PI*2);
-  ctx.fill();
-  /* 窗邊自然光暈（右牆方向）＋室內暖燈暈 */
-  [[viewW*.8,viewH*.22,"rgba(170,215,245,.18)"],[viewW*.18,viewH*.3,"rgba(255,240,205,.16)"]]
-  .forEach(([gx,gy,col])=>{
-    const lg=ctx.createRadialGradient(gx,gy,4,gx,gy,Math.min(viewW,viewH)*.42);
-    lg.addColorStop(0,col); lg.addColorStop(1,"rgba(255,255,255,0)");
-    ctx.fillStyle=lg; ctx.fillRect(0,0,viewW,viewH);
-  });
-}
-/* ---------- 牆體（厚度＋可更換牆面） ----------
-   牆不是薄片：左牆佔 x[-X-WALL_THICK,-X]、右牆佔
-   z[-Z-WALL_THICK,-Z]（轉角方塊歸左牆），牆頂有厚度
-   頂面、兩端有切面，平台底座同步往外擴一圈托住牆
-   （drawPlatformAndFloor／drawRoomFloor）。大廳與個人
-   房共用 drawWallShell，各自只疊光影、線板與裝飾。
-   之後商城換牆面／壁紙：往 WALL_STYLES 加一筆樣式
-   （內牆漸層、牆頂、切面、踢腳板顏色；pattern 可選，
-   在牆面座標 (u 沿牆 0..牆長, v 高度 0..牆高) 裡畫
-   壁紙圖案，side="left"|"right"，已 clip 好），再呼叫
-   setWallStyle(id) 即可，厚度結構不動。 */
-const WALL_THICK=.34;
-/* 雙色牆紙 F61–F65：挑選結果見上方 WALL_SCHEMES（種子隨機） */
-function drawDualWallpaper(side,len,H){
-  const room=typeof inPersonalRoom==="function"&&inPersonalRoom();
-  const sch=(room?WALL_SCHEMES.room:WALL_SCHEMES.hall)[side];
-  const split=1.5; /* 腰線高（牆高 4.15 的約 36%，同圖鑑） */
-  /* 上段牆紙：tex 整片重複鋪滿（圖未載入先用底色） */
-  ctx.fillStyle=sch.base; ctx.fillRect(0,split,len,H-split);
-  const img=F2_TEX[sch.tex];
-  if(img&&img.complete&&img.naturalWidth){
-    const tw=3.4;
-    for(let u=0;u<len;u+=tw)
-      /* 裁掉 tex 邊緣漸層，接縫才不一條一條 */
-      ctx.drawImage(img,48,48,416,416,u,H,
-                    Math.min(tw,len-u),-(H-split));
-    ctx.fillStyle="rgba(251,250,246,.14)";
-    ctx.fillRect(0,split,len,H-split);
-  }
-  /* 下段護牆板：板面＋直板線＋上下橫線 */
-  ctx.fillStyle=sch.lower; ctx.fillRect(0,0,len,split);
-  ctx.strokeStyle=sch.line; ctx.lineWidth=.045; ctx.lineCap="round";
-  for(let u=.6;u<len;u+=1.2){
-    ctx.beginPath(); ctx.moveTo(u,.26); ctx.lineTo(u,split-.24); ctx.stroke();
-  }
-  [[.26],[split-.24]].forEach(([v])=>{
-    ctx.beginPath(); ctx.moveTo(0,v); ctx.lineTo(len,v); ctx.stroke();
-  });
-  /* 腰線：白線＋下方柔影 */
-  ctx.fillStyle="rgba(90,80,65,.30)"; ctx.fillRect(0,split-.1,len,.045);
-  ctx.fillStyle="#fbfaf6"; ctx.fillRect(0,split-.055,len,.11);
-}
-const WALL_STYLES={
-  cream:{name:"雙色牆紙",
-    leftTop:"#eef0e6",leftBottom:"#e2e6d8",
-    rightTop:"#e9ece0",rightBottom:"#dde2d2",
-    capLeft:"#fbfaf6",capRight:"#f1f2ea",
-    endLeft:"#d5dbc9",endRight:"#c9d1ba",
-    skirtLeft:"#e8e2d2",skirtRight:"#ddd4c0",
-    edge:"rgba(74,64,52,.45)",pattern:drawDualWallpaper},
-};
-let wallStyleId="cream";
-function currentWallStyle(){
-  return WALL_STYLES[wallStyleId]||WALL_STYLES.cream;
-}
-function setWallStyle(id){
-  if(!WALL_STYLES[id]) return false;
-  wallStyleId=id; return true;
-}
-/* overlay：在內牆面畫完、踢腳板之前疊場景專屬光影 */
-function drawWallShell(overlay){
-  const {x:X,z:Z,wall:H}=ROOM, W=WALL_THICK, st=currentWallStyle();
-  /* 牆頂厚度面（受光最亮）＋牆端切面（稍深，讀得出厚度） */
-  poly([P(-X,H,-Z),P(X,H,-Z),P(X,H,-Z-W),P(-X,H,-Z-W)],st.capRight);
-  poly([P(-X,H,-Z-W),P(-X,H,Z),P(-X-W,H,Z),P(-X-W,H,-Z-W)],st.capLeft);
-  const eg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
-  eg.addColorStop(0,st.endLeft); eg.addColorStop(1,st.endRight);
-  poly([P(-X,0,Z),P(-X-W,0,Z),P(-X-W,H,Z),P(-X,H,Z)],eg);
-  poly([P(X,0,-Z),P(X,0,-Z-W),P(X,H,-Z-W),P(X,H,-Z)],eg);
-  /* 內牆面：左牆受窗光較亮、右牆稍深，由上而下暖漸層 */
-  const lg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
-  lg.addColorStop(0,st.leftTop); lg.addColorStop(1,st.leftBottom);
-  poly([P(-X,0,-Z),P(-X,0,Z),P(-X,H,Z),P(-X,H,-Z)],lg);
-  const rg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
-  rg.addColorStop(0,st.rightTop); rg.addColorStop(1,st.rightBottom);
-  poly([P(-X,0,-Z),P(X,0,-Z),P(X,H,-Z),P(-X,H,-Z)],rg);
-  /* 壁紙圖案接口（商城牆面用）：牆面座標、已 clip */
-  if(st.pattern){
-    wallL(-X,-Z,0,()=>{ ctx.save();
-      ctx.beginPath(); ctx.rect(0,0,2*Z,H); ctx.clip();
-      st.pattern("left",2*Z,H); ctx.restore(); });
-    wallR(-Z,-X,0,()=>{ ctx.save();
-      ctx.beginPath(); ctx.rect(0,0,2*X,H); ctx.clip();
-      st.pattern("right",2*X,H); ctx.restore(); });
-  }
-  if(overlay) overlay();
-  /* 木踢腳板＋牆頂／切面深棕描邊（細線收邊） */
-  poly([P(-X,0,-Z),P(-X,0,Z),P(-X,.24,Z),P(-X,.24,-Z)],st.skirtLeft);
-  poly([P(-X,0,-Z),P(X,0,-Z),P(X,.24,-Z),P(-X,.24,-Z)],st.skirtRight);
-  seg(...P(-X,.24,Z),...P(-X,.24,-Z),Math.max(1.2,S*.03),"rgba(120,105,85,.4)");
-  seg(...P(-X,.24,-Z),...P(X,.24,-Z),Math.max(1.2,S*.03),"rgba(120,105,85,.4)");
-  seg(...P(-X,H,Z),...P(-X,H,-Z),Math.max(1.4,S*.035),st.edge);
-  seg(...P(-X,H,-Z),...P(X,H,-Z),Math.max(1.4,S*.035),st.edge);
-  seg(...P(-X-W,H,Z),...P(-X-W,H,-Z-W),Math.max(1.4,S*.035),st.edge);
-  seg(...P(-X-W,H,-Z-W),...P(X,H,-Z-W),Math.max(1.4,S*.035),st.edge);
-  seg(...P(-X,H,Z),...P(-X-W,H,Z),Math.max(1.4,S*.035),st.edge);
-  seg(...P(X,H,-Z),...P(X,H,-Z-W),Math.max(1.4,S*.035),st.edge);
-  seg(...P(-X-W,H,Z),...P(-X-W,0,Z),Math.max(1.2,S*.03),"rgba(82,52,30,.4)");
-  seg(...P(X,H,-Z-W),...P(X,0,-Z-W),Math.max(1.2,S*.03),"rgba(82,52,30,.4)");
-  seg(...P(-X,H,-Z),...P(-X,0,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.35)");
-}
-function drawWalls(){
-  const {x:X,z:Z,wall:H}=ROOM;
-  drawWallShell(()=>{
-  /* 牆角柔和陰影＋窗光在左牆的斜灑 */
-  const [cx0,cy0]=P(-X,H,-Z),[cx1,cy1]=P(-X,0,-Z);
-  const cg=ctx.createLinearGradient(cx0,cy0,cx0+S*2.6,cy0);
-  cg.addColorStop(0,"rgba(70,85,95,.15)"); cg.addColorStop(1,"rgba(70,85,95,0)");
-  ctx.fillStyle=cg;
-  ctx.beginPath(); ctx.moveTo(cx0,cy0); ctx.lineTo(cx1,cy1);
-  ctx.lineTo(cx1+S*2.6,cy1-S*1.3); ctx.lineTo(cx0+S*2.6,cy0-S*1.3);
-  ctx.closePath(); ctx.fill();
-  /* 室內暖燈光暈 */
-  const [lx,ly]=P(0,3.3,-2.2);
-  const g=ctx.createRadialGradient(lx,ly,10,lx,ly,S*7);
-  g.addColorStop(0,"rgba(255,240,205,.18)"); g.addColorStop(1,"rgba(255,240,205,0)");
-  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  });
-  /* 護牆板板線已由雙色牆紙畫出，這裡只疊牆面裝飾 */
-  drawWallDecor();
-}
-/* 壁掛只用 F54–F60 新圖檔，位置由種子隨機分配（見
-   HALL_WALL_ITEMS／ROOM_WALL_ITEMS）。舊時鐘、公告欄、拱窗、
-   吊燈、吊掛植物等程式繪製裝飾已全數刪除。 */
-function drawWallDecor(){
-  HALL_WALL_ITEMS.forEach(it=>
-    drawWallF2(it.side,it.pos,it.v0,it.w,it.h,it.f2));
-}
-function drawPlatformAndFloor(){
-  const {x:X,z:Z,thick:T}=ROOM;
-  /* 厚平台：胡桃木側面＋象牙收邊，模型底座感 */
-  const pl=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
-  pl.addColorStop(0,"#a98a68"); pl.addColorStop(1,"#8a6f52");
-  poly([P(-X-WALL_THICK,0,Z),P(X,0,Z),P(X,-T,Z),P(-X-WALL_THICK,-T,Z)],pl);
-  const pr=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
-  pr.addColorStop(0,"#9a7c5c"); pr.addColorStop(1,"#7d6247");
-  poly([P(X,0,-Z-WALL_THICK),P(X,0,Z),P(X,-T,Z),P(X,-T,-Z-WALL_THICK)],pr);
-  /* 平台側面木紋橫線 */
-  [.35,.68].forEach(t=>{
-    seg(...P(-X-WALL_THICK,-T*t,Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.35)");
-    seg(...P(X,-T*t,-Z-WALL_THICK),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.4)");
-  });
-  seg(...P(-X-WALL_THICK,0,Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,-Z-WALL_THICK),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(-X-WALL_THICK,-T,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
-  seg(...P(X,-T,-Z-WALL_THICK),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
-  seg(...P(-X-WALL_THICK,0,Z),...P(-X-WALL_THICK,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,-Z-WALL_THICK),...P(X,-T,-Z-WALL_THICK),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  /* 平台奶油收邊（參考圖底座白邊）＋側面木紋 */
-  poly([P(-X-WALL_THICK,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X-WALL_THICK,-.13,Z)],"#fbfaf6");
-  poly([P(X,-.02,-Z-WALL_THICK),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z-WALL_THICK)],"#eef0e4");
-  _seed=888;
-  for(let i=0;i<14;i++){
-    const x=-X+srand()*2*X, y=-.2-srand()*(T-.28);
-    seg(...P(x,y,Z),...P(x+.7+srand()*.9,y,Z),Math.max(.8,S*.016),
-        "rgba(110,69,37,.35)");
-    const z=-Z+srand()*2*Z;
-    seg(...P(X,y,z),...P(X,y,z+.7+srand()*.9),Math.max(.8,S*.016),
-        "rgba(90,55,28,.38)");
-  }
-  /* 地板整片 F45–F48 種子隨機挑一（tex 鋪滿，圖未載入用底色） */
-  const corners=[P(-X,0,-Z),P(X,0,-Z),P(X,0,Z),P(-X,0,Z)];
-  poly(corners,"#e6dfd0");
-  ctx.save(); ctx.beginPath();
-  corners.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
-  ctx.closePath(); ctx.clip();
-  drawFloorTex(HALL_FLOOR_TEX,3.4);
-  /* 地板柔光：左上暖光暈、邊角轉冷影（同圖鑑） */
-  const fl=ctx.createLinearGradient(P(-X,0,-Z)[0],P(-X,0,-Z)[1],
-                                    P(X,0,Z)[0],P(X,0,Z)[1]);
-  fl.addColorStop(0,"rgba(255,246,223,.20)");
-  fl.addColorStop(.55,"rgba(255,255,255,0)");
-  fl.addColorStop(1,"rgba(65,84,108,.14)");
-  poly(corners,fl);
-  /* 室內暖燈光池 */
-  const [cx,cy]=P(.3,0,.4);
-  const breathe=.15+.03*Math.sin(ambientT*.6);
-  const g=ctx.createRadialGradient(cx,cy,10,cx,cy,S*9.8);
-  g.addColorStop(0,"rgba(255,240,205,"+breathe+")"); g.addColorStop(1,"rgba(255,240,205,0)");
-  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  ctx.restore();
-  /* 地毯 F17／F41／F43／F44 隨機位置，只用新圖檔 */
-  HALL_RUGS.forEach(r=>drawRugF2(r.f2,r.x,r.z,r.w,r.d));
-  // walk marker
-  if(markerObj.alpha>0){
-    const [mx,my]=P(markerObj.x,markerObj.y||0,markerObj.z);
-    const r=(.34+Math.sin(elapsed*8)*.045)*S;
-    ctx.globalAlpha=markerObj.alpha;
-    ctx.beginPath(); ctx.ellipse(mx,my,r*1.225,r*.707,0,0,Math.PI*2);
-    ctx.strokeStyle="#ffd166"; ctx.lineWidth=Math.max(2,S*.05); ctx.stroke();
-    ctx.globalAlpha=1;
-  }
-}
-/* 家具繪製只有 F 新圖檔（drawF2Item，見下）；舊向量家具與
-   SVG 素材繪製已刪除，圖未載入時留空、不退回舊家具。 */
-/* ---- 厚塗家具圖 F01–F65（正式大廳／單人房，唯一家具來源）----
-   item.f2 指定編號，照單位盒投影 fit：盒寬 (w+d)×.866、
-   盒高 (w+d)×.5+h，本體離盒邊留出血邊、底邊貼盒底；
-   f2flip 是預設方向（f2rot）是否水平翻轉，轉 90° 翻轉
-   跟著換邊（正面圖只有一面，轉 180° 沿用正面，待補背面）。
-   小動態只加適合的物件：盆栽輕搖、落地燈光暈呼吸、
-   電視螢幕微光、邊几／茶几熱杯蒸氣（同圖鑑規則）。 */
-/* 圖檔來源：app-f2data.js 內嵌 base64（window.F2_DATA），不讀外部圖檔 */
-const F2_IMGS={}, F2_TEX={};
-for(let i=1;i<=60;i++){
-  const id="F"+String(i).padStart(2,"0");
-  const img=new Image();
-  img.src=window.F2_DATA[id.toLowerCase()];
-  F2_IMGS[id]=img;
-}
-["F45","F46","F47","F48","F49","F50","F51","F52","F53"].forEach(id=>{
-  const img=new Image();
-  img.src=window.F2_DATA["tex-"+id.toLowerCase()];
-  F2_TEX[id]=img;
-});
-function f2Layout(item){
-  if(!item||!item.f2) return null;
-  const img=F2_IMGS[item.f2];
-  if(!img||!img.complete||!img.naturalWidth) return null;
-  const [fw,fd]=rotSize(item.w||1,item.d||1,item.rot);
-  const fh=item.h||1;
-  const bw=(fw+fd)*.866*S, bh=((fw+fd)*.5+fh)*S;
-  const bleed=Math.max(2,.05*S);
-  let sc=Math.min((bw-2*bleed)/img.naturalWidth,
-                  (bh-bleed)/img.naturalHeight);
-  sc*=item.f2scale||1;
-  const w=img.naturalWidth*sc, h=img.naturalHeight*sc;
-  const c=P(item.x,0,item.z);
-  const bottom=P(item.x+fw/2,0,item.z+fd/2)[1];
-  const flip=!!item.f2flip
-    !==(((item.rot||0)-(item.f2rot||0))%2!==0);
-  return {img,flip,w,h,bw,cx:c[0],bottom,
-          x:c[0]-w/2,y:bottom-h};
-}
-function drawF2Item(item){
-  const lay=f2Layout(item);
-  if(!lay) return false;
-  /* 柔邊接觸陰影（照盒寬） */
-  ell(lay.cx,lay.bottom-3,lay.bw*.34,Math.max(3,lay.bw*.065),0,
-      "rgba(70,85,95,.18)");
-  const glow=(cy,rx,ry,a)=>{
-    const g=ctx.createRadialGradient(lay.cx,cy,4,lay.cx,cy,rx);
-    g.addColorStop(0,"rgba(255,233,184,"+a+")");
-    g.addColorStop(1,"rgba(255,233,184,0)");
-    ctx.save(); ctx.translate(lay.cx,cy); ctx.scale(1,ry/rx);
-    ctx.translate(-lay.cx,-cy);
-    ctx.fillStyle=g; ctx.fillRect(lay.cx-rx,cy-rx,rx*2,rx*2);
-    ctx.restore();
-  };
-  const breathe=.5+.5*Math.sin(ambientT*.85+(item.phase||0));
-  if(item.f2==="F16") /* 落地燈光暈呼吸（畫在燈後） */
-    glow(lay.y+lay.h*.16,lay.w*1.5,lay.h*.34,.16+.12*breathe);
-  ctx.save();
-  if(item.f2==="F15"&&!reducedMotion){ /* 盆栽輕搖 */
-    const sway=Math.sin(ambientT*1.37
-      +(item.x*1.7+item.z*2.3))*.019;
-    ctx.translate(lay.cx,lay.bottom); ctx.rotate(sway);
-    ctx.translate(-lay.cx,-lay.bottom);
-  }
-  if(lay.flip){
-    ctx.translate(lay.x+lay.w,lay.y); ctx.scale(-1,1);
-    ctx.drawImage(lay.img,0,0,lay.w,lay.h);
-  }else ctx.drawImage(lay.img,lay.x,lay.y,lay.w,lay.h);
-  ctx.restore();
-  if(item.f2==="F05") /* 電視螢幕微光 */
-    glow(lay.y+lay.h*.3,lay.w*.42,lay.h*.24,.1+.07*breathe);
-  if(item.f2==="F12"||item.f2==="F03") /* 熱杯蒸氣 */
-    drawSteam(lay.cx+lay.w*.16,lay.y+lay.h*.32,.7,
-              item.phase||.3);
-  return true;
-}
-/* 家具繪製入口：只畫 F 新圖檔，載入失敗留空 */
-function drawFurnitureAny(item){ return drawF2Item(item); }
-/* 壁掛 F 圖：貼牆面斜度（左牆原向、右牆翻轉，同圖鑑）。
-   side "L" pos 是 z 起點、"R" pos 是 x 起點；w 沿牆寬、
-   v0 底高、h 高，照盒 fit 置中。回傳是否畫出。 */
-function drawWallF2(side,pos,v0,w,h,id){
-  const img=F2_IMGS[id];
-  if(!img||!img.complete||!img.naturalWidth) return false;
-  const bw=w*.866*S, bh=(w*.5+h)*S;
-  const sc=Math.min(bw/img.naturalWidth,bh/img.naturalHeight);
-  const dw=img.naturalWidth*sc, dh=img.naturalHeight*sc;
-  let bx,by;
-  if(side==="L"){ bx=P(-ROOM.x,0,pos+w)[0];
-    by=P(-ROOM.x,v0+h,pos)[1];
-  }else{ bx=P(pos,0,-ROOM.z)[0];
-    by=P(pos+w,v0+h,-ROOM.z)[1]; }
-  const x=bx+(bw-dw)/2, y=by+(bh-dh)/2;
-  ctx.save();
-  if(side==="R"){ ctx.translate(x+dw,y); ctx.scale(-1,1);
-    ctx.drawImage(img,0,0,dw,dh);
-  }else ctx.drawImage(img,x,y,dw,dh);
-  ctx.restore();
-  return true;
-}
-/* 地毯 F 圖：等角菱形圖直接貼地板投影範圍，置中。
-   圖未載入回傳 false，該處留空。 */
-function drawRugF2(id,cx,cz,rw,rd){
-  const img=F2_IMGS[id];
-  if(!img||!img.complete||!img.naturalWidth) return false;
-  const bw=(rw+rd)*.866*S, bh=(rw+rd)*.5*S;
-  const sc=Math.min(bw/img.naturalWidth,bh/img.naturalHeight);
-  const dw=img.naturalWidth*sc, dh=img.naturalHeight*sc;
-  const c=P(cx,0,cz);
-  ctx.drawImage(img,c[0]-dw/2,c[1]-dh/2,dw,dh);
-  return true;
-}
-/* 地板整片材質：tex 照地板兩軸鋪滿（tile 邊長，世界單位）。
-   呼叫前先 clip 好地板範圍；圖未載入回傳 false。 */
-function drawFloorTex(id,tile){
-  const img=F2_TEX[id];
-  if(!img||!img.complete||!img.naturalWidth) return false;
-  const {x:X,z:Z}=ROOM;
-  const o=P(-X,0,-Z);
-  ctx.save();
-  ctx.transform(tiltAxisX()*S,.5*S*viewTilt,
-                -tiltAxisX()*S,.5*S*viewTilt,o[0],o[1]);
-  for(let a=0;a<2*X;a+=tile)
-    for(let b=0;b<2*Z;b+=tile)
-      ctx.drawImage(img,28,28,456,456,a,b,tile,tile);
-  ctx.restore();
-  return true;
-}
-const FURNITURE=HALL_ITEMS.map(it=>({d:itemDepth(it),rect:itemRect(it),h:it.h,
-  f:()=>{ drawF2Item(it); }}));
-/* ---------- 人物：厚塗新圖檔（char-／act-） ----------
-   正面／側面／背面＋走路／揮手／跳／巴頭／踹／丟動作幀，
-   舊向量人物已刪除。方向以翻轉呈現；被抓／被丟用跳躍幀
-   加傾斜掙扎。造型資料（look）保留同步，圖檔本身固定。 */
+/* ---------- Three.js 真 3D 場景 ----------
+   大廳／單人房以 Three.js 即時建模（家具固定、不可搬移），
+   人物是面向鏡頭的 sprite 圖層（走路三方向 4 幀循環），
+   前後遮擋由深度緩衝自然處理；碰撞／尋路／支撐面仍用
+   SCENE_PIECES 的隱形佔地資料。鏡頭是等角正交投影，
+   與 P() 座標公式完全一致（標籤／點擊逆運算共用）。 */
 const CHAR_IMGS={};
 ["char-front","char-side","char-back","act-walk","act-wave",
- "act-jump","act-slap","act-kick","act-throw"].forEach(name=>{
+ "act-jump","act-slap","act-kick","act-throw","act-grab"].forEach(name=>{
   const img=new Image();
   img.src=window.F2_DATA[name];
   CHAR_IMGS[name]=img;
 });
+const WALK_SHEET_URL=new URL("assets/char-walk.webp",document.baseURI).href;
+let renderer=null, threeScene=null, camera=null;
+let hallGroup=null, roomGroup=null, markerMesh=null, windMesh=null;
+const projMeshes=[];
+const _matCache={};
+function mat(color,rough,emis){
+  const key=color+"|"+(rough||.85)+"|"+(emis||"");
+  if(!_matCache[key]) _matCache[key]=new THREE.MeshStandardMaterial({
+    color,roughness:rough||.85,metalness:0,
+    emissive:emis||0x000000,emissiveIntensity:emis? .55:0});
+  return _matCache[key];
+}
+function box(parent,w,h,d,color,x,y,z,ry,rz){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));
+  m.position.set(x,y,z); if(ry)m.rotation.y=ry; if(rz)m.rotation.z=rz;
+  m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
+}
+function cyl(parent,rt,rb,h,color,x,y,z,seg){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||20),mat(color));
+  m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
+  parent.add(m); return m;
+}
+function sph(parent,r,color,x,y,z,sx,sy,sz){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,16),mat(color));
+  m.position.set(x,y,z); m.scale.set(sx||1,sy||1,sz||1);
+  m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
+}
+function capsule(parent,r,len,color,x,y,z,rz,rx){
+  const m=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,6,14),mat(color));
+  m.position.set(x,y,z); if(rz)m.rotation.z=rz; if(rx)m.rotation.x=rx;
+  m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
+}
+let _seed3=7;
+const rnd3=()=>{ _seed3=(_seed3*16807)%2147483647; return _seed3/2147483647; };
+const BOOK_COLORS=[0xc65b4a,0xe0a458,0x7d9b6a,0x5b7fa6,0xd9c9a3,0x9a6aa8,0xe8e0cc,0x4a7a72];
+function bookRow(parent,x,y,z,len,alongZ){
+  let t=-len/2;
+  while(t<len/2-.12){
+    const w=.1+rnd3()*.12, h=.62+rnd3()*.3;
+    const c=BOOK_COLORS[Math.floor(rnd3()*BOOK_COLORS.length)];
+    if(alongZ) box(parent,.42,h,w,c,x,y+h/2,z+t+w/2);
+    else box(parent,w,h,.42,c,x+t+w/2,y+h/2,z);
+    t+=w+.015;
+  }
+}
+function plant(parent,x,z,scale,tall){
+  const g=new THREE.Group(); g.position.set(x,0,z); parent.add(g);
+  cyl(g,.42*scale,.32*scale,.62*scale,0xb56545,0,.31*scale,0);
+  cyl(g,.46*scale,.46*scale,.12*scale,0xc9744f,0,.62*scale,0);
+  if(tall) cyl(g,.07,.09,1.5*scale,0x7a5a3a,0,1.2*scale,0);
+  const greens=[0x5d8a4a,0x6fa055,0x4a7a3e,0x7fae62];
+  const cy=(tall?2.3:1.25)*scale;
+  for(let i=0;i<8;i++){
+    const a=i/8*Math.PI*2+rnd3()*.6, r=.42*scale*(0.4+rnd3()*.8);
+    sph(g,(.34+rnd3()*.22)*scale,greens[i%4],
+      Math.cos(a)*r,cy+(rnd3()-.3)*.7*scale,Math.sin(a)*r,1,.82,1);
+  }
+  sph(g,.5*scale,greens[1],0,cy+.35*scale,0,1,.9,1);
+  return g;
+}
+function sofa(parent,x,z,len,color,ry){
+  const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0;
+  parent.add(g);
+  box(g,len,.75,1.9,color,0,.55,0);
+  box(g,len,1.35,.5,color,0,1.35,-.72);
+  capsule(g,.34,1.15,color,-len/2+.1,1.15,0,0,Math.PI/2);
+  capsule(g,.34,1.15,color,len/2-.1,1.15,0,0,Math.PI/2);
+  const n=Math.max(2,Math.round(len/1.7));
+  for(let i=0;i<n;i++){
+    const cx=-len/2+(i+.5)*(len/n);
+    box(g,len/n-.16,.34,1.35,0xf3e3c8,cx,.98,.12);
+    box(g,len/n-.2,.85,.3,0xf7ecd4,cx,1.5,-.45);
+  }
+  box(g,.72,.72,.22,0xe8b84b,-len/2+.85,1.35,-.28,.2,.15);
+  box(g,.72,.72,.22,0x8fae7a,len/2-.85,1.35,-.28,-.15,-.12);
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>
+    cyl(g,.07,.05,.22,0x6b4a2e,a*(len/2-.3),.11,b*.75));
+  return g;
+}
+function armchair(parent,x,z,color,ry){
+  const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0;
+  parent.add(g);
+  box(g,1.9,.72,1.8,color,0,.52,0);
+  box(g,1.9,1.3,.48,color,0,1.3,-.68);
+  capsule(g,.32,1.05,color,-.88,1.1,0,0,Math.PI/2);
+  capsule(g,.32,1.05,color,.88,1.1,0,0,Math.PI/2);
+  box(g,1.25,.32,1.25,0xf7ecd4,0,.95,.1);
+  box(g,.66,.66,.2,0xe07a4a,0,1.32,-.35,.15,.1);
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>
+    cyl(g,.06,.05,.2,0x6b4a2e,a*.75,.1,b*.7));
+  return g;
+}
+function bookshelf(parent,x,z,len,ry){
+  const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0;
+  parent.add(g);
+  const wood=0x9a6b42;
+  box(g,.14,4.3,.85,wood,-len/2,2.15,0);
+  box(g,.14,4.3,.85,wood,len/2,2.15,0);
+  box(g,len+.14,.16,.9,wood,0,4.36,0);
+  box(g,len,4.3,.08,0x7d5636,0,2.15,-.4);
+  for(let i=0;i<4;i++){
+    const y=.25+i*1.02;
+    box(g,len,.1,.82,wood,0,y,0);
+    bookRow(g,0,y+.05,.05,len-.35,false);
+  }
+  plant(g,len/2-.4,0,.55,false).position.y=4.44;
+  return g;
+}
+function tableSet(parent,x,z,w,d){
+  const g=new THREE.Group(); g.position.set(x,0,z); parent.add(g);
+  box(g,w,.16,d,0xa9743f,0,1.42,0);
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>
+    box(g,.16,1.42,.16,0x7d5636,a*(w/2-.25),.71,b*(d/2-.25)));
+  return g;
+}
+function stool(parent,x,z){
+  cyl(parent,.42,.42,.14,0xc98a4b,x,.92,z);
+  [[-.26,-.26],[.26,-.26],[-.26,.26],[.26,.26]].forEach(([a,b])=>
+    cyl(parent,.05,.04,.88,0x7d5636,x+a,.44,z+b));
+}
+function cabinet(parent,x,z,w,d,h,color,ry,doors){
+  const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0;
+  parent.add(g);
+  box(g,w,h,d,color,0,h/2,0);
+  box(g,w+.12,.1,d+.12,0x8a5f36,0,h+.05,0);
+  const n=doors||2;
+  for(let i=0;i<n;i++){
+    const cx=-w/2+(i+.5)*(w/n);
+    box(g,w/n-.14,h-.3,.06,0x000000,cx,h/2,d/2+.01).material=mat(color,.7);
+    sph(g,.06,0xd9a84b,cx+(i<n/2?.28:-.28),h/2,d/2+.09);
+  }
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>
+    cyl(g,.06,.05,.18,0x6b4a2e,a*(w/2-.2),.09,b*(d/2-.2)));
+  return g;
+}
+function floorLamp(parent,x,z){
+  const g=new THREE.Group(); g.position.set(x,0,z); parent.add(g);
+  cyl(g,.34,.4,.08,0x6b4a2e,0,.04,0);
+  cyl(g,.045,.045,2.9,0x8a6a42,0,1.5,0);
+  const shade=cyl(g,.34,.52,.72,0xf7e3bc,0,3.15,0);
+  shade.material=mat(0xf7e3bc,.9,0xffd9a0);
+  sph(g,.16,0xfff2cf,0,3.0,0).material=mat(0xfff2cf,.5,0xffe2ae);
+  return g;
+}
+function rugRect(parent,x,z,w,d,c1,c2){
+  box(parent,w,.05,d,c1,x,.025,z).castShadow=false;
+  box(parent,w-.7,.06,d-.7,c2,x,.03,z).castShadow=false;
+  box(parent,w-1.6,.07,d-1.6,c1,x,.035,z).castShadow=false;
+}
+function rugRound(parent,x,z,r){
+  [[r,0xd9b48a],[r*.78,0xf0e2c8],[r*.55,0xc98a6a],[r*.34,0xf0e2c8]]
+  .forEach(([rr,c],i)=>{
+    const m=cyl(parent,rr,rr,.045+i*.008,c,x,.03+i*.006,z,36);
+    m.castShadow=false;
+  });
+}
+function picture(parent,x,y,z,w,h,ry,c1,c2){
+  const g=new THREE.Group(); g.position.set(x,y,z); g.rotation.y=ry||0;
+  parent.add(g);
+  box(g,w+.14,h+.14,.07,0x8a5f36,0,0,0);
+  box(g,w,h,.09,c1,0,0,0);
+  sph(g,w*.2,c2,-w*.15,-h*.1,.06,1.4,.8,.25);
+  sph(g,w*.13,0xf7e3bc,w*.22,h*.22,.06,1,1,.25);
+  return g;
+}
+function archedWindow(parent,x,z,ry,w,h){
+  const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0;
+  parent.add(g);
+  const shape=new THREE.Shape();
+  shape.moveTo(-w/2,0); shape.lineTo(-w/2,h-w/2);
+  shape.absarc(0,h-w/2,w/2,Math.PI,0,true);
+  shape.lineTo(w/2,0); shape.closePath();
+  const sky=new THREE.Mesh(new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({color:0xbfe0f2}));
+  sky.position.set(0,1.15,0); g.add(sky);
+  sph(g,w*.3,0x7fae62,-w*.28,1.9,.03,1.2,1,.05).castShadow=false;
+  sph(g,w*.36,0x5d8a4a,w*.3,1.7,.03,1.2,1.1,.05).castShadow=false;
+  sph(g,w*.11,0xfff6da,w*.26,h+.5,.03,1,1,.05).castShadow=false;
+  const frame=new THREE.Mesh(new THREE.TorusGeometry(w/2,.09,10,28,Math.PI),
+    mat(0x8a5f36));
+  frame.position.set(0,1.15+h-w/2,.05); g.add(frame);
+  box(g,.16,h,0.14,0x8a5f36,-w/2,1.15+h/2,.05);
+  box(g,.16,h,0.14,0x8a5f36,w/2,1.15+h/2,.05);
+  box(g,.09,h,0.1,0x8a5f36,0,1.15+h/2,.05);
+  box(g,w,.09,0.1,0x8a5f36,0,1.15+h*.45,.05);
+  box(g,w+.5,.16,.4,0xa9743f,0,1.1,.1);
+  [-1,1].forEach(a=>{
+    const cur=cyl(g,.2,.26,h+.7,0xe9dcc0,a*(w/2+.24),1.15+(h+.7)/2-.3,.16);
+    cur.scale.z=.55;
+  });
+  return g;
+}
+function pendant(parent,x,z,wallY){
+  const g=new THREE.Group(); g.position.set(x,0,z); parent.add(g);
+  cyl(g,.025,.025,1.5,0x4a3a2a,0,wallY-.75,0);
+  const shade=cyl(g,.12,.4,.48,0x51665a,0,wallY-1.55,0);
+  sph(g,.14,0xfff2cf,0,wallY-1.8,0).material=mat(0xfff2cf,.5,0xffe2ae);
+  return g;
+}
+function buildRoomShell(parent,dims,wallColor,trimColor){
+  const X=dims.x, H=dims.wall;
+  /* 平台與木地板 */
+  box(parent,2*X+.7,.68,2*X+.7,0x8a6a48,0,-.34,0).castShadow=false;
+  const plankCols=[0xdbaf74,0xd8aa6c,0xdfb47c,0xd5a568];
+  const rows=22, pw=2*X/rows;
+  for(let i=0;i<rows;i++){
+    const m=box(parent,2*X,.1,pw-.03,plankCols[i%4],0,-.05,-X+(i+.5)*pw);
+    m.castShadow=false;
+  }
+  /* 兩面背牆＋護牆板＋踢腳線＋牆頂收邊 */
+  box(parent,.36,H,2*X+.36,wallColor,-X-.18,H/2,0);
+  box(parent,2*X+.36,H,.36,wallColor,0,H/2,-X-.18);
+  box(parent,.1,1.5,2*X,trimColor,-X+.05,.75,0);
+  box(parent,2*X,1.5,.1,trimColor,0,.75,-X+.05);
+  box(parent,.14,.14,2*X,0xfbf6ea,-X+.07,1.56,0);
+  box(parent,2*X,.14,.14,0xfbf6ea,0,1.56,-X+.07);
+  box(parent,.5,.16,2*X+.5,0xfbf6ea,-X-.18,H+.08,0);
+  box(parent,2*X+.5,.16,.5,0xfbf6ea,0,H+.08,-X-.18);
+  const ground=new THREE.Mesh(new THREE.CircleGeometry(46,40),
+    mat(dims.bg,1));
+  ground.rotation.x=-Math.PI/2; ground.position.y=-.69;
+  ground.receiveShadow=true; parent.add(ground);
+}
+function buildHall(){
+  const g=new THREE.Group(); _seed3=11;
+  buildRoomShell(g,HALL_ROOM,0xf3ead6,0x7d9b7a);
+  const X=HALL_ROOM.x;
+  rugRound(g,-.6,2.6,3.1);
+  rugRect(g,.6,-5.1,6.4,3.6,0xd9b48a,0xf0e2c8);
+  /* 左牆：電視櫃＋電視、書櫃、公告欄、時鐘 */
+  cabinet(g,-7.65,3.75,4.5,1.4,1.25,0xa9743f,Math.PI/2,3);
+  const tv=new THREE.Group(); tv.position.set(-7.85,1.32,3.75);
+  tv.rotation.y=Math.PI/2; g.add(tv);
+  box(tv,3.3,1.95,.14,0x2e2a26,0,1.15,0);
+  box(tv,3.05,1.7,.16,0x9fd0e8,0,1.15,0).material=
+    new THREE.MeshBasicMaterial({color:0x9fd0e8});
+  sph(tv,.5,0x6fa055,-.85,.72,.09,1.7,.62,.06).castShadow=false;
+  sph(tv,.42,0x5d8a4a,.9,.68,.09,1.6,.6,.06).castShadow=false;
+  sph(tv,.26,0xfff6da,.95,1.62,.1,1,1,.15).castShadow=false;
+  box(tv,.9,.12,.5,0x2e2a26,0,.06,0);
+  bookshelf(g,-7.7,-2.5,4.0,Math.PI/2);
+  const board=new THREE.Group(); board.position.set(-X+.12,3.1,7.15);
+  board.rotation.y=Math.PI/2; g.add(board);
+  box(board,2.5,1.7,.09,0xc98a4b,0,0,0);
+  for(let i=0;i<8;i++)
+    box(board,.42,.55,.11,[0xfff8ec,0xf2d8a8,0xd8e8d0,0xf7ecd4][i%4],
+      -0.95+(i%4)*.62,.42-Math.floor(i/4)*.85,.01,(rnd3()-.5)*.2);
+  const clock=cyl(g,.52,.52,.1,0xfbf6ea,-X+.14,3.6,.6);
+  clock.rotation.z=Math.PI/2;
+  cyl(g,.56,.56,.07,0x8a5f36,-X+.1,3.6,.6).rotation.z=Math.PI/2;
+  picture(g,-X+.14,3.3,-5.6,1.15,1.45,Math.PI/2,0xd8e8d0,0x7fae62);
+  /* 共用長桌＋凳子＋桌上小物 */
+  tableSet(g,-4.8,-4.9,2.8,3.4);
+  [[-6.6,-5.9],[-6.6,-4.2],[-3.0,-5.9],[-3.0,-4.2],[-4.8,-7.0]]
+    .forEach(([x,z])=>stool(g,x,z));
+  box(g,.8,.14,.6,0xc65b4a,-5.3,1.57,-5.4,.3);
+  box(g,.7,.12,.55,0x5b7fa6,-5.25,1.7,-5.35,-.15);
+  cyl(g,.16,.12,.3,0xfbf6ea,-4.2,1.65,-4.4);
+  plant(g,-4.5,-6.1,.5,false).position.y=1.5;
+  /* 右牆：窗、沙發、茶几、唱片櫃、落地燈 */
+  archedWindow(g,.8,-X+.1,0,4.6,3.1);
+  sofa(g,1.0,-7.4,5.0,0xd96f45,0);
+  const coffee=cyl(g,1.55,1.55,.14,0xa9743f,1.0,.82,-4.9,28);
+  coffee.scale.z=.62;
+  [[-.9,-.5],[.9,-.5],[-.9,.5],[.9,.5]].forEach(([a,b])=>
+    cyl(g,.06,.05,.78,0x7d5636,1.0+a,.39,-4.9+b*.62));
+  cyl(g,.17,.13,.24,0xfbf6ea,.4,1.0,-5.0);
+  box(g,.75,.13,.55,0xe0a458,1.55,.96,-4.8,.25);
+  plant(g,1.0,-4.65,.42,false).position.y=.89;
+  cabinet(g,5.8,-7.7,2.4,1.3,1.3,0xa9743f,0,2);
+  cyl(g,.52,.52,.09,0x2e2a26,5.45,1.46,-7.7,28);
+  cyl(g,.16,.16,.11,0xd96f45,5.45,1.47,-7.7,20);
+  for(let i=0;i<5;i++)
+    box(g,.07,.85,.85,BOOK_COLORS[i],6.35+i*.11,1.85,-7.7,0,(i-2)*.05);
+  floorLamp(g,4.05,-7.9);
+  picture(g,6.1,3.35,-X+.14,1.1,1.4,0,0xf0e2c8,0xd98a5a);
+  picture(g,-4.9,3.4,-X+.14,1.25,1.0,0,0xd8e8d0,0x5d8a4a);
+  /* 扶手椅組＋邊几 */
+  armchair(g,7.25,-4.35,0xe8b84b,-Math.PI/2);
+  armchair(g,4.85,-0.05,0xe8b84b,Math.PI);
+  cyl(g,.62,.62,.12,0xa9743f,5.6,1.02,-2.2,24);
+  cyl(g,.07,.09,1.0,0x7d5636,5.6,.5,-2.2);
+  cyl(g,.16,.12,.22,0xfbf6ea,5.4,1.19,-2.3);
+  plant(g,5.85,-2.05,.4,false).position.y=1.08;
+  /* 盆栽與吊燈 */
+  plant(g,-7.55,7.45,1.15,true);
+  plant(g,7.7,-7.65,1.0,false);
+  plant(g,-2.4,-7.8,1.05,true);
+  plant(g,7.85,1.6,.9,false);
+  pendant(g,-4.8,-4.9,HALL_ROOM.wall);
+  pendant(g,1.0,-5.4,HALL_ROOM.wall);
+  return g;
+}
+function buildRoom(){
+  const g=new THREE.Group(); _seed3=23;
+  buildRoomShell(g,PERSONAL_ROOM,0xf6efdc,0x8fae8a);
+  const X=PERSONAL_ROOM.x;
+  rugRect(g,.6,1.3,5.8,4.4,0xd9b48a,0xf0e2c8);
+  /* 床（左牆）＋床頭櫃＋檯燈 */
+  const bed=new THREE.Group(); bed.position.set(-4.8,0,-1.9); g.add(bed);
+  box(bed,3.1,.55,5.2,0x9a6b42,0,.42,0);
+  box(bed,3.1,1.9,.32,0xa9743f,0,1.25,-2.55);
+  box(bed,2.9,.5,4.95,0xfbf3e2,0,.92,.05);
+  box(bed,2.95,.34,3.3,0xd96f45,0,1.12,.85);
+  box(bed,.16,.85,3.3,0xc65b3a,1.5,.78,.85);
+  box(bed,1.15,.34,.85,0xfbf6ea,-.72,1.3,-2.0,.1);
+  box(bed,1.15,.34,.85,0xf3e3c8,.72,1.3,-2.0,-.08);
+  box(bed,.8,.3,.6,0xe8b84b,0,1.34,-1.55,.2);
+  cabinet(g,-2.45,-4.05,1.1,1.1,1.15,0xa9743f,0,1);
+  cyl(g,.07,.09,.62,0x8a6a42,-2.45,1.55,-4.05);
+  cyl(g,.3,.44,.55,0xf7e3bc,-2.45,2.05,-4.05).material=
+    mat(0xf7e3bc,.9,0xffd9a0);
+  plant(g,-1.0,-5.8,1.15,true);
+  picture(g,-X+.14,3.2,-3.4,1.05,1.35,Math.PI/2,0xf0e2c8,0xd98a5a);
+  picture(g,-X+.14,3.35,-1.4,.95,1.2,Math.PI/2,0xd8e8d0,0x7fae62);
+  /* 衣櫃＋書櫃＋扶手椅（左牆前段） */
+  cabinet(g,-5.65,2.7,3.0,1.5,4.1,0xa9743f,Math.PI/2,2);
+  bookshelf(g,-5.95,5.5,1.9,Math.PI/2);
+  armchair(g,-3.35,3.85,0x9ab88a,Math.PI/2);
+  cyl(g,.55,.55,.12,0xa9743f,-3.5,1.0,5.85,24);
+  cyl(g,.07,.09,.98,0x7d5636,-3.5,.49,5.85);
+  sph(g,.24,0xfbf6ea,-3.5,1.28,5.85,1,.82,1);
+  floorLamp(g,-4.55,0.95);
+  plant(g,5.9,5.9,.95,false);
+  /* 三角旗串（左牆） */
+  for(let i=0;i<9;i++){
+    const z=-5.4+i*1.25, y=3.95-Math.sin(i/8*Math.PI)*.35;
+    const tri=new THREE.Mesh(new THREE.ConeGeometry(.3,.62,3),
+      mat([0xd96f45,0xe8b84b,0x8fae7a,0xf3e3c8][i%4]));
+    tri.position.set(-X+.28,y,z); tri.rotation.x=Math.PI;
+    tri.rotation.y=Math.PI/2; tri.scale.z=.25; g.add(tri);
+  }
+  /* 書桌＋椅＋窗（右牆） */
+  archedWindow(g,2.9,-X+.1,0,3.6,2.9);
+  tableSet(g,2.9,-5.65,3.4,1.5);
+  box(g,1.15,.09,.8,0x3d444c,2.9,1.55,-5.75);
+  const lap=box(g,1.15,.8,.07,0x2e343c,2.9,1.95,-6.12);
+  lap.rotation.x=-.18;
+  box(g,1.0,.65,.09,0xbfe0f2,2.9,1.96,-6.08).material=
+    new THREE.MeshBasicMaterial({color:0xbfe0f2});
+  box(g,.75,.14,.55,0xc65b4a,1.75,1.57,-5.7,.2);
+  box(g,.68,.12,.5,0x5b7fa6,1.78,1.7,-5.68,-.1);
+  cyl(g,.16,.12,.28,0xfbf6ea,4.05,1.64,-5.55);
+  plant(g,4.35,-6.0,.42,false).position.y=1.5;
+  const chair=new THREE.Group(); chair.position.set(2.9,0,-4.05);
+  chair.rotation.y=Math.PI; g.add(chair);
+  box(chair,1.05,.14,1.0,0x8fae7a,0,.98,0);
+  box(chair,1.05,1.25,.13,0xa9743f,0,1.75,-.48);
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>
+    cyl(chair,.055,.045,.95,0x7d5636,a*.44,.48,b*.42));
+  /* 梳妝櫃＋圓鏡＋盆栽 */
+  cabinet(g,5.7,-2.7,3.0,1.35,1.7,0xa9743f,-Math.PI/2,3);
+  const mirror=cyl(g,.78,.78,.09,0xcfe4ee,6.32,3.05,-2.7,32);
+  mirror.rotation.z=Math.PI/2;
+  mirror.material=new THREE.MeshStandardMaterial({color:0xcfe4ee,
+    roughness:.15,metalness:.55});
+  const mring=new THREE.Mesh(new THREE.TorusGeometry(.8,.07,10,36),
+    mat(0xa9743f));
+  mring.position.set(6.3,3.05,-2.7); mring.rotation.y=Math.PI/2; g.add(mring);
+  plant(g,5.35,-5.75,.95,false);
+  picture(g,5.6,3.3,-X+.14,1.0,1.3,0,0xd8e8d0,0x7fae62);
+  pendant(g,-4.8,-1.9,PERSONAL_ROOM.wall);
+  pendant(g,2.9,-4.4,PERSONAL_ROOM.wall);
+  return g;
+}
+function buildThree(){
+  if(renderer) return true;
+  try{
+    renderer=new THREE.WebGLRenderer({antialias:true});
+  }catch(e){ $("#fallback").style.display="flex"; return false; }
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.08;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.domElement.className="scene-3d";
+  sceneEl.appendChild(renderer.domElement);
+  threeScene=new THREE.Scene();
+  camera=new THREE.OrthographicCamera(-1,1,1,-1,-60,120);
+  const hemi=new THREE.HemisphereLight(0xfff4e0,0x8a9a7a,1.15);
+  threeScene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffe8c4,2.4);
+  sun.position.set(9,15,5); sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-15; sun.shadow.camera.right=15;
+  sun.shadow.camera.top=15; sun.shadow.camera.bottom=-15;
+  sun.shadow.camera.far=45; sun.shadow.bias=-0.0006;
+  threeScene.add(sun);
+  const fill=new THREE.DirectionalLight(0xd8e8ff,.55);
+  fill.position.set(-8,7,-6); threeScene.add(fill);
+  hallGroup=buildHall(); roomGroup=buildRoom();
+  roomGroup.visible=false;
+  threeScene.add(hallGroup,roomGroup);
+  markerMesh=new THREE.Mesh(new THREE.RingGeometry(.4,.5,36),
+    new THREE.MeshBasicMaterial({color:0xffd166,transparent:true,
+      opacity:.9,side:THREE.DoubleSide,depthWrite:false}));
+  markerMesh.rotation.x=-Math.PI/2; markerMesh.visible=false;
+  markerMesh.renderOrder=5; threeScene.add(markerMesh);
+  windMesh=new THREE.Mesh(new THREE.TorusGeometry(1.75,.05,10,44),
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,
+      opacity:.55,depthWrite:false}));
+  windMesh.visible=false; windMesh.renderOrder=9; threeScene.add(windMesh);
+  return true;
+}
 function setFacing(c,tx,ty){
   const m=Math.hypot(tx,ty);
   if(m<.01) return;
@@ -1027,131 +886,172 @@ function charPoseName(c){
   if(c.waveT>0) return "act-wave";
   if(c.fightT>0) return Math.floor(elapsed*3+(c.phase||0))%2
     ?"act-kick":"act-slap";
-  if(c.moving) return "act-walk";
   const fY=c.faceY===undefined?1:c.faceY;
   if(fY<-.35) return "char-back";
   if(Math.abs(c.faceX||0)>.55) return "char-side";
   return "char-front";
 }
-function drawChar(c){
-  const u=S*CHAR_SCALE;
-  const sup=supportAt(c.pos.x,c.pos.z);
-  const shadowY=Math.min(sup.h,c.pos.y);
-  const [fx,fy]=P(c.pos.x,shadowY,c.pos.z);
-  const above=Math.max(0,c.pos.y-shadowY);
-  const shScale=clamp(1-above*.26,.4,1);
-  ell(fx,fy+.03*u,.48*u*shScale,.16*u*shScale,0,
-    "rgba(20,30,25,"+(.09*shScale)+")");
-  const img=CHAR_IMGS[charPoseName(c)];
-  if(!img||!img.complete||!img.naturalWidth) return;
-  const [cx,feetY]=P(c.pos.x,c.pos.y,c.pos.z);
-  const hgt=2.08*u, wid=hgt*img.naturalWidth/img.naturalHeight;
-  /* 走路小幅上下、被抓掙扎傾斜、轉向擠壓、旋轉翻面 */
+function ensureCharSprite(c){
+  if(c.sprite) return;
+  const loader=new THREE.TextureLoader();
+  c.texWalk=loader.load(WALK_SHEET_URL);
+  c.texWalk.colorSpace=THREE.SRGBColorSpace;
+  c.texPose=new THREE.Texture();
+  c.texPose.colorSpace=THREE.SRGBColorSpace;
+  c.spriteMat=new THREE.SpriteMaterial({map:c.texWalk,transparent:true,
+    alphaTest:.08,depthWrite:true});
+  c.sprite=new THREE.Sprite(c.spriteMat);
+  c.sprite.center.set(.5,0);
+  c.sprite.renderOrder=6;
+  threeScene.add(c.sprite);
+  c.shadowMesh=new THREE.Mesh(new THREE.CircleGeometry(.62,26),
+    new THREE.MeshBasicMaterial({color:0x14201a,transparent:true,
+      opacity:.3,depthWrite:false}));
+  c.shadowMesh.rotation.x=-Math.PI/2; c.shadowMesh.renderOrder=3;
+  threeScene.add(c.shadowMesh);
+  c.poopMesh=new THREE.Group();
+  sph(c.poopMesh,.3,0x7a4a26,0,.12,0,1,.72,1);
+  sph(c.poopMesh,.21,0x8a5a30,0,.34,0,1,.8,1);
+  sph(c.poopMesh,.12,0x96683a,.05,.52,0,1,.9,1);
+  c.poopMesh.visible=false; threeScene.add(c.poopMesh);
+}
+function syncChar(c){
+  ensureCharSprite(c);
+  const walking=c.moving&&!c.grabbed&&!c.thrownBy&&!c.flyingThrow
+    &&!c.hop&&!c.falling&&!c.atkKind&&c.waveT<=0&&c.fightT<=0;
+  const hgt=2.08*CHAR_SCALE;
+  let wid,flip;
+  if(walking){
+    const fY=c.faceY===undefined?1:c.faceY;
+    let row;
+    if(fY<-.35){ row=2; flip=(c.faceX||0)<-.12?-1:1; }
+    else if(Math.abs(c.faceX||0)>.55){ row=1; flip=c.faceX<0?-1:1; }
+    else{ row=0; flip=(c.faceX||0)<-.12?-1:1; }
+    const frame=Math.floor((c.walkPhase||0)/(Math.PI/2))%4;
+    const key="walk"+row+"-"+frame+"-"+flip;
+    if(c._poseKey!==key){
+      c._poseKey=key;
+      if(c.spriteMat.map!==c.texWalk){ c.spriteMat.map=c.texWalk;
+        c.spriteMat.needsUpdate=true; }
+      c.texWalk.repeat.set(flip/4,1/3);
+      c.texWalk.offset.set(flip>0?frame/4:(frame+1)/4,1-(row+1)/3);
+    }
+    wid=hgt/.95*400/600;
+  }else{
+    const name=charPoseName(c);
+    flip=(c.faceX||0)<-.12?-1:1;
+    const key=name+"-"+flip;
+    if(c._poseKey!==key){
+      c._poseKey=key;
+      if(c._poseName!==name){
+        c._poseName=name;
+        c.texPose.image=CHAR_IMGS[name];
+        c.texPose.needsUpdate=true;
+      }
+      if(c.spriteMat.map!==c.texPose){ c.spriteMat.map=c.texPose;
+        c.spriteMat.needsUpdate=true; }
+      c.texPose.repeat.set(flip,1);
+      c.texPose.offset.set(flip>0?0:1,0);
+    }
+    const img=CHAR_IMGS[name];
+    wid=hgt*((img&&img.naturalWidth)?img.naturalWidth/img.naturalHeight:.56);
+  }
   const walkBob=c.moving&&!reducedMotion
-    ?Math.abs(Math.sin(c.walkPhase||0))*.045*u:0;
+    ?Math.abs(Math.sin(c.walkPhase||0))*.07:0;
   const spinX=Math.cos(c.spin||0);
   const turnScale=c.turnT>0
     ?1-.2*Math.sin(Math.PI*(1-c.turnT/.09)):1;
-  const flip=(c.faceX||0)<-.12?-1:1;
-  ctx.save();
-  ctx.translate(cx,feetY-(c.bob||0)*u-walkBob);
-  ctx.rotate(c.tilt||0);
-  ctx.scale(flip*(c.sx||1)*turnScale
-    *(Math.abs(spinX)<.12?.12*Math.sign(spinX||1):spinX),
-    (c.sy||1)*(1+(tiltHeightScale()-1)*.35));
-  if(c.hurtT>0) ctx.globalAlpha=.82+.18*Math.sin(elapsed*40);
-  ctx.drawImage(img,-wid/2,-hgt,wid,hgt);
-  ctx.restore();
-  if(c.poopT>0) drawPoopPx(cx,feetY-hgt*.97,S*.62,.4);
-}
-function drawPoopPx(x,y,sc,rot){
-  ctx.save(); ctx.translate(x,y); ctx.rotate(rot||0);
-  const blob=(bx,by,rx,ry,col)=>{ ctx.beginPath();
-    ctx.ellipse(bx,-by,rx,ry,0,0,Math.PI*2); ctx.fillStyle=col; ctx.fill(); };
-  blob(0,-.17*sc,.35*sc,.2*sc,"#7a4a26");
-  blob(-.02*sc,.01*sc,.27*sc,.17*sc,"#8a5a30");
-  blob(.02*sc,.17*sc,.18*sc,.13*sc,"#96683a");
-  blob(.11*sc,.29*sc,.09*sc,.07*sc,"#a4743f");
-  blob(-.13*sc,.05*sc,.055*sc,.032*sc,"rgba(255,235,200,.55)");
-  ctx.restore();
+  const sx=(c.sx||1)*turnScale
+    *(Math.abs(spinX)<.12?.12*Math.sign(spinX||1):spinX);
+  const sy=(c.sy||1);
+  c.sprite.scale.set(wid*sx,(walking?hgt/.95:hgt)*sy,1);
+  c.sprite.position.set(c.pos.x,
+    c.pos.y+(c.bob||0)*1.55+walkBob,c.pos.z);
+  c.spriteMat.rotation=c.tilt||0;
+  c.spriteMat.opacity=c.hurtT>0
+    ?.82+.18*Math.sin(elapsed*40):1;
+  const sup=supportAt(c.pos.x,c.pos.z);
+  const shadowY=Math.min(sup.h,c.pos.y);
+  const above=Math.max(0,c.pos.y-shadowY);
+  const shScale=clamp(1-above*.16,.45,1);
+  c.shadowMesh.position.set(c.pos.x,shadowY+.03,c.pos.z);
+  c.shadowMesh.scale.set(shScale,shScale*.62,1);
+  c.shadowMesh.material.opacity=.3*shScale;
+  c.poopMesh.visible=c.poopT>0;
+  if(c.poopT>0) c.poopMesh.position.set(c.pos.x,
+    c.pos.y+hgt*.97,c.pos.z);
 }
 function drawScene(){
-  if(!ctx) return;
-  const dpr=Math.min(((canvas&&canvas.ownerDocument.defaultView)
-    ||window).devicePixelRatio||1,2);
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  /* 個人房：換臥室／書房的背景、牆面與地板（app-room.js），
-     家具清單已由 applySceneSet 整組換過；人物只畫看得見的
-     （我在個人房只畫自己，大廳不畫在個人房的人） */
-  if(inPersonalRoom()){
-    drawRoomBackground(); drawRoomWalls(); drawRoomFloor();
-  }else{
-    drawBackground(); drawWalls(); drawPlatformAndFloor();
+  if(!sceneOK||!renderer) return;
+  if(drawScene._bg!==ROOM.bg){
+    drawScene._bg=ROOM.bg;
+    threeScene.background=new THREE.Color(ROOM.bg);
+    wrap.style.background=ROOM.bg;
+    sceneEl.style.background=ROOM.bg;
   }
-  const items=FURNITURE.map(f=>({d:f.d,rect:f.rect,h:f.h,f:f.f}));
-  chars.filter(charVisibleInScene).forEach(c=>{
-    items.push({d:c.pos.x+c.pos.z+.02,char:c,f:()=>drawChar(c)});
+  const inRoom=typeof inPersonalRoom==="function"&&inPersonalRoom();
+  hallGroup.visible=!inRoom; roomGroup.visible=inRoom;
+  /* 等角正交鏡頭：與 P() 同一投影，ox/oy 是原點的螢幕位置 */
+  const halfW=viewW/(2*S), halfH=viewH/(2*S);
+  camera.left=-halfW; camera.right=halfW;
+  camera.top=halfH; camera.bottom=-halfH;
+  camera.updateProjectionMatrix();
+  const right=new THREE.Vector3(Math.SQRT1_2,0,-Math.SQRT1_2);
+  const up=new THREE.Vector3(-.425,.799,-.425);
+  const dir=new THREE.Vector3(.565,.601,.565);
+  const center=new THREE.Vector3()
+    .addScaledVector(right,-(ox-viewW/2)/S)
+    .addScaledVector(up,(oy-viewH/2)/S);
+  camera.position.copy(center).addScaledVector(dir,60);
+  camera.up.copy(up);
+  camera.lookAt(center);
+  chars.forEach(c=>{
+    const vis=charVisibleInScene(c);
+    if(c.sprite){ c.sprite.visible=vis; c.shadowMesh.visible=vis;
+      if(!vis) c.poopMesh.visible=false; }
+    if(vis) syncChar(c);
   });
-  /* 前後排序：家具之間比中心深度；人物對家具改比佔地矩形最近點
-     （charVsFurniture），站在長形家具旁邊不會被整件蓋住；
-     人物之間比腳下深度。擺放模式的半透明預覽最後疊上。 */
-  items.sort((a,b)=>{
-    if(a.char&&b.rect) return charVsFurniture(a.char,b);
-    if(b.char&&a.rect) return -charVsFurniture(b.char,a);
-    return a.d-b.d;
-  }).forEach(it=>it.f());
-  if(typeof drawPlacementPreview==="function") drawPlacementPreview();
-  /* poop in flight: floor shadow, motion trail, spinning swirl */
-  projectiles.forEach(pr=>{
+  if(markerObj.alpha>0){
+    markerMesh.visible=true;
+    markerMesh.position.set(markerObj.x,(markerObj.y||0)+.04,markerObj.z);
+    const sc=1+Math.sin(elapsed*8)*.12;
+    markerMesh.scale.set(sc,sc,1);
+    markerMesh.material.opacity=markerObj.alpha*.9;
+  }else markerMesh.visible=false;
+  while(projMeshes.length<projectiles.length){
+    const grp=new THREE.Group();
+    sph(grp,.3,0x7a4a26,0,0,0,1,.72,1);
+    sph(grp,.21,0x8a5a30,0,.22,0,1,.8,1);
+    sph(grp,.12,0x96683a,.05,.4,0,1,.9,1);
+    const sh=new THREE.Mesh(new THREE.CircleGeometry(.34,20),
+      new THREE.MeshBasicMaterial({color:0x14201a,transparent:true,
+        opacity:.3,depthWrite:false}));
+    sh.rotation.x=-Math.PI/2; sh.renderOrder=3;
+    threeScene.add(grp,sh); projMeshes.push({grp,sh});
+  }
+  projMeshes.forEach((pair,i)=>{
+    const pr=projectiles[i];
+    if(!pr){ pair.grp.visible=false; pair.sh.visible=false; return; }
     const p=clamp(pr.t/pr.dur,0,1), pos=projectilePos(pr,p);
-    const sh=P(pos.x,0,pos.z), hgt=clamp(1-pos.y/4.2,.35,1);
-    ell(sh[0],sh[1]+.02*S,.3*S*hgt,.1*S*hgt,0,"rgba(20,30,25,.18)");
-    for(let k=3;k>=1;k--){
-      const tp=projectilePos(pr,Math.max(0,p-k*.055)), q=P(tp.x,tp.y,tp.z);
-      circ(q[0],q[1],S*.085*(1-k*.2),"rgba(138,90,48,"+(.3-k*.08)+")");
-    }
-    const q=P(pos.x,pos.y,pos.z);
-    drawPoopPx(q[0],q[1],S*.66,pr.rot+p*7);
+    pair.grp.visible=true; pair.sh.visible=true;
+    pair.grp.position.set(pos.x,pos.y,pos.z);
+    pair.grp.rotation.set(pr.rot+p*7,0,pr.rot);
+    pair.sh.position.set(pos.x,.04,pos.z);
+    const sc=clamp(1-pos.y/4.2,.35,1);
+    pair.sh.scale.set(sc,sc*.62,1);
   });
-  /* wind ring while swinging someone around (V) */
   if(me.atkKind==="throw"&&me.atkPhase==="spin"){
-    const c1=P(me.pos.x,me.pos.y+1.05,me.pos.z);
-    ctx.lineCap="round";
-    for(let i=0;i<3;i++){
-      const a0=elapsed*11+i*2.1;
-      ctx.beginPath();
-      ctx.ellipse(c1[0],c1[1],1.38*S,.53*S,0,a0,a0+1.55);
-      ctx.strokeStyle="rgba(255,255,255,.55)"; ctx.lineWidth=.055*S; ctx.stroke();
-    }
-    const c2=P(me.pos.x,me.pos.y+.1,me.pos.z);
-    for(let i=0;i<3;i++){
-      const a0=-elapsed*8+i*2.1;
-      ctx.beginPath();
-      ctx.ellipse(c2[0],c2[1],1.12*S,.42*S,0,a0,a0+1.3);
-      ctx.strokeStyle="rgba(216,186,146,.4)"; ctx.lineWidth=.05*S; ctx.stroke();
-    }
-  }
-  // floating dust motes catching the light (fewer on small screens)
-  const dustN=isSmallScreen()?16:DUST.length;
-  for(let i=0;i<dustN;i++){
-    const m=DUST[i];
-    const dx=Math.sin(ambientT*m.sp+m.ph)*.35, dy=Math.sin(ambientT*m.sp*.7+m.ph*1.7)*.22;
-    const [px,py]=P(m.x+dx,m.y+dy,m.z+Math.cos(ambientT*m.sp*.8+m.ph)*.2);
-    ctx.globalAlpha=.1+.22*Math.abs(Math.sin(ambientT*.8+m.ph*2.1));
-    circ(px,py,m.r,"#ffe9bb");
-  }
-  ctx.globalAlpha=1;
-  /* 窗邊自然光＋室內暖光的整體光影（參考圖柔和漸層） */
-  const wl=ctx.createLinearGradient(viewW,0,0,viewH);
-  wl.addColorStop(0,"rgba(190,225,250,.10)");
-  wl.addColorStop(.45,"rgba(255,240,205,.05)");
-  wl.addColorStop(1,"rgba(255,205,140,.09)");
-  ctx.fillStyle=wl; ctx.fillRect(0,0,viewW,viewH);
-  // gentle vignette
-  const g=ctx.createRadialGradient(viewW/2,viewH/2,Math.min(viewW,viewH)*.42,
-                                   viewW/2,viewH/2,Math.max(viewW,viewH)*.78);
-  g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"rgba(110,78,42,.14)");
-  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
+    windMesh.visible=true;
+    windMesh.position.set(me.pos.x,me.pos.y+1.7,me.pos.z);
+    windMesh.rotation.set(Math.PI/2.6,0,elapsed*9);
+  }else windMesh.visible=false;
+  renderer.render(threeScene,camera);
+}
+
+/* 3D 房間在世界單位下的投影寬高（fit／平移邊界共用） */
+function sceneImageSizeUnits(){
+  return {w:4*ROOM.x*tiltAxisX()+.8,
+          h:2*ROOM.x*viewTilt+(ROOM.wall+ROOM.thick)*tiltHeightScale()+.5};
 }
 function computeView(){
   viewW=wrap.clientWidth||800; viewH=wrap.clientHeight||600;
@@ -1204,18 +1104,14 @@ function computeView(){
   }
   const availW=Math.max(120,availRight-availLeft);
   const availH=Math.max(120,availBottom-availTop);
-  /* 菱形寬（含牆厚往外擴的 WALL_THICK，見 drawWallShell） */
-  const ROOM_W=(span+WALL_THICK)*2*tiltAxisX();
-  /* 牆尖到平台底 */
-  const ROOM_H=span*viewTilt+WALL_THICK*viewTilt
-    +(ROOM.wall+ROOM.thick)*tiltHeightScale();
-  const fitS=Math.min(availW/ROOM_W,availH/ROOM_H);
+  const imgSize=sceneImageSizeUnits();
+  const fitS=Math.min(availW/imgSize.w,availH/imgSize.h);
   const centerX=(availLeft+availRight)/2;
-  const roomH=ROOM_H*fitS;
+  const roomH=imgSize.h*fitS;
   const roomTop=availTop+(availH-roomH)/2;
   const centerY=roomTop+roomH/2;
-  const fitOy=centerY+fitS*(WALL_THICK*viewTilt
-    +(ROOM.wall-ROOM.thick)*tiltHeightScale())/2;
+  const fitOy=centerY+fitS*((ROOM.wall-ROOM.thick)
+    *tiltHeightScale()/2);
   /* 手動縮放／平移後：可用區變了也保持絕對大小與位置，
      只換算 zoom/pan 的基準，不強制拉回預設 fit。 */
   const prevFit=computeView._fit;
@@ -1243,14 +1139,13 @@ function clampPanValues(px,py,extra){
   /* extents of the current scene's diamond around the origin:
      halfW sideways, topExtent up to the wall corner, bottomExtent
      down to the platform's front corner */
-  const S0=viewBase.S, span=ROOM.x+ROOM.z;
-  const halfW=(span+WALL_THICK)*tiltAxisX()*S0;
-  const roomH=(span*viewTilt+WALL_THICK*viewTilt
-    +(ROOM.wall+ROOM.thick)*tiltHeightScale())*S0;
-  const topExtent=((span/2+WALL_THICK)*viewTilt
-    +ROOM.wall*tiltHeightScale())*S0;
-  const bottomExtent=(span/2*viewTilt
-    +ROOM.thick*tiltHeightScale())*S0;
+  const S0=viewBase.S, imgSize=sceneImageSizeUnits();
+  const halfW=imgSize.w/2*S0;
+  const roomH=imgSize.h*S0;
+  const topExtent=(ROOM.x*viewTilt
+    +ROOM.wall*tiltHeightScale()+.25)*S0;
+  const bottomExtent=(ROOM.x*viewTilt
+    +ROOM.thick*tiltHeightScale()+.25)*S0;
   /* at least ~68% of the room (or of the viewport, when zoomed in)
      must stay on screen; dragging allows a little overshoot */
   const needX=Math.min(halfW*2,viewW)*.68-(extra||0);
@@ -1275,9 +1170,7 @@ function animateView(toZoom,toPanX,toPanY,dur){
     const t=performance.now(); /* rAF 時間戳跨視窗原點不同，一律用 performance.now */
     const p=clamp((t-t0)/ms,0,1), e=1-Math.pow(1-p,3);
     zoom=z0+(toZoom-z0)*e; pan.x=x0+(toPanX-x0)*e; pan.y=y0+(toPanY-y0)*e;
-    /* view-only change: never resizeScene() here — resetting the canvas
-       bitmap clears it, and the cleared frame paints before the loop's
-       next draw, which is the scene flashing away and back */
+    /* view-only change: computeView only, DOM layers follow next frame */
     computeView();
     if(p<1) _viewAnim=appWin().requestAnimationFrame(step);
   })();
@@ -1308,31 +1201,11 @@ function springPan(){
 function resizeScene(force){
   computeView._m=null; /* overlays may have resized with the viewport */
   computeView();
-  if(canvas){
-    /* DPR 以畫布所在文件為準：回原頁用原頁的、浮動用小視窗的
-       （兩邊可能在不同螢幕／縮放比例） */
-    const dpr=Math.min((canvas.ownerDocument.defaultView
-      ||window).devicePixelRatio||1,2);
-    const pw=Math.max(1,Math.round(viewW*dpr));
-    const ph=Math.max(1,Math.round(viewH*dpr));
-    /* Assigning canvas.width/height — even the same value — clears the
-       bitmap to transparent. ResizeObserver + window resize both fire
-       for one real resize (and the observer also fires once on observe
-       and on every frame of the mini/float size transition), and their
-       callbacks run after the loop's rAF draw but before paint, so an
-       unconditional reset painted one blank frame: the scene flashing
-       away and back. Only touch the bitmap on a real size change, and
-       then redraw synchronously in the same task so the cleared canvas
-       is never the frame that gets painted. force（跨文件搬移後）
-       則無條件重設尺寸並同步重繪，確保新文件裡立刻有畫面。 */
-    if(force||canvas.width!==pw||canvas.height!==ph){
-      canvas.width=pw; canvas.height=ph;
-      canvas.style.width=viewW+"px"; canvas.style.height=viewH+"px";
-      if(ctx&&sceneOK){ drawScene(); updateLabels(); }
-    }else if(canvas.style.width!==viewW+"px"||canvas.style.height!==viewH+"px"){
-      canvas.style.width=viewW+"px"; canvas.style.height=viewH+"px";
-    }
+  if(renderer){
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    renderer.setSize(viewW,viewH,false);
   }
+  if(sceneOK){ drawScene(); updateLabels(); }
 }
 /* ResizeObserver 要跟著大廳所在文件走：原頁建立的 observer
    觀察被搬到子母文件的節點可能失效，搬移後在新文件重建。 */
@@ -1345,79 +1218,23 @@ function observeScene(){
     sceneRO.observe(wrap);
   }catch(e){}
 }
-/* 跨文件搬移後的場景復活（進浮動／關小視窗
-   回原頁／開啟失敗搬回都走這裡）：舊 canvas 跟著被銷毀的
-   子母文件一起失效——drawScene 照跑、名字標籤照更新，
-   但畫布永遠白（按 X 回原頁只剩名字與狀態泡泡就是這個）。
-   所以每次搬移後換一張在目前文件建立的全新 canvas＋ctx，
-   強制依目前視窗尺寸/DPR 重設畫布、同步重繪、重啟主迴圈；
-   refit 時清掉跨視窗的視角補償基準、回到預設 fit。 */
-let sceneVerifyTries=0, sceneVerifyTimer=0;
-function reviveScene(refit,isRetry){
-  if(!isRetry) sceneVerifyTries=0;
-  try{
-    if(sceneOK){
-      const doc=sceneEl.ownerDocument;
-      const fresh=doc.createElement("canvas");
-      const fctx=fresh.getContext("2d");
-      if(fctx){
-        if(canvas&&canvas.parentNode) canvas.remove();
-        canvas=fresh; ctx=fctx;
-        sceneEl.appendChild(canvas);
-        canvas.addEventListener("contextlost",e=>{
-          e.preventDefault();
-          setTimeout(()=>{ if(canvas===fresh) reviveScene(false,true); },50);
-        });
-      }else if(canvas&&!sceneEl.contains(canvas)){
-        sceneEl.appendChild(canvas);
-      }
-    }
-  }catch(e){}
+/* 跨文件搬移後（進浮動／回原頁）：WebGL 畫布跟著 #app 一起搬，
+   不用重建；重算視角、重啟主迴圈、同步重繪即可。 */
+function reviveScene(refit){
   computeView._m=null;
   if(refit){
-    computeView._fit=null; /* 不拿小視窗的 fit 基準補償原頁視角 */
+    computeView._fit=null;
     viewManual=false; zoom=1; pan.x=0; pan.y=0;
   }
   observeScene();
   restartLoop();
   resizeScene(true);
-  scheduleSceneVerify();
-}
-/* 搬移後自我檢測：背景是整幅不透明漸層，畫布中心像素
-   應該不透明；若還是全透明（畫布失效），自動再換一張
-   重繪，最多 3 次。只在搬移後短暫檢查，不常駐讀像素。 */
-function scheduleSceneVerify(){
-  clearTimeout(sceneVerifyTimer);
-  sceneVerifyTimer=setTimeout(()=>{
-    if(!sceneOK||!canvas||!ctx) return;
-    if(excelOpen()||appDoc().hidden){
-      if(++sceneVerifyTries<=6) scheduleSceneVerify();
-      return;
-    }
-    let alpha=255;
-    try{
-      const dpr=Math.min((canvas.ownerDocument.defaultView
-        ||window).devicePixelRatio||1,2);
-      const x=Math.max(0,Math.min(canvas.width-1,
-        Math.round(viewW*dpr/2)));
-      const y=Math.max(0,Math.min(canvas.height-1,
-        Math.round(viewH*dpr/2)));
-      alpha=ctx.getImageData(x,y,1,1).data[3];
-    }catch(e){ return; }
-    if(alpha>0){ sceneVerifyTries=0; return; }
-    if(++sceneVerifyTries>3) return;
-    reviveScene(false,true);
-  },200);
 }
 function rebuildLook(c){ /* 人物圖檔固定，look 只作同步資料 */ }
 function initScene(){
-  try{
-    canvas=document.createElement("canvas");
-    ctx=canvas.getContext("2d");
-    if(!ctx) throw new Error("no 2d context");
-  }catch(e){ $("#fallback").style.display="flex"; return; }
+  if(!buildThree()) return;
+  const walk=new Image(); walk.src=WALK_SHEET_URL;
   sceneOK=true;
-  sceneEl.appendChild(canvas);
   resizeScene();
   observeScene();
   scheduleLoop();
@@ -1446,6 +1263,7 @@ chars.forEach((c,i)=>makeLabel(c,i));
 function removeChar(c){
   const i=chars.indexOf(c); if(i>=0) chars.splice(i,1);
   if(c.labelEl) c.labelEl.remove();
+  if(c.sprite){ threeScene.remove(c.sprite,c.shadowMesh,c.poopMesh); }
   if(followTarget===c) cancelFollow(true);
   if(selectedChar===c){ selectedChar=null; hidePops(); }
 }
@@ -1575,7 +1393,7 @@ function showBubble(c,text,ms,mood){
 }
 function floatEmoji(c,emo){
   if(!sceneOK) return;
-  const p=project(c.pos,2.12); if(!p) return;
+  const p=project(c.pos,4.35); if(!p) return;
   const el=document.createElement("div"); el.className="float-emo"; el.textContent=emo;
   el.style.left=p.x+"px"; el.style.top=p.y+"px";
   wrap.appendChild(el); setTimeout(()=>el.remove(),1700);
@@ -1614,7 +1432,7 @@ function showSticker(c,def){
 }
 function project(pos,yOff){
   if(!sceneOK) return null;
-  const q=P(pos.x,pos.y+(yOff||1.8),pos.z);
+  const q=P(pos.x,pos.y+(yOff||3.4),pos.z);
   return {x:q[0],y:q[1]};
 }
 function updateLabels(){

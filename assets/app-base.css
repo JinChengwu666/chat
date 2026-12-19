@@ -29,9 +29,9 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   background:radial-gradient(110% 100% at 50% 18%,#f7f4ea,#e9f0ec 62%,#dde7df)}
 #scene{position:absolute;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #scene.panning,#scene.grabbing-char{cursor:grabbing}
-/* own compositor layer, so glass/backdrop repaints above it never
-   evict or blank the scene bitmap */
-#scene canvas{display:block;transform:translateZ(0)}
+/* Three.js 3D 畫布：指標事件落在 #scene 本體 */
+.scene-3d{position:absolute;inset:0;width:100%;height:100%;display:block;
+  pointer-events:none}
 .scene-top{position:absolute;top:max(12px,env(safe-area-inset-top,0px));left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none;z-index:5}
 .chip{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.8);color:var(--ink);
   border:1.5px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 14px;font-weight:900;font-size:14px;

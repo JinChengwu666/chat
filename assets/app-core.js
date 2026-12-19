@@ -44,7 +44,7 @@ function loadModule(src){
   });
   return _moduleCache[src];
 }
-const MODULES={ three:"packaged (flat scene uses Canvas 2D)", gsap:"bundled", lucide:"bundled", confetti:"bundled",
+const MODULES={ three:"bundled (true 3D scene)", gsap:"bundled", lucide:"bundled", confetti:"bundled",
   tone:"lazy", rapier:"lazy", nipplejs:"lazy", supabase:"packaged (loads only when configured)",
   gltf:"in three bundle" };
 

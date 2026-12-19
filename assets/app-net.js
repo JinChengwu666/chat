@@ -13,11 +13,6 @@
      the result to everyone else.
    - Postgres `messages` table: chat log + status notices, latest
      100 rows loaded on entry, new rows pushed via Realtime.
-   - 家具擺放：連上後讀 room_placements（大廳共用一份＋每人
-     個人房一份），按確定寫入雲端後 broadcast "placement"
-     即時更新其他人；拖曳／轉向過程另 broadcast "place-live"
-     即時顯示誰正在擺哪件（暱稱取 presence，不信 payload）。
-     廣播只帶 owner uid 與座標，不帶身分證英文。
    - 參觀：presence room 指向房主 uid 的人同房可見，位置
      廣播帶 room 值、只在同場景之間處理（大廳／自己房／
      參觀房互不干擾）。
@@ -67,8 +62,7 @@ Net=(function(){
   /* 個人房隱私：房內沒有其他人時，泡泡／貼圖／表情／
      emoji／揮手／跳躍／抓人／位置一律不送上共用頻道，
      獨處的內容不外流；有人同房（參觀）才送，房間本來
-     就開放所有成員參觀、無上鎖。擺放廣播照常（家具
-     是參觀者本來就看得到的公開擺設）。 */
+     就開放所有成員參觀、無上鎖。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
     expr:1,wave:1,jump:1,grab:1};
   function othersInMyRoom(){
@@ -146,8 +140,6 @@ Net=(function(){
       if(!firstSync) addMsg("sys","",c.inRoom
         ?"👋 "+c.name+" 離開了"
         :"👋 "+c.name+" 離開大廳了",true);
-      if(typeof placeForgetSender==="function")
-        placeForgetSender(c.id);
       removeChar(c);
     });
     firstSync=false;
@@ -240,19 +232,6 @@ Net=(function(){
       &&p.session!==SESSION_ID
       &&(p.loginAt==null||p.loginAt>(myIdentity.loginAt||0)))
       kickedOut();
-  }
-  /* 家具擺放更新：送出者身分由 presence 核對（不信 payload
-     自稱，暱稱也取 presence），app-place 驗證大廳任何已
-     核准會員可擺、個人房只接受房主本人。 */
-  function onPlacement(p){
-    const c=senderOf(p);
-    if(c&&typeof placeOnBroadcast==="function")
-      placeOnBroadcast(p,c);
-  }
-  function onPlaceLive(p){
-    const c=senderOf(p);
-    if(c&&typeof placeOnLive==="function")
-      placeOnLive(p,c);
   }
   function onJump(p){
     const c=senderSameScene(p); if(!c) return;
@@ -367,11 +346,7 @@ Net=(function(){
   /* ---------- connect / disconnect ---------- */
   async function connect(){
     if(!ONLINE) return null;
-    if(channel&&subscribed){ trackPresence();
-      /* 已連線又進大廳（重登）：擺放再讀一次，待補存補上 */
-      if(typeof loadCloudPlacements==="function")
-        loadCloudPlacements(client);
-      return client; }
+    if(channel&&subscribed){ trackPresence(); return client; }
     if(channel) return client; /* 連線進行中 */
     /* 只走私有頻道：沒有通行證就不加入任何頻道 */
     if(!myIdentity.auth||!authSession){
@@ -406,8 +381,6 @@ Net=(function(){
       .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
       .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
       .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
-      .on("broadcast",{event:"placement"},({payload})=>onPlacement(payload))
-      .on("broadcast",{event:"place-live"},({payload})=>onPlaceLive(payload))
       .on("postgres_changes",
         {event:"INSERT",schema:"public",table:"messages"},
         ({new:row})=>renderRow(row,true))
@@ -421,9 +394,6 @@ Net=(function(){
             send("kick",{uid:myIdentity.uid,session:SESSION_ID,
               loginAt:myIdentity.loginAt||0});
           loadHistory();
-          /* 讀雲端擺放：大廳共用一份＋各人個人房（參觀快取） */
-          if(typeof loadCloudPlacements==="function")
-            loadCloudPlacements(client);
           sendPos(true);
           if(entered&&!greeted&&!inPersonalRoom()){ greeted=true;
             wave(me); showBubble(me,"我來啦 👋",2600); }
@@ -475,11 +445,7 @@ Net=(function(){
       send("attack",{kind,targetId:target.id}); },
     sendGrab:(c,phase)=>{
       send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z,
-        room:presenceRoomValue()}); },
-    /* 擺放保存後廣播（在個人房也要送，參觀者即時看到） */
-    sendPlacement:payload=>send("placement",payload),
-    /* 拖曳／轉向過程即時廣播（誰正在擺哪件） */
-    sendPlaceLive:payload=>send("place-live",payload)};
+        room:presenceRoomValue()}); }};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
    背景期間 presence sync 本來就照常更新數字，這裡只是

@@ -22,8 +22,7 @@
    鎖死到永遠不再檢查。
    有新版不立刻刷：等到安全時機——輸入框沒有未送出
    文字、造型／背包／個人資料／教學等面板與選單都
-   關著、Excel 偽裝沒開、不在家具擺放模式（未按確定
-   的擺放不能被刷掉）、沒在移動／抓人／拖曳／跟隨
+   關著、Excel 偽裝沒開、沒在移動／抓人／拖曳／跟隨
    ——且閒置滿 3 秒、安全狀態持續 0.5 秒，提示 0.5 秒後
    自動重新整理。鈴鐺通知開著不擋更新（偏好有存，刷完
    照舊）；浮動小視窗開著也不永久擋：改成閒置滿 60 秒
@@ -106,9 +105,9 @@
   /* 活動只認真人事件；onDocument 讓浮動小視窗裡的操作
      也算。系統／他人訊息不產生這些事件，不影響閒置。
      滑鼠移動／拖曳一定要算：舊清單只有 pointerdown，
-     拖家具或移滑鼠想位置時只在按下那一刻重置，之後
-     全是 pointermove 不計，3 秒就被誤判閒置、擺放中
-     被自動更新重載閃一下。pointermove 涵蓋滑鼠／觸控／
+     拖曳場景或移滑鼠想位置時只在按下那一刻重置，之後
+     全是 pointermove 不計，3 秒就被誤判閒置被自動更新
+     重載閃一下。pointermove 涵蓋滑鼠／觸控／
      筆，mousemove／touchmove 當舊瀏覽器備援；移動事件
      很密，200ms 內只記一次就夠（閒置門檻 3 秒）。 */
   ["pointerdown","pointermove","pointerup","mousemove",
@@ -138,15 +137,6 @@
     const ci=$("#chatInput");
     if(ci&&ci.value) return true; /* 打到一半未送出 */
     if(composing) return true;
-    /* 擺放模式中絕不重載（比照打字／面板）：人可能停下來
-       想位置好幾秒，閒置判定會誤以為沒事，刷下去畫面
-       閃一下、還沒按「確定」的擺放全丟。切走分頁也照擋，
-       回來還能接著擺；退出擺放後才等安全時機更新。 */
-    if(typeof placeMode!=="undefined"&&placeMode) return true;
-    if(typeof placeDrag!=="undefined"&&placeDrag) return true;
-    /* 剛按「確定」、雲端保存還在飛：等它寫完驗證再刷
-       （就算被刷掉也有本機待補存會自動補，但能等就等） */
-    if(typeof placeSaving!=="undefined"&&placeSaving>0) return true;
     /* 以下移動類狀態只在畫面可見時擋：分頁隱藏時遊戲
        迴圈凍結，這些狀態永遠不會自己清掉（走路走到
        一半切分頁、跟隨中、被甩中…），若照擋，背景

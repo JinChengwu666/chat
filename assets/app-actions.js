@@ -1014,8 +1014,8 @@ function pickChar(e){
   const sorted=chars.filter(charVisibleInScene)
     .sort((a,b)=>(b.pos.x+b.pos.z)-(a.pos.x+a.pos.z));
   for(const c of sorted){
-    const q=P(c.pos.x,c.pos.y+.95,c.pos.z);
-    const dx=(px-q[0])/(.62*S), dy=(py-q[1])/(1.05*S);
+    const q=P(c.pos.x,c.pos.y+1.6,c.pos.z);
+    const dx=(px-q[0])/(1.0*S), dy=(py-q[1])/(1.9*S);
     if(dx*dx+dy*dy<1) return c;
   }
   return null;

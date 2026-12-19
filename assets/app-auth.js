@@ -263,10 +263,6 @@ function enterLobby(name,opts){
   if(!quiet) ac();
   setTimeout(()=>{ initTone(); initJoystick(); },2800);
   BackendAdapter.connect();
-  /* 雲端擺放不等頻道訂閱成功才讀（訂閱慢／失敗時大廳
-     也要套共用擺放與待補存）；與訂閱後那次同時只跑一份 */
-  if(ONLINE&&typeof loadCloudPlacements==="function")
-    getSbClient().then(c=>{ if(c) loadCloudPlacements(c); });
   wave(me);
   if(!quiet){ confettiBurst(55); SFX.wave(); toneChime(); }
   showBubble(me,"我來啦 👋",2600);
