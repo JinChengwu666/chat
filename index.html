@@ -1408,9 +1408,28 @@ body.float-mode #backpackBtn,body.float-mode #profileBtn,
 body.float-mode #leaveBtn{display:none}
 body.float-mode #cornerTools{display:none}
 /* 返回大廳只在浮動小視窗右上角出現（工具列其餘按鈕都藏起，
-   它是唯一一顆，靠 toolbox 的 margin-left:auto 貼右）；原頁不顯示 */
+   它是唯一一顆，靠 toolbox 的 margin-left:auto 貼右）；原頁不顯示。
+   圓形圖示鈕、無文字，樣式同偽裝墨鏡鈕（白色半透明毛玻璃圓底） */
 #pipBackBtn{display:none}
-body.float-mode #pipBackBtn{display:inline-flex}
+body.float-mode #pipBackBtn{display:grid;place-items:center;
+  width:50px;height:50px;min-height:50px;padding:0;border-radius:50%;
+  color:#a86a1c;
+  background:linear-gradient(160deg,rgba(255,255,255,.74),rgba(255,255,255,.42));
+  border:1px solid rgba(255,255,255,.88);
+  box-shadow:0 8px 22px rgba(90,70,40,.18),
+    inset 0 1px 0 rgba(255,255,255,.95),
+    inset 0 -6px 12px rgba(255,255,255,.28);
+  backdrop-filter:blur(14px) saturate(160%);
+  -webkit-backdrop-filter:blur(14px) saturate(160%);
+  transition:transform .12s,background .15s}
+body.float-mode #pipBackBtn:hover{transform:scale(1.05);
+  background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(255,255,255,.6))}
+body.float-mode #pipBackBtn:active{transform:scale(.92)}
+body.float-mode #pipBackBtn svg.lucide{width:26px;height:26px}
+@media (prefers-reduced-transparency:reduce){
+  body.float-mode #pipBackBtn{background:rgba(255,255,255,.94);
+    backdrop-filter:none;-webkit-backdrop-filter:none}
+}
 body.float-mode .toolbtn{min-height:36px;padding:5px 11px;font-size:12.5px}
 body.float-mode .toolbtn .tl{display:inline}
 body.float-mode #chat{left:8px;right:8px;top:auto;width:auto;
@@ -1420,7 +1439,7 @@ body.float-mode #chat{left:8px;right:8px;top:auto;width:auto;
 body.float-mode #app.chat-collapsed #chat{transform:translateY(calc(100% + 30px))}
 body.float-mode .chat-head{padding:9px 12px 7px}
 body.float-mode #msgs{padding:10px 6px 12px 11px;margin-right:4px}
-body.float-mode #chatToggle{right:10px;top:52px;bottom:auto;
+body.float-mode #chatToggle{right:10px;top:66px;bottom:auto;
   min-height:40px;padding:7px 16px;font-size:13.5px}
 /* 子母畫面裡「聊天」不用綠色：與其他區塊相同的
    暖白／米色玻璃底、深棕字與細邊框（原頁的聊天浮動按鈕
@@ -1619,7 +1638,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
           <!-- 浮動小視窗專用：右上角返回大廳，點了把大廳搬回原分頁
                並關閉小視窗；原頁不顯示（CSS 只在 body.float-mode 顯示） -->
-          <button class="toolbtn" id="pipBackBtn" title="返回大廳：把大廳搬回原分頁" aria-label="返回大廳"><i data-lucide="house"></i><span class="tl">返回大廳</span></button>
+          <button class="toolbtn" id="pipBackBtn" title="返回大廳：把大廳搬回原分頁" aria-label="返回大廳"><i data-lucide="house"></i></button>
           <nav id="cornerTools" aria-label="音效與離開">
             <button class="cbtn on" id="soundBtn" title="音效開關" aria-label="音效開關"><i data-lucide="volume-2"></i><span class="tl">音效</span></button>
             <button class="cbtn" id="profileBtn" title="個人資料" aria-label="個人資料"><i data-lucide="id-card"></i><span class="tl">個人資料</span></button>
