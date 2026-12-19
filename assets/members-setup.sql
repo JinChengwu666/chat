@@ -5,9 +5,15 @@
 --
 -- 身分證格式：1 個大寫英文 + 4 個數字，例如 K4821。
 -- 英文全大廳唯一、只發 26 張（A-Z 一人一個）；4 個數字就是密碼，
--- 資料庫只存 bcrypt 雜湊（pin_hash），永遠不存明文、也不回傳給前端。
+-- 資料庫只存 bcrypt 雜湊（pin_hash）驗證用，永遠不存明文；
+-- 個人資料卡整組顯示用的數字另外以 AES-GCM 密文存 pin_cipher
+-- （見 assets/pin-cloud.sql），只有本人登入後經 member-auth
+-- 解密取回，不回傳給其他任何人。
 -- members 表不開放 anon 直接讀寫，前端只能呼叫下面 4 個 RPC 函數。
 -- ============================================================
+-- ⚠️ 資安升級後注意：這份會把 login/register/update 的 anon
+-- 執行權限加回來。平常不要重跑；換通關密語而重跑之後，
+-- 務必再重跑 security-upgrade.sql 與 security-lock.sql 重新鎖定。
 
 -- pgcrypto：提供 crypt() / gen_salt() 做密碼雜湊
 create extension if not exists pgcrypto with schema extensions;
@@ -16,9 +22,16 @@ create table if not exists public.members (
   letter       char(1) primary key
                check (letter ~ '^[A-Z]$'),          -- 身分證英文，全大廳唯一
   pin_hash     text not null,                        -- 4 位數字的 bcrypt 雜湊
+  pin_cipher   text                                  -- 4 位數字的 AES-GCM 密文（member-auth 寫入）
+               check (pin_cipher is null
+                      or char_length(pin_cipher) between 1 and 200),
   nickname     text not null default '大廳成員'
                check (char_length(nickname) between 1 and 12),
   avatar       jsonb not null default '{}'::jsonb,   -- 造型（髮型/顏色/配件）
+  coins        bigint not null default 0             -- 金幣（後端權威，前端不能直接寫）
+               check (coins between 0 and 999999999),
+  items        jsonb not null default '[]'::jsonb    -- 物品（後端權威）
+               check (jsonb_typeof(items) = 'array'),
   status       text not null default 'online'
                check (status in ('online','welcome','away',
                                  'meeting','working','dnd')),
@@ -26,6 +39,20 @@ create table if not exists public.members (
   locked_until timestamptz,                          -- 鎖定到何時（防亂猜）
   created_at   timestamptz not null default now()
 );
+
+-- 既有 members 表補上 pin_cipher（新表上面已含；見 pin-cloud.sql）
+alter table public.members
+  add column if not exists pin_cipher text
+    check (pin_cipher is null
+           or char_length(pin_cipher) between 1 and 200);
+
+-- 既有 members 表補上金幣／物品專用欄位（新表上面已含；
+-- 遷移舊 avatar 內金幣與錢包 RPC 見 coins-security.sql）
+alter table public.members
+  add column if not exists coins bigint not null default 0
+    check (coins between 0 and 999999999),
+  add column if not exists items jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(items) = 'array');
 
 -- 開啟 RLS 且不建立任何 policy：anon 無法直接 select/insert/update，
 -- pin_hash 不會外洩，也不能亂改別人的資料。只能走下面的 RPC。
@@ -95,6 +122,7 @@ begin
 
   return jsonb_build_object(
     'ok', true, 'letter', p_letter, 'nickname', v_nick,
+    'coins', 0, 'items', '[]'::jsonb,
     'server_time', extract(epoch from now()));
 end;
 $$;
@@ -141,6 +169,7 @@ begin
     return jsonb_build_object(
       'ok', true, 'letter', r.letter, 'nickname', r.nickname,
       'avatar', r.avatar, 'status', r.status,
+      'coins', r.coins, 'items', r.items,
       'server_time', extract(epoch from now()));
   end if;
 
@@ -216,7 +245,9 @@ begin
   end if;
 
   update public.members
-     set nickname = v_nick, avatar = p_avatar, status = p_status,
+     set nickname = v_nick,
+         avatar = p_avatar - 'coins' - 'items',  -- 金幣／物品前端不能寫
+         status = p_status,
          fail_count = 0, locked_until = null
    where letter = p_letter;
   return jsonb_build_object('ok', true);
@@ -244,8 +275,10 @@ grant execute on function public.update_member(text, text, text, jsonb, text) to
 --
 --   update public.members
 --      set pin_hash = extensions.crypt('1234', extensions.gen_salt('bf', 8)),
+--          pin_cipher = null,
 --          fail_count = 0, locked_until = null
 --    where letter = 'K';
+-- （pin_cipher 清掉舊密文，他下次用新數字登入會自動補上新密文）
 --
 -- 要回收一張身分證（英文釋出給別人申請）：
 --   delete from public.members where letter = 'K';

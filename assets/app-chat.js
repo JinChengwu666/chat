@@ -1,0 +1,638 @@
+/* 聊聊基地 — app-chat.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
+"use strict";
+/* ================= chat ================= */
+let messages=ONLINE?[]:store.get("msgs",[]);
+const msgsEl=$("#msgs");
+/* Unread count for the collapsed 「聊天」pill: only other people's
+   live chat/sticker messages count (never my own, never system or
+   status notices, never history loaded on entry). Each one bumps
+   the badge and replays the pill's bounce; opening the panel (or
+   leaving the hall) clears it. */
+let unreadCount=0, unreadBumpTimer=0;
+/* ================= 系統通知（鈴鐺總開關） =================
+   工具列鈴鐺是系統通知總開關：預設開啟、長亮，偏好
+   存在 localStorage（lobby_notify），使用者按一下關閉
+   （灰暗不亮）就記住，之後完全不跳系統通知——包括
+   切離分頁時也不跳，標題未讀也不累計；再按一下重新
+   開啟。開啟時，他人新訊息／貼圖／狀態在兩種情況跳
+   系統通知（暱稱＋內容）並在分頁標題累計未讀數：
+   (1) 人在前景但聊天面板收起；(2) 大廳分頁不在前景
+   （切到其他分頁、或視窗失去焦點），不管聊天開沒開。
+   人在前景且聊天開著看得到，不跳。切到其他分頁或
+   視窗失焦時，分頁標題與圖示先偽裝成 Excel 試算表
+   （偽裝優先：期間新訊息不把標題改成未讀，系統通知
+   照常）；回到大廳分頁恢復原標題與圖示並清標題未讀。
+   點通知聚焦回大廳並開聊天，鈴鐺維持開啟。
+   自己的訊息不通知，歷史載入不通知。浮動 PiP 開著
+   時小視窗就在眼前，不另跳系統通知（未讀走浮動視窗
+   標題＋聊天鈕徽章），鈴鐺與浮動互不影響。
+   通知權限已允許才跳系統通知；未允許只累計標題未讀
+   ＋音效。教學談話視窗在使用者把鈴鐺由關轉開時出現
+   （預設開啟不主動跳出打擾）：第一次未設定先說明、
+   按按鈕才請求權限；已被封鎖教去網站設定改允許。
+   教學視窗可關閉，關閉後鈴鐺維持開啟；瀏覽器不支援
+   通知同樣退回標題未讀＋音效。 */
+let notifyOn=store.get("notify",true)!==false, notifyUnread=0; /* 預設開啟 */
+const BASE_TITLE="聊聊基地";
+/* 分頁標題偽裝：切到其他分頁（hidden）或視窗失焦
+   （blur，例如點到別的視窗／程式）時，標題換成預算
+   試算表檔名、favicon 換綠色試算表圖示，從分頁列看
+   就像開著一份 Excel；回到大廳分頁（visible／focus）
+   恢復原標題與原圖示。Excel 偽裝畫面開著時同樣套用。
+   偽裝期間新訊息只累計未讀數、不改標題（偽裝優先，
+   見 syncTabTitle），系統通知照常跳；回來時未讀照舊
+   清掉。原圖示是 head 裡內嵌的聊字徽章 PNG
+   （base64 data URI，透明底、無矩形框），回來時恢復它。
+   例外：浮動中原分頁是 Google 新分頁偽裝，標題顯示
+   「新分頁」、圖示換瀏覽器彩色圓圈，優先於 Excel 偽裝
+   與未讀數（切走／失焦也不變）；大廳搬回原頁才恢復。 */
+const DISGUISE_TITLE="2026_Q4_部門預算彙總.xlsx - Excel";
+const NEWTAB_TITLE="新分頁";
+const NEWTAB_ICON="data:image/svg+xml,"+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+  +'<path d="M32 4a28 28 0 0 1 24.2 14H32Z" fill="#ea4335"/>'
+  +'<path d="M56.2 18A28 28 0 0 1 32 60L20 39.2Z" fill="#fbbc05"/>'
+  +'<path d="M32 60A28 28 0 0 1 7.8 18L20 39.2Z" fill="#34a853"/>'
+  +'<circle cx="32" cy="32" r="13" fill="#fff"/>'
+  +'<circle cx="32" cy="32" r="10.5" fill="#4285f4"/></svg>');
+const DISGUISE_ICON="data:image/svg+xml,"+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+  +'<rect width="64" height="64" rx="10" fill="#217346"/>'
+  +'<rect x="13" y="13" width="38" height="38" rx="3" fill="#eaf6ee"/>'
+  +'<path d="M25.7 13v38M38.3 13v38M13 25.7h38M13 38.3h38"'
+  +' stroke="#217346" stroke-width="3"/></svg>');
+const iconLink=document.querySelector('link[rel="icon"]');
+const ORIG_ICON=iconLink?iconLink.getAttribute("href"):"";
+let tabDisguised=false;
+function syncTabTitle(){
+  /* 浮動中原分頁＝Google 新分頁偽裝：標題「新分頁」優先於
+     Excel 偽裝與未讀數，切走／失焦／聚焦都維持不變 */
+  const ph=document.getElementById("pipPlaceholder");
+  const floating=!!((floatWin&&!floatWin.closed)
+    ||(ph&&ph.classList.contains("show")));
+  const disguised=tabDisguised||excelOpen();
+  document.title=floating?NEWTAB_TITLE
+    :disguised?DISGUISE_TITLE
+    :(notifyUnread>0
+      ?"("+(notifyUnread>99?"99+":notifyUnread)+") ":"")+BASE_TITLE;
+  if(iconLink){
+    const href=floating?NEWTAB_ICON
+      :disguised?DISGUISE_ICON:ORIG_ICON;
+    if(href&&iconLink.getAttribute("href")!==href)
+      iconLink.setAttribute("href",href);
+  }
+}
+function setTabDisguise(on){
+  tabDisguised=!!on;
+  syncTabTitle();
+}
+function refreshNotifyUnread(){
+  syncTabTitle(); /* 偽裝中標題維持 Excel，不露未讀 */
+  const b=$("#miniBadge");
+  if(b){
+    b.textContent=notifyUnread>99?"99+":String(notifyUnread||"");
+    b.classList.toggle("show",notifyUnread>0);
+    b.setAttribute("aria-label",
+      notifyUnread>0?"有 "+notifyUnread+" 則未讀訊息":"");
+  }
+}
+function clearNotifyUnread(){
+  if(!notifyUnread) return;
+  notifyUnread=0; refreshNotifyUnread();
+}
+/* 大廳分頁不在前景：切到其他分頁（hidden）或視窗失去
+   焦點（在別的視窗／程式逛網頁）。浮動 PiP 開著時大廳
+   就在小視窗裡看得到，算在前景、不另跳通知。 */
+function hallAway(){
+  if(floatWin&&!floatWin.closed) return false;
+  if(document.hidden) return true;
+  return typeof document.hasFocus==="function"&&!document.hasFocus();
+}
+/* 現在該不該跳通知：鈴鐺關閉完全不跳（切離分頁也
+   不跳）；不在大廳不跳；鈴鐺開啟時，分頁不在前景就
+   跳（不管聊天有沒有收起），人在前景只有聊天收起
+   時跳，聊天開著看得到不跳 */
+function shouldNotify(){
+  if(!notifyOn||!inHall()) return false;
+  if(hallAway()) return true; /* 浮動 PiP 開著時 hallAway 為 false */
+  return $("#app").classList.contains("chat-collapsed");
+}
+/* 切離大廳分頁／視窗失焦就偽裝標題與圖示；回到大廳
+   分頁恢復原樣並清標題未讀（鈴鐺開關不變，之後的
+   新訊息照常通知；聊天鈕的未讀徽章維持到開聊天才
+   清，提醒還沒看的訊息）。先清未讀再解除偽裝，標題
+   不會閃一下未讀數。 */
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden) setTabDisguise(true);
+  else{ clearNotifyUnread(); setTabDisguise(false); }
+});
+window.addEventListener("blur",()=>setTabDisguise(true));
+window.addEventListener("focus",()=>{
+  clearNotifyUnread(); setTabDisguise(false);
+});
+/* 在背景分頁開啟／還原時一開始就偽裝，不等第一次切換 */
+setTabDisguise(document.hidden
+  ||(typeof document.hasFocus==="function"&&!document.hasFocus()));
+/* 通知內容：聊天「暱稱／內容」、貼圖「暱稱／[貼圖]」、
+   狀態通知整句；進出大廳等一般系統訊息回 null 不通知 */
+function notifyParts(m){
+  if(!m) return null;
+  if(m.sys){
+    if(m.sysKind!=="status") return null;
+    const d=m.status?STATUS_DEFS[normStatus(m.status)]:null;
+    return {title:BASE_TITLE,
+      body:(d&&m.name)
+        ?m.name+"切換為「"+d.emoji+" "+storedStatusLabel(m,d)+"」"
+        :String(m.text||"")};
+  }
+  return {title:String(m.name||"大廳成員"),
+    body:m.sticker?"[貼圖]":String(m.text||"")};
+}
+/* 他人新訊息且該通知時（鈴鐺開啟，且聊天收起或分頁不在前景）：
+   累計未讀＋標題＋系統通知；權限未允許或 Notification
+   建構失敗（部分手機瀏覽器需 service worker）就退回
+   音效提醒，不中斷模式。回傳是否已處理，呼叫端據此
+   避免再播一次接收音效。 */
+function noteNotifyActivity(m){
+  if(!shouldNotify()) return false;
+  const parts=notifyParts(m);
+  if(!parts||!parts.body) return false;
+  notifyUnread++; refreshNotifyUnread();
+  let shown=false;
+  if("Notification" in window&&Notification.permission==="granted"){
+    try{
+      const n=new Notification(parts.title,
+        {body:parts.body,tag:"hall-chat",renotify:true});
+      n.onclick=()=>{
+        try{ window.focus(); }catch(e){}
+        clearNotifyUnread();
+        setChatOpen(true);
+        if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
+        try{ n.close(); }catch(e){}
+      };
+      shown=true;
+    }catch(e){}
+  }
+  if(!shown){ try{ SFX.recv(); }catch(e){} }
+  return true;
+}
+/* 教學談話視窗兩種版本：default＝第一次未設定，先說明
+   再由主按鈕請求權限；denied＝已被封鎖，照步驟去網站
+   設定改允許，主按鈕當場再檢查一次（鈴鐺維持開啟）。 */
+let notifyHelpKind="default";
+function showNotifyHelp(kind){
+  notifyHelpKind=kind;
+  const denied=kind==="denied";
+  $("#notifyHelpTitleTxt").textContent=denied
+    ?"通知被瀏覽器擋住了":"第一次開啟系統通知";
+  $("#notifyHelpIntro").innerHTML=denied
+    ?""
+    :"開啟通知後，有新訊息會在螢幕角落跳出<b>系統通知</b>，點通知直接回大廳。第一次使用要先讓瀏覽器允許通知：";
+  $("#notifyHelpSteps").innerHTML=(denied?[
+      "點瀏覽器<b>網址列左邊的圖示</b>（在網址左邊，長得像滑桿或鎖頭）",
+      "點「<b>網站設定</b>」",
+      "找到「<b>通知</b>」，改成「<b>允許</b>」",
+      "回到大廳，點下方「<b>設定好了，再試一次</b>」",
+    ]:[
+      "點下方「<b>好，開啟通知</b>」",
+      "瀏覽器跳出詢問視窗時，按「<b>允許</b>」",
+      "完成！鈴鐺<b>長亮就是開啟</b>，不想收到時按一下關閉就好",
+    ]).map(s=>"<li><span>"+s+"</span></li>").join("");
+  const primary=$("#notifyHelpPrimary");
+  primary.textContent=denied?"設定好了，再試一次":"好，開啟通知";
+  primary.disabled=false;
+  const status=$("#notifyHelpStatus");
+  status.textContent=""; status.classList.remove("show");
+  $("#notifyHelpOverlay").classList.add("show");
+  SFX.pop();
+  primary.focus();
+}
+function hideNotifyHelp(){
+  $("#notifyHelpOverlay").classList.remove("show");
+}
+function notifyHelpStatus(msg){
+  const status=$("#notifyHelpStatus");
+  status.textContent=msg; status.classList.add("show");
+  const card=$("#notifyHelpOverlay .card");
+  card.classList.remove("shake"); void card.offsetWidth;
+  card.classList.add("shake");
+}
+async function onNotifyHelpPrimary(){
+  if(!notifyOn){ hideNotifyHelp(); return; }
+  if(notifyHelpKind==="denied"){
+    /* 已去網站設定改好：當場檢查，允許就關窗慶祝，
+       還沒改好留在視窗裡提醒，鈴鐺維持開啟 */
+    if("Notification" in window&&Notification.permission==="granted"){
+      hideNotifyHelp();
+      connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次通知鈴鐺關閉");
+      SFX.pop();
+    }else{
+      notifyHelpStatus("還沒允許喔：請照上面步驟，把「通知」改成「允許」再試一次。");
+      SFX.pop();
+    }
+    return;
+  }
+  /* 第一次未設定：說明看完才請求，瀏覽器跳詢問視窗 */
+  const primary=$("#notifyHelpPrimary");
+  primary.disabled=true;
+  let perm="unsupported";
+  try{ perm=await Notification.requestPermission(); }
+  catch(e){ perm=("Notification" in window)
+    ?Notification.permission:"unsupported"; }
+  if(!notifyOn){ hideNotifyHelp(); return; }
+  if(perm==="granted"){
+    hideNotifyHelp();
+    connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次通知鈴鐺關閉");
+    SFX.pop();
+  }else if(perm==="denied"){
+    /* 在詢問視窗按了封鎖：直接換成被拒教學版 */
+    showNotifyHelp("denied");
+  }else{
+    primary.disabled=false;
+    notifyHelpStatus("剛剛沒有按到「允許」：再按一次「好，開啟通知」，瀏覽器詢問時選「允許」。");
+  }
+}
+/* 鈴鐺外觀同步：開啟長亮（.on）、關閉灰暗；tooltip／
+   aria 標明目前狀態與按下去會怎樣 */
+function syncNotifyBtn(){
+  const b=$("#miniBtn"); if(!b) return;
+  b.classList.toggle("on",notifyOn);
+  b.setAttribute("aria-pressed",notifyOn?"true":"false");
+  b.title=notifyOn
+    ?"通知已開啟（長亮）：收起聊天或切離分頁時，新訊息跳系統通知提醒；再按一次關閉"
+    :"通知已關閉：不會跳系統通知；按一下開啟";
+  b.setAttribute("aria-label",notifyOn
+    ?"通知已開啟，點按關閉":"通知已關閉，點按開啟");
+}
+syncNotifyBtn(); /* 依記住的偏好（預設開啟）先亮／暗好 */
+/* 切換總開關並記住偏好。由關轉開時才檢查權限：已允許
+   直接生效；第一次未設定／已被封鎖跳教學視窗；不支援
+   退回標題未讀＋音效。關閉時清掉標題未讀與教學視窗，
+   之後完全不跳系統通知。切換不收合／打開聊天面板。 */
+function setNotifyOn(on){
+  notifyOn=on;
+  store.set("notify",on);
+  syncNotifyBtn();
+  if(!on){
+    hideNotifyHelp();
+    clearNotifyUnread();
+    connToast("通知已關閉：不會再跳系統通知，切離分頁也不跳");
+    SFX.pop();
+    return;
+  }
+  const perm=("Notification" in window)
+    ?Notification.permission:"unsupported";
+  if(perm==="granted"){
+    connToast("通知已開啟：收起聊天或切離分頁時，新訊息會跳系統通知；再按一次通知鈴鐺關閉");
+    SFX.pop();
+  }else if(perm==="denied"||perm==="default"){
+    showNotifyHelp(perm);
+  }else{
+    connToast("通知已開啟：這個瀏覽器不支援系統通知","warn",5200);
+    SFX.pop();
+  }
+}
+function refreshUnreadBadge(){
+  const t=$("#chatToggle"); if(!t) return;
+  const b=t.querySelector(".badge");
+  t.classList.toggle("unread",unreadCount>0);
+  if(b) b.textContent=unreadCount>99?"99+":String(unreadCount||"");
+  const label=unreadCount>0
+    ?"重新開啟聊天室，有 "+unreadCount+" 則未讀訊息":"重新開啟聊天室";
+  t.setAttribute("aria-label",label); t.title=label;
+  /* 浮動小視窗標題同步未讀數，聊天收合時也看得到 */
+  if(floatWin&&!floatWin.closed){
+    try{ floatWin.document.title=(unreadCount>0
+      ?"("+(unreadCount>99?"99+":unreadCount)+") ":"")
+      +"聊聊基地 · 浮動"; }catch(e){}
+  }
+}
+function bumpUnread(){
+  if(!$("#app").classList.contains("chat-collapsed")) return;
+  unreadCount++;
+  refreshUnreadBadge();
+  const t=$("#chatToggle");
+  t.classList.remove("bump"); void t.offsetWidth; /* restart bounce */
+  t.classList.add("bump");
+  clearTimeout(unreadBumpTimer);
+  unreadBumpTimer=setTimeout(()=>t.classList.remove("bump"),700);
+}
+function clearUnread(){
+  unreadCount=0;
+  clearTimeout(unreadBumpTimer);
+  const t=$("#chatToggle"); if(t) t.classList.remove("bump");
+  refreshUnreadBadge();
+}
+function avatarColor(c){ return c.look.outfit; }
+function renderMsg(m){
+  const div=document.createElement("div");
+  if(m.sys&&m.sysKind==="status"&&m.status&&STATUS_DEFS[normStatus(m.status)]){
+    const time=new Date(m.t).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
+    /* 狀態通知一律顯示暱稱（含自己、當下與歷史紀錄）：
+       用暱稱＋狀態重組文字，舊紀錄裡的「你切換為」也一併正規化 */
+    const key=normStatus(m.status), d=STATUS_DEFS[key];
+    /* 顯示時換圖示：工作中用彩色鍵盤 SVG，其餘 emoji；舊紀錄
+       文字裡的 🎧/💼/⌨️ 也一併換掉（儲存文字可保留 ⌨️） */
+    const body=m.name
+      ?esc(m.name)+"切換為「"+statusGlyphHTML(key)+" "+esc(storedStatusLabel(m,d))+"」"
+      :statusTextHTML(esc(String(m.text||"")));
+    div.className="msg sys status-sys";
+    div.innerHTML='<div class="txt">'+body+' <time>· '+time+"</time></div>";
+  }
+  else if(m.sys){ div.className="msg sys"; div.innerHTML='<div class="txt">'+esc(m.text)+"</div>"; }
+  else{
+    const c=charById(m.from)||me;
+    const mine=m.from==="me"||m.from===MY_ID;
+    const col=m.color||avatarColor(c);
+    div.className="msg"+(mine?" me":"");
+    const time=new Date(m.t).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
+    let html=esc(m.text);
+    chars.forEach(ch=>{ html=html.split("@"+esc(ch.name)).join('<span class="mention">@'+esc(ch.name)+"</span>"); });
+    const stk=m.sticker?stickerById(m.sticker):null;
+    const bodyHtml=stk
+      ? '<div class="sticker-msg" style="--sb:'+stk.bg+'" role="img" aria-label="貼圖：'+stk.label+'">'
+        +'<span class="se stk-'+stk.id+'">'+stk.emo+"</span></div>"
+      : '<div class="txt">'+html+"</div>";
+    div.innerHTML='<div class="ava" style="background:'+col+'">'+esc((m.name||"?")[0])+"</div>"+
+      '<div class="body"><p class="who" style="--nc:'+col+'"><span class="who-name">'+esc(m.name)+'</span>'
+      +'<span class="chat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="rgba(196,174,214,.35)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>'
+      +"<time>· "+time+"</time></p>"+bodyHtml+"</div>";
+  }
+  msgsEl.appendChild(div);
+  msgsEl.scrollTop=msgsEl.scrollHeight;
+  return div;
+}
+function addMsg(from,name,text,sys,extra){
+  const m=Object.assign({from,name,text,t:Date.now(),sys:!!sys},extra||{});
+  messages.push(m); if(messages.length>140) messages=messages.slice(-140);
+  if(!ONLINE) store.set("msgs",messages);
+  renderMsg(m);
+  /* 系統通知：他人聊天／貼圖與他人狀態通知
+     （sysKind=status、actorId 不是我）在鈴鐺開啟且聊天收起或
+     分頁不在前景時跳通知＋累計標題未讀；自己的訊息／
+     狀態、進出大廳等系統訊息不算。歷史載入走
+     renderMsg／renderRow(live=false)，不經這裡、不通知。
+     _notified 讓呼叫端知道音效已由通知邏輯處理。 */
+  if((!sys&&from!=="me"&&from!==MY_ID)
+     ||(m.sysKind==="status"&&m.actorId&&m.actorId!=="me"
+        &&m.actorId!==MY_ID))
+    m._notified=noteNotifyActivity(m);
+  if(from!=="me"&&from!==MY_ID&&!sys) bumpUnread();
+  const c=charById(from);
+  if(c&&!sys){
+    const stk=m.sticker?stickerById(m.sticker):null;
+    if(stk) showSticker(c,stk);
+    else showBubble(c,text);
+  }
+  return m;
+}
+function renderOnline(){
+  /* 人數先更新、再畫名單：presence sync 是事件驅動（不靠計時器、
+     不看 document.hidden），切到背景分頁或閒置時有人進出，
+     左上角與「大廳聊天室(N)」標題立刻跟著變，不等畫面其他部分。 */
+  $("#onlineCount").textContent=chars.length;
+  $("#chatTitle").textContent="大廳聊天室("+chars.length+")";
+  $("#online").innerHTML=chars.map(c=>{
+    const key=normStatus(c.status), s=STATUS_DEFS[key];
+    /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
+       （🍵📝🪑🔕，工作中為彩色鍵盤） */
+    const glyph=statusGlyphHTML(key);
+    return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+'">'+
+    '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
+    esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
+  }).join("");
+  refreshIcons();
+  $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
+    const inp=$("#chatInput");
+    inp.value=("@"+b.dataset.mention+" "+inp.value).slice(0,120);
+    closeOnline(); inp.focus(); SFX.pop();
+  });
+  refreshLabels();
+}
+/* no typing indicator anywhere: neither chat text/dots nor a head bubble */
+const REPLIES=[
+ "哈哈真的假的","我懂我懂！","今天大廳好熱鬧喔","剛剛那句太好笑了 😂",
+ "有人要一起喝下午茶嗎？","我剛換了新造型，你們看！","這裡的沙發超好坐的",
+ "欸我剛剛被抓起來了啦","晚點要不要一起打鬧","說得好！","真的欸，我也這樣覺得",
+ "窗邊的陽光好舒服 ☀️","我先去倒杯水，你們聊","這個話題我有興趣！",
+];
+const MENTION_REPLIES=["叫我嗎？我在！","欸欸，我在聽～","怎麼啦怎麼啦","收到！","哈哈被點名了"];
+const AMBIENT=[
+ ["npc1","今天天氣好好，窗邊曬太陽最舒服了 ☀️"],["npc2","有人聽到新的歌嗎？耳機借我聽一下"],
+ ["npc3","我剛剛在書架找到一本好書 📚"],["npc4","年輕人就是有活力，我喝杯茶看你們玩"],
+ ["npc1","沙發的抱枕越來越軟了"],["npc3","等一下來玩打鬧好不好？"],
+ ["npc2","這間客廳的燈光真的很溫馨"],["npc4","預算表我先放一邊，聊聊天放鬆一下"],
+];
+let replyCooldown=false;
+function npcReply(userText){
+  if(ONLINE) return; /* 真人模式沒有假人物回話 */
+  if(replyCooldown) return; replyCooldown=true;
+  setTimeout(()=>replyCooldown=false,2500);
+  const mentioned=chars.find(c=>!c.isMe&&userText.includes("@"+c.name));
+  const c=mentioned||pick(chars.filter(x=>!x.isMe&&x.status!=="away"));
+  if(!c) return;
+  const delay=rand(900,2000);
+  setTimeout(()=>{
+    let text=mentioned?pick(MENTION_REPLIES):pick(REPLIES);
+    if(/你好|嗨|哈囉|hi/i.test(userText)) text=pick(["嗨嗨！歡迎來大廳 👋","哈囉～坐啊坐啊","你好你好！"]);
+    else if(/造型|衣服|髮型/.test(userText)) text="造型在上方「我的造型」可以換喔，我這套好看嗎？";
+    else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在輸入框右邊外面那顆白色半透明圓鈕，按它或按 Esc 就變 Excel，再按 Esc 回來 🤫";
+    else if(userText.includes("？")||userText.includes("?")) text=pick(["嗯…我覺得可以欸","好問題，我想想","當然好啊！","我投贊成票 🙋"]);
+    const rm=addMsg(c.id,c.name,text); if(!rm._notified) SFX.recv();
+    if(Math.random()<.4) wave(c);
+  },450+delay);
+}
+function sendChat(text){
+  text=text.trim().slice(0,120); if(!text) return false;
+  /* 重新整理直達大廳、背景驗證還沒完成：先不送（文字留在
+     輸入框），連線補上後再按一次送出，不假裝送成功 */
+  if(ONLINE&&!entered) return false;
+  const mid=ONLINE?newMsgId():null;
+  addMsg("me",me.name,text,false,mid?{msg_id:mid}:null); SFX.send();
+  /* bubble reaches everyone via Broadcast (showBubble hook);
+     the log line is stored in the messages table */
+  if(ONLINE&&Net) Net.insertMsg({msg_id:mid,kind:"chat",text});
+  else npcReply(text);
+  return true;
+}
+$("#composer").addEventListener("submit",e=>{
+  e.preventDefault();
+  const inp=$("#chatInput");
+  if(sendChat(inp.value)) inp.value="";
+  inp.focus();
+});
+/* stickers: pick one and it sends immediately — big sticker in the
+   log, big sticker bubble + expression over my head */
+function sendSticker(def){
+  if(!def) return false;
+  if(ONLINE&&!entered) return false; /* 背景驗證中，連線後再送 */
+  const mid=ONLINE?newMsgId():null;
+  addMsg("me",me.name,def.label,false,
+    mid?{sticker:def.id,msg_id:mid}:{sticker:def.id});
+  SFX.send();
+  if(ONLINE&&Net)
+    Net.insertMsg({msg_id:mid,kind:"sticker",sticker:def.id,text:def.label});
+  else npcReply(def.label);
+  return true;
+}
+function setStickerOpen(open){
+  const panel=$("#stickerPanel"), wrap=$("#stickerWrap"), btn=$("#stickerBtn");
+  if(!panel||!wrap||!btn) return;
+  panel.classList.toggle("open",open);
+  wrap.classList.toggle("open",open);
+  btn.setAttribute("aria-expanded",open?"true":"false");
+}
+(function(){
+  const grid=$("#stickerGrid"), btn=$("#stickerBtn"), panel=$("#stickerPanel");
+  if(!grid||!btn||!panel) return;
+  grid.innerHTML=STICKERS.map(s=>
+    '<button type="button" class="sticker-opt" data-sticker="'+s.id+'" '
+    +'style="--sb:'+s.bg+'" aria-label="送出貼圖：'+s.label+'">'
+    +'<span class="se stk-'+s.id+'">'+s.emo+"</span></button>"
+  ).join("");
+  $$("#stickerGrid [data-sticker]").forEach(b=>b.onclick=e=>{
+    e.stopPropagation();
+    if(sendSticker(stickerById(b.dataset.sticker))){
+      setStickerOpen(false);
+      $("#chatInput").focus();
+    }
+  });
+  btn.onclick=e=>{ e.stopPropagation();
+    const open=!panel.classList.contains("open");
+    if(open){ setStatusOpen(false); setHelpOpen(false); }
+    setStickerOpen(open); SFX.pop(); };
+  onDocument("click",e=>{
+    if(!panel.contains(e.target)&&!btn.contains(e.target))
+      setStickerOpen(false);
+  });
+})();
+/* key help: button beside the input, white card above the composer;
+   click outside / the button again / Esc closes it, input stays usable */
+function setHelpOpen(open){
+  const panel=$("#helpPanel"), wrap=$("#helpWrap"), btn=$("#helpBtn");
+  if(!panel||!wrap||!btn) return;
+  panel.classList.toggle("open",open);
+  wrap.classList.toggle("open",open);
+  btn.setAttribute("aria-expanded",open?"true":"false");
+}
+(function(){
+  const btn=$("#helpBtn"), panel=$("#helpPanel"), close=$("#helpClose");
+  if(!btn||!panel) return;
+  btn.onclick=e=>{ e.stopPropagation();
+    const open=!panel.classList.contains("open");
+    if(open){ setStickerOpen(false); setStatusOpen(false); }
+    setHelpOpen(open); SFX.pop(); };
+  if(close) close.onclick=e=>{ e.stopPropagation(); setHelpOpen(false); };
+  onDocument("click",e=>{
+    if(!panel.contains(e.target)&&!btn.contains(e.target))
+      setHelpOpen(false);
+  });
+})();
+/* ---------- hidden online list + my-status button ---------- */
+let onlinePinned=false;
+function setOnlineOpen(open){
+  const w=$("#onlineWrap"); if(!w) return;
+  w.classList.toggle("open",open);
+  $("#onlineToggle").setAttribute("aria-expanded",open?"true":"false");
+}
+function closeOnline(){ onlinePinned=false; setOnlineOpen(false); }
+(function(){
+  const wrap=$("#onlineWrap"), btn=$("#onlineToggle");
+  if(!wrap||!btn) return;
+  wrap.addEventListener("mouseenter",()=>setOnlineOpen(true));
+  wrap.addEventListener("mouseleave",()=>{ if(!onlinePinned) setOnlineOpen(false); });
+  btn.onclick=e=>{ e.stopPropagation();
+    onlinePinned=!onlinePinned; setOnlineOpen(onlinePinned); SFX.pop(); };
+  onDocument("click",e=>{
+    if(!wrap.contains(e.target)) closeOnline();
+  });
+})();
+function refreshStatusBtn(){
+  const d=STATUS_DEFS[myStatus], btn=$("#statusBtn"); if(!btn) return;
+  btn.innerHTML=statusIconHTML(myStatus)
+    +'<span class="status-label">'+d.label+'</span>';
+  btn.title="我的狀態："+d.label+"（點選變更）";
+  btn.setAttribute("aria-label","我的狀態："+d.label+"，點選變更");
+  const menu=$("#statusMenu");
+  if(menu){
+    menu.innerHTML=Object.keys(STATUS_DEFS).map(k=>{
+      const s=STATUS_DEFS[k];
+      return '<button type="button" role="menuitemradio" aria-checked="'+(k===myStatus)
+        +'" class="status-opt'+(k===myStatus?" sel":"")+'" data-status="'+k+'">'
+        +statusIconHTML(k)+s.label
+        +'<span class="chk"><i data-lucide="check"></i></span></button>';
+    }).join("");
+    $$("#statusMenu .status-opt").forEach(b=>b.onclick=e=>{
+      e.stopPropagation(); setMyStatus(b.dataset.status);
+    });
+  }
+  refreshIcons();
+}
+function setStatusOpen(open){
+  const w=$("#statusWrap"); if(!w) return;
+  w.classList.toggle("open",open);
+  $("#statusBtn").setAttribute("aria-expanded",open?"true":"false");
+}
+/* Status-change system notice: centred grey text in the chat log
+   (「暱稱切換為「⌨️ 工作中」」), not a chat bubble. Everyone — including
+   myself — is shown by nickname, never 「你」, so the live notice matches
+   the history record. One shared path for my own switch, other
+   characters, and a future Supabase presence update
+   (BackendAdapter.onStatusChange). */
+function notifyStatusChange(c,key,extra){
+  if(!c||!STATUS_DEFS[key]) return null;
+  const d=STATUS_DEFS[key];
+  const m=addMsg("sys",c.name,c.name+"切換為「"+d.emoji+" "+d.label+"」",true,
+    Object.assign({sysKind:"status",status:key,actorId:c.id},extra||{}));
+  return m;
+}
+function applyStatusChange(c,key,extra){
+  key=STATUS_DEFS[key]?key:STATUS_ALIAS[key];
+  if(!c||!key) return false;
+  if(normStatus(c.status)===key) return false; /* same status: no repeat notice */
+  c.status=key;
+  if(c.isMe){ myStatus=key; refreshStatusBtn(); }
+  renderOnline(); /* online list text + name-tag icon */
+  notifyStatusChange(c,key,extra);
+  return true;
+}
+BackendAdapter.onStatusChange=function(id,key){
+  return applyStatusChange(typeof id==="object"?id:charById(id),key);
+};
+function setMyStatus(key){
+  if(!STATUS_DEFS[key]) return;
+  const mid=ONLINE?newMsgId():null;
+  const changed=applyStatusChange(me,key,mid?{msg_id:mid}:null);
+  setStatusOpen(false); SFX.pop();
+  if(changed){
+    showBubble(me,STATUS_DEFS[key].emoji+" "+STATUS_DEFS[key].label,1600);
+    syncMemberProfile(); /* 身分證登入者：狀態存回身分證 */
+    if(ONLINE&&Net&&entered){
+      Net.trackPresence(); /* 在線名單／名牌狀態即時更新 */
+      Net.insertMsg({msg_id:mid,kind:"status",status:key,
+        text:me.name+"切換為「"+STATUS_DEFS[key].emoji+" "
+          +STATUS_DEFS[key].label+"」"});
+    }
+  }
+}
+(function(){
+  const wrap=$("#statusWrap"), btn=$("#statusBtn");
+  if(!wrap||!btn) return;
+  btn.onclick=e=>{ e.stopPropagation();
+    if(!wrap.classList.contains("open")){ setStickerOpen(false); setHelpOpen(false); }
+    setStatusOpen(!wrap.classList.contains("open")); SFX.pop(); };
+  onDocument("click",e=>{
+    if(!wrap.contains(e.target)) setStatusOpen(false);
+  });
+  refreshStatusBtn();
+})();
+/* Simulated characters never walk around on their own: they stay exactly
+   where they spawned, where the user put them down, or where an attack
+   knocked / threw them. Only idle life remains — blinking, breathing,
+   expressions and the occasional chat line below. */
+setInterval(()=>{
+  if(ONLINE||!entered||appDoc().hidden||Math.random()<.45) return;
+  const [id,text]=pick(AMBIENT); const c=charById(id);
+  setTimeout(()=>{ const am=addMsg(id,c.name,text);
+    if(!am._notified) SFX.recv(); },rand(1100,1900));
+},26000);

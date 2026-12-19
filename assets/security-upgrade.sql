@@ -130,7 +130,9 @@ begin
   end if;
 
   update public.members
-     set nickname = v_nick, avatar = p_avatar, status = p_status
+     set nickname = v_nick,
+         avatar = p_avatar - 'coins' - 'items',  -- 金幣／物品前端不能寫
+         status = p_status
    where letter = v_letter;
   return jsonb_build_object('ok', true);
 end;
@@ -228,6 +230,7 @@ begin
   return jsonb_build_object(
     'ok', true, 'letter', r.letter, 'nickname', r.nickname,
     'avatar', r.avatar, 'status', r.status,
+    'coins', r.coins, 'items', r.items,
     'server_time', extract(epoch from now()));
 end;
 $$;
@@ -250,8 +253,11 @@ begin
   ) then
     alter publication supabase_realtime drop table public.messages;
   end if;
+  -- id（主鍵）必須在清單內：清單要涵蓋 replica identity，
+  -- 否則 messages 不能 DELETE／UPDATE（42P10），
+  -- messages-cleanup.sql 的自動清理會失敗。
   alter publication supabase_realtime add table public.messages
-    (msg_id, client_id, name, text, kind, sticker, status,
+    (id, msg_id, client_id, name, text, kind, sticker, status,
      color, created_at);
 end $$;
 

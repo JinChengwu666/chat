@@ -1,0 +1,67 @@
+/* 聊聊基地 — app-boot.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
+"use strict";
+/* 重新整理直接回大廳、不要任何跳轉頁面：頁面還沒畫出來前
+   先看有沒有存下的登入狀態——勾「記住我」存在 localStorage
+   （關閉瀏覽器後下次開啟還在），沒勾存在 sessionStorage
+   （只限同一個分頁，關閉分頁／瀏覽器就清除）。有就掛上
+   html.hall-boot 藏起登入口，首繪直接是大廳畫面（主程式
+   用快照先畫自己與場景，聊天／在線連線完成後補上），
+   通行證在背景驗證；驗證失敗／過期才回登入口提示。
+   沒有存下的登入就照常直接顯示登入口。判斷條件與
+   readSavedLogin() 相同。安全計時器是保險：主程式萬一
+   沒跑起來，20 秒後自動拿掉 class 回到登入口。 */
+(function(){
+  function saved(store,key){
+    try{
+      var v=JSON.parse(store.getItem(key)||"null");
+      return !!(v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""));
+    }catch(e){ return false; }
+  }
+  if(saved(sessionStorage,"lobby_session")
+     ||saved(localStorage,"lobby_remember")){
+    document.documentElement.classList.add("hall-boot");
+    window.__hallBootTimer=setTimeout(function(){
+      document.documentElement.classList.remove("hall-boot");
+    },20000);
+  }
+})();
+/* 重新整理快捷鍵明確接手：F5、Ctrl+R（Mac 為 Cmd+R）、Ctrl+Shift+R。
+   原本沒有任何處理器攔截這些鍵，但在 PWA 獨立視窗／內嵌環境裡，
+   瀏覽器不一定把 F5／Ctrl+R 綁成重新整理，按了會毫無反應。
+   這段放在最前面、用捕獲階段註冊：不論在登入口、大廳、Excel
+   偽裝畫面，或焦點在輸入框打字時，都能正常重新整理；
+   其他按鍵（Z/X/C/V、方向鍵、空白、Esc 與一般打字）
+   完全不碰，行為維持原樣。 */
+(function(){
+  var reloading=false;
+  document.addEventListener("keydown",function(e){
+    var key=(e.key||"").toLowerCase();
+    var isF5=(e.key==="F5"||e.code==="F5")&&!e.altKey&&!e.metaKey;
+    var isReloadCombo=(e.ctrlKey||e.metaKey)&&!e.altKey&&key==="r";
+    if(!isF5&&!isReloadCombo) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(reloading||e.repeat) return;
+    reloading=true;
+    /* Ctrl+Shift+R／Ctrl+F5 盡量繞過快取（不支援的瀏覽器會忽略參數、
+       照常重新整理）；其餘一般重新整理。 */
+    var hard=!!(e.shiftKey||(isF5&&e.ctrlKey));
+    try{ location.reload(hard); }
+    catch(err){ location.reload(); }
+  },true);
+})();
+/* 新版自動更新刷進來時網址會帶 ?_upd=<版本指紋>（繞過瀏覽器
+   快取、確保拿到新版 HTML）。先記下指紋供主程式防迴圈
+   （同一版只刷一次），再把參數從網址列清掉，其他參數與
+   #hash 原樣保留。 */
+(function(){
+  try{
+    var u=new URL(location.href);
+    var v=u.searchParams.get("_upd");
+    if(v){
+      window.__updAttempted=v;
+      u.searchParams.delete("_upd");
+      history.replaceState(null,"",u.pathname+u.search+u.hash);
+    }
+  }catch(e){}
+})();

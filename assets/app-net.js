@@ -1,0 +1,395 @@
+/* 聊聊基地 — app-net.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
+"use strict";
+/* ================= Supabase realtime (online mode) =================
+   Only runs when CONFIG.supabase.url + anonKey are filled in.
+   - Presence: who is online, with nickname / status / look.
+   - Broadcast: position + facing (10x/s), chat bubbles, stickers,
+     expressions, emoji, wave/jump, Z/X/C/V attacks, grab/drop and
+     the follow target. The victim of an attack/grab settles the
+     effect on their own screen and their position broadcast shows
+     the result to everyone else.
+   - Postgres `messages` table: chat log + status notices, latest
+     100 rows loaded on entry, new rows pushed via Realtime.
+   Connection lamp: yellow connecting, green connected, yellow
+   reconnecting/interrupted, red failed — driven by channel status. */
+Net=(function(){
+  let client=null, channel=null, subscribed=false, intentionalClose=false;
+  let historyLoaded=false, posTimer=null, firstSync=true;
+  let lastPosSent=0, lastSentKey="", lastExpr="", lastExprAt=0;
+  let insertWarned=false, greeted=false;
+  const seenMsgIds=new Set();
+  const EXPRS=["normal","happy","laugh","love","shy","surprised","angry",
+    "cry","dizzy","pain","fight","think","sleepy","cool","plead"];
+  const clampNum=(v,a,b,d)=>{ v=parseFloat(v);
+    return isFinite(v)?clamp(v,a,b):d; };
+  const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
+  function cleanLook(l){ return normalizeLook(l); }
+  const senderOf=p=>p?chars.find(x=>x.id===p.from&&x.remote):null;
+  /* presence 不帶英文與數字：只用不公開的 uid 內部識別 */
+  function presencePayload(){ return {id:MY_ID,name:me.name,
+    status:myStatus,look:myLook,x:me.pos.x,z:me.pos.z,
+    uid:myIdentity.kind==="member"?myIdentity.uid:null,
+    session:SESSION_ID,loginAt:myIdentity.loginAt||0}; }
+  function send(event,payload){
+    if(!channel||!subscribed) return;
+    try{ channel.send({type:"broadcast",event,
+      payload:Object.assign({from:MY_ID},payload||{})}); }catch(e){}
+  }
+  async function trackPresence(){
+    if(!channel||!subscribed) return;
+    try{ await channel.track(presencePayload()); }catch(e){}
+  }
+  /* ---------- presence: real people in / out ---------- */
+  function upsertRemote(p){
+    if(!p||!p.id||p.id===MY_ID) return null;
+    /* 所有人都要有身分證：沒有 uid 的連線（舊版入口）不進大廳 */
+    if(!p.uid||typeof p.uid!=="string"||p.uid.length<8) return null;
+    const name=String(p.name||"大廳成員").slice(0,12)||"大廳成員";
+    let c=chars.find(x=>x.id===p.id);
+    if(!c){
+      const sx=clampNum(p.x,-6,6,rand(-3,3));
+      const sz=clampNum(p.z,-6,6,rand(0,3));
+      c=makeChar({id:p.id,name,status:normStatus(p.status),
+        pos:[sx,sz],look:cleanLook(p.look)},false);
+      c.remote=true; c.netPos={x:sx,y:0,z:sz};
+      c.netFace={x:0,y:1}; c.netMoving=false; c.followId=null;
+      makeLabel(c,chars.length);
+      if(!firstSync) addMsg("sys","","✨ "+name+" 進來大廳了",true);
+    }else{
+      c.name=name; c.look=cleanLook(p.look);
+      c.status=normStatus(p.status); /* 通知文字走 messages 表 */
+    }
+    c.uid=p.uid;
+    return c;
+  }
+  function syncPresence(){
+    if(!channel) return;
+    const state=channel.presenceState()||{};
+    const seen=new Set();
+    Object.keys(state).forEach(key=>{
+      (state[key]||[]).forEach(meta=>{
+        /* 同一張身分證在別處登入（較晚的 loginAt）：先前這個下線。
+           loginAt 是後端 server_time，不受兩台電腦時鐘差影響。 */
+        if(entered&&myIdentity.kind==="member"&&meta
+          &&myIdentity.uid&&meta.uid===myIdentity.uid
+          &&meta.session&&meta.session!==SESSION_ID
+          &&(meta.loginAt||0)>(myIdentity.loginAt||0))
+          setTimeout(kickedOut,0);
+        const c=upsertRemote(meta); if(c) seen.add(c.id);
+      });
+    });
+    chars.filter(c=>c.remote&&!seen.has(c.id)).forEach(c=>{
+      if(me.grabbedByRemote===c.id){
+        me.grabbedByRemote=null; me.grabbed=false; me.grabPos=null;
+        dropChar(me,true);
+      }
+      if(victimThrow&&victimThrow.attacker===c){
+        victimThrow=null; me.grabbed=false; me.thrownBy=null;
+        dropChar(me,false);
+      }
+      if(!firstSync) addMsg("sys","","👋 "+c.name+" 離開大廳了",true);
+      removeChar(c);
+    });
+    firstSync=false;
+    renderOnline(); refreshLabels();
+  }
+  /* ---------- broadcast receivers ---------- */
+  function startGrabbedBy(c){
+    cancelFollow(false); cancelChase();
+    me.grabbedByRemote=c.id; me.grabbed=true; me.grabSpeed=10;
+    me.path=null; me.target=null; me.state="idle";
+    me.hop=null; me.falling=false;
+    setExpression(me,"surprised",2500);
+    showBubble(me,pick(["哇啊啊——","哇！被抓起來了","放我下來～","飛起來啦！"]),
+      2200,"surprised");
+    SFX.squeak();
+  }
+  function endGrabbedBy(){
+    if(!me.grabbedByRemote) return;
+    me.grabbedByRemote=null; me.grabbed=false; me.tilt=0;
+    dropChar(me,true);
+  }
+  function onPos(p){
+    const c=senderOf(p); if(!c) return;
+    c.netPos={x:clampNum(p.x,-6.35,6.35,c.pos.x),
+      y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-6.35,6.35,c.pos.z)};
+    c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
+    c.netMoving=!!p.moving;
+    c.followId=p.followId||null; /* 他跟隨的目標 */
+    if(p.grab&&p.grab.id===MY_ID){
+      me.grabPos={x:clampNum(p.grab.x,-6.35,6.35,me.pos.x),
+        y:clampNum(p.grab.y,0,3.2,1),
+        z:clampNum(p.grab.z,-6.35,6.35,me.pos.z)};
+      if(!me.grabbedByRemote&&!victimThrow) startGrabbedBy(c);
+    }else if(me.grabbedByRemote===p.from&&!p.grab){
+      endGrabbedBy(); /* 放下事件遺失時的保險 */
+    }
+  }
+  function onGrab(p){
+    if(!p||p.targetId!==MY_ID) return;
+    const a=senderOf(p);
+    if(p.phase==="start"&&a&&!victimThrow&&!me.grabbedByRemote)
+      startGrabbedBy(a);
+    else if(p.phase==="drop"){
+      if(p.x!=null){
+        me.pos.x=clampNum(p.x,-6.35,6.35,me.pos.x);
+        me.pos.z=clampNum(p.z,-6.35,6.35,me.pos.z);
+      }
+      endGrabbedBy();
+    }
+  }
+  function onAttack(p){
+    const a=senderOf(p); if(!a||!p) return;
+    const t=p.targetId===MY_ID?me:chars.find(x=>x.id===p.targetId);
+    if(!t) return;
+    faceToward(a,t); setExpression(a,"fight",900);
+    if(p.kind==="poop"){ poopRelease(t,a); return; }
+    if(t!==me) return; /* 第三方看位置同步＋雙方泡泡就夠了 */
+    if(p.kind==="slap") setTimeout(()=>slapHit(me,a),220);
+    else if(p.kind==="kick") setTimeout(()=>kickHit(me,a),280);
+    else if(p.kind==="throw"&&!victimThrow&&!me.grabbedByRemote)
+      startVictimThrow(a);
+  }
+  function onBubble(p){
+    const c=senderOf(p); if(!c||!p) return;
+    showBubble(c,String(p.text||"").slice(0,120),
+      clampNum(p.ms,600,8000,4200),
+      EXPRS.indexOf(p.mood)>=0?p.mood:null);
+  }
+  function onSticker(p){
+    const c=senderOf(p); if(!c||!p) return;
+    const def=stickerById(p.sticker);
+    if(def) showSticker(c,def);
+  }
+  function onExpr(p){
+    const c=senderOf(p); if(!c||!p) return;
+    if(EXPRS.indexOf(p.expr)>=0)
+      setExpression(c,p.expr,clampNum(p.ms,300,4000,1600));
+  }
+  function onEmoji(p){
+    const c=senderOf(p); if(!c||!p) return;
+    floatEmoji(c,String(p.emo||"").slice(0,4));
+  }
+  function onWave(p){ const c=senderOf(p); if(c) wave(c); }
+  /* 後登入者廣播 kick：同身分證的先前登入者收到就下線（只帶不公開 uid） */
+  function onKick(p){
+    if(!p||!entered||myIdentity.kind!=="member") return;
+    /* 只被「較晚的登入」踢：自動登入帶的是舊 loginAt，
+       不會把別處較新的登入踢下線；舊版沒帶 loginAt 視為新登入 */
+    if(myIdentity.uid&&p.uid===myIdentity.uid&&p.session
+      &&p.session!==SESSION_ID
+      &&(p.loginAt==null||p.loginAt>(myIdentity.loginAt||0)))
+      kickedOut();
+  }
+  function onJump(p){
+    const c=senderOf(p); if(!c) return;
+    setExpression(c,"happy",900); burstFx(c,"takeoff");
+  }
+  /* ---------- messages table ---------- */
+  function rowToMsg(r){
+    /* 狀態通知歷史紀錄也一律顯示暱稱，不把自己的換成「你」 */
+    const text=String(r.text||"").slice(0,200);
+    return {from:r.client_id,
+      name:String(r.name||"大廳成員").slice(0,12),text,
+      t:r.created_at?new Date(r.created_at).getTime():Date.now(),
+      sys:r.kind==="status",
+      sysKind:r.kind==="status"?"status":null,
+      status:r.status||null,sticker:r.sticker||null,
+      color:cleanColor(r.color),msg_id:r.msg_id||null};
+  }
+  function renderRow(r,live){
+    if(!r) return null;
+    if(r.msg_id){
+      if(seenMsgIds.has(r.msg_id)) return null;
+      seenMsgIds.add(r.msg_id);
+    }
+    const m=rowToMsg(r);
+    messages.push(m);
+    if(messages.length>140) messages=messages.slice(-140);
+    const div=renderMsg(m);
+    /* 線上即時訊息不經 addMsg：在這裡跳他人聊天／貼圖／
+       狀態的系統通知（鈴鐺開啟且聊天收起或分頁不在前景時；
+       m.sys 只在狀態通知時為真，自己的回音
+       from===MY_ID 不通知）。通知已處理就不重播音效。 */
+    const notified=(live&&m.from!==MY_ID)
+      ?noteNotifyActivity(m):false;
+    if(live&&m.from!==MY_ID&&!m.sys){
+      bumpUnread(); if(!notified) SFX.recv();
+    }
+    return div;
+  }
+  async function loadHistory(){
+    /* 聊天紀錄只用通行證讀：沒有 Auth session 就不讀 */
+    if(historyLoaded||!client||!authSession) return;
+    historyLoaded=true;
+    try{
+      const {data,error}=await client.from("messages")
+        .select("msg_id,client_id,name,text,kind,sticker,status,color,created_at")
+        .order("created_at",{ascending:false}).limit(100);
+      if(error) throw error;
+      const rows=(data||[]).slice().reverse(); /* 最近 100 則 */
+      if(!rows.length){
+        if(!messages.length)
+          addMsg("sys","",
+            "🏠 歡迎來到大廳客廳，點地板可以走動，人物可以抓起來玩",true);
+        return;
+      }
+      /* history goes above anything that arrived live meanwhile */
+      const anchor=msgsEl.firstChild;
+      const divs=rows.map(r=>renderRow(r,false)).filter(Boolean);
+      if(anchor) divs.forEach(d=>msgsEl.insertBefore(d,anchor));
+      msgsEl.scrollTop=msgsEl.scrollHeight;
+    }catch(e){
+      connToast("聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
+    }
+  }
+  async function insertMsg(m){
+    if(m.msg_id) seenMsgIds.add(m.msg_id); /* 自己的回音不重複顯示 */
+    /* 訊息只用通行證寫：沒有 Auth session 就不送 */
+    if(!client||!authSession) return;
+    /* member_letter 只送給後端核對發話者身分（防冒名），
+       不顯示、查詢也不撈它；後端政策要求它等於登入者
+       自己的英文，缺了或不符都會被拒。 */
+    const row={
+      msg_id:m.msg_id||null,client_id:MY_ID,name:me.name,
+      text:String(m.text||"").slice(0,200),kind:m.kind||"chat",
+      sticker:m.sticker||null,status:m.status||null,
+      color:myLook.outfit,member_letter:myIdentity.letter||null};
+    try{
+      const {error}=await client.from("messages").insert(row);
+      if(error) throw error;
+    }catch(e){
+      if(!insertWarned){ insertWarned=true;
+        connToast("訊息沒存進資料庫，請稍後再試；一直失敗請聯絡管理員","warn",5200); }
+    }
+  }
+  /* ---------- position broadcast (10x/s + heartbeat) ---------- */
+  function sendPos(force){
+    if(!channel||!subscribed||!entered) return;
+    const held=(sceneDrag&&sceneDrag.mode==="grab"&&sceneDrag.char
+      &&sceneDrag.char.remote)?sceneDrag.char:null;
+    const payload={
+      x:+me.pos.x.toFixed(3),y:+me.pos.y.toFixed(3),
+      z:+me.pos.z.toFixed(3),
+      fx:+me.faceX.toFixed(2),fy:+me.faceY.toFixed(2),
+      moving:!!me.moving,
+      followId:followTarget?followTarget.id:null,
+      grab:held?{id:held.id,x:+held.pos.x.toFixed(3),
+        y:+held.pos.y.toFixed(3),z:+held.pos.z.toFixed(3)}:null};
+    const key=JSON.stringify(payload), now=Date.now();
+    if(!force&&key===lastSentKey&&now-lastPosSent<900) return;
+    lastSentKey=key; lastPosSent=now;
+    send("pos",payload);
+  }
+  function sendExpr(expr,ms){
+    const now=Date.now();
+    if(expr===lastExpr&&now-lastExprAt<600) return;
+    lastExpr=expr; lastExprAt=now;
+    send("expr",{expr,ms:ms||1600});
+  }
+  /* ---------- connect / disconnect ---------- */
+  async function connect(){
+    if(!ONLINE) return null;
+    if(channel&&subscribed){ trackPresence(); return client; }
+    if(channel) return client; /* 連線進行中 */
+    /* 只走私有頻道：沒有通行證就不加入任何頻道 */
+    if(!myIdentity.auth||!authSession){
+      setConnectionState("failed");
+      connToast("登入通行證已失效，請登出後重新登入","err",5200);
+      return null;
+    }
+    setConnectionState(navigator.onLine===false?"failed":"connecting");
+    client=await getSbClient();
+    if(!client){
+      setConnectionState("failed");
+      connToast("Supabase 程式載入失敗","err",5200);
+      return null;
+    }
+    BackendAdapter.client=client;
+    intentionalClose=false;
+    /* 私有頻道：後端 realtime 政策只放行已核准會員，
+       沒登入的人加入不了、也廣播不了。 */
+    try{ client.realtime.setAuth(authSession.access_token); }
+    catch(e){}
+    channel=client.channel("lobby-room",{config:{
+      private:true,presence:{key:MY_ID},broadcast:{self:false}}});
+    channel
+      .on("presence",{event:"sync"},syncPresence)
+      .on("broadcast",{event:"pos"},({payload})=>onPos(payload))
+      .on("broadcast",{event:"bubble"},({payload})=>onBubble(payload))
+      .on("broadcast",{event:"sticker"},({payload})=>onSticker(payload))
+      .on("broadcast",{event:"expr"},({payload})=>onExpr(payload))
+      .on("broadcast",{event:"emoji"},({payload})=>onEmoji(payload))
+      .on("broadcast",{event:"wave"},({payload})=>onWave(payload))
+      .on("broadcast",{event:"jump"},({payload})=>onJump(payload))
+      .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
+      .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
+      .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
+      .on("postgres_changes",
+        {event:"INSERT",schema:"public",table:"messages"},
+        ({new:row})=>renderRow(row,true))
+      .subscribe(async (status,err)=>{
+        if(status==="SUBSCRIBED"){
+          subscribed=true;
+          setConnectionState("connected"); /* 綠燈 */
+          await trackPresence();
+          /* 身分證登入：通知同身分證的先前登入者下線 */
+          if(myIdentity.kind==="member")
+            send("kick",{uid:myIdentity.uid,session:SESSION_ID,
+              loginAt:myIdentity.loginAt||0});
+          loadHistory();
+          sendPos(true);
+          if(entered&&!greeted){ greeted=true;
+            wave(me); showBubble(me,"我來啦 👋",2600); }
+        }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+          subscribed=false; firstSync=true;
+          setConnectionState("interrupted"); /* 黃燈：重連中 */
+          if(err&&/private|unauthor|permission|policy/i
+              .test(String(err.message||err)))
+            connToast("即時頻道連不上，請稍後重新整理再試；"
+              +"一直失敗請聯絡管理員","warn",6200);
+        }else if(status==="CLOSED"){
+          subscribed=false;
+          if(!intentionalClose) setConnectionState("failed"); /* 紅燈 */
+        }
+      });
+    if(!posTimer) posTimer=setInterval(()=>sendPos(false),100);
+    return client;
+  }
+  async function disconnect(){
+    intentionalClose=true; subscribed=false;
+    if(posTimer){ clearInterval(posTimer); posTimer=null; }
+    chars.filter(c=>c.remote).slice().forEach(removeChar);
+    firstSync=true; historyLoaded=false; lastSentKey=""; greeted=false;
+    if(channel){
+      const ch=channel; channel=null;
+      try{ await ch.untrack(); }catch(e){}
+      try{ if(client) await client.removeChannel(ch); }catch(e){}
+    }
+    renderOnline(); refreshLabels();
+  }
+  return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
+    /* 回到分頁時主動重同步一次 presence：背景期間若被瀏覽器
+       凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
+       免得空名單誤判）。 */
+    resyncPresence:()=>{ if(channel&&subscribed) syncPresence(); },
+    sendBubble:(text,mood,ms)=>send("bubble",
+      {text:String(text).slice(0,120),mood:mood||null,ms:ms||4200}),
+    sendSticker:id=>send("sticker",{sticker:id}),
+    sendEmoji:emo=>send("emoji",{emo:String(emo).slice(0,4)}),
+    sendWave:()=>send("wave",{}),
+    sendJump:()=>send("jump",{}),
+    sendAttack:(kind,target)=>send("attack",
+      {kind,targetId:target.id}),
+    sendGrab:(c,phase)=>send("grab",
+      {targetId:c.id,phase,x:c.pos.x,z:c.pos.z})};
+})();
+/* 切回分頁／視窗取得焦點／從快取還原時校正人數：
+   背景期間 presence sync 本來就照常更新數字，這裡只是
+   補上瀏覽器凍結分頁時可能漏掉的那一次。 */
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&Net) Net.resyncPresence();
+});
+window.addEventListener("focus",()=>{ if(Net) Net.resyncPresence(); });
+window.addEventListener("pageshow",()=>{ if(Net) Net.resyncPresence(); });
+

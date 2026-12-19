@@ -1,0 +1,1328 @@
+/* 聊聊基地 — app-actions.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
+"use strict";
+/* ================= animation & actions ================= */
+function setExpression(c,expr,ms){
+  c.expr=expr; c.exprT=(ms||1600)/1000;
+  if(c.isMe&&ONLINE&&Net&&expr!=="normal") Net.sendExpr(expr,ms);
+  /* matching head-side effects, throttled per character */
+  if(FX_FOR[expr]&&c.fxCool<=0){ spawnFx(c,expr); c.fxCool=.55; }
+}
+/* Walk to a floor destination. A target on or inside furniture is
+   normalised to the nearest clean floor spot beside it — characters
+   never climb, step or hop onto an object to get there. If the character
+   is standing on a surface the user placed them on, the route first
+   crosses that surface, drops off its edge, then stays on the floor. */
+function walkTo(c,x,z){
+  if(c.isMe&&atkChase&&!chasePathing) cancelChase();
+  /* a fresh walk order from me (floor / furniture click) ends following;
+     follow's own repaths and the path watchdog set followPathing */
+  if(c.isMe&&followTarget&&!followPathing&&!chasePathing) cancelFollow(false);
+  const goal=nearestFloorSpot(x,z);
+  if(c.pos.y<.05&&Math.hypot(goal.x-c.pos.x,goal.z-c.pos.z)<.14){
+    c.path=null; c.target=null; c.state="idle";
+    return goal;
+  }
+  const path=findPath(c,goal.x,goal.z);
+  if(path&&path.length){
+    c.path=path;
+    c.target=path[path.length-1];
+    c.state="walk";
+  }else{
+    c.path=null; c.target=null; c.state="idle";
+    if(c.isMe&&!followPathing) showBubble(c,"那裡走不過去啦",1400);
+  }
+  return goal;
+}
+/* Clicking a piece of furniture walks to the nearest standable floor
+   beside it (or stops before it) — it never climbs on top. Standing on
+   furniture happens only by grabbing a character and dropping them there. */
+function walkBesideSurface(c,sf,x,z){
+  const goal=walkTo(c,x,z);
+  if(c.isMe&&goal) showMarker(goal.x,goal.z,0);
+  return goal;
+}
+/* Legacy name kept for the verification handle: it walks beside the
+   surface now, it does not stand on it. */
+const goStand=walkBesideSurface;
+/* ---------- follow a character ----------
+   Keep ~1.15 units from the target on clean floor (A* routing avoids
+   furniture), repathing as they move — including while they are grabbed,
+   placed on furniture or knocked flying, so I trail to the new spot.
+   Stops when I press arrows / joystick, click the floor, attack, grab
+   myself, or toggle it off in the right-click menu. */
+const FOLLOW_DIST=1.15;
+function followGoalFor(t){
+  let dx=me.pos.x-t.pos.x, dz=me.pos.z-t.pos.z;
+  const d=Math.hypot(dx,dz);
+  if(d<.01){ dx=1; dz=0; } else { dx/=d; dz/=d; }
+  const base=Math.atan2(dz,dx);
+  for(const r of [FOLLOW_DIST,1.45,1.8])
+    for(const off of [0,.55,-.55,1.1,-1.1,1.7,-1.7,Math.PI]){
+      const x=t.pos.x+Math.cos(base+off)*r, z=t.pos.z+Math.sin(base+off)*r;
+      if(isFloorSpot(x,z)) return {x,z};
+    }
+  return nearestFloorSpot(t.pos.x+dx*FOLLOW_DIST,t.pos.z+dz*FOLLOW_DIST);
+}
+function startFollow(c){
+  if(!c||c.isMe) return;
+  followTarget=c; followRepath=0;
+  showBubble(me,"跟著"+c.name+"走～",1500);
+  updateFollow(0);
+  if(ONLINE&&Net) Net.sendPos(true); /* 同步跟隨目標 */
+}
+function cancelFollow(stop){
+  if(!followTarget) return;
+  followTarget=null;
+  if(ONLINE&&Net) Net.sendPos(true);
+  if(stop!==false){
+    me.path=null; me.target=null;
+    if(me.state==="walk") me.state="idle";
+  }
+}
+function updateFollow(dt){
+  const t=followTarget;
+  if(!t) return;
+  if(meInputVector()){ cancelFollow(false); return; } /* I take over */
+  if(me.grabbed||me.hop||me.falling||me.atkT>0||atkChase) return;
+  const dist=Math.hypot(t.pos.x-me.pos.x,t.pos.z-me.pos.z);
+  const settled=!t.grabbed&&!t.thrownBy&&!t.flyingThrow;
+  if(settled&&dist<=FOLLOW_DIST+.18){
+    if(me.path){ me.path=null; me.target=null; me.state="idle"; }
+    faceToward(me,t);
+    return;
+  }
+  followRepath-=dt;
+  if(followRepath>0&&me.path) return;
+  followRepath=.35;
+  const goal=followGoalFor(t);
+  if(me.path&&me.target&&Math.hypot(me.target.x-goal.x,me.target.z-goal.z)<.25)
+    return; /* already heading to about the right spot */
+  followPathing=true;
+  walkTo(me,goal.x,goal.z);
+  followPathing=false;
+}
+function hopOnto(c,tx,tz,ty){
+  const d=Math.hypot(tx-c.pos.x,tz-c.pos.z);
+  startHop(c,tx,tz,ty,Math.max(.5,(ty-c.pos.y)*.55+d*.18),clamp(.42+d*.16,.45,.9));
+}
+function startHop(c,tx,tz,ty,arc,dur){
+  if(Math.abs((tx-c.pos.x)-(tz-c.pos.z))>.05)
+    c.face=(tx-c.pos.x)-(tz-c.pos.z)>0?1:-1;
+  c.hop={t:0,dur:dur||.45,fx:c.pos.x,fz:c.pos.z,fy:c.pos.y,tx,tz,ty,arc:arc||.5};
+  c.falling=false; c.vy=0;
+}
+function landChar(c,impact){
+  burstFx(c,"land",impact);
+  c.surface=supportAt(c.pos.x,c.pos.z);
+  if(c.surface.h===0){
+    c.placedOn=null; /* back on the floor: avoidance resumes */
+  }else if(c.dropFromGrab){
+    c.placedOn=c.surface; /* the one allowed way up: grabbed and placed */
+  }else if(c.placedOn!==c.surface){
+    /* Safety net: a jump / fall / fight must never settle on furniture.
+       Hop straight back down to the nearest clean floor spot. */
+    const p=nearestFloorSpot(c.pos.x,c.pos.z);
+    c.placedOn=null;
+    if(impact>.45) squash(c);
+    startHop(c,p.x,p.z,0,.45,.5);
+    return;
+  }
+  if(impact>1.2){ squash(c); if(!c.flyingThrow&&!c.kicked) SFX.drop(); }
+  else if(impact>.45) squash(c);
+  if(c.flyingThrow&&c.surface.h===0){
+    if(!c.throwBounced){
+      /* first touchdown: roll / bounce forward once, dust everywhere */
+      c.throwBounced=true; SFX.thud();
+      burstFx(c,"land",2.2);
+      const a=rand(0,Math.PI*2);
+      const land=findLanding(c.pos.x,c.pos.z,Math.cos(a),Math.sin(a),.85,.4);
+      c.spin=0; tween(c,{spin:Math.PI*2},.42,"power1.out",()=>{ c.spin=0; });
+      startHop(c,land.x,land.z,0,.34,.42);
+      showBubble(c,pick(["哎喲喂呀！","骨頭要散了…"]),1400,"dizzy");
+      return;
+    }
+    c.flyingThrow=false; c.hurtT=.9; c.hurtKind="throw";
+    setExpression(c,"dizzy",1900); spawnFx(c,"dizzy");
+    showBubble(c,pick(["頭好暈…星星在轉","再也不敢了啦…","飛好遠…"]),1900,"dizzy");
+    floatEmoji(c,"💫");
+  }
+  if(c.kicked){ c.kicked=false; SFX.thud(); burstFx(c,"land",1.4); }
+  if(c.dropFromGrab&&impact>2.4){
+    setExpression(c,"dizzy",1400);
+    showBubble(c,pick(["哎喲！","頭好暈…","落地啦！","再丟一次嘛"]),1600,"dizzy");
+  } else if(c.dropFromGrab&&impact>1.5){
+    setExpression(c,"pain",900);
+  } else if(c.dropFromGrab&&c.surface.h>0){
+    setExpression(c,"happy",1000);
+    showBubble(c,pick(["站上"+c.surface.name+"啦！","這裡視野真好","穩穩站好～"]),1600,"happy");
+  } else if(c.dropFromGrab){
+    /* set down after struggling: panting, dizzy stars, last sweat drops */
+    setExpression(c,"dizzy",900);
+    spawnFx(c,"dizzy");
+    for(let i=0;i<3;i++) spawnParticle(c,"sweat",
+      {dx:rand(-.55,.55),dy:rand(1.9,2.2),vx:rand(-.35,.35),vy:rand(.05,.25),
+       dur:rand(.6,.95),s:rand(.85,1.15)});
+    showBubble(c,pick(["呼…喘口氣","嚇死我了…","頭好暈…"]),1300,"dizzy");
+  } else if(!c.dropFromGrab&&impact>2.2&&c.fightT<=0){
+    setExpression(c,"pain",800);
+  }
+}
+/* screen direction -> world direction (iso) */
+function screenToWorld(sx,sy){
+  const a=sx/0.866, b=sy/0.5;
+  return {x:(a+b)/2, z:(b-a)/2};
+}
+/* Jumping and fighting never land on furniture: a forward hop picks the
+   best clean floor landing (rotating around an obstacle ahead instead of
+   onto it), hopping down from a placed surface picks a floor landing,
+   and with no clean floor landing the hop stays in place. Fight hops are
+   in place, so they land where they started. */
+function jump(c,inPlace){
+  if(c.grabbed||c.hop||c.falling||c.thrownBy) return;
+  if(c.isMe&&(c.atkT>0||atkChase)) return;
+  burstFx(c,"takeoff");
+  if(c.isMe&&ONLINE&&Net) Net.sendJump();
+  const sup=supportAt(c.pos.x,c.pos.z);
+  const onPlaced=onPlacedSurface(c);
+  SFX.boing(); if(c.fightT<=0) setExpression(c,"happy",900);
+  if(inPlace){ startHop(c,c.pos.x,c.pos.z,sup.h,.7,.55); return; }
+  const input=c.isMe?meInputVector():null;
+  let dir=null;
+  if(input&&Math.hypot(input.x,input.y)>.1){
+    const m=Math.hypot(input.x,input.y);
+    dir=screenToWorld(input.x/m,input.y/m);
+  }else if(Math.hypot(c.kbVel.x,c.kbVel.z)>.6){
+    dir={x:c.kbVel.x,z:c.kbVel.z};
+  }
+  c.path=null; c.target=null; c.state="idle";
+  const floorLanding=(baseAng,rots,dMax,dMin,dPref)=>{
+    let best=null;
+    for(const rot of rots){
+      const dx=Math.cos(baseAng+rot), dz=Math.sin(baseAng+rot);
+      for(let d=dMax;d>=dMin;d-=.11){
+        const tx=clamp(c.pos.x+dx*d,-6.28,6.28);
+        const tz=clamp(c.pos.z+dz*d,-6.28,6.28);
+        if(!isFloorSpot(tx,tz)) continue;
+        const score=-Math.abs(rot)*1.4-Math.abs(d-dPref);
+        if(!best||score>best.score) best={tx,tz,score};
+      }
+    }
+    return best;
+  };
+  if(dir){
+    const m=Math.hypot(dir.x,dir.z); dir={x:dir.x/m,z:dir.z/m};
+    const best=floorLanding(Math.atan2(dir.z,dir.x),
+      [0,.4,-.4,.8,-.8,1.2,-1.2],onPlaced?1.7:1.15,.55,onPlaced?1.15:.95);
+    if(best){ hopOnto(c,best.tx,best.tz,0); return; }
+    startHop(c,c.pos.x,c.pos.z,sup.h,.7,.55);
+    return;
+  }
+  if(onPlaced){
+    /* no direction held: hop down to the floor toward the facing side */
+    let fx=c.faceX, fy=c.faceY;
+    if(Math.hypot(fx,fy)<.2){ fx=0; fy=1; }
+    const m=Math.hypot(fx,fy);
+    const d2=screenToWorld(fx/m,fy/m);
+    const best=floorLanding(Math.atan2(d2.z,d2.x),
+      [0,.6,-.6,1.2,-1.2,Math.PI],1.9,.65,1.1);
+    if(best){ hopOnto(c,best.tx,best.tz,0); return; }
+  }
+  startHop(c,c.pos.x,c.pos.z,sup.h,.7,.55);
+}
+function squash(c){
+  c.sx=1.16; c.sy=.82;
+  tween(c,{sx:1,sy:1},.45,"elastic.out(1,.45)");
+}
+function wave(c){
+  c.waveT=1.6; setExpression(c,"happy",1600); burstFx(c,"wave");
+  if(c.isMe&&ONLINE&&Net) Net.sendWave();
+}
+function fightPair(a,b){
+  [a,b].forEach((c,i)=>{ c.fightT=1.5; setExpression(c,"fight",1500); burstFx(c,"fight");
+    showBubble(c,pick(["嘿嘿！","看招！","哈哈別鬧啦","接招！"]),1600,"fight");
+    floatEmoji(c,pick(["💫","⭐","💢","✨"]));
+    c.spin=0;
+    tween(c,{spin:Math.PI*2},.8,"back.out(1.4)",()=>{ c.spin=0; });
+    setTimeout(()=>jump(c,true),i*160);
+  });
+  SFX.fight();
+}
+
+/* ================= keyboard attacks: Z slap / X kick / C poop / V throw ====
+   Every attack auto-targets the nearest other character (no mouse picking,
+   no facing requirement); I turn to face them. Melee attacks that start out
+   of range first run up to the target along a real floor path — never a
+   teleport — and whiff if they still cannot reach. Poop is thrown in an
+   arc that homes onto the target's head. V grabs the target by both hands,
+   lifts them, swings them one full circle around me and lets go. A global
+   lock (chase / animation / cooldown) keeps mashed keys from overlapping. */
+const ATK={
+  slap:{range:1.08,dur:.52,cool:.74},
+  kick:{range:1.18,dur:.62,cool:.88},
+  poop:{range:99,dur:.58,cool:.85},
+  throw:{range:1.02,dur:2.08,cool:2.35},
+};
+const projectiles=[]; /* poop in flight: {t,dur,sx,sy,sz,arc,target} */
+let atkChase=null;    /* {kind,target,t,repath} running up to a far target */
+let victimThrow=null; /* online: a real person is swinging ME (V throw) */
+let chasePathing=false;
+function nearestTarget(){
+  let best=null,bd=Infinity;
+  for(const c of chars){
+    if(c.isMe||c.grabbed||c.thrownBy||c.flyingThrow) continue;
+    const d=Math.hypot(c.pos.x-me.pos.x,c.pos.z-me.pos.z);
+    if(d<bd){ bd=d; best=c; }
+  }
+  return best;
+}
+/* turn c toward t (screen-space heading), remember the screen direction
+   for attack poses, return the world distance */
+function faceToward(c,t,instant){
+  const dx=t.pos.x-c.pos.x, dz=t.pos.z-c.pos.z;
+  const sx=(dx-dz)*0.866, sy=(dx+dz)*0.5, m=Math.hypot(sx,sy)||1;
+  c.atkDirX=sx/m; c.atkDirY=sy/m;
+  if(instant){
+    const sector=Math.round(Math.atan2(sy/m,sx/m)/(Math.PI/4));
+    let qx=Math.cos(sector*Math.PI/4), qy=Math.sin(sector*Math.PI/4);
+    if(Math.abs(qx)<.01)qx=0; if(Math.abs(qy)<.01)qy=0;
+    c.faceX=qx; c.faceY=qy; if(Math.abs(qx)>.25)c.face=qx>0?1:-1;
+  }else setFacing(c,sx/m,sy/m);
+  return Math.hypot(dx,dz);
+}
+function findLanding(fx,fz,dirX,dirZ,dMax,dMin){
+  let best=null;
+  for(const rot of [0,.35,-.35,.7,-.7,1.1,-1.1]){
+    const cs=Math.cos(rot), sn=Math.sin(rot);
+    const ux=dirX*cs-dirZ*sn, uz=dirX*sn+dirZ*cs;
+    for(let d=dMax;d>=dMin;d-=.12){
+      const x=clamp(fx+ux*d,-6.28,6.28), z=clamp(fz+uz*d,-6.28,6.28);
+      if(!isFloorSpot(x,z)) continue;
+      const score=-Math.abs(rot)*1.6-Math.abs(d-dMax*.85);
+      if(!best||score>best.score) best={x,z,score};
+    }
+  }
+  return best||nearestFloorSpot(fx+dirX*dMin,fz+dirZ*dMin);
+}
+function chasePath(){
+  if(!atkChase) return;
+  const t=atkChase.target;
+  let dx=me.pos.x-t.pos.x, dz=me.pos.z-t.pos.z;
+  const d=Math.hypot(dx,dz)||1; dx/=d; dz/=d;
+  chasePathing=true;
+  walkTo(me,t.pos.x+dx*.8,t.pos.z+dz*.8);
+  chasePathing=false;
+}
+function cancelChase(){
+  if(!atkChase) return;
+  atkChase=null; me.speed=ME_WALK_SPEED; me.path=null; me.target=null; me.state="idle";
+}
+function cancelAttack(){
+  cancelChase();
+  const t=me.atkTarget;
+  if(t&&t.thrownBy===me){ t.thrownBy=null; t.grabbed=false; dropChar(t,false); }
+  me.atkKind=null; me.atkTarget=null; me.atkT=0; me.atkPhase=null;
+}
+/* Keyboard Z/X/C/V auto-targets the nearest person (poop throws from
+   afar). The right-click menu passes a forced target instead: I walk
+   right up beside that exact person first — poop included — then act. */
+function tryAttack(kind,forced){
+  cancelFollow(false); /* attacking ends following */
+  if(!inHall()||excelOpen()||$(".overlay.show")) return false;
+  if(me.grabbed||me.hop||me.falling||me.atkT>0||atkChase||me.atkCool>0) return false;
+  const target=forced||nearestTarget();
+  if(!target){ showBubble(me,"附近沒人可以打啦",1300); return false; }
+  if(target.isMe||target.grabbed||target.thrownBy||target.flyingThrow){
+    showBubble(me,"他現在忙著啦",1300); return false;
+  }
+  const dist=faceToward(me,target);
+  const range=forced?1.3:ATK[kind].range;
+  if((forced||kind!=="poop")&&dist>range){
+    atkChase={kind,target,t:0,repath:.4,range,maxT:forced?9:4.5};
+    me.speed=ME_CHASE_SPEED;
+    showBubble(me,pick(["別跑！","站住！","看招！"]),1100);
+    chasePath();
+    return true;
+  }
+  startAttack(kind,target,false);
+  return true;
+}
+function startAttack(kind,target,whiff){
+  atkChase=null; me.speed=ME_WALK_SPEED;
+  me.path=null; me.target=null; me.state="idle";
+  me.kbVel.x=0; me.kbVel.z=0; me.waveT=0; me.fightT=0;
+  me.atkKind=kind; me.atkTarget=target; me.atkWhiff=!!whiff;
+  me.atkDur=ATK[kind].dur; me.atkT=ATK[kind].dur; me.atkElapsed=0;
+  me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
+  faceToward(me,target);
+  setExpression(me,"fight",Math.round(ATK[kind].dur*1000));
+  if(ONLINE&&Net&&!whiff) Net.sendAttack(kind,target);
+  if(whiff){ showBubble(me,"搆不到啦！",1200); SFX.whoosh(); return; }
+  if(kind==="slap"){ SFX.whoosh(); showBubble(me,"巴！",750); }
+  else if(kind==="kick"){ SFX.whoosh(); showBubble(me,"踹！",750); }
+  else if(kind==="poop"){ showBubble(me,pick(["看我的大便！","接招！"]),1000); }
+  else if(kind==="throw"){
+    me.atkPhase="lift";
+    me.atkAngle0=Math.atan2(target.pos.z-me.pos.z,target.pos.x-me.pos.x);
+    me.atkAngle=me.atkAngle0; me.atkSpinDir=1;
+    target.thrownBy=me; target.grabbed=true; target.grabSpeed=14;
+    target.path=null; target.target=null; target.state="idle";
+    target.waveT=0; target.fightT=0; target.hop=null; target.falling=false;
+    target.knockT=0; target.placedOn=null;
+    setExpression(target,"surprised",2400);
+    showBubble(target,pick(["哇啊啊——放我下來！","不要抓我啦！","救命啊——"]),1900,"surprised");
+    SFX.grab();
+  }
+}
+/* online V-throw victim side: I am lifted, swung one full circle
+   around the attacker and let go; my own position broadcast shows
+   the flight to everyone else */
+function startVictimThrow(a){
+  cancelFollow(false); cancelChase();
+  victimThrow={attacker:a,t:0,spinSaid:false,
+    angle0:Math.atan2(me.pos.z-a.pos.z,me.pos.x-a.pos.x),angle:0};
+  victimThrow.angle=victimThrow.angle0;
+  me.thrownBy=a; me.grabbed=true; me.grabbedByRemote=null; me.grabSpeed=14;
+  me.path=null; me.target=null; me.state="idle";
+  me.waveT=0; me.fightT=0; me.hop=null; me.falling=false;
+  me.knockT=0; me.placedOn=null;
+  setExpression(me,"surprised",2400);
+  showBubble(me,pick(["哇啊啊——放我下來！","不要抓我啦！","救命啊——"]),1900,"surprised");
+  SFX.grab();
+}
+function knockAway(t,power,dur,from){
+  from=from||me;
+  let dx=t.pos.x-from.pos.x, dz=t.pos.z-from.pos.z;
+  const d=Math.hypot(dx,dz)||1;
+  t.knockVel.x=dx/d*power; t.knockVel.z=dz/d*power; t.knockT=dur;
+}
+function slapHit(t,attacker){
+  attacker=attacker||me;
+  if(!t||t.grabbed) return;
+  if(Math.hypot(t.pos.x-attacker.pos.x,t.pos.z-attacker.pos.z)>1.4) return; /* whiff */
+  if(attacker===me) faceToward(me,t); else faceToward(t,attacker);
+  const dirX=attacker===me?me.atkDirX:
+    ((t.pos.x-attacker.pos.x)-(t.pos.z-attacker.pos.z))*.866;
+  SFX.slap();
+  for(let i=0;i<4;i++) spawnParticle(t,i%2?"star":"impact",
+    {dx:dirX*.5+rand(-.25,.25),dy:rand(1.7,2.1),vx:rand(-.4,.4),
+     vy:rand(.2,.55),dur:rand(.45,.8),s:rand(.9,1.35),spin:rand(-3,3)});
+  spawnParticle(t,"speed",{dx:dirX*.65,dy:1.85,vx:dirX*1.2,vy:0,
+    dur:.3,s:1.15,alpha:.9});
+  if(ONLINE&&t.remote) return; /* 真人受害者在自己畫面結算 */
+  floatEmoji(t,pick(["💫","⭐","💢"]));
+  t.hurtT=.78; t.hurtKind="slap"; t.hurtExpr2="angry";
+  setExpression(t,"pain",680);
+  showBubble(t,pick(["哎喲！我的頭！","巴我頭幹嘛啦！","好痛！你等著！","頭好暈…"]),1700,"pain");
+  squash(t); knockAway(t,1.7,.3,attacker);
+}
+function kickHit(t,attacker){
+  attacker=attacker||me;
+  if(!t||t.grabbed) return;
+  if(Math.hypot(t.pos.x-attacker.pos.x,t.pos.z-attacker.pos.z)>1.55) return; /* whiff */
+  if(attacker===me) faceToward(me,t); else faceToward(t,attacker);
+  SFX.kick();
+  burstFx(t,"fight");
+  for(let i=0;i<6;i++){ const dir=i%2?1:-1;
+    spawnParticle(t,"dust",{dx:dir*rand(.1,.45),dy:rand(.03,.2),
+      vx:dir*rand(.5,1),vy:rand(.1,.35),dur:rand(.5,.9),s:rand(.9,1.5),alpha:.8,grow:.9}); }
+  if(ONLINE&&t.remote) return; /* 真人受害者在自己畫面結算 */
+  floatEmoji(t,pick(["💢","💫","⭐"]));
+  t.hurtT=.85; t.hurtKind="kick"; t.hurtExpr2="dizzy";
+  setExpression(t,"surprised",850);
+  showBubble(t,pick(["哇啊——！","飛出去了啦！","我的屁股！","踹我幹嘛！"]),1700,"surprised");
+  let dx=t.pos.x-attacker.pos.x, dz=t.pos.z-attacker.pos.z;
+  const d=Math.hypot(dx,dz)||1; dx/=d; dz/=d;
+  t.path=null; t.target=null; t.state="idle"; t.placedOn=null;
+  const land=findLanding(t.pos.x,t.pos.z,dx,dz,1.55,.7);
+  t.kicked=true;
+  startHop(t,land.x,land.z,0,.62,.52);
+  t.spin=0; tween(t,{spin:Math.PI*2},.52,"power1.out",()=>{ t.spin=0; });
+}
+function poopRelease(t,from){
+  from=from||me;
+  if(!t) return;
+  const dist=Math.hypot(t.pos.x-from.pos.x,t.pos.z-from.pos.z);
+  projectiles.push({t:0,dur:clamp(.42+dist*.13,.45,1.05),
+    sx:from.pos.x+(from.atkDirX||0)*.3,sy:from.pos.y+1.62,sz:from.pos.z,
+    arc:1.05+dist*.16,target:t,rot:rand(0,6)});
+  SFX.poopThrow();
+}
+function poopHit(t){
+  if(!t) return;
+  SFX.splat();
+  for(let i=0;i<8;i++) spawnParticle(t,"splat",
+    {dx:rand(-.45,.45),dy:rand(1.7,2.15),vx:rand(-.55,.55),vy:rand(-.1,.35),
+     dur:rand(.45,.8),s:rand(.7,1.2)});
+  for(let i=0;i<3;i++) spawnParticle(t,"stink",
+    {dx:rand(-.4,.4),dy:2.15,vx:rand(-.1,.1),vy:rand(.4,.6),
+     dur:rand(.9,1.3),s:rand(.9,1.2)});
+  if(ONLINE&&t.remote) return; /* 真人受害者在自己畫面結算 */
+  t.poopT=3.6; t.hurtT=.7; t.hurtKind="poop"; t.hurtExpr2=null;
+  setExpression(t,"angry",1900);
+  showBubble(t,pick(["噁——！大便啦！","臭死了！！","你死定了！","我的頭——！"]),1900,"angry");
+  floatEmoji(t,"🤢");
+  squash(t);
+  if(!t.grabbed&&!t.hop) knockAway(t,.9,.25);
+}
+function throwRelease(t){
+  const a=me.atkAngle, dir=me.atkSpinDir;
+  /* tangential direction of travel at the moment of release */
+  let dx=-Math.sin(a)*dir, dz=Math.cos(a)*dir;
+  const land=findLanding(t.pos.x,t.pos.z,dx,dz,3.3,1.7);
+  t.thrownBy=null; t.grabbed=false; t.flyingThrow=true; t.throwBounced=false;
+  t.path=null; t.target=null; t.state="idle";
+  startHop(t,land.x,land.z,0,1.6,.9);
+  t.spin=0; tween(t,{spin:Math.PI*3},.9,"power1.in",()=>{ t.spin=0; });
+  SFX.throwRelease();
+  showBubble(t,"哇啊啊啊——！",1600,"surprised");
+  showBubble(me,"飛吧！",900);
+  for(let i=0;i<5;i++) spawnParticle(t,"speed",
+    {dx:rand(-.7,.7),dy:rand(.6,1.8),vx:rand(-.6,.6),vy:0,
+     dur:rand(.25,.45),s:rand(.9,1.3),alpha:.85});
+}
+function projectilePos(pr,p){
+  const t=pr.target;
+  const tx=t.pos.x, tz=t.pos.z, ty=t.pos.y+1.86;
+  return {x:pr.sx+(tx-pr.sx)*p, z:pr.sz+(tz-pr.sz)*p,
+          y:pr.sy+(ty-pr.sy)*p+Math.sin(p*Math.PI)*pr.arc};
+}
+function updateAttacks(dt){
+  if(me.atkCool>0) me.atkCool=Math.max(0,me.atkCool-dt);
+  /* online: someone is swinging me — lift, one full circle, release */
+  if(victimThrow){
+    const vt=victimThrow, a=vt.attacker;
+    vt.t+=dt;
+    const LIFT=.38, SPIN=1.22, e=vt.t;
+    if(!a||chars.indexOf(a)<0){
+      victimThrow=null; me.grabbed=false; me.thrownBy=null; dropChar(me,false);
+    }else if(e<LIFT){
+      const q=e/LIFT, ease=1-Math.pow(1-q,3);
+      const gx=a.pos.x+Math.cos(vt.angle0)*.95;
+      const gz=a.pos.z+Math.sin(vt.angle0)*.95;
+      me.pos.x+=(gx-me.pos.x)*Math.min(1,dt*10);
+      me.pos.z+=(gz-me.pos.z)*Math.min(1,dt*10);
+      me.pos.y=a.pos.y+1.12*ease;
+      faceToward(me,a,true);
+    }else if(e<LIFT+SPIN){
+      if(!vt.spinSaid){ vt.spinSaid=true; SFX.spinWhoosh();
+        showBubble(me,"轉太快了啦——！",1300,"surprised"); }
+      const sp=(e-LIFT)/SPIN;
+      vt.angle=vt.angle0+Math.PI*2*Math.pow(sp,1.3);
+      const r=.95+.3*sp;
+      me.pos.x=clamp(a.pos.x+Math.cos(vt.angle)*r,-6.3,6.3);
+      me.pos.z=clamp(a.pos.z+Math.sin(vt.angle)*r,-6.3,6.3);
+      me.pos.y=a.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
+      me.grabSpeed=16+sp*16;
+      const dx=me.pos.x-a.pos.x, dz=me.pos.z-a.pos.z;
+      const sx=(dx-dz)*0.866, sy=(dx+dz)*0.5, m=Math.hypot(sx,sy)||1;
+      me.thrownDirX=-sx/m; setFacing(me,sx/m,sy/m);
+    }else{
+      victimThrow=null; me.thrownBy=null; me.grabbed=false;
+      me.flyingThrow=true; me.throwBounced=false;
+      const land=findLanding(me.pos.x,me.pos.z,
+        -Math.sin(vt.angle),Math.cos(vt.angle),3.3,1.7);
+      me.path=null; me.target=null; me.state="idle";
+      startHop(me,land.x,land.z,0,1.6,.9);
+      me.spin=0; tween(me,{spin:Math.PI*3},.9,"power1.in",()=>{ me.spin=0; });
+      SFX.throwRelease();
+      showBubble(me,"哇啊啊啊——！",1600,"surprised");
+    }
+  }
+  /* running up to a far melee target */
+  if(atkChase){
+    const {kind,target}=atkChase;
+    if(target.grabbed||target.thrownBy||me.grabbed){ cancelChase(); }
+    else if(meInputVector()){ cancelChase(); } /* arrow keys take over */
+    else{
+      atkChase.t+=dt; atkChase.repath-=dt;
+      const dist=faceToward(me,target);
+      if(dist<=(atkChase.range||ATK[kind].range)){ startAttack(kind,target,false); }
+      else if(atkChase.t>(atkChase.maxT||4.5)||(!me.path&&atkChase.t>.7)){
+        startAttack(kind,target,true); /* still cannot reach: clear whiff */
+      }
+      else if(atkChase.repath<=0){ atkChase.repath=.4; chasePath(); }
+    }
+  }
+  /* attack animation timeline + hit moments */
+  if(me.atkT>0&&me.atkKind){
+    me.atkElapsed+=dt; me.atkT-=dt;
+    const kind=me.atkKind, t=me.atkTarget;
+    const p=clamp(me.atkElapsed/me.atkDur,0,1);
+    if(t&&kind!=="throw") faceToward(me,t);
+    if(kind==="slap"&&!me.atkHitDone&&p>=.42){ me.atkHitDone=true; slapHit(t); }
+    else if(kind==="kick"&&!me.atkHitDone&&p>=.45){ me.atkHitDone=true; kickHit(t); }
+    else if(kind==="poop"&&!me.atkHitDone&&p>=.4){ me.atkHitDone=true; poopRelease(t); }
+    else if(kind==="throw"&&t&&!me.atkWhiff){
+      const e=me.atkElapsed, LIFT=.38, SPIN=1.22;
+      if(e<LIFT){ /* lift off the ground, hands locked together */
+        const q=e/LIFT, ease=1-Math.pow(1-q,3);
+        const gx=me.pos.x+Math.cos(me.atkAngle0)*.95;
+        const gz=me.pos.z+Math.sin(me.atkAngle0)*.95;
+        t.pos.x+=(gx-t.pos.x)*Math.min(1,dt*10);
+        t.pos.z+=(gz-t.pos.z)*Math.min(1,dt*10);
+        t.pos.y=me.pos.y+1.12*ease;
+        faceToward(me,t,true);
+      }else if(e<LIFT+SPIN){ /* one full circle, accelerating */
+        if(me.atkPhase!=="spin"){ me.atkPhase="spin"; SFX.spinWhoosh();
+          showBubble(t,"轉太快了啦——！",1300,"surprised"); }
+        const sp=(e-LIFT)/SPIN;
+        me.atkAngle=me.atkAngle0+me.atkSpinDir*Math.PI*2*Math.pow(sp,1.3);
+        const r=.95+.3*sp;
+        t.pos.x=clamp(me.pos.x+Math.cos(me.atkAngle)*r,-6.3,6.3);
+        t.pos.z=clamp(me.pos.z+Math.sin(me.atkAngle)*r,-6.3,6.3);
+        t.pos.y=me.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
+        t.grabSpeed=16+sp*16;
+        faceToward(me,t,true);
+        /* target faces outward, body stretched by centrifugal force */
+        const dx=t.pos.x-me.pos.x, dz=t.pos.z-me.pos.z;
+        const sx=(dx-dz)*0.866, sy=(dx+dz)*0.5, m=Math.hypot(sx,sy)||1;
+        t.thrownDirX=-sx/m;
+        setFacing(t,sx/m,sy/m);
+        if(Math.random()<.75) spawnParticle(t,"speed",
+          {dx:rand(-.75,.75),dy:rand(.5,1.9),vx:rand(-1.1,1.1),vy:0,
+           dur:rand(.22,.4),s:rand(.9,1.35),alpha:.85});
+      }else if(!me.atkHitDone){ /* full circle done: let go */
+        me.atkHitDone=true; me.atkPhase="recover";
+        throwRelease(t);
+      }
+    }
+    if(me.atkT<=0){
+      if(me.atkKind==="throw"&&me.atkTarget&&me.atkTarget.thrownBy===me)
+        throwRelease(me.atkTarget); /* safety: never leave them held */
+      me.atkKind=null; me.atkTarget=null; me.atkPhase=null; me.atkT=0;
+    }
+  }
+  /* poop projectiles home onto the target's head */
+  for(let i=projectiles.length-1;i>=0;i--){
+    const pr=projectiles[i];
+    pr.t+=dt;
+    if(pr.t>=pr.dur){ projectiles.splice(i,1); poopHit(pr.target); }
+  }
+}
+let lastT=performance.now(), elapsed=0, lastRender=0;
+/* 主迴圈排程：永遠用大廳所在視窗的 rAF。浮動時原分頁切走
+   後它的 rAF 會停，改由浮動視窗驅動場景才不會凍住；搬移
+   時 restartLoop 換一代，避免舊視窗未觸發的排程讓迴圈斷掉
+   或重複跑兩條。時間一律 performance.now（跨視窗 rAF 時間
+   戳原點不同，直接用會讓 dt 判斷錯亂）。 */
+let loopGen=0, loopScheduled=false;
+function scheduleLoop(){
+  if(loopScheduled) return;
+  loopScheduled=true;
+  const gen=loopGen;
+  appWin().requestAnimationFrame(()=>{
+    if(gen!==loopGen) return;
+    loopScheduled=false;
+    loop();
+  });
+}
+function restartLoop(){
+  loopGen++; loopScheduled=false;
+  lastT=performance.now(); lastRender=0;
+  scheduleLoop();
+}
+function loop(){
+  scheduleLoop();
+  const now=performance.now();
+  // Boss key / hidden tab: scene animation fully stops (no step, no draw).
+  // 浮動時看浮動文件是否可見，原分頁被切走不算隱藏。
+  if(excelOpen()||appDoc().hidden){
+    lastT=now; return; }
+  const frameMs=isSmallScreen()?33:16;     // ~30fps on phones, 60fps desktop
+  if(now-lastRender<frameMs) return;
+  lastRender=now;
+  const dt=Math.min(.08,(now-lastT)/1000); lastT=now; elapsed+=dt;
+  if(!reducedMotion) ambientT+=dt;
+  /* substep at ~60Hz so the faster movement still collides with and
+     slides around furniture instead of tunnelling on a slow frame */
+  try{
+    const steps=Math.max(1,Math.ceil(dt/(1/60)));
+    for(let i=0;i<steps;i++) stepWorld(dt/steps);
+  }catch(e){ /* keep rendering */ }
+  computeView();
+  drawScene();
+  updateLabels();
+}
+/* Move toward (nx,nz) under the floor-first gate (canMoveTo): blocked
+   moves slide along the obstacle edge instead of climbing it; stepping
+   off a placed surface's edge starts a fall to the floor. */
+function tryMove(c,nx,nz,dt){
+  const attempt=(x,z)=>{
+    if(!canMoveTo(c,x,z)) return false;
+    c.pos.x=x; c.pos.z=z;
+    const sup=supportAt(x,z);
+    if(sup.h<c.pos.y-STEP_UP){ c.falling=true; c.vy=0; c.dropTargetY=null; }
+    else{
+      c.pos.y+=(sup.h-c.pos.y)*Math.min(1,dt*16);
+      if(Math.abs(sup.h-c.pos.y)<.012) c.pos.y=sup.h;
+      if(sup.h===0&&c.pos.y<.02) c.placedOn=null;
+    }
+    return true;
+  };
+  if(attempt(nx,nz)) return true;
+  if(Math.abs(nx-c.pos.x)>.0001&&attempt(nx,c.pos.z)) return true;
+  if(Math.abs(nz-c.pos.z)>.0001&&attempt(c.pos.x,nz)) return true;
+  return false;
+}
+function stepWorld(dt){
+  updateAttacks(dt);
+  updateFollow(dt);
+  chars.forEach(c=>{
+    let moving=false;
+    const prevX=c.pos.x, prevZ=c.pos.z;
+    const input=c.isMe?meInputVector():null;
+    if(c.grabbed){
+      if(c.isMe&&c.grabbedByRemote&&c.grabPos){
+        /* a real person is carrying me: follow their hand */
+        const k=Math.min(1,dt*14);
+        c.pos.x+=(c.grabPos.x-c.pos.x)*k;
+        c.pos.z+=(c.grabPos.z-c.pos.z)*k;
+        c.pos.y+=(c.grabPos.y-c.pos.y)*k;
+        moving=true;
+      }
+      /* otherwise position is driven by the pointer / throw timeline */
+    }else if(c.remote&&c.netPos){
+      /* real person: ease toward their broadcast position/facing */
+      const k=Math.min(1,dt*12);
+      const dx=c.netPos.x-c.pos.x, dz=c.netPos.z-c.pos.z;
+      c.pos.x+=dx*k; c.pos.z+=dz*k;
+      c.pos.y+=(c.netPos.y-c.pos.y)*Math.min(1,dt*10);
+      if(Math.abs(dx)<.004) c.pos.x=c.netPos.x;
+      if(Math.abs(dz)<.004) c.pos.z=c.netPos.z;
+      moving=!!c.netMoving||Math.hypot(dx,dz)>.06;
+      if(!moving&&c.netFace){ c.faceX=c.netFace.x; c.faceY=c.netFace.y;
+        if(Math.abs(c.faceX)>.25) c.face=c.faceX>0?1:-1; }
+    }else if(c.hop){
+      const h=c.hop; h.t+=dt/h.dur;
+      const t=clamp(h.t,0,1);
+      c.pos.x=h.fx+(h.tx-h.fx)*t;
+      c.pos.z=h.fz+(h.tz-h.fz)*t;
+      c.pos.y=h.fy+(h.ty-h.fy)*t+Math.sin(t*Math.PI)*h.arc;
+      moving=true;
+      if(t>=1){
+        c.pos.x=h.tx; c.pos.z=h.tz; c.pos.y=h.ty; c.hop=null;
+        landChar(c,Math.abs(h.ty-h.fy)+h.arc*.35);
+        if(c.target&&Math.hypot(c.target.x-c.pos.x,c.target.z-c.pos.z)<.1) c.target=null;
+      }
+    }else if(c.falling){
+      const prevY=c.pos.y;
+      c.vy-=16*dt; c.pos.y+=c.vy*dt;
+      let vx=0, vz=0;
+      if(input){
+        const w=screenToWorld(input.x,input.y);
+        vx=w.x*ME_KEY_SPEED; vz=w.z*ME_KEY_SPEED;
+        c.kbVel.x=vx; c.kbVel.z=vz;
+      }else if(c.path&&c.path.length){
+        const wp=c.path[0];
+        const dx=wp.x-c.pos.x, dz=wp.z-c.pos.z, d=Math.hypot(dx,dz);
+        if(d>.05){ vx=dx/d*c.speed; vz=dz/d*c.speed; }
+      }
+      if(vx||vz){
+        /* Steering a fall (arrow keys / path) may not drift onto another
+           piece of furniture: only the floor, or back onto the surface
+           the user placed them on while still level with it. A grab-drop
+           is exempt — landing on the surface below is the placement. */
+        const tryFallMove=(nx,nz)=>{
+          const sup=supportAt(nx,nz);
+          if(!c.dropFromGrab&&sup.h>0
+             &&!(sup===c.placedOn&&c.pos.y>=sup.h-.02)) return false;
+          if(collidesSide(nx,nz,c.pos.y)) return false;
+          c.pos.x=nx; c.pos.z=nz; moving=true; return true;
+        };
+        const nx=c.pos.x+vx*dt, nz=c.pos.z+vz*dt;
+        if(!tryFallMove(nx,nz)&&!tryFallMove(nx,c.pos.z)) tryFallMove(c.pos.x,nz);
+      }
+      const sup=supportAt(c.pos.x,c.pos.z);
+      const landY=(prevY>=sup.h-.001||sup.h===c.dropTargetY)?sup.h:0;
+      if(c.pos.y<=landY){
+        c.pos.y=landY;
+        const impact=-c.vy;
+        c.falling=false; c.vy=0; c.dropTargetY=null;
+        landChar(c,impact);
+        c.dropFromGrab=false;
+      }
+    }else if(c.knockT>0&&!c.grabbed){
+      /* knocked back by a slap / poop hit: slide, decay, then stop for good */
+      c.knockT-=dt;
+      moving=tryMove(c,c.pos.x+c.knockVel.x*dt,c.pos.z+c.knockVel.z*dt,dt);
+      const decay=Math.exp(-dt*5.5);
+      c.knockVel.x*=decay; c.knockVel.z*=decay;
+      if(!moving) c.knockT=0;
+    }else if(c.isMe&&c.atkT>0){
+      /* rooted while an attack animation plays out */
+    }else if(c.isMe&&(input||Math.hypot(c.kbVel.x,c.kbVel.z)>.05)){
+      /* keyboard / joystick: continuous velocity, smooth start & stop,
+         independent of the OS key-repeat rate */
+      if(input){ c.path=null; c.target=null; }
+      const w=input?screenToWorld(input.x,input.y):{x:0,z:0};
+      const desX=w.x*ME_KEY_SPEED, desZ=w.z*ME_KEY_SPEED;
+      const k=Math.min(1,dt*11);
+      c.kbVel.x+=(desX-c.kbVel.x)*k;
+      c.kbVel.z+=(desZ-c.kbVel.z)*k;
+      if(Math.hypot(c.kbVel.x,c.kbVel.z)>.04){
+        moving=tryMove(c,c.pos.x+c.kbVel.x*dt,c.pos.z+c.kbVel.z*dt,dt);
+        if(!moving){ c.kbVel.x*=.55; c.kbVel.z*=.55; }
+      }
+    }else if(c.path&&c.path.length){
+      const wp=c.path[0];
+      const dx=wp.x-c.pos.x, dz=wp.z-c.pos.z, d=Math.hypot(dx,dz);
+      if(d<.12){
+        c.path.shift(); c.blockT=0;
+        if(!c.path.length){
+          c.path=null; c.target=null; c.state="idle";
+        }
+      }else{
+        const step=Math.min(c.speed*dt,d);
+        moving=tryMove(c,c.pos.x+dx/d*step,c.pos.z+dz/d*step,dt);
+        if(moving) c.blockT=0;
+        else{
+          c.blockT+=dt;
+          if(c.blockT>.35){ c.blockT=0; c.path.shift();
+            if(!c.path.length){ c.path=null; c.target=null; c.state="idle"; } }
+        }
+        /* progress watchdog: if another character or a corner keeps us
+           from reaching the waypoint, replan instead of pushing forever */
+        if(c._wp!==wp){ c._wp=wp; c.wpBest=d; c.wpT=0; }
+        else if(d<c.wpBest-.05){ c.wpBest=d; c.wpT=0; }
+        else{
+          c.wpT=(c.wpT||0)+dt;
+          if(c.wpT>1.4){
+            c.wpT=0; c._wp=null;
+            if(c.target){ followPathing=true;
+              walkTo(c,c.target.x,c.target.z); followPathing=false; }
+          }
+        }
+      }
+    }else{
+      const sup=supportAt(c.pos.x,c.pos.z);
+      if(c.pos.y>sup.h+.03){ c.falling=true; c.vy=0; c.dropTargetY=null; }
+      else if(sup.h>0&&c.placedOn!==sup){
+        /* never snap up onto furniture: settle back on the floor beside it */
+        const p=nearestFloorSpot(c.pos.x,c.pos.z);
+        c.pos.x=p.x; c.pos.z=p.z; c.pos.y=0; c.placedOn=null;
+      }
+      else if(c.pos.y<sup.h) c.pos.y=sup.h;
+      if(supportAt(c.pos.x,c.pos.z).h===0&&c.pos.y<.02) c.placedOn=null;
+    }
+    /* facing swaps instantly to the new frame (see setFacing), kept when
+       idle. Holding a direction key / joystick turns the character that
+       way at once, even if furniture blocks the step or velocity is still
+       reversing; click-to-walk and simulated characters face their actual
+       movement direction. */
+    const mdx=c.pos.x-prevX, mdz=c.pos.z-prevZ;
+    const msx=(mdx-mdz)*0.866, msy=(mdx+mdz)*0.5, mlen=Math.hypot(msx,msy);
+    if(c.isMe&&c.atkT>0){ /* heading locked onto the attack target */ }
+    else if(c.isMe&&input) setFacing(c,input.x,input.y);
+    else if(mlen>.0008) setFacing(c,msx/mlen,msy/mlen);
+    if(c.turnT>0) c.turnT=Math.max(0,c.turnT-dt);
+    c.surface=supportAt(c.pos.x,c.pos.z);
+    c.moving=moving;
+    /* stride frequency follows the actual ground speed, so the faster
+       walk / chase steps quicker instead of sliding: my 1.3x speeds step
+       ~1.3x as fast (capped so the chase legs stay readable), everyone
+       else keeps the original cadence. Phase accumulates, so speeding
+       up or stopping never snaps the legs to a new pose. */
+    if(moving){
+      const groundSpeed=dt>0?Math.hypot(mdx,mdz)/dt:0;
+      const cadence=c.isMe?clamp(11*groundSpeed/WALK_SPEED,8,20):11;
+      c.walkPhase=(c.walkPhase||0)+dt*cadence;
+    }
+    const t=moving?(c.walkPhase||0):elapsed*2.2+c.phase;
+    c.legSwing=moving?Math.sin(t):0;
+    c.armSwing=moving?Math.sin(t):Math.sin(t)*.25;
+    if(c.grabbed) c.grabSpeed=(c.grabSpeed||0)*Math.exp(-dt*2.6);
+    const strug=c.grabbed?clamp(.62+(c.grabSpeed||0)*.045,.62,1.85):1;
+    c.bob=c.grabbed?Math.sin(elapsed*(11+strug*4)+c.phase)*.035*strug
+      :((!c.hop&&!c.falling)
+      ? (moving?Math.abs(Math.sin(t))*.07:(reducedMotion?0:Math.sin(t)*.018)) : 0);
+    c.tilt=c.grabbed?Math.sin(elapsed*(9+strug*4)+c.phase)*.08*strug
+       :(moving?c.faceX*.015:(reducedMotion?0:Math.sin(elapsed*1.6+c.phase)*.02));
+    if(c.thrownBy){ /* stretched outward by centrifugal force */
+      const dx=c.pos.x-c.thrownBy.pos.x, dz=c.pos.z-c.thrownBy.pos.z;
+      c.tilt=clamp((dx-dz)*0.866*.85,-1.0,1.0);
+      c.bob=0;
+    }else if(c.hurtT>0&&!c.hop){ /* head-shaking recoil */
+      c.tilt+=Math.sin(elapsed*36+c.phase)*.16*Math.min(1,c.hurtT*2);
+      c.bob+=Math.abs(Math.sin(elapsed*18+c.phase))*.03;
+    }
+    if(c.waveT>0) c.waveT-=dt;
+    if(c.fightT>0){ c.fightT-=dt;
+      if(c.fightT<=0&&!c.grabbed) setExpression(c,"dizzy",950); /* post-scuffle stars */
+    }
+    c.blinkT-=dt;
+    if(c.blinkT<-.13) c.blinkT=rand(1.6,4.5);
+    if(c.talkT>0) c.talkT-=dt;
+    if(c.fxCool>0) c.fxCool-=dt;
+    /* action-linked particles, ticked ~7x/s and capped per character:
+       grabbed = sweat flying + exclaims, walking = foot dust + speed
+       lines, fighting = impact stars, waving = hearts/notes, angry =
+       steam, crying = tears, dizzy = orbiting stars, idle = rare
+       Zzz / sparkle. All spawn beside the head or at the feet, never
+       over the face or the name. */
+    c.fxTick-=dt;
+    if(c.fxTick<=0){
+      c.fxTick=.15;
+      if(c.grabbed){
+        const nSweat=(c.grabSpeed||0)>14?3:2;
+        for(let i=0;i<nSweat;i++) spawnParticle(c,"sweat",
+          {dx:rand(-.6,.6),dy:rand(1.88,2.28),vx:rand(-.55,.55),
+           vy:rand(-.05,.25),dur:rand(.55,.95),s:rand(.85,1.3)});
+        if(Math.random()<.3) spawnParticle(c,"exclaim",
+          {dx:(Math.random()<.5?-1:1)*rand(.55,.7),dy:rand(2.05,2.3),
+           vy:.35,dur:.9,s:rand(.95,1.2)});
+        if(Math.random()<.35){ const dir=Math.random()<.5?-1:1;
+          spawnParticle(c,"speed",{dx:dir*rand(.55,.78),dy:rand(.9,1.7),
+            vx:dir*rand(.8,1.3),vy:0,dur:rand(.25,.42),s:rand(.9,1.3),alpha:.85}); }
+      }else if(c.fightT>0){
+        spawnParticle(c,"impact",{dx:rand(-.65,.65),dy:rand(1,1.65),
+          vx:rand(-.35,.35),vy:rand(.1,.4),dur:rand(.35,.65),
+          s:rand(.85,1.35),spin:rand(-3,3)});
+        const dir=Math.random()<.5?-1:1;
+        spawnParticle(c,"speed",{dx:dir*rand(.5,.75),dy:rand(.75,1.5),
+          vx:dir*rand(.8,1.25),vy:0,dur:rand(.25,.42),s:rand(.9,1.3),alpha:.85});
+      }else if(c.waveT>0){
+        if(Math.random()<.75) spawnParticle(c,Math.random()<.55?"heart":"note",
+          {dx:rand(-.62,.62),dy:rand(1.95,2.25),vx:rand(-.15,.15),
+           vy:rand(.35,.55),dur:rand(.9,1.4),s:rand(.85,1.1)});
+      }else if(moving&&!c.hop&&!c.falling){
+        spawnParticle(c,"dust",{dx:-c.faceX*.3+rand(-.16,.16),dy:rand(.02,.1),
+          vx:-c.faceX*rand(.25,.55),vy:rand(.06,.2),dur:rand(.45,.8),
+          s:rand(.7,1.15),alpha:.7,grow:.8});
+        if(Math.random()<.4){ const dir=c.faceX>=0?-1:1;
+          spawnParticle(c,"speed",{dx:dir*rand(.45,.65),dy:rand(.45,1.15),
+            vx:dir*rand(.7,1.1),vy:0,dur:rand(.25,.4),s:rand(.8,1.15),alpha:.75}); }
+      }else if(c.poopT>0){
+        spawnParticle(c,"stink",{dx:rand(-.42,.42),dy:rand(2.05,2.25),
+          vx:rand(-.12,.12),vy:rand(.38,.58),dur:rand(.9,1.35),s:rand(.85,1.2),alpha:.9});
+        if(Math.random()<.4) spawnParticle(c,"splat",
+          {dx:rand(-.3,.3),dy:rand(1.55,1.85),vx:rand(-.15,.15),vy:-.25,
+           dur:rand(.4,.7),s:rand(.55,.85)});
+      }else if(c.expr==="angry"){
+        spawnParticle(c,"steam",{dx:(Math.random()<.5?-1:1)*rand(.42,.58),
+          dy:rand(1.95,2.15),vx:rand(-.12,.12),vy:rand(.4,.65),
+          dur:rand(.7,1.1),s:rand(.9,1.3),alpha:.9,grow:.7});
+      }else if(c.expr==="cry"){
+        spawnParticle(c,"tear",{dx:(Math.random()<.5?-1:1)*rand(.3,.48),
+          dy:rand(1.55,1.8),vx:rand(-.2,.2),vy:rand(-.15,.1),
+          dur:rand(.6,.95),s:rand(.9,1.2)});
+      }else if(c.expr==="shy"){
+        if(Math.random()<.6) spawnParticle(c,"heart",
+          {dx:rand(-.6,.6),dy:rand(1.9,2.2),vy:rand(.3,.5),
+           dur:rand(.9,1.3),s:rand(.75,1)});
+      }else if(c.expr==="dizzy"){
+        const a=elapsed*5.2+c.phase;
+        spawnParticle(c,"star",{dx:Math.cos(a)*.46,dy:2.24+Math.sin(a)*.07,
+          vx:-Math.sin(a)*.5,vy:.05,dur:.55,s:rand(.85,1.1),spin:2.4});
+      }else if(!moving&&Math.random()<.035){
+        spawnParticle(c,Math.random()<.5?"zzz":"sparkle",
+          {dx:rand(.42,.62)*(Math.random()<.5?-1:1),dy:rand(2.02,2.24),
+           vy:rand(.22,.38),dur:rand(1.1,1.6),s:rand(.8,1.05),alpha:.9});
+      }
+    }
+    if(c.bumpCool>0) c.bumpCool-=dt;
+    if(c.hurtT>0){ c.hurtT-=dt;
+      if(c.hurtT<=0&&c.hurtExpr2){ setExpression(c,c.hurtExpr2,1100); c.hurtExpr2=null; } }
+    if(c.poopT>0) c.poopT-=dt;
+    if(c.fx&&c.fx.length){
+      c.fx.forEach(p=>p.t+=dt);
+      c.fx=c.fx.filter(p=>p.t<p.dur);
+    }
+    if(c.exprT>0){ c.exprT-=dt; if(c.exprT<=0) setExpression(c,"normal"); }
+  });
+  separateChars();
+}
+/* characters softly push each other apart instead of fully overlapping */
+function separateChars(){
+  for(let i=0;i<chars.length;i++) for(let j=i+1;j<chars.length;j++){
+    const a=chars[i], b=chars[j];
+    if(a.grabbed||b.grabbed||a.hop||b.hop||a.thrownBy||b.thrownBy
+       ||a.flyingThrow||b.flyingThrow) continue;
+    if(Math.abs(a.pos.y-b.pos.y)>.85) continue;
+    let dx=b.pos.x-a.pos.x, dz=b.pos.z-a.pos.z;
+    let d=Math.hypot(dx,dz);
+    if(d>=.6) continue;
+    if(d<.001){ dx=Math.cos(a.phase); dz=Math.sin(a.phase); d=1; }
+    const push=(.6-d)/2, ux=dx/d, uz=dz/d;
+    const ax=a.pos.x-ux*push, az=a.pos.z-uz*push;
+    const bx=b.pos.x+ux*push, bz=b.pos.z+uz*push;
+    if(!a.remote&&canMoveTo(a,ax,az)){ a.pos.x=ax; a.pos.z=az; }
+    if(!b.remote&&canMoveTo(b,bx,bz)){ b.pos.x=bx; b.pos.z=bz; }
+    /* a real bump (deep overlap while someone is moving) hurts a little */
+    if(d<.34&&(a.moving||b.moving)){
+      [a,b].forEach(c=>{
+        if(!c.remote&&c.bumpCool<=0&&c.fightT<=0&&!c.grabbed){
+          c.bumpCool=2.6; setExpression(c,"pain",750);
+        }
+      });
+    }
+  }
+}
+function showMarker(x,z,y){
+  markerObj.x=x; markerObj.z=z; markerObj.y=y||0; markerObj.alpha=.95;
+  tween(markerObj,{alpha:0},1.1,"power2.out");
+}
+
+/* Grab-drop placement: the one way onto furniture. A character the user
+   grabbed and released over a table / chair / sofa falls onto that top and
+   gains placedOn permission for that surface; released over the floor they
+   land on the floor. A non-grab drop never settles on furniture. */
+function dropChar(c,fromGrab){
+  let sup=supportAt(c.pos.x,c.pos.z);
+  if(!fromGrab&&sup.h>0&&c.placedOn!==sup){
+    const p=nearestFloorSpot(c.pos.x,c.pos.z);
+    c.pos.x=p.x; c.pos.z=p.z; sup=FLOOR_SURFACE;
+  }
+  if(collidesAt(c.pos.x,c.pos.z,sup.h)){
+    outer:
+    for(let r=.12;r<=.72;r+=.12)
+      for(let i=0;i<12;i++){
+        const a=i/12*Math.PI*2;
+        const nx=clamp(c.pos.x+Math.cos(a)*r,-6.28,6.28);
+        const nz=clamp(c.pos.z+Math.sin(a)*r,-6.28,6.28);
+        const ns=supportAt(nx,nz);
+        if(!fromGrab&&ns.h>0&&ns!==c.placedOn) continue;
+        if(!collidesAt(nx,nz,ns.h)){ c.pos.x=nx; c.pos.z=nz; sup=ns; break outer; }
+      }
+  }
+  c.placedOn=sup.h>0?sup:null;
+  c.path=null; c.target=null; c.state="idle";
+  c.dropFromGrab=!!fromGrab;
+  c.dropTargetY=sup.h;
+  c.hop=null;
+  if(c.pos.y<=sup.h+.02){
+    c.pos.y=sup.h; c.falling=false; c.vy=0; c.dropTargetY=null;
+    landChar(c,fromGrab?.8:0);
+    c.dropFromGrab=false;
+  }else{
+    c.falling=true; c.vy=0;
+  }
+}
+/* ================= pointer interaction ================= */
+let selectedChar=null;
+const activePointers=new Map();
+let lastTap={t:0,x:0,y:0};
+function pickChar(e){
+  if(!sceneOK) return null;
+  const r=sceneEl.getBoundingClientRect();
+  const px=e.clientX-r.left, py=e.clientY-r.top;
+  const sorted=chars.slice().sort((a,b)=>(b.pos.x+b.pos.z)-(a.pos.x+a.pos.z));
+  for(const c of sorted){
+    const q=P(c.pos.x,c.pos.y+.95,c.pos.z);
+    const dx=(px-q[0])/(.62*S), dy=(py-q[1])/(1.05*S);
+    if(dx*dx+dy*dy<1) return c;
+  }
+  return null;
+}
+function floorPoint(e,y){
+  if(!sceneOK) return null;
+  const r=sceneEl.getBoundingClientRect();
+  const px=e.clientX-r.left, py=e.clientY-r.top+(y||0)*S;
+  const a=(px-ox)/(0.866*S), b=(py-oy)/(0.5*S);   // a=x-z, b=x+z
+  return {x:(a+b)/2, z:(b-a)/2};
+}
+/* Which furniture surface (if any) is under this screen point? Test each
+   top face at its own height, highest first, so clicking a tabletop,
+   chair seat or sofa is recognised as clicking that piece — the character
+   then walks to the floor beside it instead of climbing on. */
+function pickSurface(e){
+  if(!sceneOK) return null;
+  const sorted=SURFACES.slice().sort((a,b)=>b.h-a.h);
+  for(const sf of sorted){
+    const pt=floorPoint(e,sf.h);
+    if(pt&&insideSurface(sf,pt.x,pt.z)&&supportAt(pt.x,pt.z).h>=sf.h-.001)
+      return {surface:sf,x:pt.x,z:pt.z};
+  }
+  return null;
+}
+function startGrab(c){
+  if(c.isMe) cancelFollow(false); /* grabbing myself ends following */
+  if(c.isMe&&(c.atkT>0||atkChase)) cancelAttack();
+  if(atkChase&&atkChase.target===c) cancelChase();
+  c.grabbed=true; c.grabSpeed=10; c.target=null; c.path=null; c.state="idle";
+  c.falling=false; c.hop=null; c.vy=0;
+  setExpression(c,"surprised",2500);
+  for(let i=0;i<5;i++) spawnParticle(c,"sweat",
+    {dx:rand(-.58,.58),dy:rand(1.9,2.25),vx:rand(-.45,.45),vy:rand(.05,.3),
+     dur:rand(.6,1),s:rand(.9,1.3)});
+  spawnParticle(c,"exclaim",{dx:.62,dy:2.18,vy:.35,dur:1.1,s:1.15});
+  showBubble(c,pick(["哇啊啊——","哇！被抓起來了","放我下來～","飛起來啦！"]),2200,"surprised");
+  SFX.squeak(); toneSqueak();
+  if(ONLINE&&Net&&c.remote) Net.sendGrab(c,"start");
+  const gy=Math.max(1.0,supportAt(c.pos.x,c.pos.z).h+.55);
+  tween(c.pos,{y:gy},.3,"back.out(2)");
+  tween(c,{sx:1.07,sy:1.07},.25);
+}
+sceneEl.addEventListener("pointerdown",e=>{
+  ac(); hidePops();
+  try{ sceneEl.focus({preventScroll:true}); }catch(err){}
+  if(e.button===2) return;
+  if(e.button!==0&&e.button!==1) return;
+  if(e.button===1) e.preventDefault();
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  try{ sceneEl.setPointerCapture(e.pointerId); }catch(err){}
+  if(activePointers.size===2&&sceneDrag&&sceneDrag.mode!=="grab"){
+    /* second finger: switch from tap/pan to pinch zoom + two-finger pan */
+    const pts=[...activePointers.values()];
+    viewManual=true; /* 捏合縮放／雙指平移：之後不強制拉回預設 */
+    pinchState={
+      d0:Math.max(24,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),
+      mx0:(pts[0].x+pts[1].x)/2, my0:(pts[0].y+pts[1].y)/2,
+      z0:zoom, pan0:{x:pan.x,y:pan.y}
+    };
+    sceneDrag=null;
+    sceneEl.classList.add("panning");
+    return;
+  }
+  if(activePointers.size>1) return;
+  let c=e.button===1?null:pickChar(e);
+  if(c&&(c.thrownBy||c.flyingThrow)) c=null; /* being swung / thrown: hands off */
+  const now=performance.now();
+  const isDbl=e.detail===2||
+    (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
+  sceneDrag={mode:"pending",char:c,startX:e.clientX,startY:e.clientY,
+    pan0:{x:pan.x,y:pan.y},id:e.pointerId,button:e.button,dbl:isDbl,
+    refY:c?Math.max(1.0,c.pos.y):1.0,
+    threshold:e.pointerType==="touch"?9:6};
+});
+sceneEl.addEventListener("pointermove",e=>{
+  if(activePointers.has(e.pointerId))
+    activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinchState&&activePointers.size>=2){
+    const pts=[...activePointers.values()];
+    const d=Math.max(24,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y));
+    const mx=(pts[0].x+pts[1].x)/2, my=(pts[0].y+pts[1].y)/2;
+    pan.x=pinchState.pan0.x+(mx-pinchState.mx0);
+    pan.y=pinchState.pan0.y+(my-pinchState.my0);
+    computeView();
+    const r=sceneEl.getBoundingClientRect();
+    setZoomAt(pinchState.z0*d/pinchState.d0,mx-r.left,my-r.top);
+    return;
+  }
+  if(!sceneDrag||e.pointerId!==sceneDrag.id){
+    if(e.pointerType==="mouse"&&e.buttons===0)
+      sceneEl.style.cursor=pickChar(e)?"pointer":"grab";
+    return;
+  }
+  const d=sceneDrag;
+  const dx=e.clientX-d.startX, dy=e.clientY-d.startY;
+  const dist=Math.hypot(dx,dy);
+  if(d.mode==="pending"&&dist>d.threshold){
+    if(d.char&&d.button===0){
+      d.mode="grab";
+      sceneEl.classList.add("grabbing-char");
+      startGrab(d.char);
+    }else{
+      d.mode="pan";
+      viewManual=true; /* 拖曳平移：之後不強制拉回預設 */
+      sceneEl.classList.add("panning");
+      appWin().cancelAnimationFrame(_viewAnim);
+    }
+  }
+  if(d.mode==="grab"&&d.char){
+    if(d.lastX!==undefined){
+      const mdx=e.clientX-d.lastX, mdy=e.clientY-d.lastY, ml=Math.hypot(mdx,mdy);
+      if(ml>2) setFacing(d.char,mdx/ml,mdy/ml);
+      d.char.grabSpeed=(d.char.grabSpeed||0)*.5+ml*.5; /* struggle intensity */
+    }
+    d.lastX=e.clientX; d.lastY=e.clientY;
+    const pt=floorPoint(e,d.refY);
+    if(pt){
+      d.char.pos.x=clamp(pt.x,-6.35,6.35);
+      d.char.pos.z=clamp(pt.z,-6.35,6.35);
+      /* hover above whatever is underneath, so the drop target is clear */
+      const gy=Math.max(1.0,supportAt(d.char.pos.x,d.char.pos.z).h+.55);
+      d.char.pos.y+=(gy-d.char.pos.y)*.35;
+    }
+  }else if(d.mode==="pan"){
+    const scale=dist>0?Math.max(0,dist-d.threshold)/dist:0;
+    pan.x=d.pan0.x+dx*scale;
+    pan.y=d.pan0.y+dy*scale;
+    computeView();
+  }
+});
+function endPointer(e,cancelled){
+  activePointers.delete(e.pointerId);
+  if(pinchState){
+    if(activePointers.size<2){
+      pinchState=null; sceneDrag=null;
+      sceneEl.classList.remove("panning");
+      springPan();
+    }
+    return;
+  }
+  if(!sceneDrag||e.pointerId!==sceneDrag.id) return;
+  const d=sceneDrag; sceneDrag=null;
+  sceneEl.classList.remove("panning","grabbing-char");
+  if(d.mode==="grab"&&d.char){
+    const c=d.char; c.grabbed=false; c.tilt=0;
+    tween(c,{sx:1,sy:1},.25);
+    dropChar(c,true);
+    if(ONLINE&&Net&&c.remote) Net.sendGrab(c,"drop");
+    lastTap={t:0,x:0,y:0};
+    return;
+  }
+  if(d.mode==="pan"){
+    springPan();
+    lastTap={t:0,x:0,y:0};
+    return;
+  }
+  if(cancelled) return;
+  /* a short tap that never crossed the drag threshold */
+  if(d.dbl){
+    lastTap={t:0,x:0,y:0};
+    resetView(); SFX.pop();
+    return;
+  }
+  lastTap={t:performance.now(),x:e.clientX,y:e.clientY};
+  if(d.char){
+    /* left tap on a character does nothing now: the person menu is
+       right-click only (grabbing is still left-press-and-drag) */
+    return;
+  }
+  const hit=pickSurface(e);
+  if(hit){
+    /* clicked furniture: walk to the nearest floor beside it, no climbing */
+    walkBesideSurface(me,hit.surface,hit.x,hit.z);
+    SFX.pop();
+    return;
+  }
+  const pt=floorPoint(e,0);
+  if(pt&&Math.abs(pt.x)<ROOM.x+.25&&Math.abs(pt.z)<ROOM.z+.25){
+    const goal=walkTo(me,pt.x,pt.z);
+    if(goal) showMarker(goal.x,goal.z,0);
+    SFX.pop();
+  }
+}
+sceneEl.addEventListener("pointerup",e=>endPointer(e,false));
+sceneEl.addEventListener("pointercancel",e=>endPointer(e,true));
+/* right-click a character opens the person menu (browser menu suppressed);
+   right-clicking empty floor just closes any open pop */
+sceneEl.addEventListener("contextmenu",e=>{
+  e.preventDefault();
+  const c=pickChar(e);
+  if(c&&!(c.thrownBy||c.flyingThrow)){
+    openPersonPop(c,e.clientX,e.clientY); SFX.pop();
+    wave(c);
+  }else hidePops();
+});
+sceneEl.addEventListener("dblclick",e=>{ e.preventDefault(); resetView(); });
+/* wheel: zoom toward the cursor (chat panel keeps its own native scroll) */
+sceneEl.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const r=sceneEl.getBoundingClientRect();
+  const factor=Math.exp(-e.deltaY*(e.deltaMode===1?.05:.0016));
+  setZoomAt(zoom*factor,e.clientX-r.left,e.clientY-r.top);
+},{passive:false});
+$("#zoomIn").onclick=()=>{setZoomAt(zoom*1.18,viewBase.cx,viewBase.cy);SFX.pop();};
+$("#zoomOut").onclick=()=>{setZoomAt(zoom/1.18,viewBase.cx,viewBase.cy);SFX.pop();};
+
+/* ================= keyboard =================
+   Held keys are tracked as state and consumed every animation frame in
+   stepWorld (continuous velocity), so movement is smooth and independent
+   of the OS key-repeat rate. While typing in an input, arrows keep their
+   normal cursor behaviour. */
+function isTyping(){ const a=appDoc().activeElement;
+  return a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable); }
+const ARROW_KEYS=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
+function meInputVector(){
+  if(!inHall()||isTyping()||excelOpen()) return null;
+  if($(".overlay.show")) return null;
+  let sx=(keysDown.ArrowRight?1:0)-(keysDown.ArrowLeft?1:0);
+  let sy=(keysDown.ArrowDown?1:0)-(keysDown.ArrowUp?1:0);
+  if(!sx&&!sy&&joyVec){ sx=joyVec.x; sy=-joyVec.y; }
+  const m=Math.hypot(sx,sy);
+  if(m<.12) return null;
+  if(m>1){ sx/=m; sy/=m; }          /* diagonal speed normalised */
+  return {x:sx,y:sy};
+}
+onDocument("keydown",e=>{
+  /* 浮動中原分頁是 Google 新分頁偽裝：在那邊打字搜尋／按 Esc
+     都不該觸發大廳的攻擊、移動或 Excel 偽裝（那些只認小視窗
+     文件裡的按鍵）；重新整理快捷鍵是另一支處理器，不受影響 */
+  if(floatWin&&!floatWin.closed
+     &&((e.target&&e.target.ownerDocument)||document)===document)
+    return;
+  /* 偽裝只用 Esc 往返：偽裝中按 Esc 回大廳；大廳按 Esc 進偽裝，
+     但有面板／選單開著時先關面板，下一次 Esc 才切偽裝。
+     長按重複與輸入法組字中的 Esc 不觸發。 */
+  if($("#excel").classList.contains("show")){
+    if(e.key==="Escape"&&!e.repeat){ e.preventDefault(); toggleExcel(false); }
+    return;
+  }
+  if(e.key==="Escape"){
+    if(e.repeat||e.isComposing) return;
+    const panelOpen=!!$(
+        ".pop.show,#onlineWrap.open,#statusWrap.open,#stickerPanel.open,"
+        +"#helpPanel.open,#backpackOverlay.show")
+      ||$$(".overlay.show").some(o=>o.id!=="entryOverlay");
+    if(panelOpen){
+      e.preventDefault();
+      hidePops(); closeOnline(); setStatusOpen(false);
+      setStickerOpen(false); setHelpOpen(false); closeStylePanel(); closeBackpack();
+      $$(".overlay.show").forEach(o=>{ if(o.id!=="entryOverlay") o.classList.remove("show"); });
+    }else if(inHall()){
+      e.preventDefault(); toggleExcel(true);
+    }
+    return; }
+  if(isTyping()||!inHall()) return;
+  if(ARROW_KEYS.includes(e.key)){
+    e.preventDefault();
+    if(!keysDown[e.key]){
+      keysDown[e.key]=true;
+      me.path=null; me.target=null;
+    }
+    return;
+  }
+  const atkKey={KeyZ:"slap",KeyX:"kick",KeyC:"poop",KeyV:"throw"}[e.code]
+    ||({z:"slap",x:"kick",c:"poop",v:"throw"}[(e.key||"").toLowerCase()]);
+  if(atkKey&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing
+     &&!$(".overlay.show")){
+    e.preventDefault(); ac(); tryAttack(atkKey); return;
+  }
+  if(e.key===" "&&appDoc().activeElement===sceneEl){
+    e.preventDefault();
+    if(!e.repeat) jump(me);
+  }
+  else if((e.key==="Backspace"||e.key==="Delete")&&appDoc().activeElement===sceneEl){
+    e.preventDefault(); me.target=null; me.path=null;
+    showBubble(me,"停下來休息一下",1500); }
+});
+onDocument("keyup",e=>{ delete keysDown[e.key]; });
+window.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
+
+/* Tone.js (lazy): richer squeak / chime when available, Web Audio fallback */
+let toneSynth=null;
+async function initTone(){
+  const ok=await loadModule("assets/tone.min.js");
+  if(!ok||!window.Tone) return;
+  try{ await Tone.start();
+    toneSynth=new Tone.Synth({oscillator:{type:"triangle"},
+      envelope:{attack:.01,decay:.18,sustain:0,release:.25}}).toDestination();
+    toneSynth.volume.value=-14;
+    MODULES.tone="lazy-loaded ✓";
+  }catch(e){}
+}
+function toneSqueak(){
+  if(toneSynth&&soundOn){ try{
+    toneSynth.triggerAttackRelease("A5","16n");
+    toneSynth.triggerAttackRelease("E6","16n",Tone.now()+.09);
+  }catch(e){} }
+}
+function toneChime(){
+  if(toneSynth&&soundOn){ try{
+    ["C5","E5","G5","C6"].forEach((n,i)=>toneSynth.triggerAttackRelease(n,"8n",Tone.now()+i*.1));
+  }catch(e){} }
+}
+
+/* nipplejs joystick (lazy, touch / small screens) */
+async function initJoystick(){
+  if(!matchMedia("(pointer:coarse)").matches&&appWin().innerWidth>820) return;
+  const ok=await loadModule("assets/nipplejs.min.js");
+  if(!ok||!window.nipplejs) return;
+  const zone=$("#joystick"); zone.classList.add("on");
+  const joy=nipplejs.create({zone,mode:"static",position:{left:"52px",top:"52px"},
+    color:"orange",size:88});
+  joy.on("move",(evt,data)=>{ if(data&&data.vector) joyVec=data.vector; });
+  joy.on("end",()=>{ joyVec=null; });
+  MODULES.nipplejs="lazy-loaded ✓";
+}

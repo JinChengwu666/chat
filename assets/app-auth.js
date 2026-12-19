@@ -1,0 +1,701 @@
+/* 聊聊基地 — app-auth.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
+"use strict";
+/* ================= 聊聊身分證 + entry =================
+   入口兩個方式：身分證登入 / 申請身分證，所有人都要有身分證。
+   身分證 = 1 個大寫英文（全大廳唯一，只發 26 張）+ 4 個數字（就是密碼）。
+   後端是 Supabase members 表 + security definer RPC（見
+   assets/members-setup.sql）；pin_hash 永遠不離開後端，
+   數字另以 AES-GCM 密文存 pin_cipher（pin-cloud.sql），
+   只有本人登入後經 member-auth 解密取回顯示。
+   資安升級後登入／申請只經 Edge Function「member-auth」
+   驗證並取得 Auth session，聊天與私有頻道只放行已核准
+   會員；函數暫時連不上時提示稍後重試，不退回舊路徑。
+   members 未建表（RPC 404）時入口顯示「身分證系統尚未
+   啟用，請聯絡管理員」，不提供其他進入方式。 */
+const RANDOM_NAMES=[
+  /* 可愛暱稱 */
+  "小葵","阿哲","咪咪","小熊","奶茶","布丁","糰子","麻糬","小雨","晴天",
+  "月亮","星星","雲朵","泡泡","糖糖","果果","柚子","檸檬","草莓","藍莓",
+  "桃子","櫻桃","小鹿","小兔","貓貓","狗狗","企鵝","海豹","水獺","樹懶",
+  "小樹","花花","葉子","雪球","火鍋","壽司","飯糰","珍珠","豆花","仙草",
+  /* 真名感 */
+  "陳小明","林小華","王大同","李美玲","張志豪","劉佳穎","楊子軒","黃雅婷",
+  "周建宏","吳欣怡","徐國強","孫麗娜","胡文傑","朱小芬","高翔宇","何佳琪",
+  "郭子豪","羅美娟","梁志偉","宋雅文","鄭天宇","謝欣妍","韓小龍","唐美玉",
+  "馮建國","于小雪","董志強","蕭雅雯","程子墨","曹美玲","袁天翔","鄧小琪",
+];
+/* 隨機中文名：避開大廳正在用的名字與目前欄位的值 */
+function randomName(avoid){
+  const used=new Set(chars.map(c=>c.name));
+  if(avoid) used.add(avoid);
+  const pool=RANDOM_NAMES.filter(n=>!used.has(n));
+  return pick(pool.length?pool:RANDOM_NAMES);
+}
+/* ---- Supabase RPC（PostgREST）---- */
+async function rpc(fn,args,useAuth){
+  if(!ONLINE){ const e=new Error("offline"); e.code="OFFLINE"; throw e; }
+  const headers={apikey:CONFIG.supabase.anonKey,
+    "Content-Type":"application/json"};
+  if(useAuth){
+    /* 用通行證呼叫（例如 update_my_member）：身分由後端
+       從 JWT 的 auth.uid() 判斷，不送 4 個數字 */
+    let token=authSession&&authSession.access_token;
+    if(sbClient){
+      try{ const {data}=await sbClient.auth.getSession();
+        if(data&&data.session) token=data.session.access_token; }catch(e){}
+    }
+    if(token) headers.Authorization="Bearer "+token;
+  }
+  const res=await fetch(CONFIG.supabase.url+"/rest/v1/rpc/"+fn,{
+    method:"POST",headers,
+    body:JSON.stringify(args||{})});
+  let data=null;
+  try{ data=await res.json(); }catch(_){ /* 非 JSON 回應 */ }
+  if(!res.ok){
+    const e=new Error((data&&data.message)||("HTTP "+res.status));
+    e.status=res.status; e.code=data&&data.code;
+    throw e;
+  }
+  return data;
+}
+/* ---- Edge Function member-auth（資安升級）----
+   回傳函數的 JSON（ok true/false 都是正常回應，憑證
+   錯誤與鎖定計數都由函數判定）；連不上／逾時／伺服器
+   錯誤時 throw，呼叫端提示稍後重試，不退回舊路徑。 */
+async function memberAuth(payload,useAuth){
+  if(!ONLINE){ const e=new Error("offline"); e.code="OFFLINE"; throw e; }
+  const headers={apikey:CONFIG.supabase.anonKey,
+    "Content-Type":"application/json"};
+  if(useAuth){
+    /* my_pin 用：帶通行證，函數自己驗證、只認 auth.uid
+       綁定的那一張身分證，拿不到別人的數字 */
+    let token=(authSession&&authSession.access_token)||null;
+    if(sbClient){
+      try{ const {data}=await sbClient.auth.getSession();
+        if(data&&data.session) token=data.session.access_token; }catch(e){}
+    }
+    if(token) headers.Authorization="Bearer "+token;
+  }
+  const ctrl=("AbortController" in window)?new AbortController():null;
+  const timer=ctrl?setTimeout(()=>ctrl.abort(),20000):null;
+  let res;
+  try{
+    res=await fetch(CONFIG.supabase.url+"/functions/v1/member-auth",{
+      method:"POST",headers,
+      body:JSON.stringify(payload),
+      signal:ctrl?ctrl.signal:undefined});
+  }finally{ if(timer) clearTimeout(timer); }
+  let data=null;
+  try{ data=await res.json(); }catch(_){ /* 非 JSON 回應 */ }
+  if(data&&typeof data.ok==="boolean"&&res.status<500) return data;
+  const e=new Error("member-auth unavailable (HTTP "+res.status+")");
+  e.status=res.status; e.code="FN_UNAVAILABLE";
+  throw e;
+}
+/* ---- 4 個數字從雲端取回（本人限定，跨裝置）----
+   數字加密存在 members.pin_cipher（登入／申請成功時
+   member-auth 以伺服器金鑰 AES-GCM 加密存入）；自動
+   登入／換裝置時本機沒有數字，經 member-auth 的 my_pin
+   解密取回，只放記憶體供個人資料卡整組顯示，不存本機、
+   不廣播。雲端還沒存過（還沒手動登入過）或後端還沒
+   更新（pin-cloud.sql／新版函數未部署）時保持圓點，
+   下次手動打身分證登入成功就會補上，不跳錯誤打擾。 */
+let myPinFetch=null;
+async function fetchMyPinFromCloud(){
+  if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth
+     ||validPin(myIdentity.pin)) return;
+  if(myPinFetch) return myPinFetch;
+  const letter=myIdentity.letter;
+  myPinFetch=(async()=>{
+    try{
+      const r=await memberAuth({action:"my_pin"},true);
+      const pin=(r&&r.ok)?validPin(r.pin):null;
+      /* 取回期間已登出／換人就不要套上去 */
+      if(pin&&myIdentity.kind==="member"
+         &&myIdentity.letter===letter){
+        myIdentity.pin=pin;
+        if($("#profileOverlay").classList.contains("show"))
+          renderProfile();
+      }
+    }catch(e){ /* 保持圓點，開個人資料時會再試 */ }
+    finally{ myPinFetch=null; }
+  })();
+  return myPinFetch;
+}
+/* members 表 / RPC 還沒建立（尚未貼 members-setup.sql） */
+function rpcNotEnabled(e){
+  return !!e&&(e.status===404||e.code==="PGRST202"
+    ||/could not find the function/i.test(e.message||""));
+}
+let memberSystemReady=null; /* null=未確認 true=可用 false=尚未啟用 */
+let autoLoginPending=false; /* 存下的登入背景驗證進行中 */
+function entryNote(msg){
+  const el=$("#entryNote"); if(!el) return;
+  if(msg){ el.textContent=msg; el.classList.add("show"); }
+  else el.classList.remove("show");
+}
+function entryFail(msg){
+  const err=$("#entryErr");
+  err.textContent=msg; err.classList.add("show");
+  const card=$("#entryCard");
+  card.classList.remove("shake"); void card.offsetWidth;
+  card.classList.add("shake"); SFX.err();
+}
+function entryClearErr(){ $("#entryErr").classList.remove("show"); }
+const NOT_ENABLED_MSG="身分證系統尚未啟用，請聯絡管理員處理，暫時無法進入大廳。";
+async function checkMemberSystem(){
+  if(memberSystemReady===true) return true;
+  if(!ONLINE){ memberSystemReady=false; entryNote(NOT_ENABLED_MSG);
+    return false; }
+  try{
+    await rpc("available_letters",{});
+    memberSystemReady=true;
+    /* 只清掉「尚未啟用」提示，不要蓋掉登出／被踢／驗證失敗
+       之類剛寫好的入口提示 */
+    const noteEl=$("#entryNote");
+    if(noteEl&&noteEl.textContent===NOT_ENABLED_MSG) entryNote("");
+    return true;
+  }catch(e){
+    if(rpcNotEnabled(e)){ memberSystemReady=false;
+      entryNote(NOT_ENABLED_MSG); }
+    /* 網路錯誤先不下結論，操作時再提示 */
+    return false;
+  }
+}
+/* ---- 身分證資料同步（造型/暱稱/狀態綁身分證）---- */
+let syncTimer=null, syncWarned=false;
+function syncMemberProfile(){
+  /* 背景驗證期間改的暱稱／造型／狀態先記著，驗證成功後
+     再同步，不要被後端舊資料蓋掉 */
+  if(provisionalHall){ provisionalDirty=true; return; }
+  /* 只靠通行證同步：身分由後端從 JWT 判斷，不送 4 個數字 */
+  if(myIdentity.kind!=="member"||!myIdentity.auth) return;
+  updateSavedProfile(); /* 本機快照跟著更新 */
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(async ()=>{
+    if(myIdentity.kind!=="member"||!myIdentity.auth) return;
+    try{
+      const r=await rpc("update_my_member",{
+        p_nickname:me.name,p_avatar:avatarPayload(),p_status:myStatus},true);
+      if(r&&r.ok) syncWarned=false;
+      else throw new Error((r&&r.error)||"sync failed");
+    }catch(e){
+      if(!syncWarned){ syncWarned=true;
+        connToast("身分證資料同步失敗，造型可能沒存回去","warn",5200); }
+    }
+  },700);
+}
+/* 登入成功：把身分證裡的暱稱/造型/狀態套回來 */
+function cleanLookGlobal(l){ return normalizeLook(l); }
+function applyMemberProfile(data){
+  if(data.avatar&&Object.keys(data.avatar).length){
+    myLook=cleanLookGlobal(data.avatar); me.look=myLook;
+    rebuildLook(me);
+  }
+  myStatus=normStatus(data.status||"online"); me.status=myStatus;
+  refreshStatusBtn();
+  /* 背包金幣／物品跟著會員資料回來（後端專用欄位
+     members.coins / members.items；avatar.coins/items
+     只剩舊快照相容，後端已不再接受前端寫入） */
+  const av=data.avatar||{};
+  setBackpackData(data.coins!=null?data.coins:av.coins,
+    data.items!=null?data.items:av.items);
+}
+/* ---- 入口畫面狀態 ---- */
+let regAvailable=[], regLetter=null, pendingIdentity=null;
+function showEntryTab(tab){
+  $$(".entry-tab").forEach(b=>{
+    const on=b.dataset.tab===tab;
+    b.classList.toggle("sel",on);
+    b.setAttribute("aria-selected",on?"true":"false");
+  });
+  $("#loginPanel").classList.toggle("show",tab==="login");
+  $("#registerPanel").classList.toggle("show",tab==="register");
+  entryClearErr();
+}
+function refreshEntry(){
+  pendingIdentity=null; regLetter=null; regAvailable=[];
+  $("#idCardView").classList.remove("show");
+  $("#entryMain").style.display="";
+  $("#regStep1").style.display="";
+  $("#regStep2").style.display="none";
+  $("#idInput").value=""; $("#regPinInput").value="";
+  $("#regPassInput").value="";
+  /* 申請暱稱欄預填隨機中文名（避開大廳正在用的名字） */
+  $("#regNickInput").value=randomName();
+  entryClearErr();
+  if(memberSystemReady===false) entryNote(NOT_ENABLED_MSG);
+  showEntryTab("login");
+  checkMemberSystem();
+}
+function enterLobby(name,opts){
+  const quiet=!!(opts&&opts.quiet);
+  const identity=(opts&&opts.identity)||{};
+  /* 沒有身分證與有效通行證就進不了大廳（用戶資料一律
+     存資料庫）；自動登入以通行證為準，4 個數字登入後
+     從雲端解密取回、只供個人資料卡顯示 */
+  if(identity.kind!=="member"||!/^[A-Z]$/.test(identity.letter||"")
+     ||!identity.auth||(ONLINE&&!authSession)){
+    provisionalHall=false;
+    $("#entryOverlay").classList.add("show");
+    endHallBoot();
+    entryFail("登入通行證建立失敗，請重新登入；一直失敗請聯絡管理員");
+    return;
+  }
+  myIdentity={kind:"member",letter:identity.letter,
+    pin:validPin(identity.pin),
+    uid:(authSession&&authSession.user&&authSession.user.id)||null,
+    loginAt:identity.loginAt||0,auth:!!identity.auth};
+  me.uid=myIdentity.uid;
+  me.name=name; myName=name;
+  entered=true;
+  provisionalHall=false; /* 背景驗證完成，大廳本來就在畫面上 */
+  $("#entryOverlay").classList.remove("show");
+  renderOnline(); refreshLabels();
+  if(!quiet) ac();
+  setTimeout(()=>{ initTone(); initJoystick(); },2800);
+  BackendAdapter.connect();
+  wave(me);
+  if(!quiet){ confettiBurst(55); SFX.wave(); toneChime(); }
+  showBubble(me,"我來啦 👋",2600);
+  if(ONLINE){
+    /* welcome + history arrive from the messages table (Net) */
+    if(!quiet&&messages.length)
+      addMsg("sys","","✨ "+name+" 回到大廳了",true);
+  }else if(!messages.length){
+    addMsg("sys","","🏠 歡迎來到大廳客廳，點地板可以走動，人物可以抓起來玩",true);
+    setTimeout(()=>addMsg("npc1","小葵","歡迎歡迎！沙發還有位置，快來坐 🛋️"),700);
+    setTimeout(()=>addMsg("npc3","咪咪","嗨～我是咪咪，造型在上方可以換喔"),1700);
+  } else if(!quiet) {
+    addMsg("sys","","✨ "+name+" 回到大廳了",true);
+    setTimeout(()=>{ const c=pick(chars.filter(x=>!x.isMe));
+      addMsg(c.id,c.name,pick(["回來啦！想你了","歡迎回來～","剛好在聊你呢哈哈"])); },900);
+  }
+  if(!quiet) setTimeout(()=>sceneEl.focus(),350);
+}
+async function sha256Hex(text){
+  const buf=await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)]
+    .map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function passphraseOk(pass){
+  let hash="";
+  try{ hash=await sha256Hex(pass); }catch(_){ /* 非安全環境無 crypto.subtle */ }
+  return !!hash&&hash===CONFIG.passphraseHash;
+}
+function setBusy(btn,busy,label){
+  if(!btn) return;
+  btn.disabled=busy;
+  if(label) btn.dataset.label=btn.innerHTML;
+  if(busy&&label) btn.textContent=label;
+  if(!busy&&btn.dataset.label){ btn.innerHTML=btn.dataset.label;
+    refreshIcons(); }
+}
+/* ---- 頁籤切換 ---- */
+$$(".entry-tab").forEach(b=>b.onclick=()=>{
+  showEntryTab(b.dataset.tab); SFX.pop();
+  const focusId={login:"#idInput",register:"#regPassInput"}[b.dataset.tab];
+  const el=$(focusId); if(el) setTimeout(()=>el.focus(),60);
+});
+/* ---- 骰子隨機暱稱 ---- */
+function wireDice(btnId,inputId){
+  const btn=$(btnId), inp=$(inputId);
+  if(!btn||!inp) return;
+  btn.onclick=()=>{ inp.value=randomName(inp.value.trim());
+    SFX.pop(); inp.focus(); };
+}
+wireDice("#regNickDice","#regNickInput");
+$("#loginPanel").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(autoLoginPending) return; /* 自動登入中，先不要手動送出 */
+  const raw=$("#idInput").value.replace(/[\s-]/g,"").toUpperCase();
+  const m=/^([A-Z])([0-9]{4})$/.exec(raw);
+  if(!m) return entryFail("身分證格式是 1 個英文＋4 個數字，例如 K4821");
+  const btn=$("#loginBtn"); setBusy(btn,true,"登入中…");
+  try{
+    /* 只走 member-auth 函數：驗證身分證並取得通行證。
+       函數暫時連不上就提示重試，不退回舊路徑。 */
+    let r=null;
+    try{ r=await memberAuth({action:"login",letter:m[1],pin:m[2]}); }
+    catch(_){ return entryFail(
+      "登入服務暫時連不上，請稍後再按一次登入；一直連不上請聯絡管理員"); }
+    if(r&&r.ok){
+      const authed=await applyAuthSession(r.session);
+      if(!authed) return entryFail(
+        "登入通行證建立失敗，請稍後再試；一直失敗請聯絡管理員");
+    }
+    if(!r||!r.ok){
+      if(r&&r.error==="locked")
+        return entryFail("這張身分證暫時鎖定了，請約 "
+          +(r.retry_minutes||10)+" 分鐘後再試");
+      if(r&&r.error==="bad_pin")
+        return entryFail("身分證或數字不正確"
+          +(r.remaining!=null?"（再錯 "+r.remaining+" 次會暫時鎖定）":""));
+      return entryFail("身分證或數字不正確，再確認看看");
+    }
+    memberSystemReady=true; entryNote(""); entryClearErr();
+    applyMemberProfile(r);
+    const nick=String(r.nickname||"大廳成員").slice(0,12);
+    const loginAt=(r.server_time||0)*1000||Date.now();
+    /* 存登入狀態：勾記住我存 localStorage（下次開啟自動
+       登入），沒勾存 sessionStorage（同分頁重新整理直接回
+       大廳，關閉分頁／瀏覽器就清除） */
+    saveSavedLogin({letter:m[1],nickname:nick,
+      avatar:avatarPayload(),coins:myCoins,items:myItems,
+      status:myStatus,loginAt},
+      $("#rememberMe").checked);
+    enterLobby(nick,{identity:{
+      kind:"member",letter:m[1],pin:m[2],auth:true,loginAt}});
+  }catch(err){
+    entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
+  }finally{ setBusy(btn,false); }
+});
+/* ---- 申請身分證 ---- */
+function drawRegLetter(except){
+  const pool=regAvailable.filter(l=>l!==except);
+  regLetter=pool.length?pick(pool):(regAvailable[0]||null);
+  $("#regLetter").textContent=regLetter||"—";
+  $("#regLetterTxt").textContent=regLetter||"—";
+  $("#regRemain").textContent=regAvailable.length
+    ? "還剩 "+regAvailable.length+" 個英文可申請，申請完成才鎖定"
+    : "26 張身分證已經全部發完了";
+  $("#regRedraw").disabled=regAvailable.length<2;
+  $("#regBtn").disabled=!regLetter;
+}
+async function loadRegLetters(){
+  const r=await rpc("available_letters",{});
+  regAvailable=(r&&Array.isArray(r.letters))
+    ? r.letters.filter(l=>/^[A-Z]$/.test(l)) : [];
+  memberSystemReady=true; entryNote("");
+  drawRegLetter(null);
+}
+function randomPin(except){
+  let p;
+  do{ p=String(Math.floor(Math.random()*10000)).padStart(4,"0"); }
+  while(p===except);
+  return p;
+}
+$("#regRedraw").onclick=()=>{ drawRegLetter(regLetter); SFX.pop(); };
+$("#regPinRedraw").onclick=()=>{
+  $("#regPinInput").value=randomPin($("#regPinInput").value.trim());
+  SFX.pop();
+};
+$("#registerPanel").addEventListener("submit",async e=>{
+  e.preventDefault();
+  /* 第一步：通關密語驗證，通過才抽英文 */
+  if($("#regStep2").style.display==="none"){
+    if(!await passphraseOk($("#regPassInput").value))
+      return entryFail("通關密語不正確，再想想看");
+    const btn=$("#regStep1Btn"); setBusy(btn,true,"隨機跑一組中…");
+    try{
+      await loadRegLetters();
+      /* 英文與數字都先隨機跑一組，申請者可換、可改數字 */
+      $("#regPinInput").value=randomPin(null);
+      entryClearErr();
+      $("#regStep1").style.display="none";
+      $("#regStep2").style.display="";
+      if(!regAvailable.length)
+        entryFail("26 張身分證已經全部發完了，請聯絡管理員");
+      else setTimeout(()=>$("#regPinInput").focus(),60);
+    }catch(err){
+      if(rpcNotEnabled(err)){ memberSystemReady=false;
+        entryNote(NOT_ENABLED_MSG); entryFail(NOT_ENABLED_MSG); }
+      else entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
+    }finally{ setBusy(btn,false); }
+    return;
+  }
+  /* 第二步：隨機英文＋數字（可換、可改）＋暱稱，送出申請才鎖定英文 */
+  const pin=$("#regPinInput").value.trim();
+  const nick=$("#regNickInput").value.trim().slice(0,12);
+  if(!regLetter) return entryFail("26 張身分證已經全部發完了，請聯絡管理員");
+  if(!/^[0-9]{4}$/.test(pin))
+    return entryFail("請輸入 4 個數字（這就是你的密碼）");
+  if(!nick) return entryFail("請先取一個暱稱喔");
+  const btn=$("#regBtn"); setBusy(btn,true,"申請中…");
+  try{
+    /* 只走 member-auth 函數：通關密語在後端再驗一次、
+       建立身分證並取得通行證；函數暫時連不上就提示重試，
+       不退回舊路徑。 */
+    let r=null;
+    try{ r=await memberAuth({action:"register",letter:regLetter,
+      pin,nickname:nick,passphrase:$("#regPassInput").value}); }
+    catch(_){ return entryFail(
+      "申請服務暫時連不上，請稍後再按一次申請；一直連不上請聯絡管理員"); }
+    if(r&&r.ok){
+      const authed=await applyAuthSession(r.session);
+      if(!authed) return entryFail(
+        "身分證已申請完成，但通行證建立失敗，請改用身分證登入");
+    }
+    if(!r||!r.ok){
+      if(r&&r.error==="register_locked")
+        return entryFail("通關密語猜錯太多次，申請暫時鎖定了，請約 "
+          +(r.retry_minutes||10)+" 分鐘後再試");
+      if(r&&r.error==="auth_setup_failed"){
+        showEntryTab("login");
+        $("#idInput").value=regLetter+pin;
+        return entryFail("身分證已申請完成，請直接用這張身分證登入");
+      }
+      if(r&&r.error==="bad_passphrase"){
+        $("#regStep2").style.display="none";
+        $("#regStep1").style.display="";
+        return entryFail("通關密語不正確，再想想看");
+      }
+      if(r&&r.error==="taken"){
+        /* 英文剛被別人拿走：自動重抽一個，數字與暱稱保留 */
+        const taken=regLetter;
+        try{ await loadRegLetters(); }catch(_){
+          regAvailable=regAvailable.filter(l=>l!==taken);
+          drawRegLetter(null); }
+        return entryFail("英文 "+taken+" 剛被拿走了，已幫你換成 "
+          +(regLetter||"—")+"，確認後再按一次申請");
+      }
+      return entryFail("申請沒有成功，請確認數字與暱稱再試一次");
+    }
+    entryClearErr();
+    pendingIdentity={kind:"member",letter:regLetter,pin,auth:true,
+      loginAt:(r.server_time||0)*1000||Date.now(),nickname:nick};
+    $("#idCardNo").textContent=regLetter+pin;
+    $("#idCardNick").textContent=nick;
+    $("#entryMain").style.display="none";
+    $("#idCardView").classList.add("show");
+    confettiBurst(45); SFX.wave();
+  }catch(err){
+    if(rpcNotEnabled(err)){ memberSystemReady=false;
+      entryNote(NOT_ENABLED_MSG); entryFail(NOT_ENABLED_MSG); }
+    else entryFail("連不上身分證系統，請稍後再試；一直連不上請聯絡管理員");
+  }finally{ setBusy(btn,false); }
+});
+$("#idCardOk").onclick=()=>{
+  if(!pendingIdentity) return;
+  const p=pendingIdentity; pendingIdentity=null;
+  /* 申請完成預設記住我（可取消勾選）；沒勾只存同分頁，
+     關閉分頁／瀏覽器後下次開啟要重新登入 */
+  if(p.auth)
+    saveSavedLogin({letter:p.letter,nickname:p.nickname,
+      avatar:avatarPayload(),coins:myCoins,items:myItems,
+      status:myStatus,loginAt:p.loginAt},
+      $("#rememberReg").checked);
+  else clearSavedLogin();
+  enterLobby(p.nickname,{identity:p});
+  syncMemberProfile(); /* 目前造型/狀態立刻綁上新身分證 */
+};
+/* ---- 個人資料改暱稱：名字旁鉛筆就地編輯，儲存後大廳立刻
+   更新，身分證登入者同步存回資料庫 ---- */
+function startProfNickEdit(){
+  const inp=$("#profNickInput"); if(!inp) return;
+  inp.value=me.name||""; delete inp.dataset.dirty;
+  $("#profNickBtn").hidden=true; $("#profNickEditor").hidden=false;
+  $("#profNickHint").textContent=PROF_NICK_EDIT_HINT;
+  updateProfNickSave(); SFX.pop();
+  inp.focus(); inp.select();
+}
+function endProfNickEdit(hint,refocus){
+  const inp=$("#profNickInput");
+  if(inp){ inp.value=me.name||""; delete inp.dataset.dirty; }
+  $("#profNickEditor").hidden=true; $("#profNickBtn").hidden=false;
+  $("#profNickHint").textContent=hint||PROF_NICK_HINT;
+  updateProfNickSave();
+  if(refocus) $("#profNickBtn").focus();
+}
+function commitProfileNick(){
+  const inp=$("#profNickInput"); if(!inp) return;
+  const name=inp.value.trim().slice(0,12);
+  if(!name){
+    $("#profNickHint").textContent="暱稱不能空白，輸入新暱稱或按 Esc 取消";
+    inp.focus(); return;
+  }
+  if(name===me.name){ endProfNickEdit(PROF_NICK_HINT,true); return; }
+  me.name=name; myName=name;
+  renderOnline(); refreshLabels(); updatePreviewSummary(); renderProfile();
+  if(ONLINE&&Net) Net.trackPresence();
+  syncMemberProfile();
+  endProfNickEdit("已儲存 ✓ 新暱稱已在大廳顯示，並會存回你的身分證（資料庫）",true);
+  SFX.pop(); showBubble(me,"我是"+name+" 👋",1600);
+}
+(function(){
+  const inp=$("#profNickInput"), dice=$("#profNickDice"),
+    save=$("#profNickSave"), cancel=$("#profNickCancel"),
+    editBtn=$("#profNickBtn");
+  if(!inp) return;
+  if(editBtn) editBtn.onclick=startProfNickEdit;
+  inp.addEventListener("input",()=>{
+    inp.dataset.dirty="1";
+    $("#profNickHint").textContent=PROF_NICK_EDIT_HINT;
+    updateProfNickSave();
+  });
+  inp.addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&!e.isComposing){
+      e.preventDefault(); e.stopPropagation(); commitProfileNick();
+    }else if(e.key==="Escape"){
+      /* 只取消編輯，不要連個人資料卡一起關掉 */
+      e.preventDefault(); e.stopPropagation();
+      endProfNickEdit(PROF_NICK_HINT,true); SFX.pop();
+    }
+  });
+  if(save) save.onclick=commitProfileNick;
+  if(cancel) cancel.onclick=()=>{ endProfNickEdit(PROF_NICK_HINT,true); SFX.pop(); };
+  if(dice) dice.onclick=()=>{
+    inp.value=randomName(inp.value.trim());
+    inp.dataset.dirty="1";
+    $("#profNickHint").textContent=PROF_NICK_EDIT_HINT;
+    updateProfNickSave(); SFX.pop(); inp.focus(); inp.select(); };
+})();
+
+/* ---- 重新整理直達大廳：快照先畫，通行證背景驗證 ----
+   有存下的登入狀態（記住我 localStorage／同分頁
+   sessionStorage）時，首繪就是大廳：先用快照的暱稱／
+   造型／狀態畫自己與場景，聊天／在線等連線完成後補上，
+   中間不出現登入口或載入頁。背景用存下的通行證還原
+   session（過期會用 refresh token 續期），再向後端確認
+   這張身分證仍核准；成功就留在大廳連線，失效／過期才
+   清掉並回登入口提示，連不上網路則保留存下的登入、
+   回入口手動登入，不卡住。 */
+function showProvisionalHall(saved){
+  provisionalHall=true; provisionalDirty=false;
+  savedLoginStore=saved.store;
+  myIdentity={kind:"member",letter:saved.letter,
+    pin:null,uid:null, /* 數字驗證成功後從雲端取回 */
+    loginAt:saved.loginAt||0,auth:false};
+  applyMemberProfile({avatar:saved.avatar,status:saved.status,
+    coins:saved.coins,items:saved.items}); /* 快照顯示，驗證後以後端為準 */
+  const nick=String(saved.nickname||"大廳成員").slice(0,12)||"大廳成員";
+  me.name=nick; myName=nick;
+  $("#entryOverlay").classList.remove("show");
+  renderOnline(); refreshLabels();
+}
+/* 背景驗證失敗／逾時：這時才回登入口並提示 */
+function returnToEntry(msg){
+  provisionalHall=false; provisionalDirty=false;
+  closeStylePanel(); closeBackpack();
+  $$(".overlay.show").forEach(o=>{
+    if(o.id!=="entryOverlay") o.classList.remove("show"); });
+  hidePops(); setStatusOpen(false); setStickerOpen(false);
+  setHelpOpen(false); closeOnline();
+  cancelFollow(false); me.path=null; me.target=null; me.state="idle";
+  myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
+  me.uid=null;
+  myName=""; me.name="我";
+  myLook={...DEFAULT_LOOK}; me.look=myLook; rebuildLook(me);
+  myStatus="online"; me.status=myStatus; refreshStatusBtn();
+  backpackPage=0; setBackpackData(0,[]);
+  renderOnline(); refreshLabels();
+  refreshEntry();
+  $("#entryOverlay").classList.add("show");
+  endHallBoot();
+  if(msg) entryNote(msg);
+}
+async function trySavedLogin(saved){
+  if(!saved||!ONLINE||entered){ endHallBoot(); return; }
+  autoLoginPending=true;
+  const gen=savedLoginGen;
+  let cancelled=false, timedOut=false;
+  const stale=()=>cancelled||gen!==savedLoginGen;
+  /* 逾時就回登入口讓人手動登入，不要卡在大廳等一個
+     沒回應的請求（登出取消時 gen 已變，不再動畫面） */
+  const timer=setTimeout(()=>{
+    cancelled=true; timedOut=true;
+    if(!entered&&gen===savedLoginGen){
+      autoLoginPending=false;
+      returnToEntry("自動登入逾時，請手動登入。");
+    }
+  },12000);
+  const fail=(msg,clear)=>{
+    if(entered||gen!==savedLoginGen) return;
+    if(clear) clearSavedLogin();
+    returnToEntry(msg);
+  };
+  try{
+    const client=await getSbClient();
+    if(stale()) return; /* 逾時已回入口／已登出，不再動畫面 */
+    if(!client) return fail("自動登入失敗，請手動登入。",false);
+    const {data,error}=await client.auth.setSession({
+      access_token:saved.access_token||"",
+      refresh_token:saved.refresh_token});
+    if(stale()) return;
+    if(error||!data||!data.session){
+      const bad=error&&(error.status===400||error.status===401
+        ||error.status===403
+        ||/refresh|invalid|expired|not.?found/i
+          .test((error.code||"")+" "+(error.message||"")));
+      return fail(bad?"存下的登入已失效，請重新登入。"
+        :"自動登入連不上，請手動登入。",!!bad);
+    }
+    authSession=data.session;
+    try{ client.realtime.setAuth(authSession.access_token); }catch(e){}
+    updateSavedSession(authSession);
+    const user=data.session.user||data.user||{};
+    const metaLetter=(user.app_metadata||{}).lobby_letter;
+    const mailLetter=/^member-([a-z])@example\.com$/i
+      .exec(user.email||"");
+    const letter=(metaLetter||(mailLetter&&mailLetter[1])||"")
+      .toUpperCase();
+    if(letter!==saved.letter)
+      return fail("存下的登入已失效，請重新登入。",true);
+    /* 資料優先向後端拿最新（get_my_member，見
+       security-upgrade.sql）；後端還沒建這個函數時，
+       先驗證核准狀態，再用本機快照進大廳 */
+    let profile=null;
+    try{
+      const r=await rpc("get_my_member",{},true);
+      if(r&&r.ok) profile=r;
+      else return fail("存下的登入已失效，請重新登入。",true);
+    }catch(e){
+      if(!rpcNotEnabled(e))
+        return fail("自動登入連不上，請手動登入。",false);
+      try{
+        const mine=await rpc("my_member_letter",{},true);
+        if(mine!==saved.letter)
+          return fail("存下的登入已失效，請重新登入。",true);
+      }catch(e2){
+        if(!rpcNotEnabled(e2))
+          return fail("自動登入連不上，請手動登入。",false);
+      }
+      profile={nickname:saved.nickname,avatar:saved.avatar,
+        status:saved.status,coins:saved.coins,items:saved.items};
+    }
+    if(stale()||entered) return;
+    memberSystemReady=true; entryNote(""); entryClearErr();
+    /* 背景驗證期間改過暱稱／造型／狀態就保留改的，
+       沒改才套後端最新資料；畫面一直都是大廳，不跳轉 */
+    const dirty=provisionalDirty;
+    if(!dirty){
+      applyMemberProfile(profile);
+      /* 造型面板正開著就跟著後端資料重畫選項 */
+      if($("#styleOverlay").classList.contains("show")) buildStylePanel();
+    }else{
+      /* 暱稱／造型／狀態保留期間改的，但金幣／物品是
+         後端權威資料，快照顯示值一律換成後端回傳 */
+      const av=profile.avatar||{};
+      setBackpackData(profile.coins!=null?profile.coins:av.coins,
+        profile.items!=null?profile.items:av.items);
+    }
+    const nick=dirty?me.name
+      :String(profile.nickname||saved.nickname||"大廳成員").slice(0,12);
+    enterLobby(nick,{quiet:true,identity:{kind:"member",
+      letter:saved.letter,pin:null,auth:true,
+      loginAt:saved.loginAt||Date.now()}});
+    fetchMyPinFromCloud(); /* 個人資料卡整組顯示，跨裝置 */
+    provisionalDirty=false;
+    if(entered){
+      /* 個人資料卡正開著就跟著最新暱稱刷新（未儲存的編輯不蓋掉） */
+      if($("#profileOverlay").classList.contains("show")) renderProfile();
+      updateSavedProfile(); /* 快照同步成最新資料 */
+      if(dirty) syncMemberProfile(); /* 期間改的存回身分證 */
+    }
+  }catch(e){
+    if(!stale()) fail("自動登入連不上，請手動登入。",false);
+  }finally{
+    clearTimeout(timer);
+    /* 成功：大廳本來就在畫面上，拿掉 hall-boot 不會閃
+       登入口；失敗：returnToEntry 已露出登入口並寫好提示。
+       逾時已先回入口並開放手動登入，這裡不再動 pending，
+       免得干擾使用者正在進行的手動登入；登出取消（gen
+       已變）則完全不碰畫面與狀態。 */
+    if(gen===savedLoginGen){
+      endHallBoot();
+      if(!timedOut) autoLoginPending=false;
+    }
+  }
+}
+

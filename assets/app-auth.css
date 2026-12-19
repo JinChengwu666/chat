@@ -1,0 +1,112 @@
+/* 聊聊基地 — app-auth.css（由 index.html 拆出，載入順序見 index.html，勿調換） */
+/* ---------- 聊聊身分證：入口兩頁籤 / 申請 / 身分證卡 ---------- */
+#entryCard{width:min(430px,94vw)}
+/* 重新整理直接回大廳：<head> 的小程式在首繪前確認有存下
+   的登入狀態就掛上 html.hall-boot，這段期間藏起登入口、
+   首繪就是大廳本身，沒有載入遮罩之類的中間頁；背景
+   驗證結束（成功留在大廳／失敗回入口）由 endHallBoot()
+   拿掉 class。沒有存下的登入時 class 不存在，登入口
+   照常直接顯示。 */
+html.hall-boot #entryOverlay{display:none!important}
+.entry-tabs{display:flex;gap:3px;padding:4px;border-radius:999px;margin-bottom:18px;
+  background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.8)}
+.entry-tab{flex:1;min-height:42px;border-radius:999px;font-weight:900;font-size:14px;
+  color:var(--ink2);transition:background .15s,color .15s,transform .12s;white-space:nowrap}
+.entry-tab:hover{color:var(--ink)}
+.entry-tab:active{transform:scale(.96)}
+.entry-tab.sel{background:#fff8ec;color:var(--orange-d);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(90,50,15,.1)}
+.entry-panel{display:none}
+.entry-panel.show{display:block;animation:panelPop .24s cubic-bezier(.34,1.5,.64,1)}
+#entryNote{display:none;background:rgba(255,240,205,.85);color:#8a5a10;font-weight:800;
+  font-size:13.5px;line-height:1.55;border:1px solid rgba(255,255,255,.7);
+  border-radius:14px;padding:10px 13px;margin-bottom:14px}
+#entryNote.show{display:block}
+.nick-row{display:flex;gap:8px}
+.nick-row input{flex:1;min-width:0}
+.dice-btn{width:50px;height:50px;flex:none;border-radius:16px;background:#fff;
+  border:1px solid rgba(255,255,255,.85);color:var(--orange-d);display:grid;place-items:center;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(90,50,15,.08);
+  transition:transform .12s,background .15s}
+.dice-btn:hover{background:#fdf0da}
+.dice-btn:active{transform:scale(.9) rotate(-8deg)}
+.dice-btn svg.lucide{width:22px;height:22px}
+#idInput{text-transform:uppercase;letter-spacing:6px;font-size:22px;font-weight:900;text-align:center}
+.pin-input{letter-spacing:10px;font-size:22px!important;font-weight:900;text-align:center}
+.letter-box{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.55);
+  border:1px solid rgba(255,255,255,.85);border-radius:20px;padding:14px 16px;margin-bottom:14px}
+.letter-big{width:72px;height:72px;flex:none;display:grid;place-items:center;border-radius:20px;
+  background:linear-gradient(160deg,#ffb35c,#ef8f3c);color:#fff;font-size:44px;font-weight:900;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 14px rgba(217,111,30,.3)}
+.letter-box .lb-txt{flex:1;min-width:0;font-weight:800;font-size:14px;line-height:1.55}
+.letter-box .lb-txt small{display:block;color:var(--ink2);font-weight:700;font-size:12.5px}
+#regRedraw,.redraw-btn{flex:none;min-height:42px;padding:8px 14px;border-radius:999px;background:#fff;
+  border:1px solid var(--line);font-weight:900;font-size:13.5px;color:var(--orange-d);
+  display:inline-flex;align-items:center;gap:6px;transition:transform .12s,background .15s}
+#regRedraw:hover,.redraw-btn:hover{background:#fdf0da}
+#regRedraw:active,.redraw-btn:active{transform:scale(.94)}
+#regRedraw:disabled,.redraw-btn:disabled{opacity:.45;cursor:not-allowed}
+.redraw-btn svg.lucide{width:16px;height:16px}
+.bigbtn:disabled{opacity:.55;cursor:wait}
+/* 記住我 */
+.remember-row{display:flex;align-items:center;gap:9px;margin:2px 2px 14px;
+  font-weight:800;font-size:14px;color:var(--ink);cursor:pointer;user-select:none;white-space:nowrap}
+.remember-row input{width:20px;height:20px;flex:none;accent-color:#ef8f3c;cursor:pointer}
+.remember-row small{color:var(--ink2);font-weight:700;font-size:12px;white-space:normal}
+@media (max-width:520px){
+  .remember-row{flex-wrap:wrap;row-gap:3px}
+  .remember-row small{flex-basis:100%;padding-left:29px}
+}
+/* 個人資料身分證卡 */
+#profNickRow{display:flex;align-items:center;gap:8px}
+#profNickRow .badge-letter{background:rgba(255,255,255,.92);color:#d96f1e;
+  min-width:22px;height:22px;font-size:13px;border-radius:7px}
+/* 身分證卡片（申請成功跳出） */
+#idCardView{display:none}
+#idCardView.show{display:block;animation:panelPop .3s cubic-bezier(.34,1.5,.64,1)}
+.id-card{border-radius:24px;padding:22px 22px 18px;color:#fff;position:relative;overflow:hidden;
+  background:linear-gradient(140deg,#f5a54a,#ef8f3c 55%,#e2607a);
+  box-shadow:0 12px 26px rgba(217,111,30,.35),inset 0 1px 0 rgba(255,255,255,.65)}
+.id-card::after{content:"🛋️";position:absolute;right:14px;bottom:2px;font-size:64px;opacity:.28}
+.id-card .idc-title{font-size:13px;font-weight:900;letter-spacing:4px;opacity:.92}
+.id-card .idc-no{font-size:56px;font-weight:900;letter-spacing:8px;line-height:1.15;margin:6px 0 2px;
+  font-family:ui-rounded,"PingFang TC","Microsoft JhengHei",system-ui}
+.id-card .idc-nick{font-size:17px;font-weight:900}
+.id-card .idc-sub{font-size:12.5px;font-weight:700;opacity:.9;margin-top:8px;line-height:1.55}
+.id-warn{font-weight:800;font-size:13.5px;line-height:1.65;color:var(--ink);margin:16px 2px 16px}
+/* 英文徽章只用在自己的個人資料卡 */
+.badge-letter{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;
+  border-radius:6px;background:linear-gradient(160deg,#ffb35c,#ef8f3c);color:#fff;
+  font-size:11px;font-weight:900;line-height:1;flex:none}
+/* 個人資料卡：名字旁鉛筆點按就地改暱稱 */
+#profNickBtn{display:inline-flex;align-items:center;gap:7px;color:inherit;
+  font:inherit;padding:3px 8px;margin:-3px -8px;border-radius:11px;
+  transition:background .15s,transform .12s}
+#profNickBtn:hover{background:rgba(255,255,255,.22)}
+#profNickBtn:active{transform:scale(.96)}
+#profNickBtn:focus-visible{outline-color:#fff}
+#profNickBtn svg.lucide{width:15px;height:15px;opacity:.92;flex:none}
+#profNickBtn[hidden]{display:none}
+#profNickEditor{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+#profNickEditor[hidden]{display:none}
+#profNickEditor input{flex:1;min-width:0;height:38px;border:1.5px solid rgba(255,255,255,.9);
+  border-radius:11px;padding:0 11px;background:rgba(255,255,255,.94);color:var(--ink);
+  font-size:15px;font-weight:800;outline:none}
+#profNickEditor input:focus{border-color:#fff;background:#fff}
+#profNickEditor .dice-btn{width:38px;height:38px;flex:none;border-radius:11px;
+  background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.55);color:#fff;
+  box-shadow:none}
+#profNickEditor .dice-btn:hover{background:rgba(255,255,255,.42)}
+#profNickEditor .dice-btn svg.lucide{width:19px;height:19px}
+.prof-nick-save{height:38px;flex:none;padding:0 15px;border-radius:11px;
+  background:#fff;color:#d96f1e;font-weight:900;font-size:14px;
+  box-shadow:0 4px 12px rgba(120,50,0,.25);transition:transform .12s,opacity .15s}
+.prof-nick-save:active:not(:disabled){transform:scale(.94)}
+.prof-nick-save:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.prof-nick-cancel{width:38px;height:38px;flex:none;border-radius:11px;display:grid;
+  place-items:center;background:rgba(255,255,255,.28);
+  border:1px solid rgba(255,255,255,.55);color:#fff;transition:background .15s,transform .12s}
+.prof-nick-cancel:hover{background:rgba(255,255,255,.42)}
+.prof-nick-cancel:active{transform:scale(.92)}
+.prof-nick-cancel svg.lucide{width:17px;height:17px}
+.prof-nick-hint{font-size:12px;font-weight:700;opacity:.92;margin-top:7px;line-height:1.5}

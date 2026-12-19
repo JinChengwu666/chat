@@ -7,13 +7,16 @@ Supabase 免費方案。不用綁卡、不用買網域。
 
 | 檔案 | 說明 |
 | --- | --- |
-| `index.html` | 網頁本體（含場景、人物、聊天、連線程式） |
+| `index.html` | 網頁骨架與畫面 DOM（程式與樣式在 `assets/app-*`） |
+| `assets/app-*.js` / `assets/app-*.css` | 拆檔後的程式與樣式（場景／聊天／登入／造型／浮動等，見下方檔案地圖） |
 | `assets/` 整個資料夾 | 程式庫（Supabase、圖示、音效等，全部本機打包） |
 | `supabase-setup.sql` | Supabase 建表指令（聊天紀錄，備份用，網站本身不會讀它） |
 | `members-setup.sql` | 「聊聊身分證」建表指令（會員表＋RPC，備份用，網站本身不會讀它） |
 | `assets/security-upgrade.sql` | 資安升級第 1 段 SQL（貼到 Supabase SQL Editor） |
 | `assets/security-lock.sql` | 資安升級第 2 段 SQL（測試成功後才貼，鎖定 anon） |
 | `assets/member-auth.ts` | 後端函數 member-auth（貼到 Supabase Edge Functions） |
+| `assets/coins-security.sql` | 金幣／物品後端驗證（專用欄位＋錢包 RPC＋帳本，貼到 SQL Editor） |
+| `assets/messages-cleanup.sql` | 聊天訊息自動清理（保留 30 天、上限 5000 則、每日排程，貼到 SQL Editor） |
 | `assets/pin-cloud.sql` | 4 個數字加密存雲端的加欄位 SQL（貼到 Supabase SQL Editor） |
 | `README.md` | 本說明 |
 
@@ -38,9 +41,9 @@ Supabase 免費方案。不用綁卡、不用買網域。
    - **anon public** key（一長串文字）
    - ⚠️ `service_role` key 千萬不要複製到任何網頁或給任何人。
 
-## 第二步：把設定填進 index.html
+## 第二步：把設定填進 assets/app-core.js
 
-用記事本或 VS Code 開 `index.html`，搜尋 `CONFIG`，改這三格：
+用記事本或 VS Code 開 `assets/app-core.js`，搜尋 `CONFIG`，改這幾格：
 
 ```js
 const CONFIG = {
@@ -79,7 +82,7 @@ const CONFIG = {
    `https://你的GitHub帳號.github.io/儲存庫名/`
    把網址＋通關密語給朋友，就能一起進大廳。
 
-之後要改密語或更新網頁：改好 `index.html` 後在儲存庫重新上傳覆蓋
+之後要改密語或更新網頁：改好檔案後（記得換 `index.html` 裡的 `?v=` 版本戳，見檔案地圖）在儲存庫重新上傳覆蓋
 （或直接在 GitHub 網頁上編輯 commit），Pages 會自動更新。
 
 ## 資安升級（鎖定聊天紀錄與即時頻道，全部免費）
@@ -185,11 +188,92 @@ const CONFIG = {
 - 忘記數字又已登出，還是只能找管理員重設；還登入著的
   人可以在個人資料卡直接看到整組。
 
+## 拆檔後的檔案地圖（2026-12-19）
+
+`index.html` 只留骨架與畫面 DOM；樣式與程式拆在 `assets/app-*`，
+依 index 裡的順序載入、不可調換（傳統 script 共用全域作用域）：
+
+| 檔案 | 內容 |
+| --- | --- |
+| `assets/app-boot.js` | 首繪前：直達大廳判斷／重新整理鍵／更新參數清理 |
+| `assets/app-base.css` | 變數／場景／名牌泡泡 |
+| `assets/app-chat.css` | 聊天／面板／偽裝／在線／輸入列 |
+| `assets/app-style.css` | 造型面板／貼圖／按鍵說明 |
+| `assets/app-auth.css` | 身分證入口／個人資料卡 |
+| `assets/app-panels.css` | 背包／偽裝鍵 |
+| `assets/app-float.css` | 浮動子母畫面／通知教學／鈴鐺 |
+| `assets/app-core.js` | CONFIG／連線底層／工具／音效／造型資料／狀態 |
+| `assets/app-scene.js` | 場景繪製／人物／標籤／表情 |
+| `assets/app-actions.js` | 移動／攻擊／指標／鍵盤 |
+| `assets/app-chat.js` | 聊天／通知／貼圖／在線狀態 |
+| `assets/app-ui.js` | UI 動作／連線燈／聊天面板開合 |
+| `assets/app-float.js` | 浮動子母畫面 |
+| `assets/app-panels.js` | 造型／離開／個人資料／背包／Excel 偽裝 |
+| `assets/app-net.js` | Supabase 即時連線 |
+| `assets/app-auth.js` | 身分證登入／申請／入口 |
+| `assets/app-init.js` | 初始化 |
+| `assets/app-update.js` | 新版自動更新（檢查 index＋全部 app-* 檔） |
+
+改任何 `app-*` 檔後推送前，務必把 `index.html` 裡所有
+`?v=` 版本戳一起換新（同一組字串）：自動更新靠它判斷
+新版、也靠它繞過瀏覽器快取拿到新版檔案。只改單一
+`app-*` 檔、沒換版本戳，線上的人要等下次換戳或手動
+重新整理才會拿到新版。
+
+## 金幣／物品後端驗證（防前端竄改）
+
+金幣與物品存在後端專用欄位 `members.coins` /
+`members.items`，前端只能顯示與經後端驗證扣款／消耗，
+不能直接寫入或增加；加金幣／發物品只有後端
+（service_role）能做，每筆都進 `wallet_ledger` 帳本。
+
+啟用步驟（順序不要顛倒）：
+
+1. **先跑 SQL**：Supabase 後台左側 **SQL Editor** →
+   New query → 貼上 `assets/coins-security.sql` 整份 →
+   **Run**。它會加欄位、把舊 avatar 裡的金幣／物品
+   遷移過去、封死前端寫入路徑、建立錢包 RPC 與帳本。
+   可重複執行，不刪會員資料。
+2. **再推送新版前端**（`index.html`＋`assets/app-*`）。
+   反過來先推前端，舊後端還把金幣存在 avatar 裡，
+   新前端同步造型時會把舊金幣洗掉。
+3. **驗證**：登入確認背包金幣／物品還在；改造型或
+   狀態後重新登入，餘額保持不變。SQL Editor 查：
+   `select letter, nickname, coins, items from public.members;`
+
+管理員發金幣／物品（SQL Editor 執行，換成對方英文）：
+
+```sql
+select public.grant_coins('K', 100, '活動獎勵');
+select public.grant_item('K',
+  '{"id":"hat-red","name":"紅帽子","icon":"🎩","qty":1}'::jsonb,
+  '活動獎勵');
+```
+
+之後開商城：購買必須做成後端單一交易 RPC（驗餘額→
+扣款→發貨同一交易），不要讓前端分兩步拼，更不要把
+`grant_coins` / `grant_item` 開放給前端角色。
+
+## 聊天訊息自動清理（保留 30 天、上限 5000 則）
+
+1. Supabase 後台左側 **SQL Editor** → New query →
+   貼上 `assets/messages-cleanup.sql` 整份 → **Run**。
+   它會建立 `cleanup_messages()`、用 pg_cron 排程每天
+   台北時間 03:17 自動清理，並立刻先清一次
+   （⚠️ 30 天前／超過 5000 則的最舊訊息會被刪，
+   不能復原；不想立刻刪就先把檔尾 `select` 註解掉）。
+2. 驗證排程：`select jobname, schedule, active from cron.job;`
+   若 pg_cron 啟用失敗，照 SQL 檔尾的替代做法處理
+   （後台 Extensions 啟用 pg_cron 後重跑，或手動執行
+   `select public.cleanup_messages();`）。
+3. 前端本來就只載入最近 100 則，清理不影響使用；
+   清理函數只開放後端，前端刪不了任何人的紀錄。
+
 ## 本機資料盤點（哪些在雲端、哪些只在本機）
 
 | 資料 | 位置 | 說明 |
 | --- | --- | --- |
-| 暱稱／造型／狀態／金幣／物品 | 雲端 `members` | 換裝置登入還在（金幣物品在 avatar 欄位裡） |
+| 暱稱／造型／狀態／金幣／物品 | 雲端 `members` | 換裝置登入還在（金幣／物品在專用欄位 `coins`/`items`，前端不能直接改，見「金幣／物品後端驗證」） |
 | 聊天紀錄 | 雲端 `messages` | 線上模式只存雲端 |
 | 身分證英文／數字雜湊／數字密文 | 雲端 `members` | 數字只有密文 `pin_cipher`，本人登入才解密顯示 |
 | 登入通行證＋暱稱造型快照（`lobby_remember`／`lobby_session`） | 本機 localStorage／sessionStorage | 勾「記住我」存前者、沒勾存後者（關分頁清除）；只是這台裝置的登入憑證＋開場快照，雲端才是正本，不含數字明碼 |
