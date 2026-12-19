@@ -1439,13 +1439,25 @@ body.float-mode.minimized-mode #chat{left:8px;right:8px;top:8px;
   border-radius:24px}
 body.float-mode.minimized-mode #app.chat-collapsed #chat{
   transform:none;opacity:1;pointer-events:auto}
-body.float-mode.minimized-mode .chat-head{padding:10px 12px 8px}
-body.float-mode.minimized-mode .chat-head h2{font-size:16px;white-space:nowrap}
-body.float-mode.minimized-mode #onlineWrap{display:block}
-body.float-mode.minimized-mode #onlineToggle{padding:6px 10px;font-size:12.5px}
+/* 頂欄永遠完整：不參與 flex 收縮，矮高度時由訊息區讓位 */
+body.float-mode.minimized-mode .chat-head{padding:10px 10px 8px;flex:none}
+/* 頂欄三元素（聊天室／在線／回大廳）同一行不換行：
+   在線膠囊與回大廳鎖定不收縮、文字不換行（否則窄視窗
+   會把「在線」擠成直式兩行），標題彈性收縮讓位 */
+body.float-mode.minimized-mode .chat-head .row{flex-wrap:nowrap;gap:6px}
+body.float-mode.minimized-mode .chat-head h2{font-size:16px;white-space:nowrap;
+  gap:5px;flex:0 1 auto;min-width:0}
+body.float-mode.minimized-mode .chat-head h2 svg.lucide{
+  width:17px;height:17px;flex:none}
+body.float-mode.minimized-mode .chat-head .head-actions{
+  flex:none;flex-wrap:nowrap;gap:6px}
+body.float-mode.minimized-mode #onlineWrap{display:block;flex:none}
+body.float-mode.minimized-mode #onlineToggle{padding:6px 9px;font-size:12.5px;
+  gap:4px;white-space:nowrap;flex:none}
+body.float-mode.minimized-mode #onlineToggle .odot{flex:none}
 body.float-mode.minimized-mode #onlineToggle .conn-txt2{display:none}
-body.float-mode.minimized-mode #minReturnBtn{display:inline-flex;
-  align-items:center;gap:5px;min-height:36px;padding:6px 12px;
+body.float-mode.minimized-mode #minReturnBtn{display:inline-flex;flex:none;
+  align-items:center;gap:4px;min-height:36px;padding:6px 10px;
   border-radius:999px;font-weight:900;font-size:12.5px;color:var(--ink);
   white-space:nowrap;background:var(--glass-dark);
   border:1px solid rgba(220,205,180,.65);
@@ -1455,15 +1467,38 @@ body.float-mode.minimized-mode #minReturnBtn:hover{
   background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(253,240,218,.8))}
 body.float-mode.minimized-mode #minReturnBtn:active{transform:scale(.94)}
 body.float-mode.minimized-mode #minReturnBtn svg.lucide{width:15px;height:15px}
-body.float-mode.minimized-mode #msgs{padding:12px 6px 14px 12px;margin-right:4px}
-/* 未讀數徽章：只在最小化且有未讀時出現（JS 控制 .show） */
+body.float-mode.minimized-mode #msgs{padding:12px 6px 14px 12px;margin-right:4px;
+  min-height:0}
+/* 未讀數徽章：只在最小化且有未讀時出現（JS 控制 .show），
+   在頂欄標題旁；有未讀時頂欄底色轉暖、徽章輕脈動，
+   只留頂欄高度也一眼知道有新訊息（JS 同步 body.has-unread） */
 #minUnread{display:none;min-width:22px;height:22px;padding:0 6px;
   border-radius:999px;background:#e0524d;color:#fff;font-size:12px;
-  font-weight:900;line-height:1;place-items:center;flex:none}
+  font-weight:900;line-height:1;place-items:center;flex:none;
+  position:relative;z-index:1}
 body.float-mode.minimized-mode #minUnread.show{display:grid;
-  animation:badgePop .45s cubic-bezier(.34,1.6,.64,1)}
+  animation:badgePop .45s cubic-bezier(.34,1.6,.64,1),
+    minUnreadPulse 1.6s ease-in-out .5s infinite}
+@keyframes minUnreadPulse{
+  0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(224,82,77,.45)}
+  50%{transform:scale(1.12);box-shadow:0 0 0 6px rgba(224,82,77,0)}}
+body.float-mode.minimized-mode.has-unread .chat-head{
+  background:linear-gradient(160deg,rgba(255,227,186,.85),rgba(255,240,218,.6));
+  border-bottom-color:rgba(239,143,60,.45)}
 @media (prefers-reduced-motion:reduce){
   body.float-mode.minimized-mode #minUnread.show{animation:none}}
+/* 拉到只剩頂欄的矮高度：訊息區收起、頂欄置中完整顯示，
+   在線／回大廳膠囊略縮高，任何高度都不裁切頂欄與未讀徽章 */
+@media (max-height:130px){
+  body.float-mode.minimized-mode #chat{left:4px;right:4px;top:4px;
+    bottom:calc(4px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    border-radius:18px;justify-content:center}
+  body.float-mode.minimized-mode .chat-head{padding:5px 10px;border-bottom:0}
+  body.float-mode.minimized-mode .chat-head h2{font-size:15px}
+  body.float-mode.minimized-mode #onlineToggle,
+  body.float-mode.minimized-mode #minReturnBtn{min-height:32px;padding-top:4px;padding-bottom:4px}
+  body.float-mode.minimized-mode #msgs{display:none}
+}
 /* 新訊息：滑入進場，泡泡短暫暖色高亮後淡回原色 */
 body.float-mode.minimized-mode .msg.msg-new{
   animation:msgInMin .38s cubic-bezier(.34,1.4,.64,1)}
@@ -6149,6 +6184,11 @@ function refreshMinUnread(){
     b.classList.toggle("show",minUnread>0);
     b.setAttribute("aria-label",
       minUnread>0?"有 "+minUnread+" 則未讀訊息":"");
+  }
+  if(floatWin&&!floatWin.closed){
+    /* 頂欄未讀提示底色（只留頂欄高度也看得到） */
+    try{ floatWin.document.body.classList.toggle(
+      "has-unread",minUnread>0&&floatMode==="minimized"); }catch(e){}
   }
   if(floatWin&&!floatWin.closed&&floatMode==="minimized"){
     try{ floatWin.document.title=(minUnread>0
