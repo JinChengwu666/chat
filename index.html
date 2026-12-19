@@ -1410,9 +1410,10 @@ body.float-mode .bubble{max-width:150px}
    「最小化」與「浮動」共用同一套節點搬移（不重登、不斷線、
    互斥），差別只在小視窗文件多掛 body.minimized-mode：
    大廳場景與造型／背包／縮放／貼圖／偽裝等 UI 全部藏起，
-   完全不顯示聊天內容／訊息列表（#msgs 只隱藏、DOM 保留，
-   回大廳完整恢復），只剩一條垂直置中的通知條：
-   聊天室(N)（N＝在線人數，不再下拉）＋未讀徽章＋浮動。
+   不顯示訊息列表（#msgs 只隱藏、DOM 保留，回大廳完整
+   恢復），只剩一條垂直置中的通知條：聊天室(N)（N＝在線
+   人數，不再下拉）＋未讀徽章＋浮動圓鈕（只留圖示），
+   標題列下方一行最新訊息小字（單行截斷、即時更新）。
    他人聊天／貼圖／狀態通知累計未讀數，徽章脈動、整條
    轉暖色提示；沒有新通知保持安靜。點「浮動」在同一個
    小視窗放大切換浮動模式（大廳＋聊天、清除未讀），
@@ -1437,7 +1438,7 @@ body.float-mode.minimized-mode #excel{display:none!important}
 /* 通知條固定尺寸：寬度封頂、高度貼合內容，置中顯示。
    就算視窗被拉大（彈回固定尺寸前的一瞬間，或瀏覽器不給
    程式調整大小），也只是一條矮通知條，不會撐成大片
-   空白面板；視窗本身由 JS 鎖在約 360×110（見下方
+   空白面板；視窗本身由 JS 鎖在約 360×132（見下方
    enforceMiniSize），拉大會自動彈回。 */
 body.float-mode.minimized-mode #chat{left:50%;right:auto;top:50%;
   width:min(344px,calc(100% - 16px));height:auto;
@@ -1448,7 +1449,7 @@ body.float-mode.minimized-mode #chat{left:50%;right:auto;top:50%;
   transition:background .3s,border-color .3s}
 body.float-mode.minimized-mode #app.chat-collapsed #chat{
   transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
-/* 通知條本體：唯一可見的一行，不參與 flex 收縮 */
+/* 通知條本體：標題列＋最新一則小字，不參與 flex 收縮 */
 body.float-mode.minimized-mode .chat-head{padding:8px 12px;flex:none;
   border-bottom:0;background:transparent}
 /* 頂欄同一行不換行：標題「聊天室(N)」(N＝即時在線人數，
@@ -1465,20 +1466,39 @@ body.float-mode.minimized-mode .chat-head .head-actions{
 body.float-mode.minimized-mode #onlineWrap{display:none!important}
 #chatTitleCount{display:none}
 body.float-mode.minimized-mode #chatTitleCount{display:inline}
+/* 浮動鈕只留圖示：拿掉「浮動」文字，保留圓形按鈕底＋
+   邊框，圖示置中，hover 微亮 */
 body.float-mode.minimized-mode #minReturnBtn{display:inline-flex;flex:none;
-  align-items:center;gap:4px;min-height:36px;padding:6px 10px;
-  border-radius:999px;font-weight:900;font-size:12.5px;color:var(--ink);
-  white-space:nowrap;background:var(--glass-dark);
+  align-items:center;justify-content:center;
+  width:36px;height:36px;padding:0;border-radius:50%;
+  color:var(--ink);background:var(--glass-dark);
   border:1px solid rgba(220,205,180,.65);
   box-shadow:0 2px 8px rgba(90,70,40,.07),inset 0 1px 0 rgba(255,255,255,.95);
-  transition:transform .12s,background .15s}
+  transition:transform .12s,background .15s,color .15s}
 body.float-mode.minimized-mode #minReturnBtn:hover{
-  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(253,240,218,.8))}
+  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(253,240,218,.8));
+  color:var(--orange-d)}
 body.float-mode.minimized-mode #minReturnBtn:active{transform:scale(.94)}
-body.float-mode.minimized-mode #minReturnBtn svg.lucide{width:15px;height:15px}
-/* 聊天內容完全不顯示：訊息 DOM 保留在原地（新訊息照常
-   進來累計未讀），回大廳拿掉 minimized-mode 就完整恢復 */
+body.float-mode.minimized-mode #minReturnBtn:focus-visible{
+  outline:2px solid var(--orange);outline-offset:2px}
+body.float-mode.minimized-mode #minReturnBtn svg.lucide{width:18px;height:18px}
+/* 聊天列表不顯示：訊息 DOM 保留在原地（新訊息照常進來
+   累計未讀），回大廳拿掉 minimized-mode 就完整恢復 */
 body.float-mode.minimized-mode #msgs{display:none!important}
+/* 最新一則小字：只在最小化顯示，標題列下方單行截斷；
+   聊天「暱稱：內容」、貼圖「暱稱：[貼圖]」、狀態通知
+   顯示通知文字，新訊息進來即時更新並輕微淡入 */
+#minLatest{display:none}
+body.float-mode.minimized-mode #minLatest{display:block;margin-top:5px;
+  font-size:12.5px;line-height:1.4;font-weight:700;color:var(--ink2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.float-mode.minimized-mode #minLatest .ml-name{
+  color:var(--ink);font-weight:900}
+body.float-mode.minimized-mode #minLatest.fresh{
+  animation:minLatestIn .35s ease-out}
+@keyframes minLatestIn{
+  from{opacity:0;transform:translateY(2px)}
+  to{opacity:1;transform:none}}
 /* 未讀數徽章：只在最小化且有未讀時出現（JS 控制 .show），
    在聊天室(N)旁；有未讀時整條通知條底色轉暖、徽章輕
    脈動，一眼知道有新通知（JS 同步 body.has-unread） */
@@ -1496,7 +1516,8 @@ body.float-mode.minimized-mode.has-unread #chat{
   background:linear-gradient(160deg,#ffe3ba,#fff0da);
   border-color:rgba(239,143,60,.55)}
 @media (prefers-reduced-motion:reduce){
-  body.float-mode.minimized-mode #minUnread.show{animation:none}}
+  body.float-mode.minimized-mode #minUnread.show,
+  body.float-mode.minimized-mode #minLatest.fresh{animation:none}}
 /* 拉到只剩頂欄的矮高度：訊息區收起、頂欄置中完整顯示，
    浮動膠囊略縮高，任何高度都不裁切頂欄與未讀徽章 */
 @media (max-height:130px){
@@ -1504,7 +1525,7 @@ body.float-mode.minimized-mode.has-unread #chat{
     border-radius:16px}
   body.float-mode.minimized-mode .chat-head{padding:5px 10px;border-bottom:0}
   body.float-mode.minimized-mode .chat-head h2{font-size:15px}
-  body.float-mode.minimized-mode #minReturnBtn{min-height:32px;padding-top:4px;padding-bottom:4px}
+  body.float-mode.minimized-mode #minReturnBtn{width:32px;height:32px}
   body.float-mode.minimized-mode #msgs{display:none}
 }
 /* ---------- 貼圖按鈕收進輸入橢圓內右端 ----------
@@ -1556,7 +1577,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
       <div class="scene-top">
         <span class="chip"><span class="dot conn-dot"></span><span class="chip-title">大廳客廳 · </span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
         <div class="toolbox">
-          <button class="toolbtn" id="miniBtn" title="最小化：只提醒有沒有新通知的置頂小視窗，切分頁也在" aria-label="最小化視窗"><i data-lucide="minimize-2"></i><span class="tl">最小化</span></button>
+          <button class="toolbtn" id="miniBtn" title="最小化：提醒新通知並顯示最新一則的置頂小視窗，切分頁也在" aria-label="最小化視窗"><i data-lucide="minimize-2"></i><span class="tl">最小化</span></button>
           <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
@@ -1593,10 +1614,12 @@ body.float-mode .composer #chatInput{padding-right:13px}
               <div id="online"></div>
             </div>
           </div>
-          <button id="minReturnBtn" aria-label="浮動：放大顯示大廳與聊天" title="浮動：放大顯示大廳與聊天"><i data-lucide="picture-in-picture-2"></i>浮動</button>
+          <button id="minReturnBtn" aria-label="浮動" title="浮動"><i data-lucide="picture-in-picture-2"></i></button>
           <button id="chatCollapse" aria-label="收合聊天面板"><i data-lucide="panel-right-close"></i></button>
           </div>
         </div>
+        <!-- 最小化通知條專用：標題列下方一行最新訊息小字 -->
+        <div id="minLatest" aria-live="polite"></div>
       </div>
       <div id="msgs" aria-live="polite"></div>
     </aside>
@@ -1679,7 +1702,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">浮動</kbd></span>搬到置頂小視窗，切分頁也在</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">最小化</kbd></span>只提醒有沒有新通知的置頂小視窗</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">最小化</kbd></span>提醒新通知並顯示最新一則的置頂小視窗</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
@@ -6200,6 +6223,47 @@ function noteMinimizedActivity(){
   if(b&&minUnread>0){ b.classList.remove("show"); void b.offsetWidth; }
   minUnread++; refreshMinUnread();
 }
+/* 最小化最新一則小字（標題列下方單行）：聊天「暱稱：
+   內容」、貼圖「暱稱：[貼圖]」、狀態通知顯示通知文字；
+   進出大廳等一般系統訊息不算。平常也持續更新（原頁
+   隱藏），進最小化就直接看到最新一則；新訊息輕微淡入。 */
+function minLatestParts(m){
+  if(!m) return null;
+  if(m.sys){
+    if(m.sysKind!=="status") return null;
+    const d=m.status?STATUS_DEFS[normStatus(m.status)]:null;
+    return {name:"",
+      body:(d&&m.name)
+        ?m.name+"切換為「"+d.emoji+" "+d.label+"」"
+        :String(m.text||"")};
+  }
+  return {name:String(m.name||"大廳成員"),
+    body:m.sticker?"[貼圖]":String(m.text||"")};
+}
+function setMinLatest(m,animate){
+  const el=$("#minLatest"); if(!el) return;
+  const p=minLatestParts(m);
+  if(!p) return;
+  el.textContent="";
+  if(p.name){
+    const s=document.createElement("span");
+    s.className="ml-name"; s.textContent=p.name+"：";
+    el.appendChild(s);
+  }
+  el.appendChild(document.createTextNode(p.body));
+  el.title=(p.name?p.name+"：":"")+p.body;
+  if(animate){
+    el.classList.remove("fresh"); void el.offsetWidth;
+    el.classList.add("fresh");
+  }
+}
+function refreshMinLatest(){
+  for(let i=messages.length-1;i>=0;i--){
+    if(minLatestParts(messages[i])){ setMinLatest(messages[i],false); return; }
+  }
+  const el=$("#minLatest");
+  if(el){ el.textContent="尚無訊息"; el.title=""; }
+}
 function refreshUnreadBadge(){
   const t=$("#chatToggle"); if(!t) return;
   const b=t.querySelector(".badge");
@@ -6278,6 +6342,7 @@ function addMsg(from,name,text,sys,extra){
   messages.push(m); if(messages.length>140) messages=messages.slice(-140);
   if(!ONLINE) store.set("msgs",messages);
   renderMsg(m);
+  setMinLatest(m,true); /* 最新一則小字即時更新（一般系統訊息不算） */
   /* 最小化純通知條：訊息只進隱藏的 DOM，他人聊天／貼圖與
      他人狀態通知（sysKind=status、actorId 不是我）累計未讀；
      自己的訊息／狀態、進出大廳等系統訊息不算。歷史載入走
@@ -6735,46 +6800,55 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
    兩種模式共用這套搬移、互斥（同一時間只有一個小視窗）：
    「浮動」小視窗只留場景、人物泡泡、聊天輸入/送出、聊天
    紀錄開關與未讀、狀態、偽裝與最小化；「最小化」是純
-   通知條（預設約 360×110）：只剩聊天室(N)／未讀徽章／
-   浮動一行，不顯示任何聊天內容（body.minimized-mode）。
+   通知條（固定 360×132、尺寸鎖住不能拉大）：聊天室(N)／
+   未讀徽章／浮動圓鈕一行，標題列下方一行最新訊息小字
+   （body.minimized-mode）。
    兩者在同一個小視窗互切：浮動按「最小化」縮成通知條
    （未讀從 0 累計），通知條按「浮動」放大回浮動大廳。
    造型、背包、個人資料、登出、按鍵教學、縮放、貼圖、
    音效等非必要 UI 隱藏，搬回原分頁後完整恢復。 */
-const FLOAT_W=460, FLOAT_H=640, MINI_W=360, MINI_H=110;
+const FLOAT_W=460, FLOAT_H=640, MINI_W=360, MINI_H=132;
 let floatMoved=[], floatChatWasOpen=false, floatOpening=false,
     floatPosTimer=0, floatHelpMode="float";
 /* 最小化固定尺寸鎖：通知條只是要看有沒有新訊息，視窗
-   鎖在約 360×110、不能拉大。進入最小化先 resizeTo 該
-   尺寸，之後小視窗每次 resize 都檢查：偏離超過容差就
-   彈回。防抖動／無限迴圈三層保護——(1) debounce 220ms，
-   拖曳中連續 resize 不出手、停下才彈回；(2) 容差 ±6px，
-   瀏覽器取整／邊框差異不觸發；(3) 同一個偏離尺寸只
-   嘗試修正一次，瀏覽器拒絕或有最小尺寸下限時不反覆
-   拉扯（尺寸再被改動才會再試）。切浮動／回原頁就解除
-   鎖定，浮動視窗可自由拉大小。 */
-let miniLockTimer=0, miniLockWin=null, miniSnapAt=0, miniSnapFrom="";
+   鎖死 360×132、不讓使用者拉大。resize 事件一發生就
+   立即 resizeTo(360,132) 彈回——不 debounce 等停手、
+   同一尺寸不只修正一次，拖曳中也持續鎖住，讓人感覺
+   拉不動。（舊版沒生效就是因為 debounce 220ms 在拖曳
+   中不斷延後、停手才彈回，加上同一尺寸只試一次與
+   450ms 冷卻，瀏覽器當下沒接受就放棄、停在拉大的
+   尺寸。）容差只留 ±2px 給瀏覽器取整；outer 或 inner
+   任一口徑符合 360×132 就算已固定（子母畫面 resizeTo
+   的口徑與一般視窗不同，避免永遠判定偏離而反覆拉扯）。
+   防遞迴靠 miniSnapping 旗標：只擋自己 resizeTo 同步
+   引發的 resize 重入，resizeTo 一返回就解除，下一個
+   使用者 resize 事件照樣立即彈回；另外排 30ms 後補
+   檢查一次，瀏覽器拖曳中不接受 resizeTo 時也會再
+   彈回，不放棄。切浮動／回原頁解除鎖定，浮動視窗
+   可自由拉大小。 */
+let miniLockTimer=0, miniLockWin=null, miniSnapping=false;
 function cancelMiniSizeLock(){
   if(miniLockTimer&&miniLockWin){
     try{ miniLockWin.clearTimeout(miniLockTimer); }catch(e){}
   }
-  miniLockTimer=0; miniLockWin=null; miniSnapFrom="";
+  miniLockTimer=0; miniLockWin=null; miniSnapping=false;
+}
+function miniSizeOff(win){
+  const tol=2;
+  const outerOff=Math.abs((win.outerWidth||0)-MINI_W)>tol
+    ||Math.abs((win.outerHeight||0)-MINI_H)>tol;
+  const innerOff=Math.abs((win.innerWidth||0)-MINI_W)>tol
+    ||Math.abs((win.innerHeight||0)-MINI_H)>tol;
+  return outerOff&&innerOff;
 }
 function enforceMiniSize(win){
-  miniLockTimer=0;
   if(floatMode!=="minimized"||!win||win.closed||win!==floatWin) return;
-  const ow=win.outerWidth||win.innerWidth||0;
-  const oh=win.outerHeight||win.innerHeight||0;
-  if(Math.abs(ow-MINI_W)<=6&&Math.abs(oh-MINI_H)<=6){
-    miniSnapFrom=""; return; /* 已在固定尺寸 */
-  }
-  const sig=ow+"x"+oh;
-  if(sig===miniSnapFrom) return; /* 試過了、瀏覽器不給改，不硬拉 */
-  if(Date.now()-miniSnapAt<450){ /* 剛彈回還在動畫中，稍後再看 */
-    scheduleMiniSizeLock(win,260); return;
-  }
-  miniSnapFrom=sig; miniSnapAt=Date.now();
+  if(!miniSizeOff(win)) return; /* 已在固定尺寸 */
+  if(miniSnapping) return; /* 自己 resizeTo 同步引發的 resize，不重入 */
+  miniSnapping=true;
   try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
+  miniSnapping=false; /* 立即解除：下一個 resize 事件照樣馬上彈回 */
+  scheduleMiniSizeLock(win,30); /* 補檢查：拖曳中沒被接受就再彈回 */
 }
 function scheduleMiniSizeLock(win,delay){
   if(floatMode!=="minimized"||!win||win.closed) return;
@@ -6783,9 +6857,11 @@ function scheduleMiniSizeLock(win,delay){
   }
   miniLockWin=win;
   try{
-    miniLockTimer=win.setTimeout(()=>enforceMiniSize(win),
-      delay==null?220:delay);
-  }catch(e){ miniLockTimer=0; }
+    miniLockTimer=win.setTimeout(()=>{
+      miniLockTimer=0; miniSnapping=false;
+      enforceMiniSize(win);
+    },delay==null?30:delay);
+  }catch(e){ miniLockTimer=0; miniSnapping=false; }
 }
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
@@ -6898,8 +6974,10 @@ function setupFloatWindow(win,kind,mode){
     catch(err){ location.reload(); }
   },true);
   win.addEventListener("resize",()=>{
+    /* 最小化尺寸鎖：resize 一發生就立即彈回 360×132，
+       不等停手，拖曳中也拉不動（浮動模式直接放行） */
+    enforceMiniSize(win);
     resizeScene();
-    scheduleMiniSizeLock(win); /* 最小化時拉大自動彈回固定尺寸 */
   });
   win.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
   /* 關閉小視窗（含標題列回分頁鈕）→ 同步把節點搬回原分頁 */
@@ -6920,7 +6998,8 @@ function setupFloatWindow(win,kind,mode){
   if(!floatChatWasOpen) setChatOpen(true);
   if(minimized){
     closeOnline(); minUnread=0; refreshMinUnread(); clearUnread();
-    /* 直接進最小化也固定約 360×110（requestWindow 的尺寸
+    refreshMinLatest(); /* 通知條先顯示目前最新一則 */
+    /* 直接進最小化也固定約 360×132（requestWindow 的尺寸
        口徑與 resizeTo 不同，這裡統一並啟動尺寸鎖檢查） */
     try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
     scheduleMiniSizeLock(win,80);
@@ -7048,7 +7127,7 @@ $("#miniBtn").onclick=()=>openFloatWindow("minimized");
 /* 浮動的「最小化」：不回原頁，直接在同一個小視窗切換
    最小化模式——掛上 minimized-mode 只剩通知條（聊天室(N)
    ＋未讀徽章＋浮動，不顯示聊天內容）、視窗縮到約
-   360×110、未讀從 0 開始累計。與通知條「浮動」互切；
+   360×132、未讀從 0 開始累計。與通知條「浮動」互切；
    關閉小視窗（pagehide→restoreFloat）才回原頁。 */
 function switchFloatToMinimized(){
   if(floatMode!=="float"||!floatWin||floatWin.closed) return;
@@ -7065,6 +7144,7 @@ function switchFloatToMinimized(){
   for(const k in keysDown) delete keysDown[k];
   if($("#app").classList.contains("chat-collapsed")) setChatOpen(true);
   minUnread=0; refreshMinUnread(); clearUnread(); /* 未讀從 0 累計 */
+  refreshMinLatest(); /* 通知條先顯示目前最新一則 */
   try{
     win.document.body.classList.add("minimized-mode");
     win.document.body.classList.remove("has-unread");
@@ -7072,10 +7152,10 @@ function switchFloatToMinimized(){
   }catch(e){}
   syncPipPlaceholder(); /* 原分頁佔位卡同步改成最小化文案 */
   setFloatBtnLabel();
-  /* 同一個視窗縮到通知條固定尺寸約 360×110，並啟動尺寸
+  /* 同一個視窗縮到通知條固定尺寸約 360×132，並啟動尺寸
      鎖：之後被拉大會自動彈回，不能拉大（通知條本身也
      固定寬高置中，就算瀏覽器不給調整也不會變空白面板） */
-  miniSnapFrom="";
+  cancelMiniSizeLock(); /* 清掉舊旗標／排程，重新上鎖 */
   try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
   scheduleMiniSizeLock(win,80);
   restartLoop();
@@ -7855,6 +7935,7 @@ Net=(function(){
     messages.push(m);
     if(messages.length>140) messages=messages.slice(-140);
     const div=renderMsg(m);
+    if(live) setMinLatest(m,true); /* 最新一則小字即時更新 */
     if(live&&m.from!==MY_ID&&!m.sys){ bumpUnread(); SFX.recv(); }
     /* 線上即時訊息不經 addMsg：最小化通知條在這裡累計
        他人聊天／貼圖／狀態通知（m.sys 只在狀態通知時為真） */
@@ -7882,6 +7963,7 @@ Net=(function(){
       const divs=rows.map(r=>renderRow(r,false)).filter(Boolean);
       if(anchor) divs.forEach(d=>msgsEl.insertBefore(d,anchor));
       msgsEl.scrollTop=msgsEl.scrollHeight;
+      refreshMinLatest(); /* 歷史載入後最新一則同步到通知條小字 */
     }catch(e){
       connToast("聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
     }
@@ -8725,6 +8807,7 @@ async function trySavedLogin(saved){
 buildExcel();
 refreshSoundBtn();
 messages.forEach(renderMsg);
+refreshMinLatest();
 renderOnline();
 refreshLabels();
 /* 所有人都要用身分證登入（或申請一張），資料都在資料庫。
