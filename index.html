@@ -40,7 +40,7 @@
    原本沒有任何處理器攔截這些鍵，但在 PWA 獨立視窗／內嵌環境裡，
    瀏覽器不一定把 F5／Ctrl+R 綁成重新整理，按了會毫無反應。
    這段放在最前面、用捕獲階段註冊：不論在登入口、大廳、Excel
-   老闆鍵畫面，或焦點在輸入框打字時，都能正常重新整理；
+   偽裝畫面，或焦點在輸入框打字時，都能正常重新整理；
    其他按鍵（Z/X/C/V、方向鍵、空白、反引號、Esc 與一般打字）
    完全不碰，行為維持原樣。 */
 (function(){
@@ -735,7 +735,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
    live full-body preview stands on the right. */
 #styleOverlay{justify-content:flex-end;align-items:stretch;padding:14px;
   background:rgba(90,80,60,.12);backdrop-filter:none;-webkit-backdrop-filter:none}
-#styleOverlay .style-card{width:min(684px,calc(100vw - 28px));
+#styleOverlay .style-card{width:min(760px,calc(100vw - 28px));
   max-height:none;padding:0;overflow:hidden;display:flex}
 .style-main{display:grid;grid-template-columns:minmax(0,1fr) 254px;width:100%;min-height:0}
 .style-options-col{overflow-y:auto;padding:24px 22px 20px;min-height:0;min-width:0;
@@ -761,6 +761,16 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .preview-view-btn:active{transform:scale(.94)}
 .preview-view-btn.sel{background:#fff8ec;color:var(--orange-d)}
 .preview-hint{font-size:12px;font-weight:700;color:rgba(90,56,32,.68)}
+/* style panel categories: 頭髮／臉部／上衣／下身／鞋子／配件，
+   each a clear section in the scrolling options column */
+.opt-section{margin-top:24px;padding-top:16px;border-top:2px dashed var(--line)}
+.opt-section:first-child{margin-top:18px;padding-top:0;border-top:0}
+.opt-section>h3{margin:0;font-size:16px;font-weight:900;color:var(--ink);
+  display:flex;align-items:center;gap:8px}
+.opt-section>h3::after{content:"";flex:1;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,#f5cf9a,transparent)}
+.opt-section .opt-group{margin-top:12px}
+.opt-section .opt-group h3{font-size:12.5px;letter-spacing:.4px}
 /* 「上線中」不掛徽章：只有其他狀態才在角色旁漂浮 */
 .nametag .st-badge[data-status="online"]{display:none}
 /* status icon: 上線中 keeps its original green circle; every other
@@ -818,6 +828,18 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 #stickerBtn:active{transform:scale(.92)}
 #stickerBtn svg.lucide{width:22px;height:22px}
 #stickerWrap.open #stickerBtn{background:#ffe9c9}
+/* 偽裝：送出按鈕旁的漂浮圓形按鈕，綠色試算表格線圖示；
+   點擊進 Excel 偽裝（反引號／Esc／右下 100% 退出，功能不變） */
+#bossBtn{width:48px;height:48px;flex:none;border-radius:50%;
+  display:grid;place-items:center;color:#fff;
+  background:linear-gradient(160deg,#2e9e5b,#217346);
+  border:1px solid rgba(255,255,255,.65);
+  box-shadow:0 10px 22px rgba(33,115,70,.38),inset 0 1px 0 rgba(255,255,255,.55);
+  transition:transform .12s,filter .15s}
+#bossBtn:hover{filter:brightness(1.08)}
+#bossBtn:active{transform:scale(.92)}
+#bossBtn svg{width:27px;height:27px;display:block}
+@media (max-width:820px){ #bossBtn{width:46px;height:46px} }
 #stickerPanel{position:absolute;left:50%;bottom:calc(100% + 14px);z-index:20;
   transform:translateX(-50%);width:min(384px,calc(100vw - 24px));
   background:#fffdf7;border:1px solid var(--line);border-radius:24px;color:var(--ink);
@@ -1173,7 +1195,6 @@ html.hall-boot #entryOverlay{display:none!important}
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
           <nav id="cornerTools" aria-label="音效與離開">
             <button class="cbtn on" id="soundBtn" title="音效開關" aria-label="音效開關"><i data-lucide="volume-2"></i><span class="tl">音效</span></button>
-            <button class="cbtn" id="bossBtn" title="老闆鍵（Excel 偽裝）" aria-label="老闆鍵"><i data-lucide="table-2"></i><span class="tl">老闆鍵</span></button>
             <button class="cbtn" id="profileBtn" title="個人資料" aria-label="個人資料"><i data-lucide="id-card"></i><span class="tl">個人資料</span></button>
             <button class="cbtn danger" id="leaveBtn" title="離開大廳" aria-label="離開大廳"><i data-lucide="door-open"></i><span class="tl">離開</span></button>
           </nav>
@@ -1245,6 +1266,13 @@ html.hall-boot #entryOverlay{display:none!important}
         <button type="button" id="stickerBtn" aria-haspopup="true" aria-expanded="false" title="貼圖" aria-label="貼圖"><i data-lucide="sticker"></i></button>
       </div>
       <button type="submit" id="sendBtn"><i data-lucide="send-horizontal"></i>送出</button>
+      <button type="button" id="bossBtn" title="偽裝（Excel 試算表）" aria-label="偽裝">
+        <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+          <rect x="4" y="5" width="20" height="18" rx="3" fill="#ffffff"/>
+          <path d="M4 8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v3H4z" fill="#217346"/>
+          <path d="M10.7 11v12M17.3 11v12M4 17h20" stroke="#217346" stroke-width="1.8"/>
+        </svg>
+      </button>
       <div id="stickerPanel" role="menu" aria-label="選擇貼圖">
         <div class="sticker-grid" id="stickerGrid"></div>
       </div>
@@ -1266,7 +1294,7 @@ html.hall-boot #entryOverlay{display:none!important}
           <div class="help-row"><span class="keys"><kbd>V</kbd></span>抓起來甩</div>
           <div class="help-row"><span class="keys"><kbd class="wide">滾輪</kbd></span>縮放</div>
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
-          <div class="help-row"><span class="keys"><kbd>`</kbd><kbd class="wide">Esc</kbd></span>老闆鍵（Esc 返回）</div>
+          <div class="help-row"><span class="keys"><kbd>`</kbd><kbd class="wide">Esc</kbd></span>偽裝（Esc 返回）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
@@ -1383,7 +1411,7 @@ html.hall-boot #entryOverlay{display:none!important}
           <div class="hint" id="styleNickHint">暱稱、造型與狀態會存回你的身分證（資料庫），換電腦登入就回來</div>
         </div>
         <div id="styleOpts"></div>
-        <button class="ghostbtn" id="randomLook"><i data-lucide="dices"></i>隨機造型</button>
+        <button class="ghostbtn" id="randomLook"><i data-lucide="dices"></i>隨機搭配</button>
         <button class="bigbtn" data-close="styleOverlay" style="margin-top:10px"><i data-lucide="check"></i>完成</button>
       </section>
       <aside class="style-preview-col" aria-label="人物即時預覽">
@@ -1455,7 +1483,7 @@ html.hall-boot #entryOverlay{display:none!important}
   <div class="xl-formula"><span class="cellref" id="xlRef">B3</span><span class="fx">fx</span><span class="fval" id="xlFormula">=SUM(B3:B12)</span></div>
   <div class="xl-grid" id="xlGrid"></div>
   <div class="xl-status"><span>就緒</span><span>平均值: 128,450</span><span>加總: 1,541,400</span><span class="sp"></span>
-    <span>−</span><button id="xlExit" aria-label="退出老闆鍵">100%</button><span>＋</span></div>
+    <span>−</span><button id="xlExit" aria-label="退出偽裝">100%</button><span>＋</span></div>
 </div>
 
 <!-- All libraries are bundled locally in assets/ (free / open-source), no CDN.
@@ -1744,11 +1772,51 @@ function refreshSoundBtn(){
   if(window.lucide) lucide.createIcons();
 }
 /* ================= characters data ================= */
-const HAIR_STYLES=["俐落短髮","柔順長髮","雙丸子頭","蓬蓬捲髮","棒球帽"];
-const HAIR_COLORS=["#4a2f22","#1f1b18","#8a5a2b","#d9a441","#e2725b","#f2a0a8","#7a6fd0","#4f9db8"];
+/* 造型選項（簡約日常款，豪華款留給之後的商城）。
+   舊索引一律保留原意：髮型 0–4、配件 0–5、outfit＝上衣顏色，
+   新選項只往後加，舊存檔不會變樣；新欄位（eyeColor／blush／
+   top／bottom／bottomColor／shoe／shoeColor）缺值時用
+   normalizeLook 的預設，正好等於舊版外觀。 */
+const HAIR_STYLES=["俐落短髮","柔順長髮","雙丸子頭","蓬蓬捲髮","棒球帽",
+  "高馬尾","雙馬尾","刺蝟頭","中分長髮","齊肩鮑伯"];
+const HAIR_COLORS=["#4a2f22","#1f1b18","#8a5a2b","#d9a441","#e2725b","#f2a0a8",
+  "#7a6fd0","#4f9db8","#6b3f26","#c9d2dc","#4f9d6a","#3a5f9e"];
 const SKINS=["#ffe3c9","#ffd3ac","#f0b98a","#c98a5e","#96613f"];
-const OUTFITS=["#ef8f3c","#e2607a","#5da9c4","#7dbb6a","#8a7fd6","#e8b84b","#4fb3a9","#d96f4e"];
-const ACCESSORIES=["無配件","圓框眼鏡","蝴蝶結","星星髮夾","耳機","小花"];
+const EYE_COLORS=["#2b1d16","#6b3f26","#b07d2b","#3f7d4e","#3a6ea8",
+  "#7a6fd0","#c65d7b","#6b7280"];
+const TOP_STYLES=["帽T","T恤","襯衫","毛衣","外套","吊帶上衣","條紋長袖"];
+const OUTFITS=["#ef8f3c","#e2607a","#5da9c4","#7dbb6a","#8a7fd6","#e8b84b",
+  "#4fb3a9","#d96f4e","#f7f3e8","#3a3f4a","#f2a0a8","#a8d8c8"];
+const BOTTOM_STYLES=["長褲","短褲","裙子","牛仔褲","運動褲","百褶裙"];
+const BOTTOM_COLORS=["#33415e","#4a6fa5","#3a3f4a","#8a7f72","#7dbb6a",
+  "#e2607a","#f2e3c9","#6b4a35","#8a7fd6","#4fb3a9"];
+const SHOE_STYLES=["運動鞋","帆布鞋","涼鞋","短靴","樂福鞋"];
+const SHOE_COLORS=["#fdfaf2","#3a3f4a","#e2607a","#5da9c4","#e8b84b",
+  "#8a5a2b","#7dbb6a","#ef8f3c"];
+const ACCESSORIES=["無配件","圓框眼鏡","蝴蝶結","星星髮夾","耳機","小花",
+  "漁夫帽","髮帶"];
+/* 統一清洗造型：登入載入、其他人的 presence、舊存檔都走這裡。
+   缺欄位／壞值逐項退回舊版預設外觀，不整套重置。 */
+function normalizeLook(l){
+  l=(l&&typeof l==="object")?l:{};
+  const idx=(v,n,d)=>{ const x=parseInt(v,10);
+    return isFinite(x)?clamp(x,0,n-1):d; };
+  const col=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||"")?v:d;
+  return {
+    hair:idx(l.hair,HAIR_STYLES.length,1),
+    hairColor:col(l.hairColor,"#6b3f26"),
+    skin:col(l.skin,"#ffd3ac"),
+    eyeColor:col(l.eyeColor,"#2b1d16"),
+    blush:(l.blush===0||l.blush===false||l.blush==="0")?0:1,
+    top:idx(l.top,TOP_STYLES.length,0),
+    outfit:col(l.outfit,"#ef8f3c"),
+    bottom:idx(l.bottom,BOTTOM_STYLES.length,0),
+    bottomColor:col(l.bottomColor,"#33415e"),
+    shoe:idx(l.shoe,SHOE_STYLES.length,0),
+    shoeColor:col(l.shoeColor,"#fdfaf2"),
+    acc:idx(l.acc,ACCESSORIES.length,0),
+  };
+}
 const STATUS_DEFS={
   online:{label:"上線中",color:"#43b581",icon:"circle-dot",emoji:"🟢"},
   welcome:{label:"閒出屁來",color:"#e2607a",icon:null,emoji:"🍵"},
@@ -1803,15 +1871,17 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-2.85,0.55], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",outfit:"#e2607a",acc:2}},
- {id:"npc2",name:"阿哲",status:"online",pos:[0.7,-0.7],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",outfit:"#5da9c4",acc:4}},
- {id:"npc3",name:"咪咪",status:"online",pos:[4.4,0.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",outfit:"#8a7fd6",acc:5}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-3.9,-3.9],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",outfit:"#7dbb6a",acc:1}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-2.85,0.55], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:1,outfit:"#e2607a",bottom:5,bottomColor:"#7a4a63",shoe:1,shoeColor:"#fdfaf2",acc:2}},
+ {id:"npc2",name:"阿哲",status:"online",pos:[0.7,-0.7],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#5da9c4",bottom:3,bottomColor:"#3c4a3a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
+ {id:"npc3",name:"咪咪",status:"online",pos:[4.4,0.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#8a7fd6",bottom:2,bottomColor:"#4a3a6b",shoe:4,shoeColor:"#3a3f4a",acc:5}},
+ {id:"npc4",name:"老陳",status:"working",  pos:[-3.9,-3.9],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#7dbb6a",bottom:0,bottomColor:"#5a4632",shoe:4,shoeColor:"#8a5a2b",acc:1}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
 ["nick","look","status"].forEach(k=>store.del(k));
-const DEFAULT_LOOK={hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",outfit:"#ef8f3c",acc:0};
+const DEFAULT_LOOK={hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",eyeColor:"#2b1d16",
+  blush:1,top:0,outfit:"#ef8f3c",bottom:0,bottomColor:"#33415e",
+  shoe:0,shoeColor:"#fdfaf2",acc:0};
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
 let myStatus = "online";
@@ -2874,7 +2944,12 @@ function drawChar(c){
   const hair=look.hairColor, skin=look.skin, outfit=look.outfit;
   const outfitD=shade(outfit,.88); /* one flat tone for pocket/hem/collar/cuff/hood */
   const skinD=skin;
-  const pants=PANTS[c.id]||"#33415e";
+  /* 擴充造型欄位，舊造型缺值時退回舊版外觀（帽T＋長褲＋白運動鞋） */
+  const topStyle=look.top||0, bottomStyle=look.bottom||0, shoeStyle=look.shoe||0;
+  const pants=look.bottomColor||PANTS[c.id]||"#33415e";
+  const shoeCol=look.shoeColor||"#fdfaf2";
+  const eyeCol=look.eyeColor||"#2b1d16";
+  const blushOn=look.blush!==0;
   const swing=c.legSwing, armSw=c.armSwing;
   /* grab struggle intensity: still wriggles when held still, flails
      harder the faster the pointer drags (grabSpeed decays in step) */
@@ -2895,12 +2970,23 @@ function drawChar(c){
   const hairStrand=(x,y,w,h,r)=>{ R(x,y,w,h,r,hair); };
   // long hair panel behind the body: one flat block, straight sides,
   // narrower than the shoulders, ending mid-back
-  if(look.hair===1){
+  if(look.hair===1||look.hair===8){   /* long / centre-part back panel */
     const px=-.43+hairSway*.4+headShift*.5;
     R(px,.94,.86,.96,.24,hair);
   }
   if(look.hair===3){
     [-1,1].forEach(sd=>{ C(sd*.44+headShift,1.46,.2,hair); });
+  }
+  if(look.hair===5){   /* high ponytail: one tail falling behind one side */
+    const tx2=.34+hairSway+headShift*.5;
+    E(tx2,1.42,.17,.52,.16,hair);
+    E(tx2+.05,.98,.13,.2,.1,hair);
+  }
+  if(look.hair===6){   /* twin tails behind both shoulders */
+    [-1,1].forEach(sd=>{
+      E(sd*.5+hairSway+headShift*.5,1.3,.16,.48,sd*.1,hair);
+      E(sd*.53+hairSway+headShift*.5,.92,.12,.18,sd*.06,hair);
+    });
   }
   // straight wide trousers + big round white shoes, all flat blocks:
   // one trouser colour, one flat cuff tone, one flat white shoe shape.
@@ -2909,16 +2995,49 @@ function drawChar(c){
     ?(atkP<.3?atkP/.3*.35:atkP<.5?.35+.65*((atkP-.3)/.2):1-(atkP-.5)/.5):0;
   const kickSd=side<.35?(c.atkDirX>=0?1:-1):-fDir;
   const legOrder=side<.35?[-1,1]:[fDir,-fDir]; /* far leg (sd=fDir) behind */
+  /* 鞋子：運動鞋／帆布鞋／涼鞋／短靴／樂福鞋，顏色自選 */
+  const drawShoe=(shX,shY,sd)=>{
+    if(shoeStyle===2){            /* 涼鞋：腳背膚色＋兩條鞋帶 */
+      E(shX,shY,.185,.085,0,skin);
+      L(shX-.11,shY+.045,shX+.1,shY+.075,.05,shoeCol);
+      L(shX-.02,shY+.02,shX+.13,shY+.05,.05,shoeCol);
+      R(shX-.17,shY-.085,.35,.045,.02,shade(shoeCol,.85));
+    }else if(shoeStyle===3){      /* 短靴：筒身包住腳踝 */
+      R(shX-.125,shY-.02,.25,.3,.06,shoeCol);
+      R(shX-.125,shY+.22,.25,.06,.03,shade(shoeCol,.85));
+      E(shX+fDir*side*.04,shY,.2,.095,0,shoeCol);
+      R(shX-.18,shY-.09,.37,.05,.02,shade(shoeCol,.75));
+    }else if(shoeStyle===4){      /* 樂福鞋：扁平鞋身＋小鞋跟 */
+      E(shX,shY+.01,.19,.075,0,shoeCol);
+      R(shX-.16,shY-.085,.1,.07,.02,shade(shoeCol,.8));
+      L(shX-.09,shY+.055,shX+.1,shY+.055,.035,shade(shoeCol,.8));
+    }else if(shoeStyle===1){      /* 帆布鞋：白鞋頭＋白鞋底 */
+      E(shX,shY,.195,.09,0,shoeCol);
+      E(shX+(side>.35?fDir*.11:sd*.1),shY-.01,.09,.065,0,"#fdfaf2");
+      R(shX-.185,shY-.09,.37,.05,.02,"#fdfaf2");
+    }else{                        /* 運動鞋：鞋身＋鞋底色帶 */
+      E(shX,shY+.015,.195,.09,0,shoeCol);
+      R(shX-.185,shY-.085,.37,.055,.025,shade(shoeCol,.82));
+      L(shX-.06,shY+.07,shX+.08,shY+.07,.032,"rgba(255,255,255,.75)");
+    }
+  };
   legOrder.forEach(sd=>{
     const near=side<.35||sd===-fDir;
     if(c.atkKind==="kick"&&sd===kickSd&&kickExt>.03){
       /* kicking leg: one straight segment hip -> foot, shoe at the end */
       const footX=clamp(c.atkDirX,-1,1)*.95*kickExt+sd*.14;
       const footY2=.22+.62*kickExt;
-      L(sd*.17,.68,footX,footY2,.27,pants);
-      const cux=sd*.17+(footX-sd*.17)*.8, cuy=.68+(footY2-.68)*.8;
-      L(cux,cuy,footX,footY2,.29,shade(pants,.88));
-      E(footX+c.atkDirX*.1,footY2,.22,.105,c.atkDirX*.45,"#fdfaf2");
+      const bareLeg=bottomStyle===1||bottomStyle===2||bottomStyle===5;
+      L(sd*.17,.68,footX,footY2,.27,bareLeg?skin:pants);
+      if(bareLeg){ /* 短褲／裙子：大腿上段仍是下身顏色 */
+        const hx2=sd*.17+(footX-sd*.17)*.34, hy2=.68+(footY2-.68)*.34;
+        L(sd*.17,.68,hx2,hy2,.29,pants);
+      }else{
+        const cux=sd*.17+(footX-sd*.17)*.8, cuy=.68+(footY2-.68)*.8;
+        L(cux,cuy,footX,footY2,.29,shade(pants,.88));
+      }
+      E(footX+c.atkDirX*.1,footY2,.22,.105,c.atkDirX*.45,
+        shoeStyle===2?skin:shoeCol);
       return;
     }
     const kick=(c.grabbed||c.flyingThrow)
@@ -2931,11 +3050,38 @@ function drawChar(c){
     }
     const legCx=sd*.175+step*.15+fX*.04;
     const legY=.1+footY*.55;
-    R(legCx-.135,legY,.27,.58,.07,pants);
-    R(legCx-.135,legY,.27,.075,.035,shade(pants,.88));   /* flat cuff band */
+    if(bottomStyle===1){          /* 短褲：褲管到大腿，露出小腿 */
+      R(legCx-.115,legY,.23,.58,.07,skin);
+      R(legCx-.145,.44+footY*.55,.29,.26,.06,pants);
+      R(legCx-.145,.44+footY*.55,.29,.06,.03,shade(pants,.88));
+    }else if(bottomStyle===2||bottomStyle===5){ /* 裙子／百褶裙：露出雙腿 */
+      R(legCx-.115,legY,.23,.58,.07,skin);
+    }else{                        /* 長褲／牛仔褲／運動褲 */
+      R(legCx-.135,legY,.27,.58,.07,pants);
+      R(legCx-.135,legY,.27,.075,.035,shade(pants,.88)); /* flat cuff band */
+      if(bottomStyle===3)         /* 牛仔褲：側邊車線 */
+        L(legCx+sd*.1,legY+.1,legCx+sd*.1,legY+.52,.028,shade(pants,1.35));
+      if(bottomStyle===4)         /* 運動褲：側邊白條＋束口 */
+        L(legCx+sd*.105,legY+.06,legCx+sd*.105,legY+.55,.055,"#fdfaf2");
+    }
     const shX=legCx+.015+fDir*side*.07, shY=.075+footY;
-    E(shX,shY,.195,.09,0,"#fdfaf2");                      /* flat white shoe */
+    drawShoe(shX,shY,sd);
   });
+  if(bottomStyle===2||bottomStyle===5){
+    /* 裙身在雙腿之上、上衣下襬之下：梯形裙襬，百褶裙加褶線 */
+    const sway=(c.moving?swing*.03:0)+hairSway*.5;
+    ctx.beginPath();
+    ctx.moveTo((torsoX-.34)*u,-.72*u);
+    ctx.lineTo((torsoX+.34)*u,-.72*u);
+    ctx.quadraticCurveTo((torsoX+.52+sway)*u,-.5*u,(torsoX+.5+sway)*u,-.38*u);
+    ctx.quadraticCurveTo(torsoX*u,-.31*u,(torsoX-.5+sway)*u,-.38*u);
+    ctx.quadraticCurveTo((torsoX-.52+sway)*u,-.5*u,(torsoX-.34)*u,-.72*u);
+    ctx.closePath(); ctx.fillStyle=pants; ctx.fill();
+    R(torsoX-.36,.66,.72,.09,.04,shade(pants,.88));      /* 腰頭 */
+    if(bottomStyle===5) [-.3,-.15,0,.15,.3].forEach(o=>
+      L(torsoX+o*.8+sway*.4,.66,torsoX+o+sway,.4,.03,shade(pants,.82)));
+    else L(torsoX-.46+sway,.42,torsoX+.46+sway,.42,.035,shade(pants,.88));
+  }
   // short neck, centred under the head; the torso collar covers its base
   // and the chin its top, leaving a clear upright neck gap
   R(-.11+headShift*.6,1.18,.22,.26,.05,skin);
@@ -3081,13 +3227,36 @@ function drawChar(c){
     const bendDir=Math.sign(hx-shX)||sd;
     const elY=(shY+hy)/2-raised*.07;
     const elX=shX+(hx-shX)*.5+(resting?0:bendDir*(.02+raised*.17));
-    C(shX,shY+.015,.11,outfit);                /* flat shoulder cap */
-    L(shX,shY,elX,elY,.225,outfit);            /* flat sleeve */
-    L(elX,elY,hx,hy,.195,outfit);
-    // flat cuff band at the wrist, then the flat round hand + thumb
-    const c1x=elX+(hx-elX)*.7, c1y=elY+(hy-elY)*.7;
-    const c2x=elX+(hx-elX)*.86, c2y=elY+(hy-elY)*.86;
-    L(c1x,c1y,c2x,c2y,.21,outfitD);
+    /* 袖子依上衣款式：帽T／襯衫／毛衣／外套／條紋長袖＝長袖，
+       T恤＝短袖（前臂露出），吊帶上衣＝無袖（整隻手臂膚色） */
+    const sleeveless=topStyle===5, shortSleeve=topStyle===1;
+    C(shX,shY+.015,.11,sleeveless?skin:outfit); /* flat shoulder cap */
+    if(sleeveless){
+      L(shX,shY,elX,elY,.2,skin);
+      L(elX,elY,hx,hy,.185,skin);
+    }else if(shortSleeve){
+      const mx2=shX+(elX-shX)*.62, my2=shY+(elY-shY)*.62;
+      L(shX,shY,mx2,my2,.235,outfit);
+      L(shX+(elX-shX)*.5,shY+(elY-shY)*.5,mx2,my2,.245,outfitD);
+      L(mx2,my2,elX,elY,.19,skin);
+      L(elX,elY,hx,hy,.185,skin);
+    }else{
+      L(shX,shY,elX,elY,.225,outfit);            /* flat sleeve */
+      L(elX,elY,hx,hy,.195,outfit);
+      if(topStyle===6){ /* 條紋長袖：袖子兩道條紋 */
+        [.3,.62].forEach(t=>{
+          const ax=shX+(elX-shX)*t, ay=shY+(elY-shY)*t;
+          const bx=shX+(elX-shX)*(t+.16), by=shY+(elY-shY)*(t+.16);
+          L(ax,ay,bx,by,.232,outfitD);
+        });
+        const ax=elX+(hx-elX)*.35, ay=elY+(hy-elY)*.35;
+        L(ax,ay,elX+(hx-elX)*.52,elY+(hy-elY)*.52,.202,outfitD);
+      }
+      // flat cuff band at the wrist (long sleeves only)
+      const c1x=elX+(hx-elX)*.7, c1y=elY+(hy-elY)*.7;
+      const c2x=elX+(hx-elX)*.86, c2y=elY+(hy-elY)*.86;
+      L(c1x,c1y,c2x,c2y,.21,outfitD);
+    }
     C(hx,hy,.118,skin);
     C(hx-sd*.085,hy+.015,.052,skin);           /* thumb */
   };
@@ -3102,12 +3271,14 @@ function drawChar(c){
     R(torsoX-.28,.98,.56,.3,.1,outfitD);
     R(torsoX-.2,1.06,.4,.15,.07,shade(outfit,.8));            /* flat inner hood */
   };
-  if(back){
-    hoodPanel();
-  }else if(side>.5){
-    R(torsoX-fDir*hw-.045,.94,.09,.34,.04,outfitD);
-  }else{
-    R(-.27+headShift*.6,1.22,.54,.09,.045,outfitD);
+  if(topStyle===0){ /* 帽T才有帽子；其他款式不畫 */
+    if(back){
+      hoodPanel();
+    }else if(side>.5){
+      R(torsoX-fDir*hw-.045,.94,.09,.34,.04,outfitD);
+    }else{
+      R(-.27+headShift*.6,1.22,.54,.09,.045,outfitD);
+    }
   }
   // hoodie torso: flat open shoulder line, straight sides and back,
   // small corner radius only — no sloping, inward-rolled shoulders,
@@ -3132,14 +3303,43 @@ function drawChar(c){
   // (shoulder caps are drawn with each arm at its real joint, so in
   // profile they sit over the torso centre / behind the back edge
   // instead of bulging at the chest and back edges)
-  // flat hem band + flat collar around the neck base
-  R(tx-hw+.02,hemY,torsoW-.04,.11,.05,outfitD);
-  R(-.21+headShift*.6,1.21,.42,.09,.045,outfitD);
+  /* 上衣細節依款式（正面／側面／背面都看得出差別，簡約日常） */
+  if(topStyle===4&&!back){
+    /* 外套：敞開前襟，裡面露出素色內搭，兩側門襟＋拉鍊線 */
+    const innerW=.34*featSpread+.08;
+    R(featShift-innerW/2,hemY+.02,innerW,shoulderY-hemY-.04,.04,"#fdfaf2");
+    [-1,1].forEach(sd=>{
+      const ex2=featShift+sd*(innerW/2+.015);
+      L(ex2,shoulderY-.06,ex2,hemY+.05,.045,outfitD);
+    });
+    R(tx-hw+.02,hemY,torsoW-.04,.09,.045,outfitD);
+  }else if(topStyle===6){
+    /* 條紋長袖：軀幹橫條紋（背面也有） */
+    [.72,.9,1.08].forEach(y=>R(tx-hw+.03,y,torsoW-.06,.075,.03,outfitD));
+    R(tx-hw+.02,hemY,torsoW-.04,.09,.045,outfitD);
+  }else if(topStyle===3){
+    /* 毛衣：羅紋下襬＋高領 */
+    R(tx-hw+.02,hemY,torsoW-.04,.14,.05,outfitD);
+    [-.3,-.15,0,.15,.3].forEach(o=>
+      L(tx+o*featSpread,hemY+.02,tx+o*featSpread,hemY+.12,.025,shade(outfit,.78)));
+    R(-.19+headShift*.6,1.19,.38,.13,.05,outfitD);
+  }else if(topStyle===5){
+    /* 吊帶上衣：細肩帶＋平口領口（正面露一點鎖骨膚色） */
+    R(tx-hw+.02,hemY,torsoW-.04,.09,.045,outfitD);
+    if(!back) R(featShift-.24*featSpread,1.13,.48*featSpread,.15,.05,skin);
+    [-1,1].forEach(sd=>{
+      const sx2=tx+sd*(hw-.13);
+      R(sx2-.035,1.1,.07,.2,.03,outfitD);
+    });
+    L(tx-hw+.04,1.1,tx+hw-.04,1.1,.04,outfitD);
+  }else{
+    // flat hem band + flat collar around the neck base
+    R(tx-hw+.02,hemY,torsoW-.04,.11,.05,outfitD);
+    if(topStyle!==2) R(-.21+headShift*.6,1.21,.42,.09,.045,outfitD);
+  }
   if(back){
-    /* hood panel redrawn over the torso: flat against the straight
-       back, top edge level with the shoulders */
-    hoodPanel();
-  }else{   /* pocket + drawstrings are on the front only */
+    if(topStyle===0) hoodPanel(); /* 帽T背面：帽子平貼背上 */
+  }else if(topStyle===0){   /* 帽T正面：口袋＋抽繩 */
     const pkX=-.25+side*.08+featShift*.8, pkW=.5-side*.16;
     R(pkX,.64,pkW,.3,.11,outfitD);                           /* flat pocket */
     R(pkX,.87,pkW,.07,.035,shade(outfit,.8));                 /* flat opening band */
@@ -3147,6 +3347,28 @@ function drawChar(c){
       const dx=featShift+sd*.11*featSpread;
       L(dx,1.2,dx+.004,.96,.06,"#fdfaf2");
       C(dx+.004,.94,.04,"#fdfaf2");
+    });
+  }else if(topStyle===1){   /* T恤：圓領＋胸前小口袋 */
+    ctx.beginPath();
+    ctx.ellipse(featShift*u,-1.24*u,.17*featSpread*u,.075*u,0,0,Math.PI);
+    ctx.strokeStyle=outfitD; ctx.lineWidth=.045*u; ctx.stroke();
+    R(featShift+.1*featSpread,.98,.15,.13,.03,outfitD);
+  }else if(topStyle===2){   /* 襯衫：翻領＋門襟鈕扣＋胸前口袋 */
+    [-1,1].forEach(sd=>{
+      ctx.beginPath();
+      ctx.moveTo((featShift+sd*.02)*u,-1.27*u);
+      ctx.lineTo((featShift+sd*.24*featSpread)*u,-1.27*u);
+      ctx.lineTo((featShift+sd*.1*featSpread)*u,-1.1*u);
+      ctx.closePath(); ctx.fillStyle=outfitD; ctx.fill();
+    });
+    L(featShift,1.12,featShift,hemY+.06,.032,outfitD);
+    [1.02,.88,.74].forEach(y=>C(featShift,y,.028,"#fdfaf2"));
+    R(featShift-.27*featSpread,.96,.16,.15,.03,outfitD);
+  }else if(topStyle===4){   /* 外套：領口＋兩側口袋 */
+    [-1,1].forEach(sd=>{
+      R(tx+sd*hw-(sd>0?.2:.02),.7,.18,.14,.04,outfitD);
+      const cx2=featShift+sd*.17*featSpread;
+      L(cx2,1.26,cx2+sd*.07*featSpread,1.12,.05,outfitD);
     });
   }
   // near arm(s) over the torso / pocket / hood panel, under the head:
@@ -3209,6 +3431,41 @@ function drawChar(c){
   } else if(look.hair===3){                             // puffy curls
     [[-.4,1.78],[-.2,1.98],[.05,2.04],[.3,1.96],[.44,1.74],[-.46,1.58],[.46,1.56],[-.12,1.86],[.18,1.84]]
       .forEach(([x,y])=>{ C(x+hairSway,y,.19,hair); });
+  } else if(look.hair===5){                             // high ponytail
+    hairStrand(-.46+hairSway,1.42,.15,.4,.08);
+    hairStrand(.31+hairSway,1.42,.15,.4,.08);
+    fringe(.13);
+    E(.3+hairSway,1.98,.13,.17,-.5,hair);                     /* tail root */
+    C(.26+hairSway,2.02,.06,"#f2c14e");                       /* hair tie */
+  } else if(look.hair===6){                             // twin tails
+    fringe(.15);
+    [-1,1].forEach(sd=>{
+      hairStrand(sd<0?-.47+hairSway:.3+hairSway,1.34,.17,.48,.08);
+      C(sd*.42+hairSway,1.86,.062,"#f2728c");                 /* hair ties */
+    });
+  } else if(look.hair===7){                             // spiky
+    hairStrand(-.46+hairSway,1.46,.14,.34,.07);
+    hairStrand(.32+hairSway,1.46,.14,.34,.07);
+    fringe(.1);
+    [[-.34,1.98,-.5],[-.17,2.08,-.25],[.02,2.12,0],[.2,2.07,.28],[.36,1.96,.52]]
+      .forEach(([x,y,r])=>E(x+hairSway,y,.085,.17,r,hair));   /* spikes */
+  } else if(look.hair===8){                             // centre part, long
+    hairStrand(-.48+hairSway,1.28,.2,.56,.1);
+    hairStrand(.28+hairSway,1.28,.2,.56,.1);
+    [-1,1].forEach(sd=>{                                      /* two fringe halves */
+      ctx.beginPath();
+      ctx.moveTo(sd*.02*u,-2.02*u);
+      ctx.quadraticCurveTo(sd*.46*u,-2.03*u,sd*.47*u,-1.62*u);
+      ctx.quadraticCurveTo(sd*.3*u,-1.7*u,sd*.05*u,-1.8*u);
+      ctx.quadraticCurveTo(sd*.01*u,-1.92*u,sd*.02*u,-2.02*u);
+      ctx.closePath(); ctx.fillStyle=hair; ctx.fill();
+    });
+  } else if(look.hair===9){                             // bob, chin length
+    hairStrand(-.48+hairSway,1.32,.21,.52,.09);
+    hairStrand(.27+hairSway,1.32,.21,.52,.09);
+    fringe(.17);
+    R(-.48+hairSway,1.3,.21,.07,.03,hair);                    /* straight ends */
+    R(.27+hairSway,1.3,.21,.07,.03,hair);
   } else {                                              // cap + side hair
     hairStrand(-.46+hairSway,1.36,.16,.46,.08);
     hairStrand(.3+hairSway,1.36,.16,.46,.08);
@@ -3232,6 +3489,17 @@ function drawChar(c){
       E(headShift,1.8,.42,.26,0,"#e2607a");
       C(headShift,2.05,.065,"#f2c14e");
     }
+    if(look.hair===5){   /* ponytail down the back */
+      E(headShift+.12,1.5,.16,.5,.12,hair);
+      C(headShift+.05,1.98,.06,"#f2c14e");
+    }
+    if(look.hair===6) [-1,1].forEach(sd=>{   /* twin tails + ties */
+      E(headShift+sd*.48,1.32,.15,.46,sd*.08,hair);
+      C(headShift+sd*.42,1.86,.062,"#f2728c");
+    });
+    if(look.hair===7)    /* spikes from behind */
+      [[-.32,1.98,-.5],[-.15,2.08,-.25],[.03,2.12,0],[.2,2.07,.28],[.35,1.96,.52]]
+        .forEach(([x,y,r])=>E(headShift+x,y,.085,.17,r,hair));
   }
   /* ---- expression system (front / diagonal / profile; never the back) ----
      One clear frame per expression, swapped instantly: brows, eyes, mouth
@@ -3250,7 +3518,7 @@ function drawChar(c){
   const blushA={normal:.5,talk:.55,happy:.8,laugh:.85,love:.95,shy:1,surprised:.85,
     angry:.9,cry:.7,dizzy:.3,pain:.55,fight:.6,think:.35,sleepy:.45,cool:.4,plead:.75}[expr]||.5;
   const blushCol=expr==="angry"?"rgba(238,110,90,":"rgba(244,150,150,";
-  [-1,1].forEach(sd=>{
+  if(blushOn) [-1,1].forEach(sd=>{
     const bx=mx+sd*.27*featSpread;
     const g=ctx.createRadialGradient(bx*u,-1.47*u,1,bx*u,-1.47*u,.1*u);
     g.addColorStop(0,blushCol+blushA+")"); g.addColorStop(1,blushCol+"0)");
@@ -3306,7 +3574,7 @@ function drawChar(c){
       E(x,eyeY,.072,.105,0,"#ffffff");
       ctx.beginPath(); ctx.ellipse(x*u,-eyeY*u,.072*u,.105*u,0,0,Math.PI*2);
       ctx.strokeStyle="rgba(90,60,40,.5)"; ctx.lineWidth=.02*u; ctx.stroke();
-      C(x+fX*.015,eyeY-.005,.034,"#2b1d16");
+      C(x+fX*.015,eyeY-.005,.034,eyeCol);
       C(x+fX*.015+.013,eyeY+.012,.012,"#fff");
     });
   }else{
@@ -3316,7 +3584,7 @@ function drawChar(c){
     eyeXs.forEach((x,i)=>{
       const far=side>.5&&((i===0)!==(fDir>0));
       const ew=.058*big*(far?.8:1), eh=.09*big;
-      E(x,eyeY,ew,eh,0,"#2b1d16");
+      E(x,eyeY,ew,eh,0,eyeCol);
       if(expr==="angry") /* heavy angled lid */
         L(x-ew-.01,eyeY+eh*.55,x+ew+.01,eyeY+eh*.2,.045,skinD);
       if(expr==="cry"||expr==="plead"){ /* watery shine + lower lid */
@@ -3413,6 +3681,16 @@ function drawChar(c){
     for(let i=0;i<5;i++){ const a=i/5*Math.PI*2;
       C(-.36+headShift+Math.cos(a)*.08,1.9+Math.sin(a)*.08,.062,"#f7a8c4"); }
     C(-.36+headShift,1.9,.045,"#f2c14e");
+  } else if(look.acc===6){                              // bucket hat
+    E(headShift,1.89,.4,.23,0,"#f2e3c9");                     /* dome */
+    R(headShift-.4,1.85,.8,.09,.04,"#e8d3ac");                 /* band */
+    E(headShift,1.81,.56,.1,0,"#e0c896");                     /* wide brim */
+  } else if(look.acc===7){                              // headband
+    ctx.beginPath();
+    ctx.ellipse(headShift*u,-1.66*u,.47*u,.4*u,0,Math.PI*1.08,Math.PI*1.92);
+    ctx.strokeStyle="#e2607a"; ctx.lineWidth=.075*u; ctx.lineCap="round";
+    ctx.stroke();
+    C(headShift+.4,1.82,.05,"#f2c14e");
   }
   /* poop stuck on the head: swirl, drips, green stink waves, orbiting flies */
   if(c.poopT>0){
@@ -5453,7 +5731,7 @@ function npcReply(userText){
     let text=mentioned?pick(MENTION_REPLIES):pick(REPLIES);
     if(/你好|嗨|哈囉|hi/i.test(userText)) text=pick(["嗨嗨！歡迎來大廳 👋","哈囉～坐啊坐啊","你好你好！"]);
     else if(/造型|衣服|髮型/.test(userText)) text="造型在上方「我的造型」可以換喔，我這套好看嗎？";
-    else if(/老闆/.test(userText)) text="噓…老闆鍵在右上角，老闆來了按它就變 Excel 🤫";
+    else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在送出按鈕旁邊那顆綠色圓鈕，按它就變 Excel 🤫";
     else if(userText.includes("？")||userText.includes("?")) text=pick(["嗯…我覺得可以欸","好問題，我想想","當然好啊！","我投贊成票 🙋"]);
     addMsg(c.id,c.name,text); SFX.recv();
     if(Math.random()<.4) wave(c);
@@ -5848,7 +6126,9 @@ function setPreviewView(v,instant){
 function updatePreviewSummary(){
   const nm=$("#previewName"); if(nm) nm.textContent=me.name||"我";
   const sm=$("#previewSummary");
-  if(sm) sm.textContent=HAIR_STYLES[myLook.hair]+" · "+ACCESSORIES[myLook.acc];
+  if(sm) sm.textContent=HAIR_STYLES[myLook.hair]+" · "
+    +TOP_STYLES[myLook.top||0]+" · "+BOTTOM_STYLES[myLook.bottom||0]
+    +" · "+ACCESSORIES[myLook.acc];
 }
 function previewHappy(){ previewChar.expr="happy"; previewExprT=.9; }
 function drawStylePreview(now){
@@ -5964,25 +6244,51 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
 })();
 function buildStylePanel(){
   updatePreviewSummary();
-  const groups=[
-    {key:"hair",title:"髮型",type:"name",items:HAIR_STYLES},
-    {key:"hairColor",title:"髮色",type:"color",items:HAIR_COLORS},
-    {key:"skin",title:"膚色",type:"color",items:SKINS},
-    {key:"outfit",title:"衣服顏色",type:"color",items:OUTFITS},
-    {key:"acc",title:"配件",type:"name",items:ACCESSORIES},
+  /* 分類清楚、整欄可捲動：頭髮／臉部／上衣／下身／鞋子／配件 */
+  const sections=[
+    {title:"頭髮",groups:[
+      {key:"hair",title:"髮型",type:"name",items:HAIR_STYLES},
+      {key:"hairColor",title:"髮色",type:"color",items:HAIR_COLORS},
+    ]},
+    {title:"臉部",groups:[
+      {key:"skin",title:"膚色",type:"color",items:SKINS},
+      {key:"eyeColor",title:"眼睛顏色",type:"color",items:EYE_COLORS},
+      {key:"blush",title:"腮紅",type:"name",items:["關閉","開啟"]},
+    ]},
+    {title:"上衣",groups:[
+      {key:"top",title:"上衣款式",type:"name",items:TOP_STYLES},
+      {key:"outfit",title:"上衣顏色",type:"color",items:OUTFITS},
+    ]},
+    {title:"下身",groups:[
+      {key:"bottom",title:"下身款式",type:"name",items:BOTTOM_STYLES},
+      {key:"bottomColor",title:"下身顏色",type:"color",items:BOTTOM_COLORS},
+    ]},
+    {title:"鞋子",groups:[
+      {key:"shoe",title:"鞋子款式",type:"name",items:SHOE_STYLES},
+      {key:"shoeColor",title:"鞋子顏色",type:"color",items:SHOE_COLORS},
+    ]},
+    {title:"配件",groups:[
+      {key:"acc",title:"配件",type:"name",items:ACCESSORIES},
+    ]},
   ];
-  $("#styleOpts").innerHTML=groups.map(g=>
+  const NUM_KEYS=["hair","blush","top","bottom","shoe","acc"];
+  $("#styleOpts").innerHTML=sections.map(sec=>
+    '<div class="opt-section"><h3>'+sec.title+"</h3>"+
+    sec.groups.map(g=>
     '<div class="opt-group"><h3>'+g.title+'</h3><div class="opts">'+
     g.items.map((it,i)=>{
       const val=g.type==="color"?it:i;
       const sel=String(myLook[g.key])===String(val)?" sel":"";
       return g.type==="color"
-        ? '<button class="swatch'+sel+'" data-k="'+g.key+'" data-v="'+val+'" style="background:'+it+'" aria-label="'+g.title+" "+it+'"></button>'
-        : '<button class="opt'+sel+'" data-k="'+g.key+'" data-v="'+val+'">'+it+"</button>";
-    }).join("")+"</div></div>").join("");
+        ? '<button class="swatch'+sel+'" data-k="'+g.key+'" data-v="'+val+'" style="background:'+it+'" aria-label="'+g.title+" "+it+'" aria-pressed="'+(sel?"true":"false")+'"></button>'
+        : '<button class="opt'+sel+'" data-k="'+g.key+'" data-v="'+val+'" aria-pressed="'+(sel?"true":"false")+'">'+it+"</button>";
+    }).join("")+"</div></div>").join("")+"</div>").join("");
   $$("#styleOpts [data-k]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.k;
-    myLook[k]=(k==="hair"||k==="acc")?parseInt(b.dataset.v,10):b.dataset.v;
+    myLook[k]=NUM_KEYS.includes(k)?parseInt(b.dataset.v,10):b.dataset.v;
+    /* 棒球帽髮型與漁夫帽配件不要疊在一起 */
+    if(k==="acc"&&myLook.acc===6&&myLook.hair===4) myLook.hair=0;
+    if(k==="hair"&&myLook.hair===4&&myLook.acc===6) myLook.acc=0;
     me.look=myLook;
     rebuildLook(me); buildStylePanel(); renderOnline(); SFX.pop();
     syncMemberProfile(); /* 身分證登入者：造型存回身分證 */
@@ -5994,7 +6300,13 @@ function buildStylePanel(){
 $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
   myLook={hair:Math.floor(rand(0,HAIR_STYLES.length)),hairColor:pick(HAIR_COLORS),
-    skin:pick(SKINS),outfit:pick(OUTFITS),acc:Math.floor(rand(0,ACCESSORIES.length))};
+    skin:pick(SKINS),eyeColor:pick(EYE_COLORS),blush:Math.random()<.8?1:0,
+    top:Math.floor(rand(0,TOP_STYLES.length)),outfit:pick(OUTFITS),
+    bottom:Math.floor(rand(0,BOTTOM_STYLES.length)),
+    bottomColor:pick(BOTTOM_COLORS),
+    shoe:Math.floor(rand(0,SHOE_STYLES.length)),shoeColor:pick(SHOE_COLORS),
+    acc:Math.floor(rand(0,ACCESSORIES.length))};
+  if(myLook.hair===4&&myLook.acc===6) myLook.acc=0;
   me.look=myLook;
   rebuildLook(me); buildStylePanel(); renderOnline(); SFX.boing(); confettiBurst(30);
   syncMemberProfile();
@@ -6244,11 +6556,7 @@ Net=(function(){
   const clampNum=(v,a,b,d)=>{ v=parseFloat(v);
     return isFinite(v)?clamp(v,a,b):d; };
   const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
-  function cleanLook(l){ l=l||{}; return {
-    hair:clamp(parseInt(l.hair,10)||0,0,HAIR_STYLES.length-1),
-    hairColor:cleanColor(l.hairColor), skin:cleanColor(l.skin),
-    outfit:cleanColor(l.outfit),
-    acc:clamp(parseInt(l.acc,10)||0,0,ACCESSORIES.length-1)}; }
+  function cleanLook(l){ return normalizeLook(l); }
   const senderOf=p=>p?chars.find(x=>x.id===p.from&&x.remote):null;
   /* presence 不帶英文與數字：只用不公開的 uid 內部識別 */
   function presencePayload(){ return {id:MY_ID,name:me.name,
@@ -6744,13 +7052,7 @@ function syncMemberProfile(){
   },700);
 }
 /* 登入成功：把身分證裡的暱稱/造型/狀態套回來 */
-function cleanLookGlobal(l){
-  l=l||{};
-  const col=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
-  return {hair:clamp(parseInt(l.hair,10)||0,0,HAIR_STYLES.length-1),
-    hairColor:col(l.hairColor),skin:col(l.skin),outfit:col(l.outfit),
-    acc:clamp(parseInt(l.acc,10)||0,0,ACCESSORIES.length-1)};
-}
+function cleanLookGlobal(l){ return normalizeLook(l); }
 function applyMemberProfile(data){
   if(data.avatar&&Object.keys(data.avatar).length){
     myLook=cleanLookGlobal(data.avatar); me.look=myLook;
