@@ -13,8 +13,7 @@
    操作：
    - 平常右鍵點家具或地板 → 選單選「擺放」進入擺放模式
      （手機長按代替右鍵；右鍵點人物仍是人物選單）。
-   - 擺放模式中左鍵直接拖放厚塗家具（大廳：F01 沙發／
-     F03 茶几／F02 扶手椅，個人房：F07 床），拖曳時半透明預覽＋佔地框，綠色
+   - 擺放模式中左鍵直接拖放全部 F 編號厚塗家具，拖曳時半透明預覽＋佔地框，綠色
      可放、紅色撞到其他家具或牆；轉方向只用選中家具旁跟隨
      的浮動按鈕（左轉／右轉／確定，四方向），右鍵不轉向。
    - 雲端同步（placement-hall.sql）：大廳一份、個人房綁
@@ -36,8 +35,8 @@
 "use strict";
 
 const PLACE_STORE_KEY="place_trial_v1";
-const PLACE_NAMES={"img-sofa":"沙發","img-table":"茶几",
-  "img-chair":"扶手椅","img-bed":"床"};
+const PLACE_NAMES=Object.fromEntries(Object.entries(F_CATALOG)
+  .map(([id,v])=>[id,id+" "+v[0]]));
 let placeMode=false, placeDrag=null, placeSel=null, placeSnapshot=null;
 let placePan=null, placeLongPress=null;
 let placeTouched=new Set();   /* 這次擺放動過的家具 id（取消只還原這些） */
@@ -60,8 +59,7 @@ function placeOwnerUid(){
   return inPersonalRoom()?currentRoomOwnerUid():null;
 }
 function placeMovable(items){
-  return (items||placeAllItems()).filter(
-    it=>(it.svg||"").indexOf("img-")===0);
+  return (items||placeAllItems()).filter(it=>!!it.f2);
 }
 /* 原始位置（還原預設用）：script 載入當下、套用保存值之前抓 */
 const PLACE_DEFAULTS={
@@ -195,22 +193,9 @@ function placeSamePlacement(scope,a,b){
   const ca=placeClean(scope,a), cb=placeClean(scope,b);
   return !!ca&&!!cb&&JSON.stringify(ca)===JSON.stringify(cb);
 }
-/* 舊擺放資料遷移（新家具整套上線時）：舊家具 id 已不存在
-   的，依對照表把位置搬給對應的新家具；對不到的新家具
-   一律補合理預設位置。placeClean 永遠回傳「完整」一份
-   （每件現有家具都有位置），首繪快取／雲端／待補存／
-   本機舊保存都走同一條：首幀就是遷移後或新預設位置，
-   不先顯示預設再跳，雲端校正也是一次到位、不移位。
-   未知 id 直接丟棄，不讓舊資料把新家具拉到怪位置。 */
-const PLACE_ID_ALIASES={
-  "sofa-main":"sofa","loveseat":"sofa-2",
-  "armchair-pair-a":"armchair-a","armchair-pair-b":"armchair-b",
-  "armchair-reading":"armchair-b","reading-chair":"armchair-a",
-  "coffee-main":"coffee-table","coffee-front":"coffee-table-2",
-  "round-table":"side-table","side-table-sofa":"side-table",
-  "record-cabinet":"tv-console","low-shelf":"bookshelf",
-  "desk-chair":"desk-chair","pouf-rose":"pouf","pouf-mint":"pouf-2",
-};
+/* 舊擺放資料（舊家具 id）一律丟棄：placeClean 永遠回傳
+   完整一份現有 F 家具位置，缺的補種子隨機預設位置，
+   首繪／雲端／待補存都走同一條，不先閃預設再跳。 */
 function placeClean(scope,raw){
   if(!raw||typeof raw!=="object") return null;
   const defaults=PLACE_DEFAULTS[scope]||{};
@@ -225,15 +210,7 @@ function placeClean(scope,raw){
       rot:((Math.round(parseFloat(v.rot)||0)%4)+4)%4};
   };
   ids.forEach(id=>{
-    let v=pick(raw[id]);
-    if(!v){ /* 舊 id → 新 id，或新資料回滾到舊版 */
-      for(const oldId in PLACE_ID_ALIASES){
-        const newId=PLACE_ID_ALIASES[oldId];
-        if(newId===id&&raw[oldId]){ v=pick(raw[oldId]); break; }
-        if(oldId===id&&raw[newId]){ v=pick(raw[newId]); break; }
-      }
-    }
-    out[id]=v||{x:defaults[id].x,z:defaults[id].z,
+    out[id]=pick(raw[id])||{x:defaults[id].x,z:defaults[id].z,
       rot:defaults[id].rot||0};
   });
   return out;
@@ -658,7 +635,7 @@ function placeRebuild(){
   HALL_SCENE.solids=HALL_ITEMS.flatMap(itemSolids);
   HALL_SCENE.furniture=HALL_ITEMS.map(it=>({d:itemDepth(it),
     rect:itemRect(it),h:it.h,
-    f:()=>{ if(!drawFurnitureAny(it)) HALL_DRAWERS[it.kind](it); }}));
+    f:()=>{ drawF2Item(it); }}));
   roomScene=buildRoomScene(myRoomState);
   if(visitRoomState) visitScene=buildRoomScene(visitRoomState);
   applySceneSet(isVisitingRoom()?visitScene
@@ -706,15 +683,6 @@ function pickPlaceItem(e){
       if(px>=lay.x&&px<=lay.x+lay.w&&py>=lay.y&&py<=lay.y+lay.h)
         return it;
       continue;
-    }
-    const sel=furnitureSvgKey(it);
-    const meta=sel&&FURN_SVG_META[sel.key];
-    if(meta){
-      const [cx,cy]=P(it.x,0,it.z);
-      const sc=(it.scale||1)*S;
-      if(px>=cx-meta.ax*sc&&px<=cx+(meta.w-meta.ax)*sc
-         &&py>=cy-meta.ay*sc&&py<=cy+(meta.h-meta.ay)*sc)
-        return it;
     }
   }
   const pt=floorPoint(e,0);
@@ -864,7 +832,7 @@ $("#placeStartBtn").onclick=()=>enterPlaceMode(placeMenuItem);
 function openPlaceMenu(item,x,y){
   placeMenuItem=item;
   $("#placePopName").textContent=(item
-    ?(PLACE_NAMES[item.svg]||"家具")+"（厚塗家具）":"場景家具")
+    ?(PLACE_NAMES[item.f2]||"家具")+"（厚塗家具）":"場景家具")
     +(isVisitingRoom()?"・參觀中（主人的家具）"
       :inOwnRoom()?"・我的房間"
       :"・大廳共用（大家都能擺）");
@@ -1007,7 +975,7 @@ function drawPlaceFootprint(x,z,w,d,fill,stroke){
 /* 「暱稱 正在擺沙發」標示牌：家具上方小藥丸，
    類似抓取對方時大家都知道誰被抓——誰在擺哪件一目了然 */
 function drawPlaceTag(name,item,x,z,rot){
-  const label=name+" 正在擺"+(PLACE_NAMES[item.svg]||"家具");
+  const label=name+" 正在擺"+(PLACE_NAMES[item.f2]||"家具");
   const [cx,cy]=P(x,(item.h||1)+.62,z);
   ctx.save();
   ctx.font="900 13px 'PingFang TC','Microsoft JhengHei',sans-serif";
