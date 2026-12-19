@@ -34,6 +34,7 @@ window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSur
   applyStatusChange,notifyStatusChange,
   nearestFloorSpot,isFloorSpot,floorBlockedAt,onPlacedSurface,dropChar,jump,resetView,setZoomAt,keysDown,
   get zoom(){return zoom;},get viewTilt(){return viewTilt;},get S(){return S;},get ox(){return ox;},get oy(){return oy;},
-  project:(x,y,z)=>P(x,y,z),SURFACES};
+  project:(x,y,z)=>P(x,y,z),SURFACES,buildCharRig,ensureCharRig,
+  get threeScene(){return threeScene;},get renderer(){return renderer;}};
 onDocument("pointerdown",()=>ac(),{once:true});
 

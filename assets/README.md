@@ -22,7 +22,7 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `assets/login-lock.sql` | 登入鎖定升級（當日鎖 3 次改管理員鎖定＋解鎖函數，貼到 SQL Editor） |
 | `assets/placement-cloud.sql` | 家具擺放雲端保存＋即時同步（room_placements 表，貼到 SQL Editor） |
 | `assets/placement-hall.sql` | 大廳全員擺放＋個人房雲端保存（取代 placement-cloud.sql，貼到 SQL Editor） |
-| `assets/furniture-acceptance.py`／`assets/acceptance-bed.png` | 家具驗收測試場景（四方向截圖檢查透視軸／比例／遮擋／碰撞框） |
+| `assets/bin-data/pxart-*.txt` | 場景／遮擋／Q版人物圖片 base64 內嵌文字檔（分批每檔 <800KB，app-pixel.js 抓取組回；不再放二進位圖檔） |
 | `README.md` | 本說明 |
 
 ## 第一步：申請 Supabase（免費）
@@ -556,3 +556,25 @@ depth（預設 x+z）、四方向旋轉 rot（0–3，每次 90°，佔地
 3. 不合格：重做圖或調錨點（ax/ay）／比例（w/h），再跑一次驗收。
 4. 合格才把 meta 寫進 `assets/app-scene.js` 的 `FURN_SVG_META`、
    圖內嵌 `assets/app-furniture-img.js`，並在回報附驗收截圖路徑。
+
+
+## 模型與高解析貼圖實測大小（2026-12-19 量測）
+
+| 檔案 | 大小 |
+| --- | --- |
+| `assets/models/char.glb` | 5,032,304 bytes（5.0 MB） |
+| `assets/models/hall.glb` | 9,766,372 bytes（9.8 MB） |
+| `assets/models/room.glb` | 3,005,972 bytes（3.0 MB） |
+| `assets/tex-hi/bark.png` | 15,444,988 bytes（15.4 MB） |
+| `assets/tex-hi/fabric.png` | 9,270,947 bytes（9.3 MB） |
+| `assets/tex-hi/grass.png` | 56,952,484 bytes（57.0 MB） |
+| `assets/tex-hi/hair.png` | 3,749,695 bytes（3.7 MB） |
+| `assets/tex-hi/leaf.png` | 10,832,930 bytes（10.8 MB） |
+| `assets/tex-hi/pavement.png` | 33,624,989 bytes（33.6 MB） |
+| `assets/tex-hi/road.png` | 34,887,015 bytes（34.9 MB） |
+| `assets/tex-hi/roof.png` | 8,275,286 bytes（8.3 MB） |
+| `assets/tex-hi/skin.png` | 1,783,877 bytes（1.8 MB） |
+| `assets/tex-hi/stone.png` | 11,831,784 bytes（11.8 MB） |
+| `assets/tex-hi/wall.png` | 3,457,147 bytes（3.5 MB） |
+| `assets/tex-hi/wood.png` | 13,776,098 bytes（13.8 MB） |
+| **合計** | **221,691,888 bytes（221.7 MB）** |

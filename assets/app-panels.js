@@ -1,7 +1,7 @@
 /* 聊聊基地 — app-panels.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
-/* style panel + live preview：人物圖檔直接顯示（不用 Canvas），
-   正面／側面／背面切換圖檔，側面左向水平翻轉。 */
+/* style panel + live preview：像素人物即時預覽
+   （app-pixel.js 同一套繪製），正面／側面／背面切換。 */
 const previewChar={id:"me",look:myLook,pos:{x:-0.4,y:0,z:3.5},
   faceX:0,faceY:1,face:1,phase:1.3,walkPhase:0,legSwing:0,armSwing:0,
   bob:0,tilt:0,spin:0,sx:1,sy:1,turnT:0,moving:false,grabbed:false,
@@ -39,15 +39,18 @@ function drawStylePreview(now){
   const el=$("#stylePreview"); if(!el) return;
   previewChar.look=myLook;
   previewChar.bob=reducedMotion?0:Math.sin(now/480)*.014;
-  const name=previewView==="back"?"char-back"
-    :previewView==="front"?"char-front":"char-side";
-  if(el.dataset.pose!==name){
-    el.dataset.pose=name;
-    el.style.backgroundImage='url("'+window.F2_DATA[name]+'")';
+  /* 像素人物預覽：與場景同一套繪製，造型一改即時更新 */
+  const key=previewView+"|"+previewChar.expr+"|"
+    +(previewChar.blinkT<0?1:0)+"|"+JSON.stringify(myLook);
+  if(el.dataset.pose!==key){
+    el.dataset.pose=key;
+    el.style.backgroundImage='url("'
+      +pxCharDataURL(myLook,previewView,previewChar.expr,
+        previewChar.blinkT<0)+'")';
+    el.style.imageRendering="pixelated";
   }
-  const flip=previewView==="sideL"?-1:1;
   const bobY=previewChar.bob*300;
-  el.style.transform="translateY("+bobY.toFixed(1)+"px) scaleX("+flip+")";
+  el.style.transform="translateY("+bobY.toFixed(1)+"px)";
 }
 function stylePreviewLoop(){
   if(!$("#styleOverlay").classList.contains("show")){ stylePreviewRAF=0; return; }

@@ -1,0 +1,586 @@
+/* 聊聊基地 — app-pixel.js
+   高清手繪像素風（2026-12-20 定版）：大廳與個人房同
+   一套筆觸的室內場景圖，家具畫在場景圖裡、場景本身
+   不更動；程式只負責碰撞、遮擋、光影與日夜。
+   - 地圖底圖：hall-cozy.webp（大廳，同風格生圖）／
+     room-cozy.webp（個人房，使用者指定原圖，
+     位元組原封不動），2000x1120 高清，地板菱形中心
+     在圖面 (1005,755)、半寬 790、半高 360，投影
+     ISO_X=.62／ISO_Y=.283 與菱形對齊，腳底貼地板。
+   - 碰撞：每件家具一份隱形碰撞盒（w/d）＋可站高度
+     （top，抓人物可放上沙發／桌椅），走路繞開、不穿模。
+   - 遮擋：前景家具另有從原圖切出的遮擋層
+     （occl/*.png，像素與底圖相同、畫面不變），
+     依 x+z 深度排序重畫在原位：站在家具後面會被擋住，
+     站前面或被抓上家具則畫在前面。
+   - 人物：chars2 Q版大頭小身體生圖素材，情緒
+     五官與走路／奔跑／揮手動作換圖播放。
+   - 擴充接口：PX_MAPS 每張地圖有 expansions（未開放
+     區域，locked:true）；之後視人數開放新區域時，在
+     這裡加 zone／換底圖即可，聊天與走動邏輯不動。
+   - 日夜：依系統時間每 30 分鐘交替（:00–:29 白天、
+     :30–:59 夜晚），切換 100 秒平滑過渡；左下晶片可
+     手動預覽白天／夜晚／自動。白天場景提亮、夜晚
+     燈火壁爐光暈。
+   素材打包：以上圖片全部 base64 內嵌在
+   assets/bin-data/pxart-*.txt（每檔 <800KB），
+   不再放二進位圖檔，載入方式見「素材載入」段。
+   聊天、登入、連線完全不動；本檔只負責畫面與地圖資料
+   （碰撞／支撐面與 app-scene.js 共用同一份 items）。 */
+"use strict";
+
+/* ================= 地圖資料（擴充接口） ================= */
+const PX_MAPS={
+  hall:{
+    id:"hall",name:"大廳",plate:"assets/pxart/hall-cozy.webp",
+    plateW:26.93,plateH:15.08,offY:-2.62,
+    expansions:[
+      {id:"east-wing",name:"東側擴充區",locked:true,x:7.8,z:-7.8,
+       note:"視人數開放"},
+      {id:"west-wing",name:"西側擴充區",locked:true,x:-7.8,z:7.8,
+       note:"視人數開放"},
+    ],
+    glows:[[-8.19,1.9,5.0],[-8.2,1.9,-2.67],[-3.5,3.4,-6.5],
+      [-1.59,1.8,-7.0],[2.2,1.4,-6.8],[-0.75,1.3,5.04],
+      [-5.59,1.2,-5.23]],
+  },
+  courtyard:{
+    id:"courtyard",name:"個人房",
+    plate:"assets/pxart/room-cozy.webp",
+    plateW:20.72,plateH:11.6,offY:-2.02,
+    expansions:[
+      {id:"room-wing",name:"房間擴充區",locked:true,
+       x:-5.8,z:-5.8,note:"之後擴充"},
+    ],
+    glows:[[-2.5,1.9,4.52],[0.1,1.4,-4.9],[1.06,1.2,0.22],
+      [4.7,1.3,-4.88],[-5.2,2.6,-2.2],[-5.8,3.0,2.5]],
+  },
+};
+
+/* ================= 物件（碰撞／支撐／遮擋共用） =================
+   家具畫在場景圖裡，每件一份隱形資料：
+   {kind:"block",name,x,z,w,d,h,top,baseY,occl,occlRect}
+   x/z 中心、w/d 碰撞盒、h 物件高、top 可站高度
+   （0＝不可站，抓人物放上去用）、occl 遮擋層圖名
+   （occl/<occl>.png，occlRect 是它在底圖上的
+   比例矩形 [fx,fy,fw,fh]，重畫在原位做前後遮擋）。 */
+const PX_HALL_ITEMS=[
+  {kind:"block",name:"前沙發",x:-7.8,z:2.13,w:2.8,d:4.6,h:1.9,top:0.85,baseY:0,occl:"hall-前沙發",occlRect:[0.197,0.4054,0.1575,0.2295]},
+  {kind:"block",name:"後沙發",x:-7.67,z:-5.34,w:2.8,d:4.6,h:1.9,top:0.85,baseY:0,occl:"hall-後沙發",occlRect:[0.372,0.2714,0.1585,0.2295]},
+  {kind:"block",name:"中央扶手椅",x:-2.93,z:-5.17,w:2.2,d:2.2,h:1.7,top:0.78,baseY:0,occl:"hall-中央扶手椅",occlRect:[0.504,0.4,0.0865,0.1866]},
+  {kind:"block",name:"右扶手椅",x:5.07,z:-5.21,w:2.3,d:2.3,h:1.7,top:0.78,baseY:0,occl:"hall-右扶手椅",occlRect:[0.689,0.55,0.0895,0.1812]},
+  {kind:"block",name:"長桌",x:-0.75,z:5.04,w:6.2,d:2.6,h:1.25,top:0.95,baseY:0,occl:"hall-長桌",occlRect:[0.254,0.6054,0.2295,0.2812]},
+  {kind:"block",name:"長桌凳前",x:1.84,z:8.03,w:6.0,d:1.1,h:0.8,top:0.55,baseY:0},
+  {kind:"block",name:"長桌凳後",x:-3.44,z:3.3,w:5.4,d:1.0,h:0.8,top:0.55,baseY:0},
+  {kind:"block",name:"左邊桌燈",x:-8.19,z:5.0,w:1.45,d:1.45,h:2.1,top:1.0,baseY:0,occl:"hall-左邊桌燈",occlRect:[0.17,0.5018,0.0585,0.1598]},
+  {kind:"block",name:"中邊桌",x:-5.59,z:-5.23,w:1.35,d:1.35,h:1.15,top:0.85,baseY:0,occl:"hall-中邊桌",occlRect:[0.469,0.3911,0.0505,0.1098]},
+  {kind:"block",name:"鋼琴",x:-1.59,z:-7.61,w:3.6,d:2.2,h:2.5,top:1.15,baseY:0,occl:"hall-鋼琴",occlRect:[0.597,0.2911,0.0915,0.2295]},
+  {kind:"block",name:"大盆栽",x:6.5,z:-8.55,w:1.6,d:1.6,h:3.0,top:0,baseY:0,occl:"hall-大盆栽",occlRect:[0.816,0.4179,0.0685,0.233]},
+  {kind:"block",name:"花盆",x:7.12,z:-4.11,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"hall-花盆",occlRect:[0.735,0.6589,0.0525,0.0973]},
+  {kind:"block",name:"柴籃",x:6.66,z:-6.52,w:1.45,d:1.45,h:0.95,top:0.55,baseY:0,occl:"hall-柴籃",occlRect:[0.778,0.6036,0.0575,0.0991]},
+  {kind:"block",name:"桌邊盆栽",x:-4.84,z:4.22,w:1.55,d:1.55,h:2.0,top:0,baseY:0,occl:"hall-桌邊盆栽",occlRect:[0.259,0.5482,0.0685,0.1384]},
+  {kind:"block",name:"書櫃",x:-5.82,z:-8.15,w:3.6,d:1.7,h:4.6,top:0,baseY:0},
+  {kind:"block",name:"壁爐",x:1.3,z:-9.88,w:4.4,d:1.9,h:3.6,top:0,baseY:0},
+  {kind:"block",name:"爐邊坐墊",x:0.72,z:-6.3,w:2.3,d:1.7,h:0.55,top:0.38,baseY:0},
+  {kind:"block",name:"地板書堆",x:-6.07,z:-0.27,w:1.15,d:1.15,h:0.7,top:0.5,baseY:0},
+  {kind:"block",name:"右小邊桌",x:3.29,z:-5.68,w:1.25,d:1.25,h:1.1,top:0.8,baseY:0},
+];
+const PX_ROOM_ITEMS=[
+  {kind:"block",name:"沙發",x:-2.16,z:0.8,w:3.0,d:5.0,h:1.9,top:0.85,baseY:0,occl:"room-沙發",occlRect:[0.307,0.4393,0.2335,0.3295]},
+  {kind:"block",name:"茶几",x:1.06,z:0.22,w:2.4,d:2.4,h:1.05,top:0.82,baseY:0,occl:"room-茶几",occlRect:[0.464,0.5768,0.1305,0.233]},
+  {kind:"block",name:"扶手椅",x:3.59,z:-3.59,w:2.2,d:2.2,h:1.7,top:0.78,baseY:0,occl:"room-扶手椅",occlRect:[0.656,0.5375,0.1045,0.2098]},
+  {kind:"block",name:"邊桌燈",x:-2.5,z:4.52,w:1.5,d:1.5,h:2.2,top:1.0,baseY:0,occl:"room-邊桌燈",occlRect:[0.2575,0.5554,0.075,0.2152]},
+  {kind:"block",name:"小凳",x:-0.76,z:5.34,w:1.15,d:1.15,h:0.8,top:0.62,baseY:0,occl:"room-小凳",occlRect:[0.295,0.725,0.0525,0.1045]},
+  {kind:"block",name:"右邊桌",x:4.7,z:-4.88,w:1.4,d:1.4,h:1.35,top:0.95,baseY:0,occl:"room-右邊桌",occlRect:[0.7565,0.5661,0.0645,0.1527]},
+  {kind:"block",name:"大盆栽",x:3.48,z:-5.93,w:1.5,d:1.5,h:2.9,top:0,baseY:0,occl:"room-大盆栽",occlRect:[0.7465,0.3643,0.076,0.2446]},
+  {kind:"block",name:"花盆",x:5.16,z:-6.37,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"room-花盆",occlRect:[0.821,0.5518,0.0545,0.1062]},
+  {kind:"block",name:"毛線籃",x:5.52,z:-2.59,w:1.5,d:1.5,h:0.85,top:0.55,baseY:0,occl:"room-毛線籃",occlRect:[0.716,0.6857,0.0595,0.1009]},
+  {kind:"block",name:"窗邊大盆栽",x:-6.09,z:-0.4,w:1.6,d:1.6,h:2.4,top:0,baseY:0,occl:"room-窗邊大盆栽",occlRect:[0.2935,0.3554,0.074,0.1688]},
+  {kind:"block",name:"書凳",x:-6.38,z:-2.42,w:1.35,d:1.35,h:1.25,top:0.8,baseY:0,occl:"room-書凳",occlRect:[0.3565,0.3464,0.055,0.1437]},
+  {kind:"block",name:"書櫃",x:-5.85,z:-3.4,w:1.4,d:3.6,h:4.6,top:0,baseY:0},
+  {kind:"block",name:"壁爐",x:0.1,z:-5.6,w:4.6,d:1.9,h:3.6,top:0,baseY:0},
+  {kind:"block",name:"爐邊坐墊",x:-1.22,z:-3.81,w:2.0,d:1.5,h:0.55,top:0.38,baseY:0},
+  {kind:"block",name:"書櫃邊桌",x:-5.32,z:-5.94,w:1.2,d:1.2,h:1.25,top:0.85,baseY:0},
+  {kind:"block",name:"柴籃",x:-3.59,z:-5.32,w:1.3,d:1.3,h:1.0,top:0,baseY:0},
+  {kind:"block",name:"窗邊小盆栽",x:-6.37,z:0.98,w:1.1,d:1.1,h:1.5,top:0,baseY:0},
+];
+
+/* ================= 地形高度 ================= */
+function pxSegDist(x,z,ax,az,bx,bz){
+  const dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz;
+  let t=L2?((x-ax)*dx+(z-az)*dz)/L2:0;
+  t=clamp(t,0,1);
+  return {d:Math.hypot(x-(ax+dx*t),z-(az+dz*t)),t};
+}
+function pxTerrainH(x,z,inRoom){
+  /* 大廳／個人房都是平地板（場景圖無平台樓梯）；
+     保留函式給支撐面／標記／投射物共用，之後擴充
+     高度差區域時在這裡加地形。 */
+  return 0;
+}
+
+/* ================= 素材載入（bin-data 內嵌） =================
+   pxart 圖片不再放二進位圖檔：全部以 base64 文字分批
+   放在 assets/bin-data/pxart-01.txt … pxart-21.txt
+   （每檔 <800KB，推送只需文字檔）。每行格式：
+   key \t mime \t 片段序號 \t 片段總數 \t base64 片段，
+   key 是原 pxart 相對路徑（如 hall-cozy.webp、
+   occl/hall-長桌.png、chars2/q0_idle.png）。
+   程式平行抓取文字檔，某張圖片段到齊就組回 data URL
+   餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
+   底圖排在最前面幾批，先到先畫。 */
+const PX_BIN_VERSION="20261220s46";
+const PX_BIN_COUNT=21;
+const PX_IMG={};
+const PX_BIN_PARTS={};
+const PX_BIN_URL={};
+let pxBinStarted=false;
+function pxBinKey(src){
+  return src.replace(/^assets\/pxart\//,"");
+}
+function pxBinApply(key){
+  const url=PX_BIN_URL[key];
+  const img=PX_IMG["assets/pxart/"+key];
+  if(url&&img&&!img.src) img.src=url;
+}
+function pxBinFetch(i,retry){
+  const name="assets/bin-data/pxart-"
+    +String(i).padStart(2,"0")+".txt?v="+PX_BIN_VERSION;
+  fetch(name).then(r=>{
+    if(!r.ok) throw new Error("bin-data "+r.status);
+    return r.text();
+  }).then(text=>{
+    text.split("\n").forEach(line=>{
+      if(!line) return;
+      const f=line.split("\t");
+      if(f.length<5) return;
+      const key=f[0];
+      let rec=PX_BIN_PARTS[key];
+      if(!rec) rec=PX_BIN_PARTS[key]
+        ={mime:f[1],total:+f[3],got:0,parts:[]};
+      if(rec.parts[+f[2]]===undefined){
+        rec.parts[+f[2]]=f[4]; rec.got++;
+      }
+      if(rec.got>=rec.total&&!PX_BIN_URL[key]){
+        PX_BIN_URL[key]="data:"+rec.mime+";base64,"
+          +rec.parts.join("");
+        delete PX_BIN_PARTS[key];
+        pxBinApply(key);
+      }
+    });
+  }).catch(()=>{
+    if(retry<2) setTimeout(()=>pxBinFetch(i,retry+1),2000);
+  });
+}
+function pxBinStart(){
+  if(pxBinStarted) return;
+  pxBinStarted=true;
+  for(let i=1;i<=PX_BIN_COUNT;i++) pxBinFetch(i,0);
+}
+function pxLoadImg(src){
+  if(PX_IMG[src]) return PX_IMG[src];
+  const img=new Image();
+  img.decoding="async";
+  PX_IMG[src]=img;
+  pxBinStart();
+  pxBinApply(pxBinKey(src));
+  return img;
+}
+const PX_OCCL_KINDS=PX_HALL_ITEMS.concat(PX_ROOM_ITEMS)
+  .filter(it=>it.occl).map(it=>it.occl);
+const PX_CHAR_POSES=["idle","walkf","walks","back","run",
+  "happy","angry","cry"];
+function pxPreload(){
+  pxLoadImg(PX_MAPS.hall.plate);
+  pxLoadImg(PX_MAPS.courtyard.plate);
+  PX_OCCL_KINDS.forEach(k=>pxLoadImg("assets/pxart/occl/"+k+".png"));
+  for(let r=0;r<4;r++) PX_CHAR_POSES.forEach(p=>
+    pxLoadImg("assets/pxart/chars2/q"+r+"_"+p+".png"));
+}
+function pxImgReady(img){
+  return !!(img&&img.complete&&img.naturalWidth>0);
+}
+
+/* ================= 人物造型對應 =================
+   Q版四種生圖角色對應髮型大類：0 長髮、1 短髮、
+   2 雙丸子、3 捲髮眼鏡；之後逐件補齊其他造型。
+   姿勢：idle／walkf（正面走）／walks（側面走）／
+   back（背面走）／run（側面奔跑），走路依 walkPhase
+   在 idle↔walkf、walks 左右翻面交替，手腳動作看得見；
+   情緒五官：happy／angry／cry 直接換整張情緒圖。 */
+function pxCharVariant(look){
+  const L=normalizeLook(look);
+  if(L.acc===1||L.hair===3) return 3;
+  if(L.hair===2||L.hair===10) return 2;
+  if(L.hair===0||L.hair===4||L.hair===7) return 1;
+  return 0;
+}
+const PX_EXPR_POSE={happy:"happy",laugh:"happy",love:"happy",
+  angry:"angry",fight:"angry",cry:"cry",dizzy:"cry",
+  shy:"happy",surprised:"happy",pain:"cry"};
+function pxCharSprite(c){
+  const v=pxCharVariant(c.look);
+  const fx=c.faceX||0, fy=c.faceY===undefined?1:c.faceY;
+  const step=Math.sin(c.walkPhase||0)>0;
+  let pose,flip=1;
+  const exprPose=!c.moving&&PX_EXPR_POSE[c.expr];
+  if(exprPose&&fy>-0.38){ pose=exprPose; flip=fx<-0.38?-1:1; }
+  else if(fy<-0.38){ pose="back"; flip=step?-1:1; }
+  else if(Math.abs(fx)>0.55&&Math.abs(fy)<=0.75){
+    flip=fx<0?-1:1;
+    if(c.moving&&(c.groundSpeed||0)>3.3) pose="run";
+    else pose=c.moving&&!step?"idle":"walks";
+    if(pose==="idle") flip=fx<0?-1:1;
+  }else{
+    flip=fx<-0.38?-1:1;
+    if(c.moving&&(c.groundSpeed||0)>3.3&&Math.abs(fx)>0.25){
+      pose="run"; flip=fx<0?-1:1;
+    }else pose=c.moving?(step?"walkf":"idle"):"idle";
+  }
+  if(c.waveT>0) pose="happy";
+  return {img:pxLoadImg("assets/pxart/chars2/q"+v+"_"+pose+".png"),
+    flip};
+}
+function pxCharDataURL(look,view){
+  const v=pxCharVariant(look);
+  const pose=view==="back"?"back":view==="side"||view==="sideL"
+    ?"walks":"idle";
+  const img=pxLoadImg("assets/pxart/chars2/q"+v+"_"+pose+".png");
+  const cv=document.createElement("canvas");
+  cv.width=460; cv.height=700;
+  if(pxImgReady(img)){
+    const g=cv.getContext("2d");
+    const h=660,w=h*img.naturalWidth/img.naturalHeight;
+    g.imageSmoothingEnabled=true;
+    g.imageSmoothingQuality="high";
+    if(view==="sideL"){ g.translate(460,0); g.scale(-1,1); }
+    g.drawImage(img,(460-w)/2,700-h-8,w,h);
+  }
+  return cv.toDataURL();
+}
+
+/* ================= 日夜（每 30 分鐘交替） ================= */
+const PX={canvas:null,ctx:null,dpr:1,mode:"auto",night:0,
+  nightInit:false,chip:null,chipAt:0,stars:[],motes:[]};
+function pxAutoNight(date){
+  const mins=date.getHours()*60+date.getMinutes();
+  const slot=Math.floor(mins/30), target=slot%2;
+  const into=(mins%30)*60+date.getSeconds();
+  const TRANS=100;
+  if(into>=TRANS) return target;
+  const p=into/TRANS, s=p*p*(3-2*p);
+  return target?s:1-s;
+}
+function pxNightDesired(){
+  if(PX.mode==="day") return 0;
+  if(PX.mode==="night") return 1;
+  return pxAutoNight(new Date());
+}
+function pxUpdateNight(dt){
+  const want=pxNightDesired();
+  if(!PX.nightInit){ PX.night=want; PX.nightInit=true; }
+  else{
+    const step=dt/1.3;
+    PX.night+=clamp(want-PX.night,-step,step);
+  }
+  const now=performance.now();
+  if(PX.chip&&now-PX.chipAt>900){
+    PX.chipAt=now;
+    const isNight=PX.night>0.5;
+    let sub;
+    if(PX.mode==="auto"){
+      const d=new Date();
+      const remain=1800-((d.getMinutes()%30)*60+d.getSeconds());
+      const mm=String(Math.floor(remain/60)).padStart(2,"0");
+      const ss=String(remain%60).padStart(2,"0");
+      sub="自動・"+mm+":"+ss+" 後轉"+(isNight?"白天":"夜晚");
+    }else sub="手動預覽・點按切換";
+    PX.chip.innerHTML="<span aria-hidden=\"true\">"
+      +(isNight?"🌙":"☀️")+"</span> "+(isNight?"夜晚":"白天")
+      +"<small>"+sub+"</small>";
+    PX.chip.title="日夜依系統時間每 30 分鐘自動轉換"
+      +"（:00–:29 白天、:30–:59 夜晚）；點按可預覽"
+      +"白天／夜晚／回到自動";
+  }
+}
+
+/* ================= 繪製 ================= */
+function pxGlow(g,x,y,r,color,alpha){
+  const grad=g.createRadialGradient(x,y,0,x,y,r);
+  grad.addColorStop(0,"rgba("+color+",.95)");
+  grad.addColorStop(0.35,"rgba("+color+",.34)");
+  grad.addColorStop(1,"rgba("+color+",0)");
+  g.globalAlpha=alpha;
+  g.fillStyle=grad;
+  g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+  g.globalAlpha=1;
+}
+function pxShadow(g,x,y,rx,alpha){
+  g.fillStyle="rgba(43,32,54,"+alpha+")";
+  g.beginPath();
+  g.ellipse(x,y,rx,rx*0.36,0,0,7);
+  g.fill();
+}
+/* 遮擋層：把從原圖切出的家具像素重畫在底圖原位，
+   與底圖逐像素相同；深度排序決定它蓋住站在後面的人，
+   或被站在前面的人蓋住。plateRect 是底圖在畫布上的
+   矩形 [x,y,w,h]。 */
+function pxDrawProp(g,it,plateRect,night){
+  if(!it.occl||!it.occlRect||!plateRect) return;
+  const img=pxLoadImg("assets/pxart/occl/"+it.occl+".png");
+  if(!pxImgReady(img)) return;
+  const r=it.occlRect;
+  /* 與底圖同一組日夜提亮，避免遮擋層浮出色塊 */
+  if(night<0.98&&"filter" in g)
+    g.filter="brightness("+(1.16-0.16*night).toFixed(3)
+      +") saturate("+(1.06-0.06*night).toFixed(3)+")";
+  g.drawImage(img,plateRect[0]+r[0]*plateRect[2],
+    plateRect[1]+r[1]*plateRect[3],
+    r[2]*plateRect[2],r[3]*plateRect[3]);
+  g.filter="none";
+}
+function pxDrawCharSprite(g,c){
+  const sup=supportAt(c.pos.x,c.pos.z);
+  const shadowY=Math.min(sup.h,c.pos.y);
+  const above=Math.max(0,c.pos.y-shadowY);
+  const sp=P(c.pos.x,shadowY+0.02,c.pos.z);
+  const shScale=clamp(1-above*0.15,0.42,1);
+  pxShadow(g,sp[0]+S*0.08,sp[1],S*0.42*shScale,0.34*shScale);
+  const spr=pxCharSprite(c);
+  if(!pxImgReady(spr.img)) return;
+  const p=P(c.pos.x,c.pos.y,c.pos.z);
+  const busy=c.grabbed||c.thrownBy||c.flyingThrow;
+  const bobY=(c.bob||0)*S*1.4
+    +(busy&&!reducedMotion?Math.sin(elapsed*13+(c.phase||0))*S*0.03:0);
+  const hgt=2.35*S*clamp(c.sy||1,0.55,1.5);
+  const wid=hgt*spr.img.naturalWidth/spr.img.naturalHeight
+    *clamp(c.sx||1,0.55,1.5);
+  g.save();
+  g.translate(p[0],p[1]-bobY);
+  g.rotate((c.tilt||0)+(c.spin||0));
+  if(c.waveT>0&&!reducedMotion)
+    g.rotate(Math.sin(elapsed*11)*0.05);
+  g.scale(spr.flip,1);
+  g.drawImage(spr.img,-wid/2,-hgt,wid,hgt);
+  g.restore();
+  if(c.poopT>0){
+    g.save();
+    g.font=Math.round(S*0.62)+"px sans-serif";
+    g.textAlign="center";
+    g.fillText("💩",p[0],p[1]-hgt-S*0.08);
+    g.restore();
+  }
+  (c.fx||[]).forEach(pt=>{
+    const tex=fxTexture(pt.type);
+    const pr=clamp(pt.t/pt.dur,0,1);
+    const fade=pr<0.15?pr/0.15:1-Math.max(0,(pr-0.65)/0.35);
+    const pos=P(c.pos.x+((pt.dx||0)+(pt.vx||0)*pt.t)*1.1,
+      c.pos.y+((pt.dy||2)+(pt.vy||0)*pt.t)*1.35,c.pos.z);
+    const size=S*0.62*(pt.s||1)*(1+(pt.grow||0)*pr);
+    g.save();
+    g.globalAlpha=(pt.alpha===undefined?1:pt.alpha)*fade;
+    g.translate(pos[0],pos[1]);
+    g.rotate((pt.rot||0)+(pt.spin||0)*pt.t);
+    g.drawImage(tex,-size/2,-size/2,size,size);
+    g.restore();
+  });
+}
+function pxDrawLighting(g,night,map){
+  const dusk=Math.sin(Math.PI*clamp(night,0,1));
+  if(dusk>0.03){
+    g.fillStyle="rgba(255,124,64,"+(0.12*dusk)+")";
+    g.fillRect(0,0,viewW,viewH);
+  }
+  if(night>0.02){
+    g.fillStyle="rgba(18,22,56,"+(0.40*night)+")";
+    g.fillRect(0,0,viewW,viewH);
+  }else{
+    g.fillStyle="rgba(255,196,110,.05)";
+    g.fillRect(0,0,viewW,viewH);
+  }
+  g.save();
+  g.globalCompositeOperation="lighter";
+  map.glows.forEach((gl,i)=>{
+    const p=P(gl[0],gl[1],gl[2]);
+    const flick=0.92+0.08*Math.sin(elapsed*7+i*2.3);
+    pxGlow(g,p[0],p[1],S*2.7,"255,196,110",
+      (0.07+0.5*night)*flick);
+    if(night>0.04){
+      const fp=P(gl[0],pxTerrainH(gl[0],gl[2],
+        map.id==="courtyard")+0.03,gl[2]+0.5);
+      g.save();
+      g.translate(fp[0],fp[1]); g.scale(1,0.42);
+      pxGlow(g,0,0,S*1.9,"255,196,122",0.3*night*flick);
+      g.restore();
+    }
+  });
+  g.restore();
+  const vg=g.createRadialGradient(viewW/2,viewH*0.46,
+    Math.min(viewW,viewH)*0.44,viewW/2,viewH*0.52,
+    Math.max(viewW,viewH)*0.8);
+  vg.addColorStop(0,"rgba(30,18,44,0)");
+  vg.addColorStop(1,"rgba(30,18,44,"+(0.14+0.14*night)+")");
+  g.fillStyle=vg; g.fillRect(0,0,viewW,viewH);
+}
+function pxDrawAmbient(g,night,dt){
+  if(reducedMotion) return;
+  if(!PX.motes.length){
+    let s=70707;
+    const rnd=()=>{ s=(s*1664525+1013904223)>>>0;
+      return s/4294967296; };
+    for(let i=0;i<70;i++) PX.motes.push(
+      {x:rnd(),y:rnd(),s:0.5+rnd(),ph:rnd()*6.28,
+       v:0.012+rnd()*0.024});
+  }
+  PX.motes.forEach(p=>{
+    p.y+=p.v*dt*(night>0.5?0.5:1);
+    p.x+=Math.sin(elapsed*0.9+p.ph)*0.00035;
+    if(p.y>1.04){ p.y=-0.04; p.x=Math.random(); }
+    const x=p.x*viewW,y=p.y*viewH;
+    g.fillStyle=night>0.5?"rgba(255,214,150,.85)"
+      :"rgba(255,236,200,.75)";
+    const s=p.s*Math.max(1.6,S*0.035);
+    g.beginPath(); g.arc(x,y,s,0,7); g.fill();
+  });
+}
+function pixelDraw(){
+  const g=PX.ctx;
+  if(!g) return;
+  const now=performance.now();
+  const dt=pixelDraw._last
+    ?Math.min(0.06,(now-pixelDraw._last)/1000):0.016;
+  pixelDraw._last=now;
+  pxUpdateNight(dt);
+  const night=PX.night;
+  const inRoom=typeof inPersonalRoom==="function"
+    &&inPersonalRoom();
+  const map=inRoom?PX_MAPS.courtyard:PX_MAPS.hall;
+  g.setTransform(PX.dpr,0,0,PX.dpr,0,0);
+  g.imageSmoothingEnabled=true;
+  g.imageSmoothingQuality="high";
+  const bg=g.createLinearGradient(0,0,0,viewH);
+  bg.addColorStop(0,night>0.5?"#191423":"#3d3128");
+  bg.addColorStop(1,night>0.5?"#0d0a16":"#241b14");
+  g.fillStyle=bg; g.fillRect(0,0,viewW,viewH);
+  const plate=pxLoadImg(map.plate);
+  let plateRect=null;
+  if(pxImgReady(plate)){
+    const w=map.plateW*S,h=map.plateH*S;
+    plateRect=[ox-w/2,oy+(map.offY||0)*S-h/2,w,h];
+    /* 白天提亮場景（不改場景內容，只調光線） */
+    if(night<0.98&&"filter" in g)
+      g.filter="brightness("+(1.16-0.16*night).toFixed(3)
+        +") saturate("+(1.06-0.06*night).toFixed(3)+")";
+    g.drawImage(plate,plateRect[0],plateRect[1],w,h);
+    g.filter="none";
+  }
+  const items=inRoom?PX_ROOM_ITEMS:PX_HALL_ITEMS;
+  const ents=[];
+  items.forEach(it=>{
+    if(!it.occl) return;
+    ents.push({depth:it.x+it.z+(it.d+it.w)*0.12,
+      draw:()=>pxDrawProp(g,it,plateRect,night)});
+  });
+  chars.forEach(c=>{
+    if(!charVisibleInScene(c)) return;
+    /* 被抓／被甩／站在家具上的人畫在遮擋層前面 */
+    const bonus=(c.placedOn?1.0:0)
+      +((c.grabbed||c.thrownBy||c.flyingThrow)?2.5:0);
+    ents.push({depth:c.pos.x+c.pos.z+bonus,
+      draw:()=>pxDrawCharSprite(g,c)});
+  });
+  ents.sort((a,b)=>a.depth-b.depth).forEach(e=>e.draw());
+  if(markerObj.alpha>0){
+    const mh=pxTerrainH(markerObj.x,markerObj.z,inRoom);
+    const p=P(markerObj.x,mh+0.03,markerObj.z);
+    const r=S*(0.44+Math.sin(elapsed*8)*0.05);
+    g.strokeStyle="rgba(255,209,102,"+(markerObj.alpha*0.95)+")";
+    g.lineWidth=Math.max(2,S*0.055);
+    g.beginPath(); g.ellipse(p[0],p[1],r,r*0.42,0,0,7);
+    g.stroke();
+    g.fillStyle="rgba(255,209,102,"+(markerObj.alpha*0.5)+")";
+    g.beginPath(); g.ellipse(p[0],p[1],r*0.32,r*0.14,0,0,7);
+    g.fill();
+  }
+  projectiles.forEach(pr=>{
+    const p01=clamp(pr.t/pr.dur,0,1);
+    const pos=projectilePos(pr,p01);
+    const sp=P(pos.x,pxTerrainH(pos.x,pos.z,inRoom)+0.03,pos.z);
+    pxShadow(g,sp[0],sp[1],S*0.3,0.3);
+    const p=P(pos.x,pos.y,pos.z);
+    g.save();
+    g.translate(p[0],p[1]);
+    g.rotate(pr.rot+p01*7);
+    g.font=Math.round(S*0.66)+"px sans-serif";
+    g.textAlign="center"; g.textBaseline="middle";
+    g.fillText("💩",0,0);
+    g.restore();
+  });
+  if(me.atkKind==="throw"&&me.atkPhase==="spin"){
+    const p=P(me.pos.x,me.pos.y+1.3,me.pos.z);
+    g.strokeStyle="rgba(255,255,255,.65)";
+    g.lineWidth=Math.max(2,S*0.06);
+    for(let i=0;i<3;i++){
+      g.beginPath();
+      g.ellipse(p[0],p[1]+(i-1)*S*0.32,S*1.25,S*0.4,0,
+        elapsed*9+i*2.1,elapsed*9+i*2.1+3.6);
+      g.stroke();
+    }
+  }
+  pxDrawLighting(g,night,map);
+  pxDrawAmbient(g,night,dt);
+}
+function pixelResize(){
+  if(!PX.canvas) return;
+  let dpr=Math.min(window.devicePixelRatio||1,3);
+  while(viewW*dpr>4400||viewH*dpr>4400) dpr-=0.25;
+  PX.dpr=Math.max(1,dpr);
+  PX.canvas.width=Math.round(viewW*PX.dpr);
+  PX.canvas.height=Math.round(viewH*PX.dpr);
+  PX.canvas.style.width=viewW+"px";
+  PX.canvas.style.height=viewH+"px";
+}
+function buildPixel(){
+  if(PX.canvas) return true;
+  try{
+    PX.canvas=document.createElement("canvas");
+    PX.canvas.className="scene-px";
+    PX.canvas.setAttribute("aria-hidden","true");
+    sceneEl.appendChild(PX.canvas);
+    PX.ctx=PX.canvas.getContext("2d");
+    if(!PX.ctx) throw new Error("no 2d context");
+  }catch(e){
+    $("#fallback").style.display="flex";
+    return false;
+  }
+  pxPreload();
+  const chip=document.createElement("button");
+  chip.type="button"; chip.id="dayNightBtn";
+  chip.className="chip day-night-chip";
+  chip.setAttribute("aria-label","日夜轉換：每 30 分鐘自動"
+    +"交替，點按預覽白天、夜晚或回到自動");
+  chip.addEventListener("click",e=>{
+    e.stopPropagation();
+    PX.mode=PX.mode==="auto"?"day"
+      :PX.mode==="day"?"night":"auto";
+    PX.chipAt=0;
+    if(typeof SFX!=="undefined") SFX.pop();
+  });
+  wrap.appendChild(chip);
+  PX.chip=chip;
+  pixelResize();
+  return true;
+}
+window.__pixel={
+  get night(){ return PX.night; },
+  get mode(){ return PX.mode; },
+  setMode(m){ PX.mode=m; PX.chipAt=0; },
+  setNight(v){ PX.mode=v>0.5?"night":"day"; PX.night=v;
+    PX.nightInit=true; PX.chipAt=0; },
+  autoNight:()=>pxAutoNight(new Date()),
+  charDataURL:pxCharDataURL,
+  maps:PX_MAPS,
+  terrainH:pxTerrainH,
+  assetsReady:()=>Object.values(PX_IMG)
+    .every(img=>pxImgReady(img)),
+};

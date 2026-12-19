@@ -24,7 +24,8 @@ function walkTo(c,x,z){
      follow's own repaths and the path watchdog set followPathing */
   if(c.isMe&&followTarget&&!followPathing&&!chasePathing) cancelFollow(false);
   const goal=nearestFloorSpot(x,z);
-  if(c.pos.y<.05&&Math.hypot(goal.x-c.pos.x,goal.z-c.pos.z)<.14){
+  if(Math.abs(c.pos.y-supportAt(c.pos.x,c.pos.z).h)<.05
+     &&Math.hypot(goal.x-c.pos.x,goal.z-c.pos.z)<.14){
     c.path=null; c.target=null; c.state="idle";
     return goal;
   }
@@ -120,8 +121,8 @@ function startHop(c,tx,tz,ty,arc,dur){
 function landChar(c,impact){
   burstFx(c,"land",impact);
   c.surface=supportAt(c.pos.x,c.pos.z);
-  if(c.surface.h===0){
-    c.placedOn=null; /* back on the floor: avoidance resumes */
+  if(isGroundSup(c.surface)){
+    c.placedOn=null; /* back on the ground: avoidance resumes */
   }else if(c.dropFromGrab){
     c.placedOn=c.surface; /* the one allowed way up: grabbed and placed */
   }else if(c.placedOn!==c.surface){
@@ -130,12 +131,12 @@ function landChar(c,impact){
     const p=nearestFloorSpot(c.pos.x,c.pos.z);
     c.placedOn=null;
     if(impact>.45) squash(c);
-    startHop(c,p.x,p.z,0,.45,.5);
+    startHop(c,p.x,p.z,supportAt(p.x,p.z).h,.45,.5);
     return;
   }
   if(impact>1.2){ squash(c); if(!c.flyingThrow&&!c.kicked) SFX.drop(); }
   else if(impact>.45) squash(c);
-  if(c.flyingThrow&&c.surface.h===0){
+  if(c.flyingThrow&&isGroundSup(c.surface)){
     if(!c.throwBounced){
       /* first touchdown: roll / bounce forward once, dust everywhere */
       c.throwBounced=true; SFX.thud();
@@ -143,7 +144,7 @@ function landChar(c,impact){
       const a=rand(0,Math.PI*2);
       const land=findLanding(c.pos.x,c.pos.z,Math.cos(a),Math.sin(a),.85,.4);
       c.spin=0; tween(c,{spin:Math.PI*2},.42,"power1.out",()=>{ c.spin=0; });
-      startHop(c,land.x,land.z,0,.34,.42);
+      startHop(c,land.x,land.z,supportAt(land.x,land.z).h,.34,.42);
       showBubble(c,pick(["哎喲喂呀！","骨頭要散了…"]),1400,"dizzy");
       return;
     }
@@ -158,7 +159,7 @@ function landChar(c,impact){
     showBubble(c,pick(["哎喲！","頭好暈…","落地啦！","再丟一次嘛"]),1600,"dizzy");
   } else if(c.dropFromGrab&&impact>1.5){
     setExpression(c,"pain",900);
-  } else if(c.dropFromGrab&&c.surface.h>0){
+  } else if(c.dropFromGrab&&!isGroundSup(c.surface)){
     setExpression(c,"happy",1000);
     showBubble(c,pick(["站上"+c.surface.name+"啦！","這裡視野真好","穩穩站好～"]),1600,"happy");
   } else if(c.dropFromGrab){
@@ -175,8 +176,11 @@ function landChar(c,impact){
 }
 /* screen direction -> world direction (iso) */
 function screenToWorld(sx,sy){
-  const a=sx/tiltAxisX(), b=sy/(0.5*viewTilt);
-  return {x:(a+b)/2, z:(b-a)/2};
+  return {x:sx/(2*ISO_X)+sy/(2*ISO_Y),
+          z:sy/(2*ISO_Y)-sx/(2*ISO_X)};
+}
+function worldToScreenDir(dx,dz){
+  return {x:(dx-dz)*ISO_X, y:(dx+dz)*ISO_Y};
 }
 /* Jumping and fighting never land on furniture: a forward hop picks the
    best clean floor landing (rotating around an obstacle ahead instead of
@@ -219,7 +223,8 @@ function jump(c,inPlace){
     const m=Math.hypot(dir.x,dir.z); dir={x:dir.x/m,z:dir.z/m};
     const best=floorLanding(Math.atan2(dir.z,dir.x),
       [0,.4,-.4,.8,-.8,1.2,-1.2],onPlaced?1.7:1.15,.55,onPlaced?1.15:.95);
-    if(best){ hopOnto(c,best.tx,best.tz,0); return; }
+    if(best){ hopOnto(c,best.tx,best.tz,
+      supportAt(best.tx,best.tz).h); return; }
     startHop(c,c.pos.x,c.pos.z,sup.h,.7,.55);
     return;
   }
@@ -231,7 +236,8 @@ function jump(c,inPlace){
     const d2=screenToWorld(fx/m,fy/m);
     const best=floorLanding(Math.atan2(d2.z,d2.x),
       [0,.6,-.6,1.2,-1.2,Math.PI],1.9,.65,1.1);
-    if(best){ hopOnto(c,best.tx,best.tz,0); return; }
+    if(best){ hopOnto(c,best.tx,best.tz,
+      supportAt(best.tx,best.tz).h); return; }
   }
   startHop(c,c.pos.x,c.pos.z,sup.h,.7,.55);
 }
@@ -286,7 +292,7 @@ function nearestTarget(){
    for attack poses, return the world distance */
 function faceToward(c,t,instant){
   const dx=t.pos.x-c.pos.x, dz=t.pos.z-c.pos.z;
-  const sx=(dx-dz)*tiltAxisX(), sy=(dx+dz)*0.5*viewTilt, m=Math.hypot(sx,sy)||1;
+  const sd=worldToScreenDir(dx,dz), sx=sd.x, sy=sd.y, m=Math.hypot(sx,sy)||1;
   c.atkDirX=sx/m; c.atkDirY=sy/m;
   if(instant){
     const sector=Math.round(Math.atan2(sy/m,sx/m)/(Math.PI/4));
@@ -524,7 +530,7 @@ function updateAttacks(dt){
       me.pos.y=a.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
       me.grabSpeed=16+sp*16;
       const dx=me.pos.x-a.pos.x, dz=me.pos.z-a.pos.z;
-      const sx=(dx-dz)*tiltAxisX(), sy=(dx+dz)*0.5*viewTilt, m=Math.hypot(sx,sy)||1;
+      const sd=worldToScreenDir(dx,dz), sx=sd.x, sy=sd.y, m=Math.hypot(sx,sy)||1;
       me.thrownDirX=-sx/m; setFacing(me,sx/m,sy/m);
     }else{
       victimThrow=null; me.thrownBy=null; me.grabbed=false;
@@ -585,7 +591,7 @@ function updateAttacks(dt){
         faceToward(me,t,true);
         /* target faces outward, body stretched by centrifugal force */
         const dx=t.pos.x-me.pos.x, dz=t.pos.z-me.pos.z;
-        const sx=(dx-dz)*tiltAxisX(), sy=(dx+dz)*0.5*viewTilt, m=Math.hypot(sx,sy)||1;
+        const sd=worldToScreenDir(dx,dz), sx=sd.x, sy=sd.y, m=Math.hypot(sx,sy)||1;
         t.thrownDirX=-sx/m;
         setFacing(t,sx/m,sy/m);
         if(Math.random()<.75) spawnParticle(t,"speed",
@@ -665,7 +671,8 @@ function tryMove(c,nx,nz,dt){
     else{
       c.pos.y+=(sup.h-c.pos.y)*Math.min(1,dt*16);
       if(Math.abs(sup.h-c.pos.y)<.012) c.pos.y=sup.h;
-      if(sup.h===0&&c.pos.y<.02) c.placedOn=null;
+      if(isGroundSup(sup)&&Math.abs(c.pos.y-sup.h)<.02)
+        c.placedOn=null;
     }
     return true;
   };
@@ -734,7 +741,7 @@ function stepWorld(dt){
            is exempt — landing on the surface below is the placement. */
         const tryFallMove=(nx,nz)=>{
           const sup=supportAt(nx,nz);
-          if(!c.dropFromGrab&&sup.h>0
+          if(!c.dropFromGrab&&!isGroundSup(sup)
              &&!(sup===c.placedOn&&c.pos.y>=sup.h-.02)) return false;
           if(collidesSide(nx,nz,c.pos.y)) return false;
           c.pos.x=nx; c.pos.z=nz; moving=true; return true;
@@ -743,7 +750,8 @@ function stepWorld(dt){
         if(!tryFallMove(nx,nz)&&!tryFallMove(nx,c.pos.z)) tryFallMove(c.pos.x,nz);
       }
       const sup=supportAt(c.pos.x,c.pos.z);
-      const landY=(prevY>=sup.h-.001||sup.h===c.dropTargetY)?sup.h:0;
+      const landY=(prevY>=sup.h-.001||sup.h===c.dropTargetY)
+        ?sup.h:terrainSurface(c.pos.x,c.pos.z).h;
       if(c.pos.y<=landY){
         c.pos.y=landY;
         const impact=-c.vy;
@@ -806,13 +814,14 @@ function stepWorld(dt){
     }else{
       const sup=supportAt(c.pos.x,c.pos.z);
       if(c.pos.y>sup.h+.03){ c.falling=true; c.vy=0; c.dropTargetY=null; }
-      else if(sup.h>0&&c.placedOn!==sup){
-        /* never snap up onto furniture: settle back on the floor beside it */
+      else if(!isGroundSup(sup)&&c.placedOn!==sup){
+        /* never snap up onto furniture: settle beside it */
         const p=nearestFloorSpot(c.pos.x,c.pos.z);
-        c.pos.x=p.x; c.pos.z=p.z; c.pos.y=0; c.placedOn=null;
+        c.pos.x=p.x; c.pos.z=p.z;
+        c.pos.y=supportAt(p.x,p.z).h; c.placedOn=null;
       }
       else if(c.pos.y<sup.h) c.pos.y=sup.h;
-      if(supportAt(c.pos.x,c.pos.z).h===0&&c.pos.y<.02) c.placedOn=null;
+      if(isGroundSup(supportAt(c.pos.x,c.pos.z))) c.placedOn=null;
     }
     /* facing swaps instantly to the new frame (see setFacing), kept when
        idle. Holding a direction key / joystick turns the character that
@@ -820,13 +829,14 @@ function stepWorld(dt){
        reversing; click-to-walk and simulated characters face their actual
        movement direction. */
     const mdx=c.pos.x-prevX, mdz=c.pos.z-prevZ;
-    const msx=(mdx-mdz)*tiltAxisX(), msy=(mdx+mdz)*0.5*viewTilt, mlen=Math.hypot(msx,msy);
+    const msd=worldToScreenDir(mdx,mdz), msx=msd.x, msy=msd.y, mlen=Math.hypot(msx,msy);
     if(c.isMe&&c.atkT>0){ /* heading locked onto the attack target */ }
     else if(c.isMe&&input) setFacing(c,input.x,input.y);
     else if(mlen>.0008) setFacing(c,msx/mlen,msy/mlen);
     if(c.turnT>0) c.turnT=Math.max(0,c.turnT-dt);
     c.surface=supportAt(c.pos.x,c.pos.z);
     c.moving=moving;
+    if(!moving) c.groundSpeed=0;
     /* stride frequency follows the actual ground speed, so the faster
        walk / chase steps quicker instead of sliding: my 1.3x speeds step
        ~1.3x as fast (capped so the chase legs stay readable), everyone
@@ -834,6 +844,7 @@ function stepWorld(dt){
        up or stopping never snaps the legs to a new pose. */
     if(moving){
       const groundSpeed=dt>0?Math.hypot(mdx,mdz)/dt:0;
+      c.groundSpeed=groundSpeed; /* 奔跑姿勢判斷（app-pixel） */
       const cadence=c.isMe?clamp(11*groundSpeed/WALK_SPEED,8,20):11;
       c.walkPhase=(c.walkPhase||0)+dt*cadence;
     }
@@ -849,7 +860,7 @@ function stepWorld(dt){
        :(moving?c.faceX*.015:(reducedMotion?0:Math.sin(elapsed*1.6+c.phase)*.02));
     if(c.thrownBy){ /* stretched outward by centrifugal force */
       const dx=c.pos.x-c.thrownBy.pos.x, dz=c.pos.z-c.thrownBy.pos.z;
-      c.tilt=clamp((dx-dz)*tiltAxisX()*.85,-1.0,1.0);
+      c.tilt=clamp(worldToScreenDir(dx,dz).x*.85,-1.0,1.0);
       c.bob=0;
     }else if(c.hurtT>0&&!c.hop){ /* head-shaking recoil */
       c.tilt+=Math.sin(elapsed*36+c.phase)*.16*Math.min(1,c.hurtT*2);
@@ -996,9 +1007,9 @@ function showMarker(x,z,y){
    land on the floor. A non-grab drop never settles on furniture. */
 function dropChar(c,fromGrab){
   let sup=supportAt(c.pos.x,c.pos.z);
-  if(!fromGrab&&sup.h>0&&c.placedOn!==sup){
+  if(!fromGrab&&!isGroundSup(sup)&&c.placedOn!==sup){
     const p=nearestFloorSpot(c.pos.x,c.pos.z);
-    c.pos.x=p.x; c.pos.z=p.z; sup=FLOOR_SURFACE;
+    c.pos.x=p.x; c.pos.z=p.z; sup=supportAt(p.x,p.z);
   }
   if(collidesAt(c.pos.x,c.pos.z,sup.h)){
     outer:
@@ -1008,11 +1019,11 @@ function dropChar(c,fromGrab){
         const nx=clamp(c.pos.x+Math.cos(a)*r,-worldLimit(),worldLimit());
         const nz=clamp(c.pos.z+Math.sin(a)*r,-worldLimit(),worldLimit());
         const ns=supportAt(nx,nz);
-        if(!fromGrab&&ns.h>0&&ns!==c.placedOn) continue;
+        if(!fromGrab&&!isGroundSup(ns)&&ns!==c.placedOn) continue;
         if(!collidesAt(nx,nz,ns.h)){ c.pos.x=nx; c.pos.z=nz; sup=ns; break outer; }
       }
   }
-  c.placedOn=sup.h>0?sup:null;
+  c.placedOn=isGroundSup(sup)?null:sup;
   c.path=null; c.target=null; c.state="idle";
   c.dropFromGrab=!!fromGrab;
   c.dropTargetY=sup.h;
@@ -1034,10 +1045,10 @@ function pickChar(e){
   const r=sceneEl.getBoundingClientRect();
   const px=e.clientX-r.left, py=e.clientY-r.top;
   const sorted=chars.filter(charVisibleInScene)
-    .sort((a,b)=>(b.pos.x+b.pos.z)-(a.pos.x+a.pos.z));
+    .sort((a,b)=>b.pos.z-a.pos.z);
   for(const c of sorted){
-    const q=P(c.pos.x,c.pos.y+1.6,c.pos.z);
-    const dx=(px-q[0])/(1.0*S), dy=(py-q[1])/(1.9*S);
+    const q=P(c.pos.x,c.pos.y+1.35,c.pos.z);
+    const dx=(px-q[0])/(0.85*S), dy=(py-q[1])/(1.45*S);
     if(dx*dx+dy*dy<1) return c;
   }
   return null;
@@ -1048,8 +1059,9 @@ function floorPoint(e,y){
   /* 固定預設視角投影的逆運算（與 app-scene.js P() 對應） */
   const px=e.clientX-r.left,
     py=e.clientY-r.top+(y||0)*S*tiltHeightScale();
-  const a=(px-ox)/(tiltAxisX()*S), b=(py-oy)/(0.5*S*viewTilt);
-  return {x:(a+b)/2, z:(b-a)/2};
+  const sx=(px-ox)/S, sy=(py-oy)/S;
+  return {x:sx/(2*ISO_X)+sy/(2*ISO_Y),
+          z:sy/(2*ISO_Y)-sx/(2*ISO_X)};
 }
 /* Which furniture surface (if any) is under this screen point? Test each
    top face at its own height, highest first, so clicking a tabletop,

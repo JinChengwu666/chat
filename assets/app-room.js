@@ -14,7 +14,7 @@ function createPersonalRoomState(ownerUid){
     version:2,
     ownerUid:ownerUid||null,
     layout:"three-3d-v1",
-    spawn:{x:0.25,z:2.95},
+    spawn:{x:2.4,z:2.4},
     items:[],
   };
 }
@@ -30,6 +30,8 @@ function buildSceneSet(items,dims){
   return {surfaces:items.flatMap(itemSurfaces),
     solids:items.flatMap(itemSolids),dims};
 }
+/* 像素風大廳／單人房：碰撞／支撐面與 app-pixel.js 的
+   家具資料同一份，畫面與走動永遠一致。 */
 const HALL_SCENE=buildSceneSet(HALL_ITEMS,HALL_ROOM);
 const ROOM_SCENE=buildSceneSet(ROOM_ITEMS,PERSONAL_ROOM);
 let roomScene=ROOM_SCENE;
@@ -192,13 +194,13 @@ function settleMe(){
   dropChar(me,false);
   const sup=supportAt(me.pos.x,me.pos.z);
   me.pos.y=sup.h; me.falling=false; me.vy=0; me.dropTargetY=null;
-  if(sup.h===0) me.placedOn=null;
+  if(isGroundSup(sup)) me.placedOn=null;
   me.surface=sup;
 }
 function syncRoomBtn(){
   const b=$("#roomBtn"); if(!b) return;
   const inRoom=inPersonalRoom();
-  b.innerHTML='<i data-lucide="'+(inRoom?"sofa":"bed-double")+'"></i>'
+  b.innerHTML='<i data-lucide="'+(inRoom?"sofa":"house")+'"></i>'
     +'<span class="tl">'+(inRoom?"返回大廳":"個人房")+'</span>'
     +'<span id="roomBadge" role="status" aria-label=""></span>';
   b.title=inRoom?"返回大廳":"去我的個人房休息一下";
@@ -224,15 +226,15 @@ function syncRoomChrome(){
   }
   const title=$(".chip-title");
   if(title) title.textContent=isVisitingRoom()
-    ?"聊聊基地-參觀・"+(visitOwnerName||"朋友")+"的房間・"
+    ?"聊聊基地-參觀・"+(visitOwnerName||"朋友")+"的個人房・"
     :inRoom?"聊聊基地-個人房・":"聊聊基地-大廳・";
   sceneEl.setAttribute("aria-label",isVisitingRoom()
-    ?"個人房（參觀中）：點地板走動，方向鍵移動，"
+    ?"個人房（參觀中）：點地面走動，方向鍵移動，"
       +"拖曳空白處移動房間，滾輪縮放，雙擊置中"
     :inRoom
-    ?"個人房：臥室與書房，點地板走動，方向鍵移動，"
-      +"抓起自己可放到床或書桌上，拖曳空白處移動房間，滾輪縮放，雙擊置中"
-    :"大廳客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到沙發桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去");
+    ?"個人房：壁爐、書櫃與沙發，點地面走動，方向鍵移動，"
+      +"抓起自己可放到沙發或桌上，拖曳空白處移動房間，滾輪縮放，雙擊置中"
+    :"室內大廳：壁爐、書櫃、沙發與長桌，拖曳空白處移動大廳，點地面走動，抓起人物可放到沙發桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去");
   syncRoomBtn();
   /* 浮動小視窗標題跟著房間走，未讀數由 refreshUnreadBadge 維護 */
   if(floatWin&&!floatWin.closed&&typeof refreshUnreadBadge==="function")
@@ -273,12 +275,14 @@ function spawnInRoom(state,pos){
   const ok=pos&&isFinite(pos.x)&&isFinite(pos.z)
     &&Math.abs(pos.x)<PERSONAL_ROOM.x
     &&Math.abs(pos.z)<PERSONAL_ROOM.z;
-  restoreMe({pos:{x:ok?pos.x:sp.x,y:0,z:ok?pos.z:sp.z},
+  const sx0=ok?pos.x:sp.x, sz0=ok?pos.z:sp.z;
+  restoreMe({pos:{x:sx0,y:pxTerrainH(sx0,sz0,true),z:sz0},
     faceX:0,faceY:1,face:1,placedOn:null});
   /* 站的位置若被家具佔了，挪到旁邊空地板 */
   if(floorBlockedAt(me.pos.x,me.pos.z)){
     const p=nearestFloorSpot(me.pos.x,me.pos.z);
     me.pos.x=p.x; me.pos.z=p.z;
+    me.pos.y=supportAt(p.x,p.z).h;
     me.surface=supportAt(p.x,p.z);
   }
 }
@@ -304,7 +308,7 @@ function enterPersonalRoom(opts){
   else spawnInRoom(myRoomState);
   finishSceneSwitch(roomSaved?roomSaved.view:null);
   saveRoomScene();
-  if(!opts.restore) showBubble(me,"回自己的房間休息一下 🛏️",2200);
+  if(!opts.restore) showBubble(me,"回自己的個人房休息一下 🛋️",2200);
   return true;
 }
 /* 參觀別人的個人房：同一張單人房場景圖，自由走動。 */
@@ -324,7 +328,7 @@ function enterVisitRoom(ownerUid,ownerName,opts){
   finishSceneSwitch(null);
   saveRoomScene();
   if(!opts.restore){
-    showBubble(me,"來參觀"+visitOwnerName+"的房間 👋",2400);
+    showBubble(me,"來參觀"+visitOwnerName+"的個人房 👋",2400);
     connToast("參觀中：可以自由走動；"
       +"房間裡的家具都固定好了");
   }
@@ -439,7 +443,7 @@ function onRemoteRoomChange(c,prevValue){
      &&c.uid===currentRoomOwnerUid()
      &&prevValue===presenceRoomValue()
      &&c.roomValue!==presenceRoomValue())
-    connToast("主人"+c.name+"回大廳了，你還可以繼續參觀");
+    connToast("主人"+c.name+"回大廳了，你還可以繼續參觀個人房");
   if(charVisibleInScene(c)) return;
   if(followTarget===c) cancelFollow(true);
   if(atkChase&&atkChase.target===c) cancelChase();

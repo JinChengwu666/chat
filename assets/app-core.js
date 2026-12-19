@@ -44,9 +44,8 @@ function loadModule(src){
   });
   return _moduleCache[src];
 }
-const MODULES={ three:"bundled (true 3D scene)", gsap:"bundled", lucide:"bundled", confetti:"bundled",
-  tone:"lazy", rapier:"lazy", nipplejs:"lazy", supabase:"packaged (loads only when configured)",
-  gltf:"in three bundle" };
+const MODULES={ gsap:"bundled", lucide:"bundled", confetti:"bundled",
+  tone:"lazy", nipplejs:"lazy", supabase:"packaged (loads only when configured)" };
 
 /* ---- Supabase client（全站共用一個，含 Auth session）----
    4 個數字存雲端但加密（members.pin_cipher，member-auth
@@ -436,10 +435,10 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-3.9,0.9], look:{hair:10,hairColor:"#6b3f26",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:3,outfit:"#f7ecd4",bottom:3,bottomColor:"#7d9db8",shoe:1,shoeColor:"#fdfaf2",acc:0}},
- {id:"npc2",name:"阿哲",status:"online",pos:[1.9,-1.5],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#8fc7dd",bottom:3,bottomColor:"#5a6b8a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
- {id:"npc3",name:"咪咪",status:"online",pos:[2.2,3.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#c9bce8",bottom:2,bottomColor:"#8a7fd6",shoe:4,shoeColor:"#3a3f4a",acc:5}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-5.4,-5.3],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#a8d8b8",bottom:0,bottomColor:"#8a6a4f",shoe:4,shoeColor:"#8a5a2b",acc:1}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{hair:10,hairColor:"#6b3f26",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:3,outfit:"#f7ecd4",bottom:3,bottomColor:"#7d9db8",shoe:1,shoeColor:"#fdfaf2",acc:0}},
+ {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#8fc7dd",bottom:3,bottomColor:"#5a6b8a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
+ {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#c9bce8",bottom:2,bottomColor:"#8a7fd6",shoe:4,shoeColor:"#3a3f4a",acc:5}},
+ {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#a8d8b8",bottom:0,bottomColor:"#8a6a4f",shoe:4,shoeColor:"#8a5a2b",acc:1}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
@@ -502,7 +501,7 @@ function makeChar(def,isMe){
   c.pos={x:c.home[0],y:0,z:c.home[1]};
   chars.push(c); return c;
 }
-const me = makeChar({id:"me",name:myName||"我",status:myStatus,pos:[-1.8,5.6],look:myLook},true);
+const me = makeChar({id:"me",name:myName||"我",status:myStatus,pos:[1.8,1.8],look:myLook},true);
 me.uid=null; /* 內部識別（不公開顯示） */
 if(!ONLINE) NPC_DEFS.forEach(d=>makeChar(d,false)); /* 真人模式只顯示真人 */
 const charById=id=>chars.find(c=>c.id===id);
