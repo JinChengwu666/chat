@@ -39,10 +39,23 @@ body.float-mode #app.personal-room #chat,
 body.float-mode #app.personal-room #chatToggle,
 body.float-mode #app.personal-room #composer{display:none!important}
 body.float-mode #roomBtn{display:inline-flex}
-/* 在線名單的「個人房」標示 */
+/* 在線名單的「個人房／參觀中」標示與「參觀」按鈕 */
 #online .room-tag{display:inline-block;margin-left:5px;padding:1px 7px;
   border-radius:999px;background:#fbe3e8;color:#b23a52;
   font-size:10.5px;font-weight:900;vertical-align:1px}
+#online .person-wrap{display:inline-flex;align-items:center;gap:4px}
+#online .visit-btn{min-height:34px;padding:4px 11px;border-radius:999px;
+  border:1.5px solid rgba(255,255,255,.92);cursor:pointer;
+  background:linear-gradient(160deg,#f2a0a8,#e2607a);color:#fff;
+  font-size:12px;font-weight:900;font-family:inherit;
+  box-shadow:0 4px 12px rgba(194,74,99,.32),
+    inset 0 1px 0 rgba(255,255,255,.85);
+  transition:transform .12s,background .15s}
+#online .visit-btn:hover{background:linear-gradient(160deg,#f7b3ba,#e8738a)}
+#online .visit-btn:active{transform:scale(.94)}
+@media (max-width:820px){
+  #online .visit-btn{min-height:30px;padding:3px 9px;font-size:11.5px}
+}
 
 /* ---------- 圖片家具試用擺放（app-place.js） ---------- */
 #scene.placing{cursor:move}

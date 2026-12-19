@@ -21,6 +21,8 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `assets/pin-cloud.sql` | 4 個數字加密存雲端的加欄位 SQL（貼到 Supabase SQL Editor） |
 | `assets/login-lock.sql` | 登入鎖定升級（當日鎖 3 次改管理員鎖定＋解鎖函數，貼到 SQL Editor） |
 | `assets/placement-cloud.sql` | 家具擺放雲端保存＋即時同步（room_placements 表，貼到 SQL Editor） |
+| `assets/placement-hall.sql` | 大廳全員擺放＋個人房雲端保存（取代 placement-cloud.sql，貼到 SQL Editor） |
+| `assets/furniture-acceptance.py`／`assets/acceptance-bed.png` | 家具驗收測試場景（四方向截圖檢查透視軸／比例／遮擋／碰撞框） |
 | `README.md` | 本說明 |
 
 ## 第一步：申請 Supabase（免費）
@@ -508,3 +510,21 @@ depth（預設 x+z）、四方向旋轉 rot（0–3，每次 90°，佔地
 3. 回網站重新整理、用身分證登入，進個人房右鍵選「擺放」，
    拖好按「確定」；看到「擺放已保存到雲端」就啟用成功。
    還沒貼 SQL 之前網站照常運作，擺放只存這台裝置並會提示。
+
+
+## 家具驗收流程（新家具進正式場景前必跑）
+
+每件新家具（圖片 sprite）先放進測試場景驗收，合格才進正式場景，
+不要做好直接上線再靠使用者截圖發現怪：
+
+1. 跑 `python3 assets/furniture-acceptance.py`（新家具先改腳本上方的
+   META／佔地 w×d／sprite 路徑），產出四方向驗收截圖
+   （範例 `assets/acceptance-bed.png`）：等角地板格線＋紅色碰撞框
+   ＋人物比例尺，rot 0–3 全看。
+2. 逐項檢查：透視軸（長短邊與地板兩軸 ±30° 平行、無近大遠小、
+   無正面朝鏡頭的面）、比例（與人物／其他家具一致）、
+   遮擋（枕頭／座面等關鍵部位不被靠背遮住）、
+   碰撞框（紅框貼合腳位、四方向長寬互換正確）。
+3. 不合格：重做圖或調錨點（ax/ay）／比例（w/h），再跑一次驗收。
+4. 合格才把 meta 寫進 `assets/app-scene.js` 的 `FURN_SVG_META`、
+   圖內嵌 `assets/app-furniture-img.js`，並在回報附驗收截圖路徑。

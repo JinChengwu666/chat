@@ -1023,8 +1023,10 @@ function pickChar(e){
 function floorPoint(e,y){
   if(!sceneOK) return null;
   const r=sceneEl.getBoundingClientRect();
-  const px=e.clientX-r.left, py=e.clientY-r.top+(y||0)*S;
-  const a=(px-ox)/(0.866*S), b=(py-oy)/(0.5*S);   // a=x-z, b=x+z
+  /* 高低視角投影的逆運算（與 app-scene.js P() 對應） */
+  const px=e.clientX-r.left,
+    py=e.clientY-r.top+(y||0)*S*tiltHeightScale();
+  const a=(px-ox)/(0.866*S), b=(py-oy)/(0.5*S*viewTilt);
   return {x:(a+b)/2, z:(b-a)/2};
 }
 /* Which furniture surface (if any) is under this screen point? Test each

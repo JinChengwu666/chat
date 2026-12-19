@@ -404,16 +404,32 @@ function renderOnline(){
      左上角與「大廳聊天室(N)」標題立刻跟著變，不等畫面其他部分。 */
   $("#onlineCount").textContent=chars.length;
   $("#chatTitle").textContent="大廳聊天室("+chars.length+")";
-  $("#online").innerHTML=chars.map(c=>{
+  $("#online").innerHTML=chars.map((c,idx)=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
     /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
        （🍵📝🪑🔕，工作中為彩色鍵盤） */
     const glyph=statusGlyphHTML(key);
     const inRoom=c.isMe?inPersonalRoom():!!c.inRoom;
-    return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+(inRoom?"，在個人房":"")+'">'+
-    '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
-    esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small>"+
-    (inRoom?'<small class="room-tag">個人房</small>':"")+"</button>";
+    /* room 值指向別人＝正在參觀；指向自己＝在自己個人房 */
+    const visiting=inRoom&&(c.isMe?isVisitingRoom()
+      :!!(c.roomOwner&&c.uid&&c.roomOwner!==c.uid));
+    const roomTag=!inRoom?"":visiting?"參觀中":"個人房";
+    /* 真人（有 uid）可參觀他的個人房；用名單序號對應角色，
+       不把 uid 寫進 DOM */
+    const canVisit=!c.isMe&&c.remote&&!!c.uid
+      &&!(myIdentity.uid&&c.uid===myIdentity.uid);
+    const visitingThis=canVisit&&isVisitingRoom()
+      &&currentRoomOwnerUid()===c.uid;
+    return '<span class="person-wrap">'
+    +'<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+(roomTag?"，"+roomTag:"")+'">'
+    +'<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"
+    +esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small>"
+    +(roomTag?'<small class="room-tag">'+roomTag+"</small>":"")
+    +"</button>"
+    +(canVisit?'<button class="visit-btn" data-visit="'+idx
+      +'" aria-label="參觀'+esc(c.name)+'的個人房">'
+      +(visitingThis?"參觀中":"參觀")+"</button>":"")
+    +"</span>";
   }).join("");
   refreshIcons();
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
@@ -421,6 +437,14 @@ function renderOnline(){
     const inp=$("#chatInput");
     inp.value=("@"+b.dataset.mention+" "+inp.value).slice(0,120);
     closeOnline(); inp.focus(); SFX.pop();
+  });
+  $$("#online [data-visit]").forEach(b=>b.onclick=()=>{
+    const c=chars[parseInt(b.dataset.visit,10)];
+    closeOnline();
+    if(!c||!c.uid) return;
+    ac();
+    if(typeof enterVisitRoom==="function")
+      enterVisitRoom(c.uid,c.name);
   });
   refreshLabels();
 }

@@ -1,22 +1,28 @@
-/* 聊聊基地 — app-place.js（圖片家具試用擺放，載入順序見 index.html）
-   操作（使用者定案）：
+/* 聊聊基地 — app-place.js（圖片家具擺放，載入順序見 index.html）
+   權限（使用者定案）：
+   - 大廳：每個人都可以擺，共用同一份擺設；拖曳／轉向過程
+     即時廣播給所有人，家具旁顯示「暱稱 正在擺沙發」標示
+     （類似抓取對方，大家都知道誰正在擺哪件），按「確定」
+     存雲端（需貼 assets/placement-hall.sql 開放大廳寫入；
+     還沒貼時按確定會還原並明講，不假裝存好）。
+   - 個人房：只有自己能擺；大家可以參觀（在線名單「參觀」），
+     參觀時主人擺放中的拖曳過程也即時看到；訪客不能動家具。
+   操作：
    - 平常右鍵點家具或地板 → 選單選「擺放」進入擺放模式
      （手機長按代替右鍵；右鍵點人物仍是人物選單）。
-   - 擺放模式中左鍵直接拖放圖片家具（大廳：沙發／茶几／扶手椅，
-     個人房：床），拖曳時半透明預覽＋佔地框，綠色可放、紅色
-     撞到其他家具或牆；轉方向只用選中家具旁跟隨的浮動按鈕
-     （左轉／右轉／確定，四方向：正面／正面鏡像／背面／
-     背面鏡像，佔地長寬互換），右鍵與長按不轉向。
-   - 雲端同步（assets/placement-cloud.sql）：個人房擺放綁身分證
-     uid 存 Supabase room_placements，按「確定」寫入後經私有
-     頻道廣播，其他人即時更新快取（參觀時套用同一份），換
-     電腦登入同一張身分證也讀回同一份。大廳是共用擺設：
-     所有人讀同一份、即時看到更新，但不開放個人改（避免
-     26 人互相覆蓋），雲端啟用後大廳只能看不能擺。
-     SQL 還沒貼／連不上時退回本機保存（localStorage）並提示，
-     不假裝已同步；廣播與資料表都不帶身分證英文。
-   - 「取消」回到進模式前的位置；「還原預設」把這間房的圖片
-     家具放回原始位置（按確定才保存）。
+   - 擺放模式中左鍵直接拖放圖片家具（大廳：沙發／茶几／
+     扶手椅，個人房：床），拖曳時半透明預覽＋佔地框，綠色
+     可放、紅色撞到其他家具或牆；轉方向只用選中家具旁跟隨
+     的浮動按鈕（左轉／右轉／確定，四方向），右鍵不轉向。
+   - 雲端同步（placement-hall.sql）：大廳一份、個人房綁
+     身分證 uid 各一份存 Supabase room_placements，按「確定」
+     寫入後經私有頻道廣播，其他人即時更新；換電腦登入同一
+     張身分證讀回同一份。SQL 沒貼／連不上時個人房退回本機
+     保存並提示；廣播與資料表都不帶身分證英文，暱稱標示
+     取 presence（不信廣播 payload 自稱）。
+   - 「取消」只還原自己這次動過的家具（不蓋掉別人同時的
+     擺放）；「還原預設」把這間房圖片家具放回原始位置
+     （按確定才保存）。
    碰撞／支撐／深度排序都由 item 資料衍生，移動或旋轉後整組
    重建 SURFACES／SOLIDS／FURNITURE，人物立刻照新佔地走動。 */
 "use strict";
@@ -26,10 +32,24 @@ const PLACE_NAMES={"img-sofa":"沙發","img-table":"茶几",
   "img-chair":"扶手椅","img-bed":"床"};
 let placeMode=false, placeDrag=null, placeSel=null, placeSnapshot=null;
 let placePan=null, placeLongPress=null;
+let placeTouched=new Set();   /* 這次擺放動過的家具 id（取消只還原這些） */
+let placeLiveTimer=null, placeLiveLastAt=0;
+/* 別人正在擺的家具：senderId → {name,scope,ownerUid,itemId,
+   x,z,rot,phase,at}，畫面顯示暱稱標示＋半透明預覽；
+   心跳 1.5 秒、逾 5 秒沒更新就消失（對方離開／關分頁）。 */
+const remotePlaceHolds={};
 
-function placeSceneKey(){ return inPersonalRoom()?"room":"hall"; }
+function placeSceneKey(){
+  return isVisitingRoom()?"visit":inOwnRoom()?"room":"hall";
+}
 function placeAllItems(){
-  return inPersonalRoom()?myRoomState.items:HALL_ITEMS;
+  if(isVisitingRoom()) return visitRoomState.items;
+  return inOwnRoom()?myRoomState.items:HALL_ITEMS;
+}
+/* 目前場景對應的雲端 scope／房主（大廳 ownerUid 為 null） */
+function placeScope(){ return inPersonalRoom()?"room":"hall"; }
+function placeOwnerUid(){
+  return inPersonalRoom()?currentRoomOwnerUid():null;
 }
 function placeMovable(items){
   return (items||placeAllItems()).filter(
@@ -57,15 +77,14 @@ function placeApplyTo(items,saved){
   });
 }
 /* ---------- 雲端擺放（Supabase room_placements） ----------
-   一列一份擺設：room_key "hall"（大廳共用）或
-   "room:<ownerUid>"（個人房）。只存家具 id → x/z/rot 小資料，
-   不帶身分證英文；uid 本來就在 presence 裡作內部識別。
-   讀：已核准會員全可讀（大廳共用＋之後參觀）。
-   寫：RLS 只放行自己的個人房那列，大廳列前端寫不進去。 */
+   一列一份擺設：room_key "hall"（大廳共用，每個人都能寫，
+   需 placement-hall.sql）或 "room:<ownerUid>"（個人房，
+   只有房主能寫）。只存家具 id → x/z/rot 小資料，不帶
+   身分證英文；uid 本來就在 presence 裡作內部識別。
+   讀：已核准會員全可讀（大廳共用＋參觀看房主那份）。 */
 let placeCloudReady=false;      /* 資料表可讀＝雲端同步啟用 */
 let placeCloudWarned=false;
 const placeCloudCache={hall:null,rooms:{}}; /* {placement,at} */
-let placePendingCloud=null;     /* 擺放中收到更新，先擱著 */
 function placeClean(scope,raw){
   if(!raw||typeof raw!=="object") return null;
   const ids=Object.keys(PLACE_DEFAULTS[scope]||{});
@@ -83,10 +102,20 @@ function placeCacheGet(scope,ownerUid){
   return scope==="hall"?placeCloudCache.hall
     :placeCloudCache.rooms[ownerUid]||null;
 }
-/* 套用一份雲端／廣播擺放。at 用來擋舊訊息蓋新擺放；
-   別人個人房只進快取（參觀功能套用 placeCachedRoomPlacement），
-   大廳與自己個人房立刻套到場景。自己正在擺放同一間時擱著，
-   取消後才套用，按確定則以自己這次保存為準。 */
+/* 一份擺放要套到哪組 items：大廳、自己房、正在參觀的房；
+   其他人的房只進快取（參觀時再套），回傳 null。 */
+function placeTargetItems(scope,ownerUid){
+  if(scope==="hall") return HALL_ITEMS;
+  if(ownerUid&&myIdentity.uid&&ownerUid===myIdentity.uid)
+    return myRoomState.items;
+  if(isVisitingRoom()&&ownerUid
+     &&ownerUid===currentRoomOwnerUid())
+    return visitRoomState.items;
+  return null;
+}
+/* 套用一份雲端／廣播擺放。at 用來擋舊訊息蓋新擺放。
+   自己正在擺同一間時，保留自己動過／拖曳中的家具
+   （別人同時擺的照常更新，不互相蓋掉）。 */
 function placeApplyCloud(scope,ownerUid,raw,at){
   const placement=placeClean(scope,raw);
   if(!placement) return false;
@@ -95,23 +124,23 @@ function placeApplyCloud(scope,ownerUid,raw,at){
   const entry={placement,at:at||Date.now()};
   if(scope==="hall") placeCloudCache.hall=entry;
   else placeCloudCache.rooms[ownerUid]=entry;
-  const mine=scope==="room"&&ownerUid
-    &&myIdentity.uid&&ownerUid===myIdentity.uid;
-  if(scope!=="hall"&&!mine) return true;   /* 參觀快取 */
-  const scene=scope==="hall"?"hall":"room";
-  /* 擺放中一律先擱著（不限同一間）：placeRebuild 會整組
-     重建場景清單＋把被壓住的人挪位，擺到一半畫面跳一下
-     就是閃爍來源。快取已更新，退出擺放才套用（見
-     exitPlaceMode）；參觀快取不受影響。 */
-  if(placeMode){
-    placePendingCloud={scope,ownerUid,placement};
-    return true;
-  }
-  placeApplyTo(scope==="hall"?HALL_ITEMS:myRoomState.items,placement);
+  const items=placeTargetItems(scope,ownerUid);
+  if(!items) return true;   /* 參觀快取 */
+  const sameScene=placeMode&&scope===placeScope()
+    &&(scope==="hall"||ownerUid===placeOwnerUid());
+  if(sameScene){
+    const keep={};
+    Object.keys(placement).forEach(id=>{
+      if(!placeTouched.has(id)
+         &&!(placeDrag&&placeDrag.item.id===id))
+        keep[id]=placement[id];
+    });
+    placeApplyTo(items,keep);
+  }else placeApplyTo(items,placement);
   placeRebuild();
   return true;
 }
-/* 之後開放參觀：把房主的雲端擺放套到他的房間狀態 */
+/* 參觀：把房主的雲端擺放套到他的房間狀態 */
 function placeCachedRoomPlacement(ownerUid){
   const e=placeCloudCache.rooms[ownerUid];
   return e?JSON.parse(JSON.stringify(e.placement)):null;
@@ -134,12 +163,12 @@ function placeWarnCloudOff(){
   if(placeCloudWarned) return;
   placeCloudWarned=true;
   connToast("擺放雲端同步尚未啟用：管理員需在 Supabase 貼 "
-    +"placement-cloud.sql，目前擺放只存這台裝置","warn",6500);
+    +"placement-hall.sql，目前擺放只存這台裝置","warn",6500);
 }
 /* 登入連上頻道後讀全部擺放（大廳 1 份＋每人個人房各 1 份，
-   最多 27 列小資料）。大廳沒有雲端列＝共用預設，蓋掉本機
-   試用擺放，所有人才會看到同一份；自己個人房沒有雲端列
-   但本機有試用擺放時，第一次自動上傳成雲端那份。 */
+   最多 27 列小資料）。大廳沒有雲端列＝共用預設，所有人
+   看到同一份；自己個人房沒有雲端列但本機有舊擺放時，
+   第一次自動上傳成雲端那份。 */
 async function loadCloudPlacements(client){
   if(!client||!authSession) return;
   try{
@@ -158,63 +187,157 @@ async function loadCloudPlacements(client){
     });
     if(hallRow) placeApplyCloud("hall",null,hallRow.placement,
       hallRow.updated_at?new Date(hallRow.updated_at).getTime():0);
-    else{
-      placeCloudCache.hall={placement:PLACE_DEFAULTS.hall,at:0};
-      if(placeMode){
-        /* 擺放中不重繪場景，退出擺放再套用共用預設 */
-        placePendingCloud={scope:"hall",ownerUid:null,
-          placement:PLACE_DEFAULTS.hall};
-      }else{
-        placeApplyTo(HALL_ITEMS,PLACE_DEFAULTS.hall);
-        placeRebuild();
-      }
-    }
+    else placeApplyCloud("hall",null,PLACE_DEFAULTS.hall,0);
     if(!ownRow&&myIdentity.uid){
       const local=(store.get(PLACE_STORE_KEY,{})||{}).room;
       const cleaned=placeClean("room",local);
-      if(cleaned) saveCloudPlacement(cleaned,true);
+      if(cleaned) saveCloudPlacement(cleaned,true,"room");
     }
   }catch(e){
     if(placeCloudMissing(e)){ placeCloudReady=false; placeWarnCloudOff(); }
   }
 }
-/* 按確定保存自己個人房：先寫雲端，成功才廣播給其他人
-   即時更新；失敗只存本機並明講別人還看不到。 */
-async function saveCloudPlacement(placement,migrating){
+/* 進參觀房時向雲端抓房主最新一份（快取可能還沒收到廣播） */
+async function placeFetchRoomPlacement(ownerUid){
+  if(!ONLINE||!ownerUid||!authSession) return;
+  const client=await getSbClient();
+  if(!client) return;
+  try{
+    const {data,error}=await client.from("room_placements")
+      .select("placement,updated_at")
+      .eq("room_key","room:"+ownerUid).maybeSingle();
+    if(error) throw error;
+    placeCloudReady=true;
+    if(data) placeApplyCloud("room",ownerUid,data.placement,
+      data.updated_at?new Date(data.updated_at).getTime():0);
+  }catch(e){
+    if(placeCloudMissing(e)){ placeCloudReady=false; placeWarnCloudOff(); }
+  }
+}
+/* 按確定保存：先寫雲端，成功才廣播給其他人即時更新。
+   大廳寫入需 placement-hall.sql（舊 SQL 只放行自己個人房，
+   大廳會被 RLS 擋下）——失敗回傳 false，呼叫端還原大廳
+   擺放並明講要貼哪份 SQL，不讓大家看到不同的一份。 */
+async function saveCloudPlacement(placement,migrating,scope){
+  scope=scope||"room";
   const uid=myIdentity.uid;
   if(!ONLINE||!uid||!authSession) return false;
   const client=await getSbClient();
   if(!client) return false;
+  const row=scope==="hall"
+    ?{room_key:"hall",scope:"hall",owner_uid:null,
+      placement,updated_by:uid}
+    :{room_key:"room:"+uid,scope:"room",owner_uid:uid,
+      placement,updated_by:uid};
   try{
     const {data,error}=await client.from("room_placements")
-      .upsert({room_key:"room:"+uid,scope:"room",owner_uid:uid,
-        placement,updated_by:uid},{onConflict:"room_key"})
+      .upsert(row,{onConflict:"room_key"})
       .select("updated_at").single();
     if(error) throw error;
     placeCloudReady=true;
     const at=data&&data.updated_at
       ?new Date(data.updated_at).getTime():Date.now();
-    placeCloudCache.rooms[uid]={placement,at};
+    if(scope==="hall") placeCloudCache.hall={placement,at};
+    else placeCloudCache.rooms[uid]={placement,at};
     if(Net&&Net.sendPlacement)
-      Net.sendPlacement({scope:"room",ownerUid:uid,placement,at});
+      Net.sendPlacement({scope,
+        ownerUid:scope==="hall"?null:uid,placement,at});
     if(!migrating)
-      connToast("擺放已保存到雲端，大家即時看到同一份");
+      connToast(scope==="hall"
+        ?"大廳擺放已保存到雲端，大家即時看到同一份"
+        :"擺放已保存到雲端，參觀的人即時看到同一份");
     return true;
   }catch(e){
     if(placeCloudMissing(e)){ placeCloudReady=false; placeWarnCloudOff(); }
-    else if(!migrating) connToast(
-      "雲端保存失敗，擺放只存在這台裝置，別人還看不到","warn",5600);
+    else if(!migrating) connToast(scope==="hall"
+      ?"大廳雲端保存失敗：管理員需在 Supabase 貼 "
+        +"placement-hall.sql 開放大廳擺放，這次調整已還原"
+      :"雲端保存失敗，擺放只存在這台裝置，別人還看不到",
+      "warn",6500);
     return false;
   }
 }
-/* 收到別人按確定後的廣播：只認房主本人送的自己個人房，
-   大廳廣播一律不理（大廳只認資料庫那份，防有人亂改）。
-   送出者身分由 app-net 用 presence uid 核對後傳入。 */
-function placeOnBroadcast(p,senderUid){
-  if(!p||p.scope!=="room"||!p.ownerUid) return;
-  if(!senderUid||senderUid!==p.ownerUid) return;
-  placeApplyCloud("room",p.ownerUid,p.placement,
-    parseFloat(p.at)||Date.now());
+/* 收到別人按確定後的廣播：大廳任何已核准會員送的都算
+   （共用擺設、大家都能擺）；個人房只認房主本人送的。
+   送出者身分由 app-net 用 presence 核對後傳入。 */
+function placeOnBroadcast(p,sender){
+  const senderUid=sender&&sender.uid;
+  if(!p||!senderUid) return;
+  if(p.scope==="hall"){
+    placeApplyCloud("hall",null,p.placement,
+      parseFloat(p.at)||Date.now());
+  }else if(p.scope==="room"&&p.ownerUid
+           &&senderUid===p.ownerUid){
+    placeApplyCloud("room",p.ownerUid,p.placement,
+      parseFloat(p.at)||Date.now());
+  }
+}
+/* ---------- 拖曳過程即時廣播（誰正在擺哪件） ----------
+   phase：hold（選中／抓著）／drag（拖曳中，半透明預覽）／
+   drop・rotate・reset（已放下，立刻套用到大家場景）／
+   revert（取消還原）／end（離開擺放模式，標示消失）。
+   暱稱不放 payload，接收端取 presence 的名字顯示。 */
+function sendPlaceLive(phase,item,x,z,rot){
+  if(!ONLINE||!Net||!Net.sendPlaceLive||!item) return;
+  Net.sendPlaceLive({scope:placeScope(),
+    ownerUid:placeOwnerUid(),itemId:item.id,
+    x:+x.toFixed(2),z:+z.toFixed(2),rot:rot||0,phase});
+}
+function placeBroadcastCurrent(phase){
+  const it=placeDrag?placeDrag.item:placeSel;
+  if(!it) return;
+  const c=placeDrag?placeDrag.cand:it;
+  sendPlaceLive(phase,it,c.x,c.z,
+    placeDrag?placeDrag.cand.rot:(it.rot||0));
+}
+function placeForgetSender(senderId){
+  delete remotePlaceHolds[senderId];
+}
+function placeCacheMerge(scope,ownerUid,itemId,val){
+  const prev=placeCacheGet(scope,ownerUid);
+  const placement=Object.assign({},
+    prev?prev.placement:PLACE_DEFAULTS[scope]);
+  placement[itemId]=val;
+  const entry={placement,at:Date.now()};
+  if(scope==="hall") placeCloudCache.hall=entry;
+  else placeCloudCache.rooms[ownerUid]=entry;
+}
+function placeOnLive(p,sender){
+  if(!p||!sender||!sender.uid) return;
+  const scope=p.scope==="hall"?"hall"
+    :p.scope==="room"?"room":null;
+  if(!scope) return;
+  const ownerUid=scope==="room"?p.ownerUid:null;
+  /* 個人房只有房主能擺：不是房主送的一律不理 */
+  if(scope==="room"&&(!ownerUid||sender.uid!==ownerUid)) return;
+  const phases=["hold","drag","drop","rotate","reset",
+    "revert","end"];
+  if(phases.indexOf(p.phase)<0) return;
+  if(p.phase==="end"){ placeForgetSender(sender.id); return; }
+  const cleaned=placeClean(scope,
+    {[p.itemId]:{x:p.x,z:p.z,rot:p.rot}});
+  if(!cleaned||!cleaned[p.itemId]) return;
+  const val=cleaned[p.itemId];
+  if(p.phase==="revert"){
+    placeForgetSender(sender.id);
+  }else{
+    remotePlaceHolds[sender.id]={name:sender.name,scope,
+      ownerUid,itemId:p.itemId,x:val.x,z:val.z,rot:val.rot,
+      phase:p.phase,at:Date.now()};
+  }
+  /* 放下／轉向／還原：立刻套用到對應場景（我正在拖同一件
+     時以我手上這件為準，不被拉走）；拖曳中只畫預覽。 */
+  if(["drop","rotate","reset","revert"].indexOf(p.phase)>=0){
+    placeCacheMerge(scope,ownerUid,p.itemId,val);
+    const items=placeTargetItems(scope,ownerUid);
+    const draggingMine=placeDrag&&placeDrag.item.id===p.itemId
+      &&scope===placeScope()
+      &&(scope==="hall"||ownerUid===placeOwnerUid());
+    if(items&&!draggingMine){
+      placeApplyTo(items,{[p.itemId]:val});
+      placeRebuild();
+    }
+  }
 }
 /* 移動／旋轉後重建目前場景的碰撞／支撐／繪製清單 */
 function placeRebuild(){
@@ -224,7 +347,9 @@ function placeRebuild(){
     rect:itemRect(it),h:it.h,
     f:()=>{ if(!drawFurnitureSVG(it)) HALL_DRAWERS[it.kind](it); }}));
   roomScene=buildRoomScene(myRoomState);
-  applySceneSet(inPersonalRoom()?roomScene:HALL_SCENE);
+  if(visitRoomState) visitScene=buildRoomScene(visitRoomState);
+  applySceneSet(isVisitingRoom()?visitScene
+    :inOwnRoom()?roomScene:HALL_SCENE);
   /* 被家具壓住的人（自己／NPC）移到旁邊的空地板，不穿進佔地 */
   chars.filter(c=>charVisibleInScene(c)&&!c.remote&&!c.grabbed)
     .forEach(c=>{
@@ -283,71 +408,85 @@ function pickPlaceItem(e){
 /* ---------- 進／出擺放模式 ---------- */
 function enterPlaceMode(item){
   if(placeMode||!inHall()) return;
-  /* 大廳是共用擺設：雲端啟用後只能看不能改，所有人同一份；
-     個人房才可以擺。雲端未啟用（SQL 未貼）先保留本機試用。 */
-  if(!inPersonalRoom()&&placeCloudReady){
-    connToast("大廳擺設是大家共用的同一份，目前只能看；"
-      +"進個人房就可以自由擺放並即時同步給參觀的人","warn",5200);
+  /* 參觀中不能動主人的家具（只有房主能擺自己的房） */
+  if(isVisitingRoom()){
+    connToast("參觀中不能動主人的家具；主人擺放時你會即時看到",
+      "warn",4200);
     SFX.pop();
     return;
   }
   hidePops();
   placeMode=true;
+  placeTouched=new Set();
   /* 沒點家具就進來：先選第一件，浮動按鈕立刻出現在它旁邊 */
   placeSel=item||placeMovable()[0]||null;
   placeSnapshot=placeSnapshotOf(placeAllItems());
   $("#placeBar").hidden=false;
   sceneEl.classList.add("placing");
-  connToast(inPersonalRoom()
-    ?"擺放模式：左鍵拖曳床，床旁按鈕左右轉向，好了按「確定」"
-    :"擺放模式：左鍵拖曳家具，家具旁按鈕左右轉向，好了按「確定」");
+  connToast(inOwnRoom()
+    ?"擺放模式：左鍵拖曳床，參觀的人即時看到，好了按「確定」"
+    :"擺放模式：大廳大家都能擺，拖曳時大家即時看到，好了按「確定」");
   SFX.pop();
+  /* 即時標示：大家看到我正在擺哪件；心跳維持標示 */
+  placeBroadcastCurrent("hold");
+  clearInterval(placeLiveTimer);
+  placeLiveTimer=setInterval(()=>{
+    if(placeMode) placeBroadcastCurrent(placeDrag?"drag":"hold");
+  },1500);
 }
 function exitPlaceMode(save){
   if(!placeMode) return;
-  const scene=placeSceneKey();
+  const scene=placeSceneKey();       /* hall | room */
+  const scope=placeScope();
+  const items=placeAllItems();
+  const snapshot=placeSnapshot||{};
+  const touched=[...placeTouched];
+  clearInterval(placeLiveTimer); placeLiveTimer=null;
   if(save){
-    const placement=placeSnapshotOf(placeAllItems());
-    /* 本機也留一份：離線／雲端未啟用時的退路與開機預覽 */
+    const placement=placeSnapshotOf(items);
+    placeBroadcastCurrent("end");
+    /* 本機只留自己個人房一份（離線退路／開機預覽）；
+       大廳是共用那份，不存本機免得跟大家看到的不同 */
     const all=store.get(PLACE_STORE_KEY,{})||{};
-    all[scene]=placement;
+    if(scene==="room") all.room=placement;
+    else delete all.hall;
     store.set(PLACE_STORE_KEY,all);
-    /* 擺放期間擱著的雲端更新：同一間以自己這次保存為準
-       丟掉；另一間（例如在個人房擺放時大廳共用擺設更新）
-       退出後補套用，不用等重新整理。 */
-    if(placePendingCloud){
-      const p=placePendingCloud; placePendingCloud=null;
-      if(p.scope!==scene){
-        placeApplyTo(p.scope==="hall"?HALL_ITEMS:myRoomState.items,
-          p.placement);
-        placeRebuild();
-      }
-    }
-    if(scene==="room"&&ONLINE&&myIdentity.uid){
+    if(ONLINE&&myIdentity.uid){
       connToast("擺放保存中…");
-      saveCloudPlacement(placement,false);
-    }else if(scene==="hall"&&placeCloudReady){
-      /* 擺放中雲端剛啟用：大廳共用擺設不接受個人保存，
-         回到共用那份 */
-      const e=placeCloudCache.hall;
-      if(e){ placeApplyTo(HALL_ITEMS,e.placement); placeRebuild(); }
-      connToast("大廳擺設是大家共用的同一份，這次調整沒有保存；"
-        +"個人房可以自由擺放","warn",5200);
+      saveCloudPlacement(placement,false,scope).then(ok=>{
+        if(ok||scope!=="hall") return;
+        /* 大廳雲端沒存成（多半還沒貼 placement-hall.sql）：
+           還原自己動過的家具並廣播，讓大家回到同一份 */
+        const revert={};
+        touched.forEach(id=>{ if(snapshot[id])
+          revert[id]=snapshot[id]; });
+        placeApplyTo(HALL_ITEMS,revert);
+        placeRebuild();
+        touched.forEach(id=>{
+          const it=HALL_ITEMS.find(x=>x.id===id);
+          if(it&&snapshot[id]) sendPlaceLive("revert",it,
+            snapshot[id].x,snapshot[id].z,snapshot[id].rot);
+        });
+      });
     }else{
       connToast("擺放已保存（只存在這台裝置）");
     }
   }else{
-    placeApplyTo(placeAllItems(),placeSnapshot);
+    /* 取消只還原自己動過的，不蓋掉別人同時的擺放 */
+    const revert={};
+    touched.forEach(id=>{ if(snapshot[id])
+      revert[id]=snapshot[id]; });
+    placeApplyTo(items,revert);
     placeRebuild();
-    /* 擺放期間別人／自己另一台裝置更新了這間，取消後套用 */
-    if(placePendingCloud){
-      const p=placePendingCloud; placePendingCloud=null;
-      placeApplyTo(p.scope==="hall"?HALL_ITEMS:myRoomState.items,
-        p.placement);
-      placeRebuild();
-    }
+    touched.forEach(id=>{
+      const it=items.find(x=>x.id===id);
+      if(it&&snapshot[id]) sendPlaceLive("revert",it,
+        snapshot[id].x,snapshot[id].z,snapshot[id].rot);
+    });
+    placeBroadcastCurrent("end");
   }
-  placeMode=false; placeDrag=null; placeSel=null; placeSnapshot=null;
+  placeMode=false; placeDrag=null; placeSel=null;
+  placeSnapshot=null; placeTouched=new Set();
   $("#placeBar").hidden=true;
   syncPlaceTools();
   sceneEl.classList.remove("placing");
@@ -357,7 +496,9 @@ function rotatePlaceItem(item,dir){
   const rot=(((item.rot||0)+(dir||1))%4+4)%4;
   if(placeValid(item,item.x,item.z,rot)){
     placeSel=item;
+    placeTouched.add(item.id);
     placeCommit(item,item.x,item.z,rot);
+    sendPlaceLive("rotate",item,item.x,item.z,rot);
     SFX.pop();
   }else{
     connToast("轉過去會撞到旁邊的家具，先挪開一點再轉","warn");
@@ -367,8 +508,15 @@ function rotatePlaceItem(item,dir){
 $("#placeConfirm").onclick=()=>exitPlaceMode(true);
 $("#placeCancel").onclick=()=>exitPlaceMode(false);
 $("#placeReset").onclick=()=>{
-  placeApplyTo(placeAllItems(),PLACE_DEFAULTS[placeSceneKey()]);
+  if(!placeMode) return;
+  const items=placeAllItems();
+  placeApplyTo(items,PLACE_DEFAULTS[placeScope()]);
   placeRebuild();
+  placeMovable(items).forEach(it=>{
+    placeTouched.add(it.id);
+    sendPlaceLive("reset",it,it.x,it.z,it.rot||0);
+  });
+  placeBroadcastCurrent("hold");
   connToast("已還原預設位置，按「確定」保存");
   SFX.pop();
 };
@@ -411,26 +559,49 @@ function openPlaceMenu(item,x,y){
   placeMenuItem=item;
   $("#placePopName").textContent=(item
     ?(PLACE_NAMES[item.svg]||"家具")+"（圖片家具）":"場景家具")
-    +(!inPersonalRoom()&&placeCloudReady?"・大廳共用擺設":"");
+    +(isVisitingRoom()?"・參觀中（主人的家具）"
+      :inOwnRoom()?"・我的房間"
+      :"・大廳共用（大家都能擺）");
   placePop($("#placePop"),x,y);
 }
-/* ---------- 場景指標：右鍵選單（進擺放）／左鍵拖放 ----------
-   用 capture 攔在 app-actions.js 的處理器之前；擺放模式外
-   右鍵點人物不攔（照舊開人物選單）。擺放模式中右鍵不轉向
-   （轉向只用家具旁按鈕），只擋下瀏覽器選單。 */
+/* ---------- 場景指標：右鍵選單／右鍵拖曳高低視角／左鍵拖放 ----------
+   用 capture 攔在 app-actions.js 的處理器之前。
+   右鍵點按（沒拖曳）開選單：點人物開人物選單、點家具／
+   地板開擺放選單（擺放模式中不開）。右鍵按住上下拖曳
+   調擬真高低視角（viewTilt，見 app-scene.js）：往上拖
+   視角變高、往下拖視角變低，鬆開保留、雙擊重置。
+   contextmenu 在不同平台觸發時機不同（按下或放開），
+   按下時先擱著選單、放開確認沒拖曳才開，不衝突。 */
+let tiltDrag=null, tiltPendingMenu=null, tiltSuppressUntil=0;
+let tiltHintShown=false;
+function openRightMenu(x,y){
+  if(placeMode) return;
+  const fake={clientX:x,clientY:y};
+  const c=pickChar(fake);
+  if(c&&!(c.thrownBy||c.flyingThrow)){
+    openPersonPop(c,x,y); wave(c);
+  }else{
+    openPlaceMenu(pickPlaceItem(fake),x,y);
+  }
+  SFX.pop();
+}
 sceneEl.addEventListener("contextmenu",e=>{
   if(!inHall()) return;
-  if(placeMode){
-    e.preventDefault(); e.stopPropagation();
-    return;
-  }
-  if(pickChar(e)) return;            /* 人物選單照舊 */
   e.preventDefault(); e.stopPropagation();
-  openPlaceMenu(pickPlaceItem(e),e.clientX,e.clientY);
-  SFX.pop();
+  if(tiltDrag){ tiltPendingMenu={x:e.clientX,y:e.clientY}; return; }
+  if(Date.now()<tiltSuppressUntil) return;  /* 剛拖完視角 */
+  openRightMenu(e.clientX,e.clientY);
 },true);
 sceneEl.addEventListener("pointerdown",e=>{
   if(!inHall()) return;
+  /* 右鍵按住：準備拖曳調高低視角（點按放開仍開選單） */
+  if(e.button===2){
+    tiltDrag={id:e.pointerId,startY:e.clientY,
+      startTilt:viewTilt,moved:false};
+    tiltPendingMenu=null;
+    try{ sceneEl.setPointerCapture(e.pointerId); }catch(err){}
+    return;
+  }
   /* 手機長按代替右鍵開擺放選單（擺放模式中長按不轉向） */
   if(e.pointerType==="touch"&&e.button===0&&!placeMode){
     const sx=e.clientX, sy=e.clientY;
@@ -452,6 +623,8 @@ sceneEl.addEventListener("pointerdown",e=>{
     placeDrag={item:it,id:e.pointerId,
       offX:it.x-pt.x,offZ:it.z-pt.z,
       cand:{x:it.x,z:it.z,rot:it.rot||0},valid:true,moved:false};
+    /* 抓起家具就即時標示：大家知道誰正在擺哪件 */
+    placeBroadcastCurrent("hold");
   }else{
     /* 拖空白處平移視角：保留選取，浮動按鈕繼續跟著家具 */
     placePan={id:e.pointerId,startX:e.clientX,startY:e.clientY,
@@ -460,6 +633,27 @@ sceneEl.addEventListener("pointerdown",e=>{
   try{ sceneEl.setPointerCapture(e.pointerId); }catch(err){}
 },true);
 sceneEl.addEventListener("pointermove",e=>{
+  if(tiltDrag&&e.pointerId===tiltDrag.id){
+    e.preventDefault(); e.stopPropagation();
+    const dy=e.clientY-tiltDrag.startY;
+    if(Math.abs(dy)>6){
+      if(!tiltDrag.moved){
+        tiltDrag.moved=true;
+        hidePops();
+        sceneEl.style.cursor="ns-resize";
+        if(!tiltHintShown){
+          tiltHintShown=true;
+          connToast("高低視角：右鍵上下拖曳調整，鬆開保留，雙擊重置");
+        }
+      }
+      /* 往上拖視角變高（地板拉高）、往下拖視角變低 */
+      viewTilt=clamp(tiltDrag.startTilt-dy/550,
+        VIEW_TILT_MIN,VIEW_TILT_MAX);
+      viewManual=true;
+      computeView();
+    }
+    return;
+  }
   if(placeLongPress&&e.pointerType==="touch") clearTimeout(placeLongPress);
   if(!placeMode) return;
   if(placeDrag&&e.pointerId===placeDrag.id){
@@ -472,10 +666,16 @@ sceneEl.addEventListener("pointermove",e=>{
       -ROOM.x+fw/2+.02,ROOM.x-fw/2-.02);
     const z=clamp(snap(pt.z+placeDrag.offZ),
       -ROOM.z+fd/2+.02,ROOM.z-fd/2-.02);
-    if(x!==placeDrag.cand.x||z!==placeDrag.cand.z)
-      placeDrag.moved=true;
+    const changed=x!==placeDrag.cand.x||z!==placeDrag.cand.z;
+    if(changed) placeDrag.moved=true;
     placeDrag.cand.x=x; placeDrag.cand.z=z;
     placeDrag.valid=placeValid(it,x,z,placeDrag.cand.rot);
+    /* 拖曳過程即時廣播（節流約 70ms），大家同步看到預覽 */
+    const now=Date.now();
+    if(changed&&now-placeLiveLastAt>=70){
+      placeLiveLastAt=now;
+      placeBroadcastCurrent("drag");
+    }
   }else if(placePan&&e.pointerId===placePan.id){
     e.preventDefault(); e.stopPropagation();
     pan.x=placePan.pan0.x+(e.clientX-placePan.startX);
@@ -485,6 +685,20 @@ sceneEl.addEventListener("pointermove",e=>{
   }
 },true);
 function placePointerEnd(e){
+  if(tiltDrag&&e.pointerId===tiltDrag.id){
+    e.preventDefault(); e.stopPropagation();
+    const moved=tiltDrag.moved;
+    tiltDrag=null;
+    sceneEl.style.cursor="";
+    if(moved){
+      tiltSuppressUntil=Date.now()+450;
+      tiltPendingMenu=null;
+    }else if(tiltPendingMenu){
+      const m=tiltPendingMenu; tiltPendingMenu=null;
+      openRightMenu(m.x,m.y);
+    }
+    return;
+  }
   clearTimeout(placeLongPress); placeLongPress=null;
   if(!placeMode) return;
   if(placeDrag&&e.pointerId===placeDrag.id){
@@ -492,13 +706,17 @@ function placePointerEnd(e){
     const d=placeDrag; placeDrag=null;
     if(d.moved){
       if(d.valid){
+        placeTouched.add(d.item.id);
         placeCommit(d.item,d.cand.x,d.cand.z,d.cand.rot);
+        sendPlaceLive("drop",d.item,d.cand.x,d.cand.z,
+          d.cand.rot);
         SFX.pop();
       }else{
         connToast("這裡放不下：撞到其他家具或牆","warn");
         SFX.pop();
+        placeBroadcastCurrent("hold");
       }
-    }
+    }else placeBroadcastCurrent("hold");
   }else if(placePan&&e.pointerId===placePan.id){
     e.preventDefault(); e.stopPropagation();
     placePan=null;
@@ -527,7 +745,62 @@ function drawPlaceFootprint(x,z,w,d,fill,stroke){
   ctx.strokeStyle=stroke; ctx.lineWidth=Math.max(1.6,S*.045);
   ctx.stroke();
 }
+/* 「暱稱 正在擺沙發」標示牌：家具上方小藥丸，
+   類似抓取對方時大家都知道誰被抓——誰在擺哪件一目了然 */
+function drawPlaceTag(name,item,x,z,rot){
+  const label=name+" 正在擺"+(PLACE_NAMES[item.svg]||"家具");
+  const [cx,cy]=P(x,(item.h||1)+.62,z);
+  ctx.save();
+  ctx.font="900 13px 'PingFang TC','Microsoft JhengHei',sans-serif";
+  const w=ctx.measureText(label).width+22, h=26;
+  const px=clamp(cx,w/2+6,Math.max(w/2+6,viewW-w/2-6));
+  const py=clamp(cy,44,Math.max(44,viewH-70));
+  ctx.beginPath();
+  ctx.roundRect(px-w/2,py-h/2,w,h,h/2);
+  ctx.fillStyle="rgba(255,251,243,.95)"; ctx.fill();
+  ctx.strokeStyle="rgba(226,96,122,.9)";
+  ctx.lineWidth=1.6; ctx.stroke();
+  ctx.fillStyle="#7a3a2e";
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText(label,px,py+1);
+  /* 小尾巴指向家具 */
+  ctx.beginPath();
+  ctx.moveTo(px-6,py+h/2-2); ctx.lineTo(px+6,py+h/2-2);
+  ctx.lineTo(clamp(cx,px-10,px+10),py+h/2+8);
+  ctx.closePath();
+  ctx.fillStyle="rgba(255,251,243,.95)"; ctx.fill();
+  ctx.restore();
+}
 function drawPlacementPreview(){
+  /* 別人正在擺的（同場景才畫）：佔地框＋拖曳半透明預覽
+     ＋暱稱標示；逾時或對方已離開就清掉 */
+  const now=Date.now();
+  Object.keys(remotePlaceHolds).forEach(id=>{
+    const hold=remotePlaceHolds[id];
+    if(now-hold.at>5000
+       ||!chars.some(c=>c.id===id&&c.remote)){
+      delete remotePlaceHolds[id]; return;
+    }
+    const relevant=hold.scope==="hall"
+      ?!inPersonalRoom()
+      :inPersonalRoom()
+        &&hold.ownerUid===currentRoomOwnerUid();
+    if(!relevant) return;
+    const it=placeAllItems().find(x=>x.id===hold.itemId);
+    if(!it) return;
+    const [fw,fd]=rotSize(it.w,it.d,hold.rot);
+    drawPlaceFootprint(hold.x,hold.z,fw,fd,
+      "rgba(242,160,168,.30)","rgba(194,74,99,.95)");
+    if(hold.phase==="drag"){
+      ctx.save();
+      ctx.globalAlpha=.68;
+      drawFurnitureSVG({svg:it.svg,kind:it.kind,scale:it.scale,
+        baseRot:it.baseRot,baseFlip:it.baseFlip,
+        x:hold.x,z:hold.z,rot:hold.rot});
+      ctx.restore();
+    }
+    drawPlaceTag(hold.name,it,hold.x,hold.z,hold.rot);
+  });
   if(!placeMode) return;
   placeMovable().forEach(it=>{
     const [fw,fd]=rotSize(it.w,it.d,it.rot);
@@ -548,6 +821,10 @@ function drawPlacementPreview(){
       baseRot:it.baseRot,baseFlip:it.baseFlip,
       x:d.cand.x,z:d.cand.z,rot:d.cand.rot});
     ctx.restore();
+    drawPlaceTag(me.name,it,d.cand.x,d.cand.z,d.cand.rot);
+  }else if(placeSel){
+    drawPlaceTag(me.name,placeSel,placeSel.x,placeSel.z,
+      placeSel.rot||0);
   }
   syncPlaceTools();
 }
@@ -555,7 +832,9 @@ function drawPlacementPreview(){
 (function placeInit(){
   const saved=store.get(PLACE_STORE_KEY,null);
   if(saved){
-    placeApplyTo(HALL_ITEMS,saved.hall);
+    /* 大廳是共用那份：連線模式等雲端那份，不套本機舊擺放；
+       離線 demo 才用本機。自己個人房先套本機預覽。 */
+    if(!ONLINE) placeApplyTo(HALL_ITEMS,saved.hall);
     placeApplyTo(myRoomState.items,saved.room);
     placeRebuild();
   }

@@ -14,9 +14,13 @@
    - Postgres `messages` table: chat log + status notices, latest
      100 rows loaded on entry, new rows pushed via Realtime.
    - 家具擺放：連上後讀 room_placements（大廳共用一份＋每人
-     個人房一份），個人房按確定寫入雲端後 broadcast
-     "placement" 即時更新其他人快取（見 app-place.js）；
+     個人房一份），按確定寫入雲端後 broadcast "placement"
+     即時更新其他人；拖曳／轉向過程另 broadcast "place-live"
+     即時顯示誰正在擺哪件（暱稱取 presence，不信 payload）。
      廣播只帶 owner uid 與座標，不帶身分證英文。
+   - 參觀：presence room 指向房主 uid 的人同房可見，位置
+     廣播帶 room 值、只在同場景之間處理（大廳／自己房／
+     參觀房互不干擾）。
    Connection lamp: yellow connecting, green connected, yellow
    reconnecting/interrupted, red failed — driven by channel status. */
 Net=(function(){
@@ -32,11 +36,20 @@ Net=(function(){
   const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
   function cleanLook(l){ return normalizeLook(l); }
   const senderOf=p=>p?chars.find(x=>x.id===p.from&&x.remote):null;
-  /* 大廳視覺／互動廣播只在雙方都在大廳時處理：
-     我在個人房、或對方在個人房，一律忽略（聊天與 kick 不在此列） */
+  /* 大廳視覺／互動廣播（泡泡／攻擊／抓人等）只在雙方都
+     在大廳時處理；位置廣播改看同場景（大廳／同一個人
+     房），參觀與房主才互相看得到走動。 */
   const senderVisible=p=>{
     const c=senderOf(p);
     return (c&&!c.inRoom&&!inPersonalRoom())?c:null;
+  };
+  const senderSameScene=p=>{
+    const c=senderOf(p);
+    if(!c) return null;
+    const mine=presenceRoomValue();
+    const theirs=(p&&typeof p.room==="string"&&p.room)
+      ?p.room:(c.roomValue||"hall");
+    return theirs===mine?c:null;
   };
   /* presence 不帶英文與數字：只用不公開的 uid 內部識別。
      room 用通用值：大廳 "hall"、個人房 "room:<ownerUid>"
@@ -68,7 +81,6 @@ Net=(function(){
     const roomValue=(typeof p.room==="string"&&p.room)?p.room:"hall";
     const inRoom=roomValue.indexOf("room:")===0;
     let c=chars.find(x=>x.id===p.id);
-    const wasInRoom=c?!!c.inRoom:false;
     if(!c){
       const sx=clampNum(p.x,-hallLimit(.6),hallLimit(.6),rand(-4,4));
       const sz=clampNum(p.z,-hallLimit(.6),hallLimit(.6),rand(0,4));
@@ -84,11 +96,12 @@ Net=(function(){
       c.name=name; c.look=cleanLook(p.look);
       c.status=normStatus(p.status); /* 通知文字走 messages 表 */
     }
+    const prevRoomValue=c.roomValue||"hall";
     c.uid=p.uid;
     c.roomValue=roomValue;
     c.roomOwner=inRoom?roomValue.slice(5):null;
     c.inRoom=inRoom;
-    if(inRoom&&!wasInRoom) onRemoteRoomChange(c);
+    if(prevRoomValue!==roomValue) onRemoteRoomChange(c,prevRoomValue);
     return c;
   }
   function syncPresence(){
@@ -119,6 +132,8 @@ Net=(function(){
       if(!firstSync) addMsg("sys","",c.inRoom
         ?"👋 "+c.name+" 離開了"
         :"👋 "+c.name+" 離開大廳了",true);
+      if(typeof placeForgetSender==="function")
+        placeForgetSender(c.id);
       removeChar(c);
     });
     firstSync=false;
@@ -141,13 +156,13 @@ Net=(function(){
     dropChar(me,true);
   }
   function onPos(p){
-    const c=senderVisible(p); if(!c) return;
+    const c=senderSameScene(p); if(!c) return;
     c.netPos={x:clampNum(p.x,-hallLimit(.25),hallLimit(.25),c.pos.x),
       y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-hallLimit(.25),hallLimit(.25),c.pos.z)};
     c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
     c.netMoving=!!p.moving;
     c.followId=p.followId||null; /* 他跟隨的目標 */
-    if(p.grab&&p.grab.id===MY_ID){
+    if(p.grab&&p.grab.id===MY_ID&&!inPersonalRoom()){
       me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
         y:clampNum(p.grab.y,0,3.2,1),
         z:clampNum(p.grab.z,-hallLimit(.25),hallLimit(.25),me.pos.z)};
@@ -212,12 +227,18 @@ Net=(function(){
       &&(p.loginAt==null||p.loginAt>(myIdentity.loginAt||0)))
       kickedOut();
   }
-  /* 家具擺放更新：送出者 uid 由 presence 核對（不信 payload
-     自稱），app-place 只接受房主本人送的自己個人房。 */
+  /* 家具擺放更新：送出者身分由 presence 核對（不信 payload
+     自稱，暱稱也取 presence），app-place 驗證大廳任何已
+     核准會員可擺、個人房只接受房主本人。 */
   function onPlacement(p){
     const c=senderOf(p);
     if(c&&typeof placeOnBroadcast==="function")
-      placeOnBroadcast(p,c.uid||null);
+      placeOnBroadcast(p,c);
+  }
+  function onPlaceLive(p){
+    const c=senderOf(p);
+    if(c&&typeof placeOnLive==="function")
+      placeOnLive(p,c);
   }
   function onJump(p){
     const c=senderVisible(p); if(!c) return;
@@ -303,13 +324,14 @@ Net=(function(){
   }
   /* ---------- position broadcast (10x/s + heartbeat) ---------- */
   function sendPos(force){
-    /* 在個人房不廣播位置（房內座標不進大廳）；
-       回大廳後 exitPersonalRoom 會 force 同步一次 */
-    if(inPersonalRoom()) return;
+    /* 位置帶場景 room 值廣播：大廳、自己房、參觀房都送，
+       接收端只處理同場景的（房內座標不會漏進大廳）。 */
     if(!channel||!subscribed||!entered) return;
-    const held=(sceneDrag&&sceneDrag.mode==="grab"&&sceneDrag.char
+    const held=(!inPersonalRoom()&&sceneDrag
+      &&sceneDrag.mode==="grab"&&sceneDrag.char
       &&sceneDrag.char.remote)?sceneDrag.char:null;
     const payload={
+      room:presenceRoomValue(),
       x:+me.pos.x.toFixed(3),y:+me.pos.y.toFixed(3),
       z:+me.pos.z.toFixed(3),
       fx:+me.faceX.toFixed(2),fy:+me.faceY.toFixed(2),
@@ -368,6 +390,7 @@ Net=(function(){
       .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
       .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
       .on("broadcast",{event:"placement"},({payload})=>onPlacement(payload))
+      .on("broadcast",{event:"place-live"},({payload})=>onPlaceLive(payload))
       .on("postgres_changes",
         {event:"INSERT",schema:"public",table:"messages"},
         ({new:row})=>renderRow(row,true))
@@ -434,7 +457,9 @@ Net=(function(){
     sendGrab:(c,phase)=>{ if(!inPersonalRoom())
       send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z}); },
     /* 擺放保存後廣播（在個人房也要送，參觀者即時看到） */
-    sendPlacement:payload=>send("placement",payload)};
+    sendPlacement:payload=>send("placement",payload),
+    /* 拖曳／轉向過程即時廣播（誰正在擺哪件） */
+    sendPlaceLive:payload=>send("place-live",payload)};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
    背景期間 presence sync 本來就照常更新數字，這裡只是

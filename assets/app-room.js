@@ -1,13 +1,15 @@
-/* 聊聊基地 — app-room.js（個人房第一版，載入順序見 index.html，勿調換）
+/* 聊聊基地 — app-room.js（個人房＋參觀，載入順序見 index.html，勿調換）
    大廳工具列「個人房」→ 切到自己的個人房（溫馨臥室／書房，
-   同專案扁平等角畫風、原創家具），只有自己的角色，可點地板
-   走動、方向鍵、碰撞避家具、縮放／平移／雙擊回預設完整入鏡，
-   名字與狀態泡泡保留；工具列「返回大廳」回大廳並恢復大廳
-   位置、視角與聊天面板開合狀態。
-
-   本版不開放參觀／拜訪，也沒有寵物／生命樹／妖獸／商城，
-   房間右前方留了一塊空地（圓毯）給之後擴充。為之後的開放
-   參觀預留的結構：
+   同專案扁平等角畫風、原創家具），可點地板走動、方向鍵、
+   碰撞避家具、縮放／平移／雙擊回預設完整入鏡，名字與狀態
+   泡泡保留；工具列「返回大廳」回大廳並恢復大廳位置、視角
+   與聊天面板開合狀態。
+   參觀：在線名單點別人的「參觀」→ 進他的個人房走動（presence
+   room 值指向房主 uid），房主與其他訪客都在同一間看得到、
+   位置即時同步；訪客不能動家具（app-place.js 擋），房主
+   擺放中的拖曳過程即時廣播給訪客看。房間右前方留了一塊
+   空地（圓毯）給之後擴充（寵物／生命樹／商城尚未做）。
+   房間結構：
    - 房間狀態以 owner 為單位、整份可序列化（純資料、無函數）：
      createPersonalRoomState(ownerUid) 回傳 {version, ownerUid,
      layout, spawn, rug, items:[{id,kind,x,z,w,d,h,depth,
@@ -15,9 +17,10 @@
      這份資料衍生（kind 對應 ROOM_DRAWERS 的繪製函數），之後
      訪客同步只要把 owner 的這份狀態傳過來重建，不用重寫房間。
    - presence 的 room 欄位用通用值：大廳 "hall"、個人房
-     "room:<ownerUid>"。別人在個人房時大廳看不到他的角色
-     （仍算在線，在線名單標示「個人房」）；之後開放參觀時
-     訪客的 room 值指向房主 uid 即可分辨在哪間房。
+     "room:<ownerUid>"（訪客也指向房主 uid）。別人在個人房
+     時大廳看不到他的角色（仍算在線，在線名單標示「個人房」
+     ／「參觀中」並給「參觀」按鈕）；同一個 room 值的人
+     互相看得到、位置廣播只在同場景之間處理。
    進個人房不中斷聊天連線與通知：只是隱藏大廳聊天面板與
    輸入列（未讀／系統通知照常，未讀數掛在「返回大廳」上），
    造型／背包／個人資料／通知鈴鐺／Esc 偽裝在房內照常可用。
@@ -120,17 +123,32 @@ function applySceneSet(set){
 }
 
 /* ================= 模式與 presence 通用值 ================= */
-let roomMode="hall"; /* "hall" | "room"（自己的所在處） */
+let roomMode="hall"; /* "hall" | "room"（自己房）| "visit"（參觀別人房） */
 let hallSaved=null;  /* 進房前的大廳位置／視角／聊天開合 */
-let roomSaved=null;  /* 房內位置／視角（同一次登入內記住） */
-function inPersonalRoom(){ return roomMode==="room"; }
-/* presence 的 room 欄位：大廳 "hall"、個人房 "room:<ownerUid>"。
-   uid 還沒拿到（背景驗證中／demo）先用自己的 client id，
-   連線建立時 payload 會以當下 uid 重算。 */
+let roomSaved=null;  /* 自己房內位置／視角（同一次登入內記住） */
+let visitRoomState=null, visitScene=null, visitOwnerName="";
+/* inPersonalRoom＝不在大廳（自己房或參觀中）：隱藏聊天、
+   擋大廳攻擊／抓人等既有判斷都照這個語意走；
+   要分辨自己房／參觀用 inOwnRoom／isVisitingRoom。 */
+function inPersonalRoom(){ return roomMode!=="hall"; }
+function inOwnRoom(){ return roomMode==="room"; }
+function isVisitingRoom(){ return roomMode==="visit"; }
+function currentRoomState(){
+  return roomMode==="visit"?visitRoomState:myRoomState;
+}
+function currentRoomOwnerUid(){
+  if(roomMode==="visit")
+    return visitRoomState?visitRoomState.ownerUid:null;
+  if(roomMode==="room")
+    return myRoomState.ownerUid||myIdentity.uid||null;
+  return null;
+}
+/* presence 的 room 欄位：大廳 "hall"、個人房 "room:<ownerUid>"
+   （參觀時指向房主）。uid 還沒拿到（背景驗證中／demo）先用
+   自己的 client id，連線建立時 payload 會以當下 uid 重算。 */
 function presenceRoomValue(){
   if(!inPersonalRoom()) return "hall";
-  const owner=myRoomState.ownerUid||myIdentity.uid||MY_ID;
-  return "room:"+owner;
+  return "room:"+(currentRoomOwnerUid()||MY_ID);
 }
 /* 在個人房時 presence 的 x/z 報大廳保存位置：別人（與舊版）
    看到的是我離開大廳前的位置，角色本身由 room 值隱藏；
@@ -140,11 +158,13 @@ function presenceXY(){
     return {x:hallSaved.pos.x,z:hallSaved.pos.z};
   return {x:me.pos.x,z:me.pos.z};
 }
-/* 這個角色現在該不該畫在場景裡：我在個人房只畫自己；
-   我在大廳時不畫在個人房的人（本版不開放參觀，
-   之後訪客同步再放寬這裡）。 */
+/* 這個角色現在該不該畫在場景裡：我在大廳不畫在個人房的
+   人；我在自己房／參觀時，畫自己＋同一個 room 值的人
+   （房主與其他訪客互相看得到，NPC 只在大廳）。 */
 function charVisibleInScene(c){
-  return inPersonalRoom()?!!c.isMe:!c.inRoom;
+  if(!inPersonalRoom()) return !c.inRoom;
+  return !!c.isMe
+    ||(!!c.remote&&c.roomValue===presenceRoomValue());
 }
 
 /* ================= 個人房場景繪製（原創家具，扁平等角） ================= */
@@ -394,7 +414,7 @@ function drawRoomFloor(){
   ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
   ctx.restore();
   /* 主地毯：編織菱格圖案（與大廳共用 drawWovenRug） */
-  const r=myRoomState.rug;
+  const r=(currentRoomState()||myRoomState).rug;
   drawWovenRug(r.x-r.w/2,r.x+r.w/2,r.z-r.d/2,r.z+r.d/2,99);
   /* 床邊長毯＋右前方圓毯：同圖案語言 */
   poly([P(-4.05,0,-5.5),P(-3.15,0,-5.5),P(-3.15,0,-1.9),P(-4.05,0,-1.9)],"#f7ecd4");
@@ -695,10 +715,18 @@ function syncRoomBadge(){
 function syncRoomChrome(){
   const inRoom=inPersonalRoom();
   const app=$("#app");
-  if(app) app.classList.toggle("personal-room",inRoom);
+  if(app){
+    app.classList.toggle("personal-room",inRoom);
+    app.classList.toggle("visiting-room",isVisitingRoom());
+  }
   const title=$(".chip-title");
-  if(title) title.textContent=inRoom?"聊聊基地-個人房・":"聊聊基地-大廳・";
-  sceneEl.setAttribute("aria-label",inRoom
+  if(title) title.textContent=isVisitingRoom()
+    ?"聊聊基地-參觀・"+(visitOwnerName||"朋友")+"的房間・"
+    :inRoom?"聊聊基地-個人房・":"聊聊基地-大廳・";
+  sceneEl.setAttribute("aria-label",isVisitingRoom()
+    ?"扁平向量等角個人房（參觀中）：點地板走動，方向鍵移動，"
+      +"拖曳空白處移動房間，滾輪縮放，雙擊置中；參觀中不能動主人的家具"
+    :inRoom
     ?"扁平向量等角個人房：臥室與書房，點地板走動，方向鍵移動，"
       +"抓起自己可放到床或書桌上，拖曳空白處移動房間，滾輪縮放，雙擊置中"
     :"扁平向量等角客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去");
@@ -707,17 +735,46 @@ function syncRoomChrome(){
   if(floatWin&&!floatWin.closed&&typeof refreshUnreadBadge==="function")
     refreshUnreadBadge();
 }
-function enterPersonalRoom(){
-  if(inPersonalRoom()||!inHall()) return false;
+/* 切換場景前收尾：關彈窗、收互動、安頓自己，並把離開的
+   場景快照存好（大廳→hallSaved、自己房→roomSaved；
+   參觀離開不存位置，hallSaved 保留原來那份）。 */
+function leaveSceneSnapshot(){
   hidePops(); closeOnline();
   if(typeof setStatusOpen==="function") setStatusOpen(false);
   if(typeof setStickerOpen==="function") setStickerOpen(false);
   if(typeof setHelpOpen==="function") setHelpOpen(false);
+  if(typeof placeMode!=="undefined"&&placeMode
+     &&typeof exitPlaceMode==="function") exitPlaceMode(false);
   clearMyInteractions();
   settleMe();
-  hallSaved=Object.assign(snapshotMe(),{
-    view:snapshotView(),
-    chatWasOpen:!$("#app").classList.contains("chat-collapsed")});
+  if(roomMode==="hall")
+    hallSaved=Object.assign(snapshotMe(),{
+      view:snapshotView(),
+      chatWasOpen:!$("#app").classList.contains("chat-collapsed")});
+  else if(roomMode==="room")
+    roomSaved=Object.assign(snapshotMe(),{view:snapshotView()});
+}
+/* 切換完成後的共通收尾：chrome、視角、名單、presence 與
+   位置立刻同步（房內位置也廣播，同房的人馬上看到我）。 */
+function finishSceneSwitch(view){
+  syncRoomChrome();
+  applyView(view||null);
+  renderOnline(); refreshLabels(); updateLabels();
+  if(ONLINE&&Net&&entered){
+    Net.trackPresence();
+    Net.sendPos(true);
+  }
+  SFX.pop();
+  try{ sceneEl.focus({preventScroll:true}); }catch(e){}
+}
+function spawnInRoom(state){
+  const sp=state.spawn;
+  restoreMe({pos:{x:sp.x,y:0,z:sp.z},
+    faceX:0,faceY:1,face:1,placedOn:null});
+}
+function enterPersonalRoom(){
+  if(inOwnRoom()||!inHall()) return false;
+  leaveSceneSnapshot();
   /* owner 換了（換身分證登入）就重建自己的房間狀態 */
   const uid=myIdentity.uid||null;
   if(myRoomState.ownerUid!==uid){
@@ -728,33 +785,50 @@ function enterPersonalRoom(){
     roomSaved=null;
   }
   roomMode="room";
+  visitRoomState=null; visitScene=null; visitOwnerName="";
   applySceneSet(roomScene);
   if(roomSaved) restoreMe(roomSaved);
-  else{
-    const sp=myRoomState.spawn;
-    restoreMe({pos:{x:sp.x,y:0,z:sp.z},
-      faceX:0,faceY:1,face:1,placedOn:null});
-  }
-  syncRoomChrome();
-  applyView(roomSaved?roomSaved.view:null);
-  renderOnline(); refreshLabels(); updateLabels();
-  if(ONLINE&&Net&&entered) Net.trackPresence();
-  SFX.pop();
+  else spawnInRoom(myRoomState);
+  finishSceneSwitch(roomSaved?roomSaved.view:null);
   showBubble(me,"回自己的房間休息一下 🛏️",2200);
-  try{ sceneEl.focus({preventScroll:true}); }catch(e){}
+  return true;
+}
+/* 參觀別人的個人房：房間狀態以房主為單位重建，套房主雲端
+   擺放（快取先套、再向雲端抓最新一份）；只能走動，
+   不能擺放（app-place.js 擋），主人擺放中即時看得到。 */
+function enterVisitRoom(ownerUid,ownerName){
+  if(!inHall()||!ownerUid) return false;
+  if(myIdentity.uid&&ownerUid===myIdentity.uid)
+    return enterPersonalRoom();
+  if(isVisitingRoom()&&currentRoomOwnerUid()===ownerUid)
+    return false;
+  leaveSceneSnapshot();
+  visitRoomState=createPersonalRoomState(ownerUid);
+  if(typeof placeApplyRoomPlacementTo==="function")
+    placeApplyRoomPlacementTo(visitRoomState,ownerUid);
+  visitScene=buildRoomScene(visitRoomState);
+  visitOwnerName=String(ownerName||"朋友").slice(0,12);
+  roomMode="visit";
+  applySceneSet(visitScene);
+  spawnInRoom(visitRoomState);
+  finishSceneSwitch(null);
+  showBubble(me,"來參觀"+visitOwnerName+"的房間 👋",2400);
+  connToast("參觀中：可以自由走動，不能動主人的家具；"
+    +"主人擺放時你會即時看到");
+  if(typeof placeFetchRoomPlacement==="function")
+    placeFetchRoomPlacement(ownerUid);
   return true;
 }
 function exitPersonalRoom(){
   if(!inPersonalRoom()) return false;
-  hidePops(); closeOnline();
-  clearMyInteractions();
-  settleMe();
-  roomSaved=Object.assign(snapshotMe(),{view:snapshotView()});
+  leaveSceneSnapshot();
   roomMode="hall";
+  visitRoomState=null; visitScene=null; visitOwnerName="";
   applySceneSet(HALL_SCENE);
   if(hallSaved) restoreMe(hallSaved);
+  const view=hallSaved?hallSaved.view:null;
   syncRoomChrome();
-  applyView(hallSaved?hallSaved.view:null);
+  applyView(view);
   /* 聊天面板恢復進房前的開合（class 從沒被動過，CSS 只是
      在房內隱藏）；浮動 PiP 裡回大廳則照 PiP 慣例展開聊天，
      回原頁時 restoreFloat 會再恢復進小視窗前的狀態。 */
@@ -776,6 +850,7 @@ function exitPersonalRoom(){
 /* 登出／被踢／通行證失效／背景驗證失敗：房間狀態一律
    回到大廳，下一個登入的人從大廳開始，不留在別人的房。 */
 function resetPersonalRoom(){
+  visitRoomState=null; visitScene=null; visitOwnerName="";
   if(!inPersonalRoom()){
     hallSaved=null; roomSaved=null;
     return;
@@ -790,11 +865,18 @@ function resetPersonalRoom(){
   syncRoomChrome();
   applyView(null);
 }
-/* 別人的 presence room 值變了（進／出個人房）：收掉與他的
-   互動（跟隨／攻擊／抓人／被抓／被甩），角色由
-   charVisibleInScene 隱藏，在線名單照常標示。 */
-function onRemoteRoomChange(c){
-  if(!c||!c.inRoom) return;
+/* 別人的 presence room 值變了：他不在我的場景了就收掉與
+   他的互動（跟隨／攻擊／抓人／被抓／被甩），角色由
+   charVisibleInScene 隱藏，在線名單照常標示；他進來我的
+   房間（參觀）則不用收，位置廣播會讓他出現。 */
+function onRemoteRoomChange(c,prevValue){
+  if(!c) return;
+  if(isVisitingRoom()&&c.uid
+     &&c.uid===currentRoomOwnerUid()
+     &&prevValue===presenceRoomValue()
+     &&c.roomValue!==presenceRoomValue())
+    connToast("主人"+c.name+"回大廳了，你還可以繼續參觀");
+  if(charVisibleInScene(c)) return;
   if(followTarget===c) cancelFollow(true);
   if(atkChase&&atkChase.target===c) cancelChase();
   if(me.atkTarget===c) cancelAttack();
