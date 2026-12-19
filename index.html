@@ -1096,7 +1096,7 @@ html.hall-boot #entryOverlay{display:none!important}
 .dice-btn:hover{background:#fdf0da}
 .dice-btn:active{transform:scale(.9) rotate(-8deg)}
 .dice-btn svg.lucide{width:22px;height:22px}
-#idInput{ime-mode:disabled;text-transform:uppercase;letter-spacing:6px;font-size:22px;font-weight:900;text-align:center}
+#idInput{text-transform:uppercase;letter-spacing:6px;font-size:22px;font-weight:900;text-align:center}
 .pin-input{letter-spacing:10px;font-size:22px!important;font-weight:900;text-align:center}
 .letter-box{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.55);
   border:1px solid rgba(255,255,255,.85);border-radius:20px;padding:14px 16px;margin-bottom:14px}
@@ -1754,7 +1754,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <label for="idInput">聊聊身分證</label>
           <input id="idInput" maxlength="5" placeholder="A1234" autocomplete="off"
             autocapitalize="characters" autocorrect="off" spellcheck="false" lang="en">
-          <div class="hint">只能輸入英文與數字：1 個大寫英文＋4 個數字，範例：A1234</div>
+          <div class="hint">1 個大寫英文＋4 個數字，範例：A1234<br>中打狀態直接打也會自動變英數，不用切換輸入法</div>
         </div>
         <label class="remember-row" for="rememberMe">
           <input type="checkbox" id="rememberMe">記住我
@@ -8911,28 +8911,42 @@ function wireDice(btnId,inputId){
     SFX.pop(); inp.focus(); };
 }
 wireDice("#regNickDice","#regNickInput");
-/* ---- 身分證登入：只打一組，強制英數（不能中打）----
-   CSS ime-mode:disabled 只在 Firefox／舊 IE 直接切英打，
-   Chrome 不理它，所以 JS 再攔三層：beforeinput 擋非英數插入、
-   input 即時清掉漏進來的非英數（含中文組字）並轉大寫、
-   compositionend 後再清一次。貼上／拖放先清乾淨再塞，避免
-   中文佔掉 maxlength 把後面的英數擠掉。全形英數先轉半形。 */
+/* ---- 身分證登入：只打一組，強制英打（不封鎖中打）----
+   不是擋中文，而是攔實體鍵：keydown 用 e.code（實體鍵位，
+   中打狀態下 e.key 會變 Process／注音也攔得到，keyCode 備援）
+   直接塞入該鍵的英數，ㄈ鍵（KeyZ）就出 Z、數字鍵就出數字，
+   不用切換輸入法。萬一注音還是漏進來（貼上、行動裝置、
+   部分輸入法），clean 依大千式鍵位把注音換回英數（ㄈ→Z），
+   全形英數轉半形，其餘非英數才清掉。 */
 (function(){
   const el=$("#idInput"); if(!el) return;
+  /* 大千式注音鍵位 → 實體鍵英數（聲調鍵 ˇˋˊ˙ = 3 4 6 7） */
+  const ZHUYIN={"ㄅ":"1","ㄉ":"2","ˇ":"3","ˋ":"4","ㄓ":"5","ˊ":"6",
+    "˙":"7","ㄚ":"8","ㄞ":"9","ㄢ":"0","ㄆ":"Q","ㄊ":"W","ㄍ":"E",
+    "ㄐ":"R","ㄔ":"T","ㄗ":"Y","ㄧ":"U","ㄛ":"I","ㄟ":"O","ㄣ":"P",
+    "ㄇ":"A","ㄋ":"S","ㄎ":"D","ㄑ":"F","ㄕ":"G","ㄘ":"H","ㄨ":"J",
+    "ㄜ":"K","ㄠ":"L","ㄈ":"Z","ㄌ":"X","ㄏ":"C","ㄒ":"V","ㄖ":"B",
+    "ㄙ":"N","ㄩ":"M"};
   const clean=v=>(v||"")
+    .replace(/[ㄅ-ㄩˇˋˊ˙]/g,c=>ZHUYIN[c]||"")
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
     .toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,5);
+  /* 剛用實體鍵塞入的字：若輸入法仍把注音送進來，那是同一次
+     按鍵的重複，sanitize 時拿掉注音那份，避免變成 ZZ */
+  let recentKey=null;
   function sanitize(){
-    const raw=el.value, cleaned=clean(raw);
-    if(raw===cleaned) return;
-    const caret=el.selectionStart==null?cleaned.length
-      :clean(raw.slice(0,el.selectionStart)).length;
+    let raw=el.value, sel=el.selectionStart;
+    if(recentKey&&Date.now()-recentKey.t<800){
+      const idx=[...raw].findIndex(c=>ZHUYIN[c]===recentKey.ch);
+      if(idx>=0){ raw=raw.slice(0,idx)+raw.slice(idx+1);
+        if(sel!=null&&idx<sel) sel--; recentKey=null; }
+    }
+    const cleaned=clean(raw);
+    if(el.value===cleaned) return;
+    const caret=sel==null?cleaned.length:clean(raw.slice(0,sel)).length;
     el.value=cleaned;
     try{ el.setSelectionRange(caret,caret); }catch(_){}
   }
-  el.addEventListener("beforeinput",e=>{
-    if(e.data&&/[^A-Za-z0-9Ａ-Ｚａ-ｚ０-９]/.test(e.data)) e.preventDefault();
-  });
   el.addEventListener("compositionupdate",sanitize);
   el.addEventListener("compositionend",()=>setTimeout(sanitize,0));
   el.addEventListener("input",sanitize);
@@ -8945,6 +8959,28 @@ wireDice("#regNickDice","#regNickInput");
     const caret=Math.min(before.length+ins.length,el.value.length);
     try{ el.focus(); el.setSelectionRange(caret,caret); }catch(_){}
   }
+  /* 攔實體鍵：中打狀態按鍵也直接出英數，不進組字 */
+  function physicalChar(e){
+    if(/^Key[A-Z]$/.test(e.code||"")) return e.code.slice(3);
+    if(/^Digit[0-9]$/.test(e.code||"")) return e.code.slice(5);
+    if(/^Numpad[0-9]$/.test(e.code||"")) return e.code.slice(6);
+    const kc=e.keyCode||e.which||0;
+    if(kc>=65&&kc<=90) return String.fromCharCode(kc);
+    if(kc>=48&&kc<=57) return String.fromCharCode(kc);
+    if(kc>=96&&kc<=105) return String(kc-96);
+    if(ZHUYIN[e.key]) return ZHUYIN[e.key];
+    if(/^[A-Za-z0-9]$/.test(e.key||"")) return e.key.toUpperCase();
+    return null;
+  }
+  el.addEventListener("keydown",e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey) return; /* 快捷鍵放行 */
+    const ch=physicalChar(e);
+    if(ch){ e.preventDefault();
+      recentKey={ch:ch,t:Date.now()}; insertCleaned(ch); return; }
+    /* 空白與符號鍵（ㄦㄤㄝㄡㄥ等無英數對應）不塞字；
+       退格、方向鍵、Tab、Enter 等照常運作 */
+    if(e.key&&e.key.length===1) e.preventDefault();
+  });
   el.addEventListener("paste",e=>{
     const t=e.clipboardData&&e.clipboardData.getData("text");
     if(t==null) return; e.preventDefault(); insertCleaned(t);
