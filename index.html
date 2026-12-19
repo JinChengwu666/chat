@@ -1283,10 +1283,9 @@ html.hall-boot #entryOverlay{display:none!important}
    「浮動」把整個大廳（#app 與各面板／偽裝畫面）搬進 Document
    Picture-in-Picture 永遠置頂小視窗（不支援時用一般小彈出
    視窗備援，同樣是搬移節點、不重載、不重登）。原分頁偽裝成
-   Google 新分頁（白底、字樣、搜尋框、捷徑列，標題同步顯示
-   「新分頁」見 syncTabTitle）；捷徑列正中間的「大廳」捷徑
-   就是返回按鈕，點了把大廳搬回這個分頁，其餘捷徑與搜尋框
-   都是真的、照常可用。小視窗文件掛 body.float-mode，走這段
+   Google 新分頁（白底、字樣、搜尋框，標題同步顯示
+   「新分頁」見 syncTabTitle）；搜尋框下只有一顆「返回大廳」
+   按鈕，點了把大廳搬回這個分頁，搜尋框是真的、照常可用。小視窗文件掛 body.float-mode，走這段
    精簡樣式：工具列不留通知鈴鐺／浮動（回原頁靠關閉小視窗），
    聊天紀錄是可收合的下方抽屜，輸入列／狀態／貼圖／偽裝都
    留在底部。 */
@@ -1319,24 +1318,15 @@ html.hall-boot #entryOverlay{display:none!important}
 .ntp-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;
   font-size:16px;color:#202124;padding:0}
 .ntp-search input::placeholder{color:#202124;opacity:.55}
-.ntp-shortcuts{display:flex;justify-content:center;gap:4px;
-  margin-top:26px;width:min(560px,97vw)}
-.ntp-tile{flex:0 1 96px;min-width:60px;padding:14px 4px 10px;
-  display:flex;flex-direction:column;align-items:center;gap:9px;
-  border-radius:8px;text-decoration:none;color:#202124;background:transparent}
-.ntp-tile:hover{background:#f8f9fa}
-.ntp-tile:focus-visible{outline:2px solid #1a73e8;outline-offset:-2px}
-.ntp-tile .ntp-circle{width:48px;height:48px;border-radius:50%;
-  background:#f1f3f4;display:grid;place-items:center;
-  font-size:20px;font-weight:700;line-height:1}
-.ntp-tile .ntp-label{font-size:13px;line-height:1.3;max-width:100%;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ntp-return{margin-top:30px;display:inline-flex;align-items:center;gap:8px;
+  height:40px;padding:0 20px;border:1px solid #f8f9fa;border-radius:6px;
+  background:#f8f9fa;color:#3c4043;font-size:14px;cursor:pointer}
+.ntp-return:hover{border-color:#dadce0;box-shadow:0 1px 1px rgba(0,0,0,.1);
+  color:#202124}
+.ntp-return:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 @media (max-width:560px){
   .ntp-main{padding-top:14vh}
   .ntp-logo{font-size:64px;letter-spacing:-3px;margin-bottom:22px}
-  .ntp-tile{padding:10px 2px 8px;gap:7px}
-  .ntp-tile .ntp-circle{width:44px;height:44px}
-  .ntp-tile .ntp-label{font-size:12px}
 }
 #floatHelpOverlay{z-index:95}
 #floatHelpOverlay .card h2{margin:0 0 10px;font-size:22px;font-weight:900}
@@ -1579,9 +1569,9 @@ body.float-mode .composer #chatInput{padding-right:13px}
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
-     搬到置頂小視窗，登入與連線都沒有中斷；點捷徑列正中間
-     的「大廳」捷徑（或直接關閉小視窗）就整組搬回來，
-     不重登、不斷線。搜尋框與其餘捷徑都是真的、照常可用。 -->
+     搬到置頂小視窗，登入與連線都沒有中斷；點搜尋框下的
+     「返回大廳」按鈕（或直接關閉小視窗）就整組搬回來，
+     不重登、不斷線。搜尋框是真的、照常可用。 -->
 <div id="pipPlaceholder" aria-label="新分頁">
   <div class="ntp-top">
     <a href="https://mail.google.com/" target="_blank" rel="noopener">Gmail</a>
@@ -1597,28 +1587,10 @@ body.float-mode .composer #chatInput{padding-right:13px}
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285f4" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z"/><path fill="#34a853" d="M11 18.92h2V22h-2z"/><path fill="#fbbc05" d="M7.05 16.87c-.66-.77-1.05-1.76-1.05-2.87H4c0 3.41 2.72 6.2 6.12 6.45v-2.01c-1.21-.15-2.28-.74-3.07-1.57Z"/><path fill="#ea4335" d="M20 14h-2c0 1.11-.39 2.1-1.05 2.87-.79.83-1.86 1.42-3.07 1.57v2.01C17.28 20.2 20 17.41 20 14Z"/></svg>
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285f4" d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/><path fill="#ea4335" d="M3 8V5a2 2 0 0 1 2-2h3v2H5v3H3Z"/><path fill="#fbbc05" d="M21 8V5a2 2 0 0 0-2-2h-3v2h3v3h2Z"/><path fill="#34a853" d="M3 16v3a2 2 0 0 0 2 2h3v-2H5v-3H3Z"/><path fill="#4285f4" d="M21 16v3a2 2 0 0 1-2 2h-3v-2h3v-3h2Z"/></svg>
     </form>
-    <div class="ntp-shortcuts">
-      <a class="ntp-tile" href="https://mail.google.com/" target="_blank" rel="noopener">
-        <span class="ntp-circle" style="color:#ea4335">M</span>
-        <span class="ntp-label">Gmail</span>
-      </a>
-      <a class="ntp-tile" href="https://www.youtube.com/" target="_blank" rel="noopener">
-        <span class="ntp-circle"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" fill="#ff0000"/><path d="M10 9.5v5l4.5-2.5Z" fill="#fff"/></svg></span>
-        <span class="ntp-label">YouTube</span>
-      </a>
-      <button type="button" class="ntp-tile" id="pipReturnBtn" aria-label="回到大廳">
-        <span class="ntp-circle"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f29900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span>
-        <span class="ntp-label">大廳</span>
-      </button>
-      <a class="ntp-tile" href="https://maps.google.com/" target="_blank" rel="noopener">
-        <span class="ntp-circle"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Z" fill="#ea4335"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg></span>
-        <span class="ntp-label">地圖</span>
-      </a>
-      <a class="ntp-tile" href="https://news.google.com/" target="_blank" rel="noopener">
-        <span class="ntp-circle" style="color:#4285f4">N</span>
-        <span class="ntp-label">新聞</span>
-      </a>
-    </div>
+    <button type="button" class="ntp-return" id="pipReturnBtn" aria-label="返回大廳">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f29900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+      返回大廳
+    </button>
   </div>
 </div>
 <div id="app">
@@ -7201,7 +7173,7 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
    同一份 JS 狀態與同一條 Supabase 連線，所以不重登、
    不斷線、不重複連線，也不會觸發同身分證重複登入踢人。
    原分頁留 Google 新分頁偽裝；回原頁只靠關閉小視窗（打叉／
-   標題列的回分頁鈕）或點新分頁捷徑列正中間的「大廳」捷徑。不支援子母畫面
+   標題列的回分頁鈕）或點新分頁搜尋框下的「返回大廳」按鈕。不支援子母畫面
    的瀏覽器改用一般小彈出視窗備援（同樣搬移節點），
    只是不會永遠置頂；連彈出視窗都被擋時才顯示說明。
    浮動 460×640：場景＋聊天完整顯示，可自由拉大小
@@ -7453,7 +7425,7 @@ function ensureHallBack(savedChatWasOpen){
 /* 空白小視窗看門狗：setup 後檢查大廳真的在小視窗文件裡。
    若競態把大廳搬回原頁、卻留著開著的空白小視窗，就把
    空白視窗關掉（大廳已在原頁），或完整搬回並關閉；
-   使用者自己關閉／按「大廳」捷徑回大廳時視窗已關，不受影響；
+   使用者自己關閉／按「返回大廳」回大廳時視窗已關，不受影響；
    開窗中（floatOpening）DOM 暫時在原頁，也不誤判。 */
 function watchFloatWindow(win){
   [800,2600].forEach(delay=>{
@@ -7566,7 +7538,7 @@ function setupFloatWindow(win,kind){
   watchFloatWindow(win); /* 空白小視窗看門狗，絕不留空白 */
   try{ win.focus(); }catch(e){}
 }
-/* 關閉小視窗／點新分頁「大廳」捷徑：節點完整搬回原分頁、
+/* 關閉小視窗／點新分頁「返回大廳」按鈕：節點完整搬回原分頁、
    清狀態、場景復活。 */
 function restoreFloat(closeWindow){
   if(!floatWin) return;
@@ -7655,7 +7627,7 @@ async function openSmallWindow(forcePopup){
 
 /* ================= 浮動模式 =================
    460×640 大廳＋聊天，只能從大廳進入；PiP 內沒有
-   通知鈴鐺，回原頁靠關閉小視窗或新分頁「大廳」捷徑。 */
+   通知鈴鐺，回原頁靠關閉小視窗或新分頁「返回大廳」按鈕。 */
 function activateFloatMode(win){
   floatMode="float";
   const doc=win.document;
