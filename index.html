@@ -1305,6 +1305,7 @@ html.hall-boot #entryOverlay{display:none!important}
   display:flex;gap:9px;align-items:center}
 #notifyHelpIntro{color:var(--ink2);font-weight:700;font-size:14.5px;
   line-height:1.7;margin:10px 0 16px}
+#notifyHelpIntro:empty{display:none}
 #notifyHelpIntro b{color:var(--ink)}
 .notify-steps{list-style:none;margin:0 0 16px;padding:0;
   display:flex;flex-direction:column;gap:10px;counter-reset:notify-step}
@@ -1864,8 +1865,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
     <p id="notifyHelpIntro"></p>
     <ol class="notify-steps" id="notifyHelpSteps"></ol>
     <p class="notify-once">只要設定一次，永久可用
-      <small>設定好之後，重新整理、重新登入、換身分登入都不用再設定；只有換電腦或換瀏覽器時，才需要再設定一次。</small></p>
-    <p class="notify-fallback">還沒設定好也沒關係：最小化已經開啟，關閉這個視窗就會繼續。</p>
+      <small>設定好之後，重新整理、重新登入、換身分登入都不用再設定；只有換電腦或換瀏覽器時，才需要再重新設定一次。</small></p>
     <p id="notifyHelpStatus" role="alert"></p>
     <button type="button" class="bigbtn" id="notifyHelpPrimary"></button>
     <button type="button" class="ghostbtn" data-close="notifyHelpOverlay">先這樣就好</button>
@@ -6345,7 +6345,7 @@ function showNotifyHelp(kind){
   $("#notifyHelpTitleTxt").textContent=denied
     ?"通知被瀏覽器擋住了":"第一次開啟系統通知";
   $("#notifyHelpIntro").innerHTML=denied
-    ?"這個網站的通知目前被瀏覽器<b>封鎖</b>，所以跳不出系統通知。照下面 4 步改成「允許」就好："
+    ?""
     :"最小化後，有新訊息會在螢幕角落跳出<b>系統通知</b>，點通知直接回大廳。第一次使用要先讓瀏覽器允許通知：";
   $("#notifyHelpSteps").innerHTML=(denied?[
       "點瀏覽器<b>網址列左邊的圖示</b>（在網址左邊，長得像滑桿或鎖頭）",
