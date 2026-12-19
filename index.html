@@ -1339,7 +1339,11 @@ body.float-mode .composer{width:calc(100% - 78px);gap:5px;padding:6px;
   bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 body.float-mode #helpWrap{display:none}
 body.float-mode .composer #chatInput{height:46px;padding:0 13px;font-size:15px}
-body.float-mode .composer #statusBtn{height:46px;padding:0 10px;font-size:12px}
+body.float-mode .composer #statusBtn{height:46px;padding:0 12px;font-size:12px}
+/* 子母畫面裡狀態按鈕常駐只留圖示（色點＋狀態圖示），不顯示
+   狀態文字；點開狀態選單時每個選項仍有文字可看（title／
+   aria-label 也保留目前狀態名） */
+body.float-mode #statusBtn .status-label{display:none}
 body.float-mode .composer #sendBtn{height:46px;padding:0 13px;font-size:14px}
 body.float-mode #bossBtn{width:50px;height:50px}
 body.float-mode #bossBtn svg{width:30px;height:30px}
@@ -6214,7 +6218,8 @@ function closeOnline(){ onlinePinned=false; setOnlineOpen(false); }
 })();
 function refreshStatusBtn(){
   const d=STATUS_DEFS[myStatus], btn=$("#statusBtn"); if(!btn) return;
-  btn.innerHTML=statusIconHTML(myStatus)+d.label;
+  btn.innerHTML=statusIconHTML(myStatus)
+    +'<span class="status-label">'+d.label+'</span>';
   btn.title="我的狀態："+d.label+"（點選變更）";
   btn.setAttribute("aria-label","我的狀態："+d.label+"，點選變更");
   const menu=$("#statusMenu");
