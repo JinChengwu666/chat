@@ -85,14 +85,6 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   transition:all .45s cubic-bezier(.34,1.4,.64,1)}
 #app.mini{inset:auto;right:14px;bottom:14px;width:min(560px,94vw);height:min(430px,72dvh);z-index:40;
   border-radius:26px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
-#app.float{inset:3dvh 3vw;width:auto;height:auto;z-index:40;
-  border-radius:28px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
-#dragbar{display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:30;
-  align-items:center;gap:8px;color:var(--ink);font-weight:700;font-size:13px;white-space:nowrap;
-  background:rgba(255,255,255,.85);border:1.5px solid rgba(255,255,255,.9);border-radius:999px;
-  padding:7px 16px;cursor:grab;user-select:none;touch-action:none;box-shadow:0 8px 18px rgba(0,0,0,.3)}
-#app.float #dragbar{display:flex}
-#dragbar .dots{letter-spacing:3px;opacity:.7}
 
 #main{position:absolute;inset:0}
 /* ---------- scene (full-bleed) ---------- */
@@ -453,7 +445,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   --glass-shadow-dark:0 12px 30px rgba(90,70,40,.18),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.4);
   --glass-blur:blur(22px) saturate(180%);
 }
-.chip,.toolbtn,#cornerTools,#dragbar,.scene-hint{
+.chip,.toolbtn,#cornerTools,.scene-hint{
   background:var(--glass-dark);border:var(--glass-rim-dark);box-shadow:var(--glass-shadow-dark);
   backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
 .toolbtn{border-radius:999px}
@@ -534,7 +526,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 8px 18px rgba(4,28,26,.25)}
 @media (prefers-reduced-transparency:reduce){
   #chat,.card,.pop{background:rgba(255,250,240,.96)}
-  .chip,.toolbtn,#cornerTools,#dragbar,.scene-hint{background:rgba(255,250,240,.96)}
+  .chip,.toolbtn,#cornerTools,.scene-hint{background:rgba(255,250,240,.96)}
 }
 
 /* ---------- chat panel: solid light surface for readability ----------
@@ -708,14 +700,13 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   #msgs{min-height:36px;padding:9px 11px 4px}
   .composer{padding:7px 10px 9px}
   #app.mini{width:94vw;height:66dvh}
-  #app.mini #chat,#app.float #chat{height:min(52%,340px)}
+  #app.mini #chat{height:min(52%,340px)}
 }
 #app.mini #chat{width:min(272px,calc(100% - 20px));top:56px;bottom:12px}
 @media (min-width:821px) and (max-width:1180px){
   .toolbtn .tl,.cbtn .tl{display:none}
   .toolbtn,.cbtn{padding:6px 10px}
 }
-#app.float #dragbar{display:flex}
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01s!important;transition-duration:.01s!important}
 }
@@ -738,7 +729,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .composer #sendBtn{height:48px;padding:0 22px;font-size:15px}
 /* history panel ends above the composer instead of running behind it */
 #chat{bottom:calc(98px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
-#app.mini #chat,#app.float #chat{bottom:92px}
+#app.mini #chat{bottom:92px}
 .scene-hint{bottom:calc(98px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   max-width:min(680px,calc(100% - 392px));line-height:1.5}
 #connToast{bottom:calc(152px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
@@ -753,7 +744,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   .composer #sendBtn{height:46px;padding:0 14px}
   #chat{height:min(40dvh,340px);
     bottom:calc(82px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
-  #app.mini #chat,#app.float #chat{height:min(46%,300px);bottom:82px}
+  #app.mini #chat{height:min(46%,300px);bottom:82px}
   #joystick{bottom:calc(82px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   #connToast{bottom:calc(82px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 }
@@ -839,7 +830,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 #msgs::-webkit-scrollbar{width:8px}
 #msgs::-webkit-scrollbar-track{background:transparent;margin:14px 0}
 #msgs::-webkit-scrollbar-thumb{background:#e3c69c;border-radius:99px}
-#app.mini #chat,#app.float #chat{right:12px;bottom:100px;max-height:calc(100% - 166px)}
+#app.mini #chat{right:12px;bottom:100px;max-height:calc(100% - 166px)}
 @media (max-width:820px){
   #chat{left:10px;right:10px;top:auto;max-height:none;
     bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
@@ -978,11 +969,11 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   --glass-shadow:0 4px 14px rgba(90,70,40,.08),inset 0 1px 0 rgba(255,255,255,.75);
   --glass-shadow-dark:0 2px 8px rgba(90,70,40,.07),inset 0 1px 0 rgba(255,255,255,.95);
 }
-#app.mini,#app.float{box-shadow:0 10px 28px rgba(60,45,25,.16)}
+#app.mini{box-shadow:0 10px 28px rgba(60,45,25,.16)}
 #chat,.composer,.card,.pop,#onlinePanel,#statusMenu,#stickerPanel{
   box-shadow:0 4px 14px rgba(90,70,40,.08)}
 .card,.pop{border:1px solid rgba(236,217,189,.9)}
-.chip,.toolbtn,#cornerTools,#dragbar,.scene-hint,#connToast,#onlineToggle{
+.chip,.toolbtn,#cornerTools,.scene-hint,#connToast,#onlineToggle{
   border-color:rgba(220,205,180,.65);
   box-shadow:0 2px 8px rgba(90,70,40,.07),inset 0 1px 0 rgba(255,255,255,.95)}
 .bubble{box-shadow:0 3px 10px rgba(90,70,40,.12),inset 0 1px 0 rgba(255,255,255,.95)}
@@ -1275,21 +1266,120 @@ html.hall-boot #entryOverlay{display:none!important}
   #bossBtn{background:rgba(255,255,255,.94);
     backdrop-filter:none;-webkit-backdrop-filter:none}
 }
+
+/* ---------- 浮動（子母畫面）：原分頁佔位＋小視窗精簡版面 ----------
+   「浮動」把整個大廳（#app 與各面板／偽裝畫面）搬進 Document
+   Picture-in-Picture 永遠置頂小視窗（不支援時用一般小彈出
+   視窗備援，同樣是搬移節點、不重載、不重登）。原分頁只留
+   下面的佔位卡；小視窗文件掛 body.float-mode，走這段精簡
+   樣式：工具列只留浮動（回原頁）與音效，聊天紀錄是可收合
+   的下方抽屜，輸入列／狀態／貼圖／偽裝都留在底部。 */
+#pipPlaceholder{position:fixed;inset:0;z-index:5;display:none;
+  place-items:center;padding:24px;
+  background:radial-gradient(120% 90% at 50% 0%,#f7f4ea,#e9f0ec 55%,#dde7df)}
+#pipPlaceholder.show{display:grid}
+.pip-card{width:min(420px,94vw);text-align:center;color:var(--ink);
+  background:rgba(255,253,247,.94);border:1px solid var(--line);
+  border-radius:30px;padding:34px 30px 28px;
+  box-shadow:0 18px 44px rgba(90,70,40,.14)}
+.pip-card .pip-ico{font-size:46px;line-height:1.15}
+.pip-card h1{margin:10px 0 8px;font-size:26px;font-weight:900;letter-spacing:1px}
+.pip-card p{margin:0 0 20px;color:var(--ink2);font-weight:700;
+  font-size:14.5px;line-height:1.7}
+.pip-card .pip-note{margin:14px 0 0;font-size:12.5px;color:var(--ink2)}
+#floatHelpOverlay{z-index:95}
+#floatHelpOverlay .card h2{margin:0 0 10px;font-size:22px;font-weight:900}
+#floatHelpOverlay .card p{color:var(--ink2);font-weight:700;
+  font-size:14.5px;line-height:1.7;margin:0 0 18px}
+@media (max-width:820px){ body:not(.float-mode) #floatBtn{display:none} }
+
+/* 小視窗本體：大廳滿版，不留頁內浮框的圓角與陰影 */
+body.float-mode{overflow:hidden}
+body.float-mode #app{inset:0;width:100%;height:100dvh;
+  border-radius:0;box-shadow:none;transition:none}
+body.float-mode .scene-top{top:8px;left:8px;right:8px}
+body.float-mode .chip{display:inline-flex;padding:6px 11px;font-size:12.5px}
+body.float-mode .chip .chip-title,body.float-mode .chip .conn-txt{display:none}
+body.float-mode .toolbox{gap:4px;margin-left:auto}
+body.float-mode #miniBtn,body.float-mode #styleBtn,
+body.float-mode #backpackBtn,body.float-mode #profileBtn,
+body.float-mode #leaveBtn{display:none}
+body.float-mode #cornerTools{display:none}
+body.float-mode .toolbtn{min-height:36px;padding:5px 11px;font-size:12.5px}
+body.float-mode .toolbtn .tl{display:inline}
+body.float-mode #chat{left:8px;right:8px;top:auto;width:auto;
+  height:min(46dvh,350px);max-height:none;
+  bottom:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  border-radius:24px}
+body.float-mode #app.chat-collapsed #chat{transform:translateY(calc(100% + 30px))}
+body.float-mode .chat-head{padding:9px 12px 7px}
+body.float-mode #msgs{padding:10px 6px 12px 11px;margin-right:4px}
+body.float-mode #chatToggle{right:10px;top:52px;bottom:auto;
+  min-height:40px;padding:7px 16px;font-size:13.5px}
+body.float-mode .composer{width:calc(100% - 78px);gap:5px;padding:6px;
+  transform:translateX(calc(-50% - 31px));
+  bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.float-mode #helpWrap{display:none}
+body.float-mode .composer #chatInput{height:46px;padding:0 13px;font-size:15px}
+body.float-mode .composer #statusBtn{height:46px;padding:0 10px;font-size:12px}
+body.float-mode .composer #sendBtn{height:46px;padding:0 13px;font-size:14px}
+body.float-mode #bossBtn{width:50px;height:50px}
+body.float-mode #bossBtn svg{width:30px;height:30px}
+body.float-mode #zoomStack{display:none}
+body.float-mode #onlineWrap,body.float-mode #stickerWrap{display:none}
+body.float-mode #connToast{left:8px;max-width:calc(100% - 16px);
+  white-space:normal;line-height:1.45;border-radius:16px;
+  bottom:calc(126px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.float-mode #joystick,body.float-mode .scene-hint{display:none!important}
+body.float-mode #backpackOverlay{left:8px;right:8px;top:52px;width:auto;
+  max-height:calc(100% - 140px)}
+body.float-mode .overlay{padding:10px}
+body.float-mode #styleOverlay{padding:8px}
+body.float-mode #styleOverlay .style-card{width:100%;
+  max-height:calc(100dvh - 16px)}
+body.float-mode #personPop{max-width:calc(100vw - 16px)}
+body.float-mode #stickerPanel{width:min(384px,calc(100vw - 16px))}
+body.float-mode .sticker-opt{padding:10px 4px}
+body.float-mode .sticker-opt .se{font-size:34px}
+body.float-mode #statusMenu{width:min(196px,calc(100vw - 24px))}
+body.float-mode .xl-ribbon{gap:10px;font-size:12px;padding:6px 10px}
+body.float-mode .xl-grid td,body.float-mode .xl-grid th{min-width:72px}
+body.float-mode .bubble{max-width:150px}
+@media (min-width:821px){
+  /* 使用者把小視窗拉寬時：聊天回到右側面板，工具列維持精簡 */
+  body.float-mode #chat{left:auto;right:12px;top:56px;width:min(320px,44vw);
+    height:auto;max-height:calc(100dvh - 148px);
+    bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  body.float-mode #app.chat-collapsed #chat{transform:translateX(calc(100% + 22px))}
+  body.float-mode .composer{width:min(620px,calc(100% - 98px));
+    transform:translateX(calc(-50% - 33px))}
+}
 </style>
 </head>
 <body>
+<!-- 浮動中原分頁的佔位：大廳本體已搬到置頂小視窗，
+     登入與連線都沒有中斷；點「回到大廳」或關閉小視窗
+     就整組搬回來，不重登、不斷線。 -->
+<div id="pipPlaceholder" aria-live="polite">
+  <div class="pip-card">
+    <div class="pip-ico" aria-hidden="true">🛋️</div>
+    <h1 id="pipTitle">大廳浮動中</h1>
+    <p id="pipText">大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。</p>
+    <button type="button" class="bigbtn" id="pipReturnBtn">回到大廳</button>
+    <p class="pip-note">也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。</p>
+  </div>
+</div>
 <div id="app">
-  <div id="dragbar"><span class="dots">⠿⠿⠿</span> 大廳浮動視窗（拖曳移動）</div>
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="扁平向量等角客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
-        <span class="chip"><span class="dot conn-dot"></span>大廳客廳 · <span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
+        <span class="chip"><span class="dot conn-dot"></span><span class="chip-title">大廳客廳 · </span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
         <div class="toolbox">
           <button class="toolbtn" id="miniBtn" aria-label="縮小視窗"><i data-lucide="minimize-2"></i><span class="tl">縮小</span></button>
-          <button class="toolbtn" id="floatBtn" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
+          <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
           <nav id="cornerTools" aria-label="音效與離開">
@@ -1403,6 +1493,7 @@ html.hall-boot #entryOverlay{display:none!important}
           <div class="help-row"><span class="keys"><kbd class="wide">滾輪</kbd></span>縮放</div>
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">浮動</kbd></span>搬到置頂小視窗，切分頁也在</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
@@ -1581,6 +1672,16 @@ html.hall-boot #entryOverlay{display:none!important}
     <span>−</span><button id="xlExit" aria-label="退出偽裝">100%</button><span>＋</span></div>
 </div>
 
+<!-- 浮動不支援／被擋時的說明（留在原分頁，不跟著搬） -->
+<div class="overlay" id="floatHelpOverlay" role="dialog" aria-modal="true" aria-label="浮動視窗說明">
+  <div class="card">
+    <h2>浮動需要桌面 Chrome / Edge</h2>
+    <p id="floatHelpText">這個瀏覽器不支援子母畫面浮動。請用桌面版 Chrome 或 Edge 開大廳，再按「浮動」，大廳就會變成永遠置頂的小視窗，切分頁、切程式都還在。</p>
+    <button type="button" class="bigbtn" id="floatPopupBtn">改用一般小視窗開啟</button>
+    <button type="button" class="ghostbtn" id="floatHelpClose">知道了</button>
+  </div>
+</div>
+
 <!-- All libraries are bundled locally in assets/ (free / open-source), no CDN.
      The room itself is original flat-vector isometric art drawn with Canvas 2D
      (light walls, thick wood platform, rattan pendants with glass
@@ -1708,6 +1809,12 @@ function endHallBoot(){
     window.__hallBootTimer=null;
   }
   document.documentElement.classList.remove("hall-boot");
+  /* 浮動中小視窗文件也有一份 hall-boot，一併拿掉，
+     否則被踢回登入口時小視窗裡的登入口會被藏住 */
+  if(typeof floatWin!=="undefined"&&floatWin&&!floatWin.closed){
+    try{ floatWin.document.documentElement.classList.remove("hall-boot"); }
+    catch(e){}
+  }
 }
 /* 登入／申請成功：存通行證 + 資料快照（不含 4 個數字，
    數字加密存在雲端、登入後取回只放記憶體；
@@ -1795,8 +1902,42 @@ async function clearAuthSession(){
 }
 
 /* ================= utils / storage ================= */
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
+/* 浮動（子母畫面）時大廳節點搬到另一個視窗文件，查詢要
+   同時找原分頁與浮動視窗，否則搬過去後所有 $("#...") 都
+   找不到。floatWin 由下方浮動邏輯維護；沒浮動時行為與
+   原本完全相同。appDoc/appWin 是大廳目前所在的文件/視窗，
+   焦點、可見性、視窗尺寸、rAF 都要以它為準（原分頁切走
+   後 rAF 與計時器會被節流，浮動視窗的才持續跑）。 */
+let floatWin=null, floatKind=null; /* "pip" | "popup" | null */
+const $ = s => document.querySelector(s)
+  || (floatWin&&!floatWin.closed ? floatWin.document.querySelector(s) : null);
+const $$ = s => {
+  const a=[...document.querySelectorAll(s)];
+  if(floatWin&&!floatWin.closed)
+    a.push(...floatWin.document.querySelectorAll(s));
+  return a;
+};
+const appDoc=()=>{ const a=$("#app"); return a?a.ownerDocument:document; };
+const appWin=()=>appDoc().defaultView||window;
+/* 掛在 document 上的處理器（鍵盤、點外面關選單等）：事件
+   只會冒泡到節點所在的文件，所以登記一份清單，浮動開啟
+   時把同一批處理器也掛到浮動文件，兩邊行為一致。 */
+const docListeners=[];
+function onDocument(type,fn,opts){
+  docListeners.push({type,fn,opts});
+  document.addEventListener(type,fn,opts);
+  if(floatWin&&!floatWin.closed)
+    floatWin.document.addEventListener(type,fn,opts);
+}
+/* Lucide 圖示：createIcons 只掃自己文件，浮動視窗另外載入
+   一份 lucide 後兩邊都掃，搬過去後新產生的圖示（狀態、
+   音效、在線名單）才不會變空白。 */
+function refreshIcons(){
+  if(window.lucide) lucide.createIcons();
+  if(floatWin&&!floatWin.closed&&floatWin.lucide){
+    try{ floatWin.lucide.createIcons(); }catch(e){}
+  }
+}
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 const rand = (a,b)=>a+Math.random()*(b-a);
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
@@ -1814,20 +1955,23 @@ const MY_ID=(()=>{ let id=store.get("clientId","");
 const newMsgId=()=>MY_ID+"-"+Date.now().toString(36)
   +Math.random().toString(36).slice(2,8);
 function tween(obj,to,dur,ease,onDone){
-  if(window.gsap){ gsap.to(obj,{...to,duration:dur,ease:ease||"power2.out",onComplete:onDone}); return; }
+  /* 浮動中改用浮動視窗的 rAF 手動補間：GSAP 的 ticker 綁在
+     原分頁，原分頁切走後會停，人物旋轉/縮放會凍住。 */
+  if(window.gsap&&!floatWin){ gsap.to(obj,{...to,duration:dur,ease:ease||"power2.out",onComplete:onDone}); return; }
   const from={}, t0=performance.now();
   for(const k in to) from[k]=obj[k];
-  (function step(t){ const p=clamp((t-t0)/(dur*1000),0,1), e=1-Math.pow(1-p,3);
+  (function step(){ const t=performance.now();
+    const p=clamp((t-t0)/(dur*1000),0,1), e=1-Math.pow(1-p,3);
     for(const k in to) obj[k]=from[k]+(to[k]-from[k])*e;
-    if(p<1) requestAnimationFrame(step); else if(onDone) onDone();
-  })(t0);
+    if(p<1) appWin().requestAnimationFrame(step); else if(onDone) onDone();
+  })();
 }
 function confettiBurst(n){
   if(!window.confetti) return;
   confetti({particleCount:n||45,spread:65,startVelocity:32,origin:{y:.55},
     colors:["#ef8f3c","#f2a0a8","#7dbb6a","#ffd166","#8ecae6"],disableForReducedMotion:true});
 }
-if(window.lucide) lucide.createIcons();
+refreshIcons();
 
 /* ================= sound (Web Audio) ================= */
 let audioCtx=null, soundOn=store.get("sound",true);
@@ -1875,7 +2019,7 @@ function noiseBurst(dur,freq,vol,delay){
 function refreshSoundBtn(){
   const b=$("#soundBtn"); b.classList.toggle("on",soundOn);
   b.innerHTML='<i data-lucide="'+(soundOn?"volume-2":"volume-x")+'"></i>音效';
-  if(window.lucide) lucide.createIcons();
+  refreshIcons();
 }
 /* ================= characters data ================= */
 /* 造型選項（簡約日常款，豪華款留給之後的商城）。
@@ -2055,7 +2199,8 @@ const wrap=$("#sceneWrap"), sceneEl=$("#scene"), labelsEl=$("#labels");
 let canvas=null, ctx=null, sceneOK=false, zoom=1;
 let chatOpen=1; /* 1 = chat panel open, 0 = collapsed (animated) */
 let S=40, ox=0, oy=0, viewW=800, viewH=600;
-const isSmallScreen=()=>Math.min(innerWidth,innerHeight)<560||/Mobi|Android|iPhone/.test(navigator.userAgent);
+const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
+  ||/Mobi|Android|iPhone/.test(navigator.userAgent));
 /* Square floor plan: both sides 13.2 world units (was 12.4 x 9),
    so the two walls are equal length and the diamond is symmetric. */
 const BOUNDS={x:5.9,zMin:-4.8,zMax:5.9};
@@ -3995,7 +4140,7 @@ function computeView(){
   // characters are never cropped or hidden behind the composer. Collapsing
   // chat animates chatOpen to 0 and the hall grows to the full screen.
   const span=ROOM.x+ROOM.z;
-  const mobile=innerWidth<=820;
+  const mobile=appWin().innerWidth<=820; /* 浮動時以小視窗寬度為準，與 CSS 媒體查詢一致 */
   /* Measure the real overlays (the shell may add --bottom-padding for its
      own tab bar, so fixed reserves would under-count). Cached; refreshed
      a few times a second and whenever the layout changes. */
@@ -4047,25 +4192,26 @@ function clampPanValues(px,py,extra){
 }
 let _viewAnim=null;
 function animateView(toZoom,toPanX,toPanY,dur){
-  cancelAnimationFrame(_viewAnim);
+  appWin().cancelAnimationFrame(_viewAnim);
   if(reducedMotion){ zoom=toZoom; pan.x=toPanX; pan.y=toPanY; computeView(); return; }
   const z0=zoom,x0=pan.x,y0=pan.y,t0=performance.now(),ms=dur||420;
-  (function step(t){
+  (function step(){
+    const t=performance.now(); /* rAF 時間戳跨視窗原點不同，一律用 performance.now */
     const p=clamp((t-t0)/ms,0,1), e=1-Math.pow(1-p,3);
     zoom=z0+(toZoom-z0)*e; pan.x=x0+(toPanX-x0)*e; pan.y=y0+(toPanY-y0)*e;
     /* view-only change: never resizeScene() here — resetting the canvas
        bitmap clears it, and the cleared frame paints before the loop's
        next draw, which is the scene flashing away and back */
     computeView();
-    if(p<1) _viewAnim=requestAnimationFrame(step);
-  })(t0);
+    if(p<1) _viewAnim=appWin().requestAnimationFrame(step);
+  })();
 }
 function resetView(){ animateView(1,0,0,440); }
 /* Zoom keeping the world point under (px,py) fixed on screen. */
 function setZoomAt(newZoom,px,py){
   newZoom=clamp(newZoom,.9,2.5);
   if(Math.abs(newZoom-zoom)<.0001) return;
-  cancelAnimationFrame(_viewAnim);
+  appWin().cancelAnimationFrame(_viewAnim);
   const oldS=S,oldOx=ox,oldOy=oy;
   zoom=newZoom; computeView();
   pan.x+=px-(ox+(px-oldOx)*S/oldS);
@@ -4111,7 +4257,7 @@ function initScene(){
   sceneEl.appendChild(canvas);
   resizeScene();
   new ResizeObserver(()=>resizeScene()).observe(wrap);
-  requestAnimationFrame(loop);
+  scheduleLoop();
 }
 window.addEventListener("resize",resizeScene);
 
@@ -4161,7 +4307,7 @@ function refreshLabels(){
       iconChanged=true;
     }
   });
-  if(iconChanged&&window.lucide) lucide.createIcons();
+  if(iconChanged) refreshIcons();
 }
 /* ---- expression effects + speech mood ----
    spawnFx drops a few small shapes beside the character's head (drawn in
@@ -4776,7 +4922,7 @@ function cancelAttack(){
    right up beside that exact person first — poop included — then act. */
 function tryAttack(kind,forced){
   cancelFollow(false); /* attacking ends following */
-  if(!inHall()||excelOpen()||document.querySelector(".overlay.show")) return false;
+  if(!inHall()||excelOpen()||$(".overlay.show")) return false;
   if(me.grabbed||me.hop||me.falling||me.atkT>0||atkChase||me.atkCool>0) return false;
   const target=forced||nearestTarget();
   if(!target){ showBubble(me,"附近沒人可以打啦",1300); return false; }
@@ -5049,10 +5195,33 @@ function updateAttacks(dt){
   }
 }
 let lastT=performance.now(), elapsed=0, lastRender=0;
-function loop(now){
-  requestAnimationFrame(loop);
+/* 主迴圈排程：永遠用大廳所在視窗的 rAF。浮動時原分頁切走
+   後它的 rAF 會停，改由浮動視窗驅動場景才不會凍住；搬移
+   時 restartLoop 換一代，避免舊視窗未觸發的排程讓迴圈斷掉
+   或重複跑兩條。時間一律 performance.now（跨視窗 rAF 時間
+   戳原點不同，直接用會讓 dt 判斷錯亂）。 */
+let loopGen=0, loopScheduled=false;
+function scheduleLoop(){
+  if(loopScheduled) return;
+  loopScheduled=true;
+  const gen=loopGen;
+  appWin().requestAnimationFrame(()=>{
+    if(gen!==loopGen) return;
+    loopScheduled=false;
+    loop();
+  });
+}
+function restartLoop(){
+  loopGen++; loopScheduled=false;
+  lastT=performance.now(); lastRender=0;
+  scheduleLoop();
+}
+function loop(){
+  scheduleLoop();
+  const now=performance.now();
   // Boss key / hidden tab: scene animation fully stops (no step, no draw).
-  if(excelOpen()||document.hidden){ lastT=now; return; }
+  // 浮動時看浮動文件是否可見，原分頁被切走不算隱藏。
+  if(excelOpen()||appDoc().hidden){ lastT=now; return; }
   const frameMs=isSmallScreen()?33:16;     // ~30fps on phones, 60fps desktop
   if(now-lastRender<frameMs) return;
   lastRender=now;
@@ -5538,7 +5707,7 @@ sceneEl.addEventListener("pointermove",e=>{
     }else{
       d.mode="pan";
       sceneEl.classList.add("panning");
-      cancelAnimationFrame(_viewAnim);
+      appWin().cancelAnimationFrame(_viewAnim);
     }
   }
   if(d.mode==="grab"&&d.char){
@@ -5644,12 +5813,12 @@ $("#zoomOut").onclick=()=>{setZoomAt(zoom/1.18,viewBase.cx,viewBase.cy);SFX.pop(
    stepWorld (continuous velocity), so movement is smooth and independent
    of the OS key-repeat rate. While typing in an input, arrows keep their
    normal cursor behaviour. */
-function isTyping(){ const a=document.activeElement;
+function isTyping(){ const a=appDoc().activeElement;
   return a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable); }
 const ARROW_KEYS=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
 function meInputVector(){
   if(!inHall()||isTyping()||excelOpen()) return null;
-  if(document.querySelector(".overlay.show")) return null;
+  if($(".overlay.show")) return null;
   let sx=(keysDown.ArrowRight?1:0)-(keysDown.ArrowLeft?1:0);
   let sy=(keysDown.ArrowDown?1:0)-(keysDown.ArrowUp?1:0);
   if(!sx&&!sy&&joyVec){ sx=joyVec.x; sy=-joyVec.y; }
@@ -5658,7 +5827,7 @@ function meInputVector(){
   if(m>1){ sx/=m; sy/=m; }          /* diagonal speed normalised */
   return {x:sx,y:sy};
 }
-document.addEventListener("keydown",e=>{
+onDocument("keydown",e=>{
   /* 偽裝只用 Esc 往返：偽裝中按 Esc 回大廳；大廳按 Esc 進偽裝，
      但有面板／選單開著時先關面板，下一次 Esc 才切偽裝。
      長按重複與輸入法組字中的 Esc 不觸發。 */
@@ -5668,7 +5837,7 @@ document.addEventListener("keydown",e=>{
   }
   if(e.key==="Escape"){
     if(e.repeat||e.isComposing) return;
-    const panelOpen=!!document.querySelector(
+    const panelOpen=!!$(
         ".pop.show,#onlineWrap.open,#statusWrap.open,#stickerPanel.open,"
         +"#helpPanel.open,#backpackOverlay.show")
       ||$$(".overlay.show").some(o=>o.id!=="entryOverlay");
@@ -5693,18 +5862,18 @@ document.addEventListener("keydown",e=>{
   const atkKey={KeyZ:"slap",KeyX:"kick",KeyC:"poop",KeyV:"throw"}[e.code]
     ||({z:"slap",x:"kick",c:"poop",v:"throw"}[(e.key||"").toLowerCase()]);
   if(atkKey&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing
-     &&!document.querySelector(".overlay.show")){
+     &&!$(".overlay.show")){
     e.preventDefault(); ac(); tryAttack(atkKey); return;
   }
-  if(e.key===" "&&document.activeElement===sceneEl){
+  if(e.key===" "&&appDoc().activeElement===sceneEl){
     e.preventDefault();
     if(!e.repeat) jump(me);
   }
-  else if((e.key==="Backspace"||e.key==="Delete")&&document.activeElement===sceneEl){
+  else if((e.key==="Backspace"||e.key==="Delete")&&appDoc().activeElement===sceneEl){
     e.preventDefault(); me.target=null; me.path=null;
     showBubble(me,"停下來休息一下",1500); }
 });
-document.addEventListener("keyup",e=>{ delete keysDown[e.key]; });
+onDocument("keyup",e=>{ delete keysDown[e.key]; });
 window.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
 
 /* Tone.js (lazy): richer squeak / chime when available, Web Audio fallback */
@@ -5733,7 +5902,7 @@ function toneChime(){
 
 /* nipplejs joystick (lazy, touch / small screens) */
 async function initJoystick(){
-  if(!matchMedia("(pointer:coarse)").matches&&innerWidth>820) return;
+  if(!matchMedia("(pointer:coarse)").matches&&appWin().innerWidth>820) return;
   const ok=await loadModule("assets/nipplejs.min.js");
   if(!ok||!window.nipplejs) return;
   const zone=$("#joystick"); zone.classList.add("on");
@@ -5760,6 +5929,12 @@ function refreshUnreadBadge(){
   const label=unreadCount>0
     ?"重新開啟聊天室，有 "+unreadCount+" 則未讀訊息":"重新開啟聊天室";
   t.setAttribute("aria-label",label); t.title=label;
+  /* 浮動小視窗標題同步未讀數，聊天收合時也看得到 */
+  if(floatWin&&!floatWin.closed){
+    try{ floatWin.document.title=(unreadCount>0
+      ?"("+(unreadCount>99?"99+":unreadCount)+") ":"")
+      +"大廳聊天室 · 浮動"; }catch(e){}
+  }
 }
 function bumpUnread(){
   if(!$("#app").classList.contains("chat-collapsed")) return;
@@ -5843,7 +6018,7 @@ function renderOnline(){
     '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
     esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
   }).join("");
-  if(window.lucide) lucide.createIcons();
+  refreshIcons();
   $("#onlineCount").textContent=chars.length;
   const oc2=$("#onlineCount2"); if(oc2) oc2.textContent=chars.length;
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
@@ -5945,7 +6120,7 @@ function setStickerOpen(open){
     const open=!panel.classList.contains("open");
     if(open){ setStatusOpen(false); setHelpOpen(false); }
     setStickerOpen(open); SFX.pop(); };
-  document.addEventListener("click",e=>{
+  onDocument("click",e=>{
     if(!panel.contains(e.target)&&!btn.contains(e.target))
       setStickerOpen(false);
   });
@@ -5967,7 +6142,7 @@ function setHelpOpen(open){
     if(open){ setStickerOpen(false); setStatusOpen(false); }
     setHelpOpen(open); SFX.pop(); };
   if(close) close.onclick=e=>{ e.stopPropagation(); setHelpOpen(false); };
-  document.addEventListener("click",e=>{
+  onDocument("click",e=>{
     if(!panel.contains(e.target)&&!btn.contains(e.target))
       setHelpOpen(false);
   });
@@ -5987,7 +6162,7 @@ function closeOnline(){ onlinePinned=false; setOnlineOpen(false); }
   wrap.addEventListener("mouseleave",()=>{ if(!onlinePinned) setOnlineOpen(false); });
   btn.onclick=e=>{ e.stopPropagation();
     onlinePinned=!onlinePinned; setOnlineOpen(onlinePinned); SFX.pop(); };
-  document.addEventListener("click",e=>{
+  onDocument("click",e=>{
     if(!wrap.contains(e.target)) closeOnline();
   });
 })();
@@ -6009,7 +6184,7 @@ function refreshStatusBtn(){
       e.stopPropagation(); setMyStatus(b.dataset.status);
     });
   }
-  if(window.lucide) lucide.createIcons();
+  refreshIcons();
 }
 function setStatusOpen(open){
   const w=$("#statusWrap"); if(!w) return;
@@ -6064,7 +6239,7 @@ function setMyStatus(key){
   btn.onclick=e=>{ e.stopPropagation();
     if(!wrap.classList.contains("open")){ setStickerOpen(false); setHelpOpen(false); }
     setStatusOpen(!wrap.classList.contains("open")); SFX.pop(); };
-  document.addEventListener("click",e=>{
+  onDocument("click",e=>{
     if(!wrap.contains(e.target)) setStatusOpen(false);
   });
   refreshStatusBtn();
@@ -6074,7 +6249,7 @@ function setMyStatus(key){
    knocked / threw them. Only idle life remains — blinking, breathing,
    expressions and the occasional chat line below. */
 setInterval(()=>{
-  if(ONLINE||!entered||document.hidden||Math.random()<.45) return;
+  if(ONLINE||!entered||appDoc().hidden||Math.random()<.45) return;
   const [id,text]=pick(AMBIENT); const c=charById(id);
   setTimeout(()=>{ addMsg(id,c.name,text); SFX.recv(); },rand(1100,1900));
 },26000);
@@ -6083,10 +6258,11 @@ function hidePops(){ $$(".pop").forEach(p=>p.classList.remove("show")); }
 function placePop(pop,x,y){
   pop.classList.add("show");
   const w=pop.offsetWidth,h=pop.offsetHeight;
-  pop.style.left=clamp(x-w/2,8,innerWidth-w-8)+"px";
-  pop.style.top=clamp(y-h-14,8,innerHeight-h-8)+"px";
+  const vw=appWin().innerWidth, vh=appWin().innerHeight;
+  pop.style.left=clamp(x-w/2,8,Math.max(8,vw-w-8))+"px";
+  pop.style.top=clamp(y-h-14,8,Math.max(8,vh-h-8))+"px";
 }
-document.addEventListener("pointerdown",e=>{
+onDocument("pointerdown",e=>{
   if(!e.target.closest(".pop")) hidePops();
 });
 function openPersonPop(c,x,y){
@@ -6147,7 +6323,7 @@ function setConnectionState(state,opts){
     d.classList.remove("conn-green","conn-yellow","conn-red");
     d.classList.add(def.dot);
   });
-  const chip=document.querySelector(".chip");
+  const chip=$(".chip");
   if(chip){ chip.dataset.conn=state;
     const t=chip.querySelector(".conn-txt"); if(t) t.textContent=def.text; }
   const tog=$("#onlineToggle");
@@ -6193,47 +6369,230 @@ function setChatOpen(open){
   if(open) clearUnread();
   computeView._m=null; /* re-measure overlays for the new layout */
   const from=chatOpen, to=open?1:0, t0=performance.now();
-  cancelAnimationFrame(setChatOpen._raf);
-  (function step(t){
-    const p=clamp((t-t0)/450,0,1), e=1-Math.pow(1-p,2);
+  appWin().cancelAnimationFrame(setChatOpen._raf);
+  (function step(){
+    const p=clamp((performance.now()-t0)/450,0,1), e=1-Math.pow(1-p,2);
     chatOpen=from+(to-from)*e;
-    if(p<1) setChatOpen._raf=requestAnimationFrame(step);
-  })(t0);
+    if(p<1) setChatOpen._raf=appWin().requestAnimationFrame(step);
+  })();
 }
 $("#chatToggle").onclick=()=>{
   setChatOpen($("#app").classList.contains("chat-collapsed")); SFX.pop();
 };
 $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
 $("#miniBtn").onclick=()=>{
-  const app=$("#app"); app.classList.toggle("mini"); app.classList.remove("float");
+  if(floatWin) return; /* 浮動中不切縮小，搬回原頁後再用 */
+  const app=$("#app"); app.classList.toggle("mini");
   app.style.left=app.style.top="";
   $("#miniBtn").classList.toggle("on",app.classList.contains("mini"));
-  $("#floatBtn").classList.remove("on");
   setTimeout(()=>{resizeScene();resetView();},480); SFX.pop();
 };
-$("#floatBtn").onclick=()=>{
-  const app=$("#app"); app.classList.toggle("float"); app.classList.remove("mini");
-  app.style.left=app.style.top="";
-  $("#floatBtn").classList.toggle("on",app.classList.contains("float"));
+
+/* ================= 浮動（子母畫面） =================
+   像 YouTube 子母畫面：把整個大廳節點（#app＋造型/離開/
+   個人資料面板＋人物選單＋Excel 偽裝）搬進 Document
+   Picture-in-Picture 永遠置頂小視窗，桌面 Chrome/Edge
+   支援；切分頁、切程式都還在，可拖位置、拉大小。搬移的
+   是同一批節點、同一份 JS 狀態與同一條 Supabase 連線，
+   所以不重登、不斷線、不重複連線，也不會觸發同身分證
+   重複登入踢人。原分頁留佔位卡；關閉小視窗、按小視窗
+   標題列的回分頁鈕、點佔位卡「回到大廳」或小視窗裡的
+   「回原頁」，都把節點完整搬回原位置。
+   不支援子母畫面的瀏覽器改用一般小彈出視窗備援（同樣
+   搬移節點，不重載頁面），只是不會永遠置頂；連彈出
+   視窗都被擋時才顯示說明，請改用桌面 Chrome/Edge。
+   小視窗只留場景、人物泡泡、聊天輸入/送出、聊天紀錄
+   開關與未讀、狀態、偽裝與回原頁；造型、背包、個人
+   資料、登出、按鍵教學、縮放、在線名單、貼圖、音效、
+   縮小等非必要 UI 在 body.float-mode 樣式裡隱藏，搬回
+   原分頁後完整恢復（原頁功能不移除）。 */
+const FLOAT_W=460, FLOAT_H=640;
+let floatMoved=[], floatChatWasOpen=false, floatOpening=false,
+    floatPosTimer=0;
+const pipSupported=()=>!!(window.documentPictureInPicture
+  &&typeof documentPictureInPicture.requestWindow==="function");
+function setFloatBtnLabel(){
+  const b=$("#floatBtn"); if(!b) return;
+  const on=!!floatWin;
+  const tl=b.querySelector(".tl"); if(tl) tl.textContent=on?"回原頁":"浮動";
+  b.classList.toggle("on",on);
+  b.title=on?"回原頁：把大廳搬回這個分頁"
+    :"浮動：搬到永遠置頂的小視窗，切分頁也在";
+  b.setAttribute("aria-label",on?"回原頁":"浮動視窗");
+}
+function showFloatHelp(text,offerPopup){
+  $("#floatHelpText").textContent=text;
+  $("#floatPopupBtn").style.display=offerPopup?"":"none";
+  $("#floatHelpOverlay").classList.add("show");
+  SFX.pop();
+}
+function hideFloatHelp(){ $("#floatHelpOverlay").classList.remove("show"); }
+function setupFloatWindow(win,kind){
+  floatWin=win; floatKind=kind;
+  const doc=win.document;
+  doc.title="大廳聊天室 · 浮動";
+  doc.documentElement.lang="zh-Hant";
+  doc.documentElement.className=document.documentElement.className;
+  if(doc.documentElement.classList.contains("hall-boot"))
+    win.setTimeout(()=>doc.documentElement.classList.remove("hall-boot"),20000);
+  /* 複製樣式到小視窗文件（它一開始是空白文件） */
+  document.querySelectorAll('style,link[rel="stylesheet"],meta[name="viewport"],meta[name="theme-color"]')
+    .forEach(n=>{
+      const c=n.cloneNode(true);
+      if(c.tagName==="LINK") c.href=new URL(n.getAttribute("href"),location.href).href;
+      doc.head.appendChild(c);
+    });
+  doc.body.className="float-mode";
+  /* 小視窗另外載入 lucide，搬過去後新產生的圖示才畫得出來 */
+  try{
+    const sc=doc.createElement("script");
+    sc.src=new URL("assets/lucide.min.js",location.href).href;
+    sc.onload=()=>refreshIcons();
+    doc.head.appendChild(sc);
+  }catch(e){}
+  /* 收起不適合小視窗的面板，聊天紀錄先收合讓場景完整露出
+     （未讀徽章會提示，點「聊天」隨時打開） */
+  hidePops(); closeOnline(); setStatusOpen(false);
+  setStickerOpen(false); setHelpOpen(false);
+  closeBackpack(); closeStylePanel();
+  ["profileOverlay","leaveOverlay"].forEach(id=>{
+    const o=$("#"+id); if(o) o.classList.remove("show");
+  });
+  const app=$("#app");
+  floatChatWasOpen=!app.classList.contains("chat-collapsed");
+  app.classList.remove("mini");
+  app.style.left=app.style.top=app.style.right=app.style.bottom="";
   $("#miniBtn").classList.remove("on");
-  setTimeout(()=>{resizeScene();resetView();},480); SFX.pop();
+  /* 記住每個節點原本的位置，搬回時原樣放回 */
+  floatMoved=["#app","#entryOverlay","#styleOverlay","#leaveOverlay",
+    "#profileOverlay","#personPop","#excel"]
+    .map(sel=>$(sel)).filter(Boolean)
+    .map(node=>({node,parent:node.parentNode,next:node.nextSibling}));
+  const msgsScroll=msgsEl?msgsEl.scrollTop:0;
+  floatMoved.forEach(({node})=>doc.body.appendChild(node));
+  if(msgsEl) msgsEl.scrollTop=msgsScroll; /* 搬移保留聊天捲動位置 */
+  /* document 層級處理器（鍵盤 Esc/方向鍵、點外面關選單）
+     也掛到小視窗文件，行為與原頁一致 */
+  docListeners.forEach(l=>doc.addEventListener(l.type,l.fn,l.opts));
+  /* F5 / Ctrl+R 在小視窗裡也重新整理大廳（與原頁一致） */
+  let reloading=false;
+  doc.addEventListener("keydown",e=>{
+    const key=(e.key||"").toLowerCase();
+    const isF5=(e.key==="F5"||e.code==="F5")&&!e.altKey&&!e.metaKey;
+    const isReload=(e.ctrlKey||e.metaKey)&&!e.altKey&&key==="r";
+    if(!isF5&&!isReload) return;
+    e.preventDefault(); e.stopPropagation();
+    if(reloading||e.repeat) return;
+    reloading=true;
+    try{ location.reload(!!(e.shiftKey||(isF5&&e.ctrlKey))); }
+    catch(err){ location.reload(); }
+  },true);
+  win.addEventListener("resize",()=>resizeScene());
+  win.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
+  /* 關閉小視窗（含標題列回分頁鈕）→ 同步把節點搬回原分頁 */
+  win.addEventListener("pagehide",()=>restoreFloat(false));
+  /* 位置廣播改由小視窗計時器驅動：原分頁切走後計時器被
+     節流，只靠它別人會看到我凍住（sendPos 本身有去重，
+     與原計時器並行不會重複送） */
+  floatPosTimer=win.setInterval(()=>{
+    if(ONLINE&&entered&&Net) Net.sendPos(false);
+  },100);
+  /* 原分頁佔位 */
+  $("#pipText").textContent=kind==="pip"
+    ?"大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。"
+    :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。";
+  $("#pipPlaceholder").classList.add("show");
+  setFloatBtnLabel();
+  if(floatChatWasOpen) setChatOpen(false);
+  restartLoop();
+  resizeScene(); resetView();
+  win.setTimeout(()=>{ resizeScene(); },90);
+  try{ win.focus(); }catch(e){}
+  try{ sceneEl.focus({preventScroll:true}); }catch(e){}
+  connToast(kind==="pip"
+    ?"已浮動：切分頁或切程式都還在，關閉小視窗就回原頁"
+    :"已開小視窗：不會永遠置頂，關閉小視窗就回原頁");
+  SFX.pop();
+}
+function restoreFloat(closeWindow){
+  if(!floatWin) return;
+  const win=floatWin;
+  const msgsScroll=msgsEl?msgsEl.scrollTop:0;
+  floatMoved.forEach(({node,parent,next})=>{
+    if(next&&next.parentNode===parent) parent.insertBefore(node,next);
+    else parent.appendChild(node);
+  });
+  if(msgsEl) msgsEl.scrollTop=msgsScroll;
+  floatMoved=[];
+  floatWin=null; floatKind=null;
+  if(floatPosTimer){ try{ win.clearInterval(floatPosTimer); }catch(e){}
+    floatPosTimer=0; }
+  for(const k in keysDown) delete keysDown[k];
+  $("#pipPlaceholder").classList.remove("show");
+  setFloatBtnLabel();
+  if(floatChatWasOpen&&$("#app").classList.contains("chat-collapsed"))
+    setChatOpen(true);
+  restartLoop();
+  resizeScene();
+  setTimeout(()=>resizeScene(),70);
+  if(closeWindow&&!win.closed){ try{ win.close(); }catch(e){} }
+  try{ window.focus(); }catch(e){}
+  try{ sceneEl.focus({preventScroll:true}); }catch(e){}
+  SFX.pop();
+}
+async function enterPipFloat(){
+  if(floatOpening) return;
+  floatOpening=true;
+  try{
+    const win=await documentPictureInPicture.requestWindow(
+      {width:FLOAT_W,height:FLOAT_H});
+    setupFloatWindow(win,"pip");
+  }catch(e){
+    showFloatHelp("子母畫面浮動開啟失敗（可能被瀏覽器或內嵌環境擋下）。"
+      +"可以改用一般小視窗開啟，或用桌面版 Chrome / Edge 開大廳再按「浮動」。",
+      true);
+  }finally{ floatOpening=false; }
+}
+function enterPopupFloat(){
+  const left=Math.max(0,(window.screenX||0)+(window.outerWidth||FLOAT_W)-FLOAT_W-24);
+  const top=Math.max(0,(window.screenY||0)+40);
+  let win=null;
+  try{
+    win=window.open("","lobbyFloatWindow",
+      "popup,width="+FLOAT_W+",height="+FLOAT_H
+      +",left="+left+",top="+top);
+  }catch(e){ win=null; }
+  if(!win||win.closed){
+    showFloatHelp("這個瀏覽器不支援子母畫面浮動，彈出視窗也被擋下了。"
+      +"請允許本站彈出視窗，或改用桌面版 Chrome / Edge 開大廳再按「浮動」，"
+      +"大廳就會變成永遠置頂的小視窗。",true);
+    return;
+  }
+  try{ setupFloatWindow(win,"popup"); }
+  catch(e){
+    try{ win.close(); }catch(err){}
+    floatWin=null; floatKind=null; floatMoved=[];
+    showFloatHelp("小視窗開啟失敗，請改用桌面版 Chrome / Edge 再按「浮動」。",
+      false);
+  }
+}
+$("#floatBtn").onclick=()=>{
+  if(floatWin&&!floatWin.closed){ restoreFloat(true); return; }
+  if(!inHall()) return;
+  if(innerWidth<=820){
+    showFloatHelp("浮動是桌面功能：請用電腦的 Chrome / Edge 開大廳，"
+      +"再按「浮動」，大廳就會變成永遠置頂的小視窗。",false);
+    return;
+  }
+  if(pipSupported()) enterPipFloat();
+  else enterPopupFloat();
 };
-/* drag floating window by its bar */
-(function(){
-  const bar=$("#dragbar"), app=$("#app"); let d=null;
-  bar.addEventListener("pointerdown",e=>{
-    const r=app.getBoundingClientRect();
-    d={dx:e.clientX-r.left,dy:e.clientY-r.top};
-    app.style.left=r.left+"px"; app.style.top=r.top+"px";
-    app.style.right="auto"; app.style.bottom="auto";
-    bar.setPointerCapture(e.pointerId);
-  });
-  bar.addEventListener("pointermove",e=>{ if(!d) return;
-    app.style.left=clamp(e.clientX-d.dx,-80,innerWidth-160)+"px";
-    app.style.top=clamp(e.clientY-d.dy,0,innerHeight-80)+"px";
-  });
-  bar.addEventListener("pointerup",()=>{ d=null; resizeScene(); });
-})();
+$("#pipReturnBtn").onclick=()=>restoreFloat(true);
+$("#floatHelpClose").onclick=()=>{ hideFloatHelp(); SFX.pop(); };
+$("#floatPopupBtn").onclick=()=>{ hideFloatHelp(); enterPopupFloat(); };
+$("#floatHelpOverlay").addEventListener("pointerdown",e=>{
+  if(e.target===e.currentTarget) hideFloatHelp();
+});
 
 /* style panel + live preview.
    The preview reuses drawChar itself (same flat-vector person, same
@@ -6299,8 +6658,9 @@ function drawStylePreview(now){
   try{ drawChar(previewChar); }
   finally{ ctx=savedCtx; S=savedS; ox=savedOx; oy=savedOy; }
 }
-function stylePreviewLoop(now){
+function stylePreviewLoop(){
   if(!$("#styleOverlay").classList.contains("show")){ stylePreviewRAF=0; return; }
+  const now=performance.now();
   const dt=previewLast?Math.min(.05,(now-previewLast)/1000):0;
   previewLast=now;
   previewChar.blinkT-=dt;
@@ -6309,7 +6669,7 @@ function stylePreviewLoop(now){
   if(previewExprT>0){ previewExprT-=dt;
     if(previewExprT<=0) previewChar.expr="normal"; }
   drawStylePreview(now);
-  stylePreviewRAF=requestAnimationFrame(stylePreviewLoop);
+  stylePreviewRAF=appWin().requestAnimationFrame(stylePreviewLoop);
 }
 function openStylePanel(){
   buildStylePanel();
@@ -6318,24 +6678,24 @@ function openStylePanel(){
   previewChar.expr="normal"; previewExprT=0;
   const ov=$("#styleOverlay");
   ov.classList.add("show");
-  if(window.lucide) lucide.createIcons();
+  refreshIcons();
   if(!stylePreviewRAF){ previewLast=0;
-    stylePreviewRAF=requestAnimationFrame(stylePreviewLoop); }
+    stylePreviewRAF=appWin().requestAnimationFrame(stylePreviewLoop); }
   /* face the viewer, then pan the hall so my character stands in the
      uncovered area left of the panel — never behind it. The previous
      view is restored on close. (Phones: the preview is pinned on
      top of the panel instead, so no pan is needed.) */
   setFacing(me,0,1);
-  if(innerWidth>820&&sceneOK){
+  if(appWin().innerWidth>820&&sceneOK){
     if(!styleSavedView) styleSavedView={zoom:zoom,panX:pan.x,panY:pan.y};
-    requestAnimationFrame(()=>{
+    appWin().requestAnimationFrame(()=>{
       if(!ov.classList.contains("show")) return;
       const card=ov.querySelector(".style-card"); if(!card) return;
       const r=card.getBoundingClientRect();
       const visibleW=Math.max(180,r.left-16);
       const targetX=visibleW/2;
-      const targetFeetY=Math.min(innerHeight-140,
-        Math.max(300,innerHeight*.74));
+      const targetFeetY=Math.min(appWin().innerHeight-140,
+        Math.max(300,appWin().innerHeight*.74));
       const cur=P(me.pos.x,me.pos.y,me.pos.z);
       const cp=clampPanValues(pan.x+(targetX-cur[0]),
         pan.y+(targetFeetY-cur[1]),0);
@@ -6348,7 +6708,7 @@ function closeStylePanel(){
   const ov=$("#styleOverlay");
   if(!ov.classList.contains("show")) return;
   ov.classList.remove("show");
-  cancelAnimationFrame(stylePreviewRAF); stylePreviewRAF=0;
+  appWin().cancelAnimationFrame(stylePreviewRAF); stylePreviewRAF=0;
   if(styleSavedView){
     const v=styleSavedView; styleSavedView=null;
     animateView(v.zoom,v.panX,v.panY,460);
@@ -6742,11 +7102,11 @@ function toggleExcel(on){
   x.setAttribute("aria-hidden",on?"false":"true");
   if(on){
     /* 記住進偽裝前的焦點（打字中／場景），Esc 返回時還原 */
-    const a=document.activeElement;
+    const a=appDoc().activeElement;
     excelReturnFocus=(a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)
       ||a.isContentEditable||a.id==="scene"))?a:null;
     if(window.confetti&&confetti.reset) confetti.reset(); $("#xlExit").focus();
-  }else if(excelReturnFocus&&document.contains(excelReturnFocus)){
+  }else if(excelReturnFocus&&excelReturnFocus.isConnected){
     excelReturnFocus.focus(); excelReturnFocus=null;
   }
 }
@@ -7414,7 +7774,7 @@ function setBusy(btn,busy,label){
   if(label) btn.dataset.label=btn.innerHTML;
   if(busy&&label) btn.textContent=label;
   if(!busy&&btn.dataset.label){ btn.innerHTML=btn.dataset.label;
-    if(window.lucide) lucide.createIcons(); }
+    refreshIcons(); }
 }
 /* ---- 頁籤切換 ---- */
 $$(".entry-tab").forEach(b=>b.onclick=()=>{
@@ -7854,7 +8214,7 @@ window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSur
   nearestFloorSpot,isFloorSpot,floorBlockedAt,onPlacedSurface,dropChar,jump,resetView,setZoomAt,keysDown,
   get zoom(){return zoom;},get S(){return S;},get ox(){return ox;},get oy(){return oy;},
   project:(x,y,z)=>P(x,y,z),SURFACES};
-document.addEventListener("pointerdown",()=>ac(),{once:true});
+onDocument("pointerdown",()=>ac(),{once:true});
 
 </script>
 </body>
