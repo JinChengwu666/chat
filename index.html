@@ -115,12 +115,53 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .toolbtn:hover{background:#fdf0da;transform:translateY(-1px)}
 .toolbtn:active{transform:translateY(2px)}
 .toolbtn.on{background:#1d6a63}
-#zoomPct{font-family:ui-rounded,"PingFang TC","Microsoft JhengHei",system-ui;min-width:44px;justify-content:center}
-#chatToggle{position:relative}
-#chatToggle .badge{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;
-  background:#ef8f3c;border:2px solid #fff;display:none}
-#chatToggle.unread .badge{display:block}
-#chatToggle.on{background:#1d6a63}
+/* zoom controls: vertical stack at the bottom-left (+ over −,
+   no percentage; double-click the scene resets to 100%), above
+   the composer so it never blocks typing; on phones the
+   bottom-left belongs to the joystick and chat sheet, so the
+   stack sits under the top toolbar on the left instead */
+#zoomStack{position:absolute;z-index:11;left:16px;
+  bottom:calc(98px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  display:flex;flex-direction:column;align-items:center;gap:6px}
+#zoomStack .toolbtn{width:54px;height:42px;min-height:42px;padding:0;justify-content:center}
+@media (min-width:821px){ #connToast{left:84px} }
+@media (max-width:820px){
+  #zoomStack{left:10px;bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))}
+  #zoomStack .toolbtn{width:48px;height:40px;min-height:40px}
+}
+/* Floating 「聊天」reopen pill: only exists while the chat panel is
+   collapsed (hiding is the panel's own #chatCollapse button). It floats
+   at the panel's old spot — top-right on desktop, just above the
+   composer where the bottom sheet was on phones — and pops in as the
+   panel slides away. While the panel is open it is fully hidden and
+   out of the tab order. */
+#chatToggle{position:absolute;z-index:13;right:16px;top:66px;
+  display:none;align-items:center;gap:6px;min-height:42px;padding:8px 18px;
+  border-radius:999px;color:var(--ink);font-weight:900;font-size:14px;white-space:nowrap;
+  background:linear-gradient(160deg,rgba(227,242,210,.96),rgba(207,232,184,.94));
+  border:1.5px solid rgba(125,187,106,.6);
+  box-shadow:0 4px 14px rgba(90,70,40,.14),inset 0 1px 0 rgba(255,255,255,.9);
+  backdrop-filter:blur(10px) saturate(160%);-webkit-backdrop-filter:blur(10px) saturate(160%);
+  transition:transform .12s,filter .15s}
+#app.chat-collapsed #chatToggle{display:inline-flex;
+  animation:chatPillIn .38s cubic-bezier(.34,1.4,.64,1) .14s backwards}
+@keyframes chatPillIn{from{opacity:0;transform:translateX(14px) scale(.95)}}
+#chatToggle:hover{filter:brightness(1.05)}
+#app.chat-collapsed #chatToggle:active{transform:scale(.94)}
+#chatToggle svg.lucide{width:19px;height:19px}
+#chatToggle .badge{position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;
+  background:#e0524d;border:2px solid #fff;display:none}
+#chatToggle.unread .badge{display:block;animation:badgePulse 1.6s ease-in-out infinite}
+@keyframes badgePulse{0%,100%{box-shadow:0 0 0 0 rgba(224,82,77,.45)}
+  50%{box-shadow:0 0 0 5px rgba(224,82,77,0)}}
+@media (min-width:821px){
+  #app.mini #chatToggle{right:12px;top:56px}
+}
+@media (max-width:820px){
+  #chatToggle{right:10px;top:auto;
+    bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  @keyframes chatPillIn{from{opacity:0;transform:translateY(10px) scale(.95)}}
+}
 .scene-hint{position:absolute;left:16px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:5;background:rgba(255,255,255,.78);color:var(--ink2);
   font-size:12px;font-weight:700;border-radius:999px;padding:6px 12px;pointer-events:none}
 #joystick{position:absolute;left:14px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:104px;height:104px;z-index:6;display:none;
@@ -182,8 +223,6 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   background:radial-gradient(closest-side,rgba(255,255,255,.95),rgba(255,255,255,0))}
 .nametag .st-ico svg.lucide{width:58%;height:58%;stroke-width:2.6;position:relative;z-index:1;
   filter:drop-shadow(0 1px 1px rgba(255,255,255,.85))}
-.nametag .st-badge[data-status="working"] .st-ico svg.lucide{fill:rgba(239,143,60,.35)}
-.nametag .st-badge[data-status="dnd"] .st-ico svg.lucide{fill:rgba(214,69,65,.22)}
 @media (prefers-reduced-motion:reduce){
   .nametag .st-float{animation:none}
 }
@@ -388,7 +427,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .toolbtn{border-radius:999px}
 .toolbtn:hover{background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(253,240,218,.8));transform:none}
 .toolbtn:active{transform:scale(.93)}
-.toolbtn.on,#chatToggle.on{background:rgba(125,187,106,.38)}
+.toolbtn.on{background:rgba(125,187,106,.38)}
 .chip .dot{box-shadow:0 0 0 3px rgba(223,242,212,.55)}
 #chat{background:var(--glass-light);border:var(--glass-rim);border-radius:30px;box-shadow:var(--glass-shadow);
   backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
@@ -722,13 +761,13 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .preview-hint{font-size:12px;font-weight:700;color:rgba(90,56,32,.68)}
 /* 「上線中」不掛徽章：只有其他狀態才在角色旁漂浮 */
 .nametag .st-badge[data-status="online"]{display:none}
-/* status icon: 上線中 keeps its original green circle; 勿擾 uses a
-   red bell-off instead of a plain red circle, everywhere */
+/* status icon: 上線中 keeps its original green circle; every other
+   status is a full-colour emoji glyph (🍵🎧💼💤🔕), everywhere */
 .sico{display:inline-flex;line-height:0;flex:none}
 .sico svg.lucide{width:16px;height:16px;stroke-width:2.5}
 .status-opt .sico svg.lucide{width:18px;height:18px;color:inherit}
 .person-chip .sico svg.lucide{width:14px;height:14px}
-/* 閒出屁來 = 🍵 emoji glyph, sized to sit where the line icons sit */
+/* emoji status glyph, sized to sit where the line icons sat */
 .sico.emoji-ico{font-size:15px;line-height:1;align-items:center}
 .status-opt .sico.emoji-ico{font-size:17px}
 .person-chip .sico.emoji-ico{font-size:13px}
@@ -1043,6 +1082,43 @@ html.hall-boot #entryOverlay{display:none!important}
   box-shadow:inset 0 2px 6px rgba(90,50,15,.07),inset 0 1px 0 rgba(255,255,255,.9)}
 .style-nick .nick-row input:focus{border-color:rgba(239,143,60,.8);background:rgba(255,255,255,.78)}
 .style-nick .dice-btn{width:46px;height:46px;border-radius:14px}
+/* ---------- backpack: coin balance + item slots ----------
+   10 slots per page, 3 pages; empty slots are dashed wells,
+   filled slots show the item icon, name and quantity. */
+.bp-card{width:min(520px,94vw)}
+.bp-coins{display:flex;align-items:center;gap:10px;margin:10px 0 16px}
+.coin-pill{display:inline-flex;align-items:center;gap:8px;
+  background:linear-gradient(160deg,#fff3d6,#ffe3a8);
+  border:1.5px solid #f0cf8a;border-radius:999px;padding:8px 18px 8px 14px;
+  font-weight:900;font-size:17px;color:#8a5a12;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 2px 6px rgba(90,70,40,.08)}
+.coin-pill .coin-ico{font-size:20px;line-height:1}
+.bp-used{margin-left:auto;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.bp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.bp-slot{position:relative;aspect-ratio:1;border-radius:18px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;padding:6px 4px;text-align:center}
+.bp-slot.empty{background:rgba(255,255,255,.35);
+  border:2px dashed rgba(190,160,115,.45);
+  box-shadow:inset 0 2px 6px rgba(90,70,40,.05)}
+.bp-slot.has{background:#fff;border:1.5px solid var(--line);
+  box-shadow:0 2px 6px rgba(90,70,40,.07),inset 0 1px 0 #fff}
+.bp-ico{font-size:30px;line-height:1.15}
+.bp-name{font-size:11.5px;font-weight:800;color:var(--ink2);max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-qty{position:absolute;right:6px;bottom:5px;font-size:11px;font-weight:900;
+  color:var(--orange-d);background:#fff3e0;border-radius:999px;padding:1px 6px}
+.bp-tabs{display:flex;gap:6px;justify-content:center;margin-top:16px}
+.bp-tab{min-width:44px;min-height:38px;padding:6px 16px;border-radius:999px;
+  background:rgba(255,255,255,.55);border:1.5px solid var(--line);
+  font-weight:900;font-size:13.5px;color:var(--ink2);
+  transition:background .13s,color .13s,transform .12s}
+.bp-tab:hover{background:#fdf0da}
+.bp-tab:active{transform:scale(.94)}
+.bp-tab.sel{background:#ffe3ba;border-color:var(--orange);color:var(--orange-d)}
+@media (max-width:820px){
+  .bp-grid{gap:8px}.bp-ico{font-size:24px}.bp-slot{border-radius:14px}
+}
 </style>
 </head>
 <body>
@@ -1056,13 +1132,10 @@ html.hall-boot #entryOverlay{display:none!important}
       <div class="scene-top">
         <span class="chip"><span class="dot conn-dot"></span>大廳客廳 · <span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
         <div class="toolbox">
-          <button class="toolbtn on" id="chatToggle" aria-label="收合或展開聊天面板" aria-expanded="true"><i data-lucide="messages-square"></i><span class="tl">聊天</span><span class="badge"></span></button>
-          <button class="toolbtn" id="zoomOut" aria-label="縮小場景"><i data-lucide="minus"></i></button>
-          <button class="toolbtn" id="zoomPct" aria-label="重設縮放">100%</button>
-          <button class="toolbtn" id="zoomIn" aria-label="放大場景"><i data-lucide="plus"></i></button>
           <button class="toolbtn" id="miniBtn" aria-label="縮小視窗"><i data-lucide="minimize-2"></i><span class="tl">縮小</span></button>
           <button class="toolbtn" id="floatBtn" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
+          <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
           <nav id="cornerTools" aria-label="音效與離開">
             <button class="cbtn on" id="soundBtn" title="音效開關" aria-label="音效開關"><i data-lucide="volume-2"></i><span class="tl">音效</span></button>
             <button class="cbtn" id="bossBtn" title="老闆鍵（Excel 偽裝）" aria-label="老闆鍵"><i data-lucide="table-2"></i><span class="tl">老闆鍵</span></button>
@@ -1073,6 +1146,10 @@ html.hall-boot #entryOverlay{display:none!important}
       </div>
       <div id="connToast" role="status" aria-live="polite"></div>
       <div id="joystick" aria-label="觸控搖桿"></div>
+      <div id="zoomStack" aria-label="場景縮放">
+        <button class="toolbtn" id="zoomIn" aria-label="放大場景" title="放大（雙擊場景重設 100%）"><i data-lucide="plus"></i></button>
+        <button class="toolbtn" id="zoomOut" aria-label="縮小場景" title="縮小（雙擊場景重設 100%）"><i data-lucide="minus"></i></button>
+      </div>
     </section>
 
     <aside id="chat" aria-label="聊天面板">
@@ -1095,6 +1172,10 @@ html.hall-boot #entryOverlay{display:none!important}
       </div>
       <div id="msgs" aria-live="polite"></div>
     </aside>
+
+    <!-- Floating reopen pill: hidden while the chat panel is open;
+         appears where the panel was once it is collapsed. -->
+    <button id="chatToggle" aria-label="重新開啟聊天室" title="重新開啟聊天室" aria-expanded="true"><i data-lucide="messages-square"></i><span>聊天</span><span class="badge"></span></button>
 
     <!-- Long floating composer, centred at the bottom of the screen and
          outside the chat panel, so it stays usable when the panel is
@@ -1303,6 +1384,24 @@ html.hall-boot #entryOverlay{display:none!important}
   </div>
 </div>
 
+<!-- backpack: 金幣餘額 + 物品格（每頁 10 格、共 3 頁） -->
+<div class="overlay" id="backpackOverlay" role="dialog" aria-modal="true" aria-label="背包">
+  <div class="card bp-card">
+    <div class="modal-head"><h2><i data-lucide="backpack"></i>背包</h2>
+      <button class="xbtn" data-close="backpackOverlay" aria-label="關閉"><i data-lucide="x"></i></button></div>
+    <div class="bp-coins">
+      <span class="coin-pill"><span class="coin-ico" aria-hidden="true">🪙</span>金幣 <span id="coinBalance">0</span></span>
+      <span class="bp-used" id="backpackUsed">已用 0 / 30 格</span>
+    </div>
+    <div class="bp-grid" id="backpackGrid" aria-label="物品格"></div>
+    <div class="bp-tabs" id="backpackTabs" role="tablist" aria-label="背包頁籤">
+      <button type="button" class="bp-tab sel" data-page="0" role="tab" aria-selected="true">1</button>
+      <button type="button" class="bp-tab" data-page="1" role="tab" aria-selected="false">2</button>
+      <button type="button" class="bp-tab" data-page="2" role="tab" aria-selected="false">3</button>
+    </div>
+  </div>
+</div>
+
 <div class="pop" id="personPop" role="dialog" aria-label="人物選單">
   <h3 id="personName">人物</h3>
   <button class="pbtn" data-pact="follow" id="followBtn"><i data-lucide="footprints"></i><span id="followLabel">跟隨</span></button>
@@ -1474,7 +1573,7 @@ function updateSavedSession(session){
 }
 function updateSavedProfile(){
   const cur=readCurrentSavedLogin(); if(!cur) return;
-  cur.nickname=me.name; cur.avatar=myLook; cur.status=myStatus;
+  cur.nickname=me.name; cur.avatar=avatarPayload(); cur.status=myStatus;
   writeSavedLogin(cur,cur.store);
 }
 async function getSbClient(){
@@ -1618,31 +1717,28 @@ const ACCESSORIES=["無配件","圓框眼鏡","蝴蝶結","星星髮夾","耳機
 const STATUS_DEFS={
   online:{label:"上線中",color:"#43b581",icon:"circle-dot",emoji:"🟢"},
   welcome:{label:"閒出屁來",color:"#e2607a",icon:null,emoji:"🍵"},
-  away:{label:"暫離",color:"#9aa3a8",icon:"clock",emoji:"🕐"},
-  meeting:{label:"會議",color:"#8a7fd6",icon:"users",emoji:"🎧"},
-  working:{label:"工作中",color:"#ef8f3c",icon:"briefcase",emoji:"💼"},
-  dnd:{label:"勿擾",color:"#d64541",icon:"bell-off",emoji:"🔕"},
+  away:{label:"暫離",color:"#9aa3a8",icon:null,emoji:"💤"},
+  meeting:{label:"會議",color:"#8a7fd6",icon:null,emoji:"🎧"},
+  working:{label:"工作中",color:"#ef8f3c",icon:null,emoji:"💼"},
+  dnd:{label:"勿擾",color:"#d64541",icon:null,emoji:"🔕"},
 };
 const STATUS_TXT={}; for(const k in STATUS_DEFS) STATUS_TXT[k]=STATUS_DEFS[k].label;
 /* older saved values map onto the new six */
 const STATUS_ALIAS={chat:"welcome",busy:"working"};
 const normStatus=v=>STATUS_DEFS[v]?v:(STATUS_ALIAS[v]||"online");
-/* Status glyph for button / menu: the original coloured dot stays
-   (上線中 keeps its green circle), except 勿擾 which drops the plain
-   red circle for a red bell-off icon, and 閒出屁來 which shows
-   its 🍵 emoji instead of a line icon. The same 🍵 is used in
-   the online list, the character badge, the speech bubble and
-   the status-change notice (all read STATUS_DEFS.welcome.emoji). */
+/* Status glyph for button / menu: 上線中 keeps its original green
+   circle; every other status follows 閒出屁來 🍵 — a coloured dot
+   plus the full-colour emoji (🎧💼💤🔕), no line icons. The same
+   emoji is used in the online list, the character badge, the
+   speech bubble and the status-change notice (all read
+   STATUS_DEFS[key].emoji). */
 function statusIconHTML(key){
   const s=STATUS_DEFS[key];
-  if(key==="dnd") return '<span class="sico" style="color:'+s.color+'">'
-    +'<i data-lucide="bell-off"></i></span>';
-  if(key==="welcome") return '<span class="sdot" style="background:'
-    +s.color+'"></span><span class="sico emoji-ico" aria-hidden="true">'
-    +s.emoji+'</span>';
-  return '<span class="sdot" style="background:'+s.color+'"></span>'
-    +'<span class="sico" style="color:'+s.color+'">'
+  if(key==="online") return '<span class="sdot" style="background:'
+    +s.color+'"></span><span class="sico" style="color:'+s.color+'">'
     +'<i data-lucide="'+s.icon+'"></i></span>';
+  return '<span class="sdot" style="background:'+s.color+'"></span>'
+    +'<span class="sico emoji-ico" aria-hidden="true">'+s.emoji+'</span>';
 }
 const NPC_DEFS=[
  {id:"npc1",name:"小葵",status:"welcome", pos:[-2.85,0.55], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",outfit:"#e2607a",acc:2}},
@@ -1657,6 +1753,11 @@ const DEFAULT_LOOK={hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",outfit:"#ef8f3c",a
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
 let myStatus = "online";
+/* 背包：金幣 + 物品 [{id,name,icon,qty}]，每頁 10 格、共 3 頁；
+   存會員資料同步（見 avatarPayload），換裝置登入還在 */
+let myCoins=0;
+let myItems=[];
+const BACKPACK_PAGES=3, BACKPACK_PER_PAGE=10;
 let entered=false;
 /* 重新整理直達大廳：有存下的登入狀態時，先用快照把大廳
    畫出來（provisionalHall），通行證在背景驗證，成功才
@@ -3481,8 +3582,6 @@ function computeView(){
   pan.x=cp.x; pan.y=cp.y;
   ox=viewBase.ox+pan.x;
   oy=viewBase.oy+pan.y;
-  const zp=computeView._zp||(computeView._zp=$("#zoomPct")), label=Math.round(zoom*100)+"%";
-  if(zp.textContent!==label) zp.textContent=label;
 }
 /* Clamp a pan offset so the room can never be dragged fully off screen. */
 function clampPanValues(px,py,extra){
@@ -3611,10 +3710,9 @@ function refreshLabels(){
       +(c.isMe?"（我）":"")+"，狀態："+d.label);
     if(c._labelStatus!==key){
       c._labelStatus=key;
-      /* 閒出屁來徽章是 🍵，其他狀態是線條圖示 */
-      c.statusIcoEl.innerHTML=key==="welcome"
-        ?'<span class="emoji-ico" aria-hidden="true">'+d.emoji+'</span>'
-        :'<i data-lucide="'+d.icon+'"></i>';
+      /* 徽章一律完整彩色 emoji（🍵🎧💼💤🔕），不用線條圖示 */
+      c.statusIcoEl.innerHTML=
+        '<span class="emoji-ico" aria-hidden="true">'+d.emoji+'</span>';
       iconChanged=true;
     }
   });
@@ -5092,7 +5190,6 @@ sceneEl.addEventListener("wheel",e=>{
 },{passive:false});
 $("#zoomIn").onclick=()=>{setZoomAt(zoom*1.18,viewBase.cx,viewBase.cy);SFX.pop();};
 $("#zoomOut").onclick=()=>{setZoomAt(zoom/1.18,viewBase.cx,viewBase.cy);SFX.pop();};
-$("#zoomPct").onclick=()=>{resetView();SFX.pop();};
 
 /* ================= keyboard =================
    Held keys are tracked as state and consumed every animation frame in
@@ -5237,12 +5334,12 @@ function addMsg(from,name,text,sys,extra){
 function renderOnline(){
   $("#online").innerHTML=chars.map(c=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
-    /* 勿擾 = red bell-off; 上線中 keeps the green circle (circle-dot);
-       閒出屁來 = 🍵 */
-    const glyph=key==="welcome"
-      ?'<span class="sico emoji-ico" aria-hidden="true">'+s.emoji+'</span>'
-      :'<span class="sico" style="color:'+s.color+'">'
-        +'<i data-lucide="'+s.icon+'"></i></span>';
+    /* 上線中 keeps the green circle (circle-dot);
+       其他狀態一律完整彩色 emoji（🍵🎧💼💤🔕） */
+    const glyph=key==="online"
+      ?'<span class="sico" style="color:'+s.color+'">'
+        +'<i data-lucide="'+s.icon+'"></i></span>'
+      :'<span class="sico emoji-ico" aria-hidden="true">'+s.emoji+'</span>';
     return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+'">'+
     '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
     esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
@@ -5867,6 +5964,7 @@ function leaveToEntry(clear){
   myName=""; me.name="我";
   myLook={...DEFAULT_LOOK}; me.look=myLook; rebuildLook(me);
   myStatus="online"; me.status=myStatus; refreshStatusBtn();
+  backpackPage=0; setBackpackData(0,[]); /* 背包不留給下一個人看 */
   renderOnline(); refreshLabels();
   $("#entryOverlay").classList.add("show");
   endHallBoot(); /* 背景驗證期間登出也要露出登入口 */
@@ -5930,6 +6028,80 @@ $("#profCopy").onclick=async ()=>{
   $("#profCopyLabel").textContent=ok?"已複製 ✓":"複製失敗，請手動抄";
   SFX.pop();
 };
+
+/* ---- 背包：金幣 + 物品格（每頁 10 格、共 3 頁）----
+   金幣與物品存在會員資料裡一起同步：後端 members 尚無專用
+   欄位，先放在 avatar jsonb 的 coins / items（與造型同一個
+   物件），沿用 update_my_member 同步、登入時跟著 avatar
+   回來，換裝置登入還在；之後商城上線可再遷移專用欄位。
+   物品結構：{id, name, icon, qty}，一格一筆、最多 30 格。 */
+let backpackPage=0;
+function cleanItems(arr){
+  if(!Array.isArray(arr)) return [];
+  return arr.slice(0,BACKPACK_PAGES*BACKPACK_PER_PAGE)
+    .filter(it=>it&&typeof it==="object"&&(it.id||it.name))
+    .map(it=>({id:String(it.id||"").slice(0,40),
+      name:String(it.name||"物品").slice(0,12),
+      icon:String(it.icon||"🎁").slice(0,4),
+      qty:Math.max(1,Math.min(9999,parseInt(it.qty,10)||1))}));
+}
+function avatarPayload(){
+  return Object.assign({},myLook,{coins:myCoins,items:myItems});
+}
+function setBackpackData(coins,items){
+  myCoins=Math.max(0,Math.min(999999999,parseInt(coins,10)||0));
+  myItems=cleanItems(items);
+  renderBackpack();
+}
+function renderBackpack(){
+  const bal=$("#coinBalance"); if(!bal) return;
+  bal.textContent=myCoins.toLocaleString("zh-TW");
+  const used=$("#backpackUsed");
+  if(used) used.textContent="已用 "+myItems.length+" / "
+    +(BACKPACK_PAGES*BACKPACK_PER_PAGE)+" 格";
+  $$("#backpackTabs .bp-tab").forEach((b,i)=>{
+    const on=i===backpackPage;
+    b.classList.toggle("sel",on);
+    b.setAttribute("aria-selected",on?"true":"false");
+  });
+  const grid=$("#backpackGrid"); if(!grid) return;
+  let html="";
+  for(let i=0;i<BACKPACK_PER_PAGE;i++){
+    const it=myItems[backpackPage*BACKPACK_PER_PAGE+i];
+    html+=it
+      ?'<div class="bp-slot has" title="'+esc(it.name)+'">'
+        +'<span class="bp-ico" aria-hidden="true">'+esc(it.icon)+'</span>'
+        +'<span class="bp-name">'+esc(it.name)+'</span>'
+        +(it.qty>1?'<span class="bp-qty">×'+it.qty+'</span>':"")
+        +'</div>'
+      :'<div class="bp-slot empty" aria-label="空格"></div>';
+  }
+  grid.innerHTML=html;
+}
+/* 之後商城用：加金幣／加物品（同 id 疊加數量），改完自動同步 */
+function addCoins(n){
+  setBackpackData(myCoins+(parseInt(n,10)||0),myItems);
+  syncMemberProfile();
+}
+function addItem(item){
+  const it=cleanItems([item])[0]; if(!it) return false;
+  const same=myItems.find(x=>x.id&&x.id===it.id);
+  if(same) same.qty=Math.min(9999,same.qty+it.qty);
+  else if(myItems.length>=BACKPACK_PAGES*BACKPACK_PER_PAGE) return false;
+  else myItems.push(it);
+  renderBackpack(); syncMemberProfile();
+  return true;
+}
+$("#backpackBtn").onclick=()=>{
+  if(!inHall()) return;
+  renderBackpack();
+  $("#backpackOverlay").classList.add("show"); SFX.pop();
+};
+$$("#backpackTabs .bp-tab").forEach(b=>b.onclick=()=>{
+  backpackPage=parseInt(b.dataset.page,10)||0;
+  renderBackpack(); SFX.pop();
+});
+renderBackpack();
 
 /* ================= excel boss key ================= */
 function buildExcel(){
@@ -6478,7 +6650,7 @@ function syncMemberProfile(){
     if(myIdentity.kind!=="member"||!myIdentity.auth) return;
     try{
       const r=await rpc("update_my_member",{
-        p_nickname:me.name,p_avatar:myLook,p_status:myStatus},true);
+        p_nickname:me.name,p_avatar:avatarPayload(),p_status:myStatus},true);
       if(r&&r.ok) syncWarned=false;
       else throw new Error((r&&r.error)||"sync failed");
     }catch(e){
@@ -6502,6 +6674,10 @@ function applyMemberProfile(data){
   }
   myStatus=normStatus(data.status||"online"); me.status=myStatus;
   refreshStatusBtn();
+  /* 背包金幣／物品跟著會員資料回來（avatar.coins / avatar.items） */
+  const av=data.avatar||{};
+  setBackpackData(data.coins!=null?data.coins:av.coins,
+    data.items!=null?data.items:av.items);
 }
 /* ---- 入口畫面狀態 ---- */
 let regAvailable=[], regLetter=null, pendingIdentity=null;
@@ -6651,7 +6827,7 @@ $("#loginPanel").addEventListener("submit",async e=>{
     /* 存登入狀態：勾記住我存 localStorage（下次開啟自動
        登入），沒勾存 sessionStorage（同分頁重新整理直接回
        大廳，關閉分頁／瀏覽器就清除） */
-    saveSavedLogin({letter:m[1],nickname:nick,avatar:myLook,
+    saveSavedLogin({letter:m[1],nickname:nick,avatar:avatarPayload(),
       status:myStatus,loginAt},$("#rememberMe").checked);
     enterLobby(nick,{identity:{
       kind:"member",letter:m[1],pin:m[2],auth:true,loginAt}});
@@ -6781,7 +6957,7 @@ $("#idCardOk").onclick=()=>{
      關閉分頁／瀏覽器後下次開啟要重新登入 */
   if(p.auth)
     saveSavedLogin({letter:p.letter,nickname:p.nickname,
-      avatar:myLook,status:myStatus,loginAt:p.loginAt},
+      avatar:avatarPayload(),status:myStatus,loginAt:p.loginAt},
       $("#rememberReg").checked);
   else clearSavedLogin();
   enterLobby(p.nickname,{identity:p});
@@ -6846,6 +7022,7 @@ function returnToEntry(msg){
   myName=""; me.name="我";
   myLook={...DEFAULT_LOOK}; me.look=myLook; rebuildLook(me);
   myStatus="online"; me.status=myStatus; refreshStatusBtn();
+  backpackPage=0; setBackpackData(0,[]);
   renderOnline(); refreshLabels();
   refreshEntry();
   $("#entryOverlay").classList.add("show");
