@@ -367,7 +367,11 @@ Net=(function(){
   /* ---------- connect / disconnect ---------- */
   async function connect(){
     if(!ONLINE) return null;
-    if(channel&&subscribed){ trackPresence(); return client; }
+    if(channel&&subscribed){ trackPresence();
+      /* 已連線又進大廳（重登）：擺放再讀一次，待補存補上 */
+      if(typeof loadCloudPlacements==="function")
+        loadCloudPlacements(client);
+      return client; }
     if(channel) return client; /* 連線進行中 */
     /* 只走私有頻道：沒有通行證就不加入任何頻道 */
     if(!myIdentity.auth||!authSession){

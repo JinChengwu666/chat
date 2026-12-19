@@ -25,7 +25,11 @@
    輸入列（未讀／系統通知照常，未讀數掛在「返回大廳」上），
    造型／背包／個人資料／通知鈴鐺／Esc 偽裝在房內照常可用。
    浮動 PiP 在個人房顯示個人房內容（無大廳聊天），回原頁
-   路徑不變。 */
+   路徑不變。
+   所在房間存同分頁 sessionStorage（綁身分證 letter/uid）：
+   重新整理與自動更新重載都留在原房間（自己房／參觀房，
+   含站的位置），不跳回大廳；登出／被踢清除，換一張
+   身分證登入不還原別人的場景。 */
 "use strict";
 
 /* ================= 房間狀態（owner 單位、可序列化） ================= */
@@ -127,6 +131,44 @@ let roomMode="hall"; /* "hall" | "room"（自己房）| "visit"（參觀別人�
 let hallSaved=null;  /* 進房前的大廳位置／視角／聊天開合 */
 let roomSaved=null;  /* 自己房內位置／視角（同一次登入內記住） */
 let visitRoomState=null, visitScene=null, visitOwnerName="";
+/* ---------- 所在房間保留（重新整理／自動更新重載） ----------
+   同分頁 sessionStorage：刷新與自動更新 location.replace
+   都在同一分頁，紀錄還在；關分頁就清。綁 letter/uid，
+   背景驗證期間先用 letter 對上就還原畫面（不閃大廳），
+   登入完成再核 uid；對不上就清除、不還原別人的場景。 */
+const ROOM_SCENE_KEY="lobby_room_scene_v1";
+function readRoomScene(){
+  try{
+    const v=JSON.parse(sessionStorage.getItem(ROOM_SCENE_KEY)
+      ||"null");
+    if(!v||["hall","room","visit"].indexOf(v.mode)<0) return null;
+    if(v.mode==="visit"&&!/^[0-9a-f-]{36}$/i.test(v.ownerUid||""))
+      return null;
+    return v;
+  }catch(e){ return null; }
+}
+function saveRoomScene(){
+  try{
+    const prev=readRoomScene()||{};
+    const v={mode:roomMode,
+      letter:myIdentity.letter||prev.letter||null,
+      uid:myIdentity.uid||prev.uid||null,
+      ownerUid:roomMode==="visit"?currentRoomOwnerUid():null,
+      ownerName:roomMode==="visit"?visitOwnerName:null,
+      pos:inPersonalRoom()
+        ?{x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}:null,
+      at:Date.now()};
+    sessionStorage.setItem(ROOM_SCENE_KEY,JSON.stringify(v));
+  }catch(e){}
+}
+function clearRoomScene(){
+  try{ sessionStorage.removeItem(ROOM_SCENE_KEY); }catch(e){}
+}
+/* 刷新／重載前把站的位置也記下（進出房間時另有保存） */
+window.addEventListener("pagehide",saveRoomScene);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden) saveRoomScene();
+});
 /* inPersonalRoom＝不在大廳（自己房或參觀中）：隱藏聊天、
    擋大廳攻擊／抓人等既有判斷都照這個語意走；
    要分辨自己房／參觀用 inOwnRoom／isVisitingRoom。 */
@@ -767,19 +809,33 @@ function finishSceneSwitch(view){
   SFX.pop();
   try{ sceneEl.focus({preventScroll:true}); }catch(e){}
 }
-function spawnInRoom(state){
+function spawnInRoom(state,pos){
   const sp=state.spawn;
-  restoreMe({pos:{x:sp.x,y:0,z:sp.z},
+  const ok=pos&&isFinite(pos.x)&&isFinite(pos.z)
+    &&Math.abs(pos.x)<PERSONAL_ROOM.x
+    &&Math.abs(pos.z)<PERSONAL_ROOM.z;
+  restoreMe({pos:{x:ok?pos.x:sp.x,y:0,z:ok?pos.z:sp.z},
     faceX:0,faceY:1,face:1,placedOn:null});
+  /* 站的位置若被家具佔了，挪到旁邊空地板 */
+  if(floorBlockedAt(me.pos.x,me.pos.z)){
+    const p=nearestFloorSpot(me.pos.x,me.pos.z);
+    me.pos.x=p.x; me.pos.z=p.z;
+    me.surface=supportAt(p.x,p.z);
+  }
 }
-function enterPersonalRoom(){
+/* opts.restore：重新整理／自動更新後還原所在房間，
+   不跳泡泡提示；opts.pos 是刷新前站的位置 */
+function enterPersonalRoom(opts){
+  opts=opts||{};
   if(inOwnRoom()||!inHall()) return false;
   leaveSceneSnapshot();
-  /* owner 換了（換身分證登入）就重建自己的房間狀態 */
-  const uid=myIdentity.uid||null;
+  /* owner 換了（換身分證登入）就重建自己的房間狀態；
+     背景驗證中 uid 還沒到時保留既有 owner，不重建 */
+  const uid=myIdentity.uid||myRoomState.ownerUid||null;
   if(myRoomState.ownerUid!==uid){
     myRoomState=createPersonalRoomState(uid);
-    /* 套回自己雲端那份擺放（換裝置／換身分證都正確） */
+    /* 套回自己本機／雲端那份擺放（換裝置／換身分證都正確） */
+    if(typeof placeApplyOwnLocal==="function") placeApplyOwnLocal();
     if(typeof placeApplyOwnCached==="function") placeApplyOwnCached();
     roomScene=buildRoomScene(myRoomState);
     roomSaved=null;
@@ -787,19 +843,22 @@ function enterPersonalRoom(){
   roomMode="room";
   visitRoomState=null; visitScene=null; visitOwnerName="";
   applySceneSet(roomScene);
-  if(roomSaved) restoreMe(roomSaved);
+  if(opts.pos) spawnInRoom(myRoomState,opts.pos);
+  else if(roomSaved) restoreMe(roomSaved);
   else spawnInRoom(myRoomState);
   finishSceneSwitch(roomSaved?roomSaved.view:null);
-  showBubble(me,"回自己的房間休息一下 🛏️",2200);
+  saveRoomScene();
+  if(!opts.restore) showBubble(me,"回自己的房間休息一下 🛏️",2200);
   return true;
 }
 /* 參觀別人的個人房：房間狀態以房主為單位重建，套房主雲端
    擺放（快取先套、再向雲端抓最新一份）；只能走動，
    不能擺放（app-place.js 擋），主人擺放中即時看得到。 */
-function enterVisitRoom(ownerUid,ownerName){
+function enterVisitRoom(ownerUid,ownerName,opts){
+  opts=opts||{};
   if(!inHall()||!ownerUid) return false;
   if(myIdentity.uid&&ownerUid===myIdentity.uid)
-    return enterPersonalRoom();
+    return enterPersonalRoom(opts);
   if(isVisitingRoom()&&currentRoomOwnerUid()===ownerUid)
     return false;
   leaveSceneSnapshot();
@@ -810,14 +869,69 @@ function enterVisitRoom(ownerUid,ownerName){
   visitOwnerName=String(ownerName||"朋友").slice(0,12);
   roomMode="visit";
   applySceneSet(visitScene);
-  spawnInRoom(visitRoomState);
+  spawnInRoom(visitRoomState,opts.pos);
   finishSceneSwitch(null);
-  showBubble(me,"來參觀"+visitOwnerName+"的房間 👋",2400);
-  connToast("參觀中：可以自由走動，不能動主人的家具；"
-    +"主人擺放時你會即時看到");
-  if(typeof placeFetchRoomPlacement==="function")
+  saveRoomScene();
+  if(!opts.restore){
+    showBubble(me,"來參觀"+visitOwnerName+"的房間 👋",2400);
+    connToast("參觀中：可以自由走動，不能動主人的家具；"
+      +"主人擺放時你會即時看到");
+  }
+  if(!opts.deferFetch
+     &&typeof placeFetchRoomPlacement==="function")
     placeFetchRoomPlacement(ownerUid);
   return true;
+}
+/* 重新整理首繪還原：存下的登入 letter 對上就先進原房間
+   畫面（背景驗證還沒完成，不連線、不抓雲端），驗證失敗
+   returnToEntry 會回大廳；成功後 restoreRoomSceneAfterLogin
+   再核 uid 並補抓擺放。 */
+function restoreRoomSceneEarly(saved){
+  const v=readRoomScene();
+  if(!v||v.mode==="hall"||!saved||v.letter!==saved.letter)
+    return false;
+  if(v.mode==="room"){
+    if(v.uid) myRoomState.ownerUid=v.uid;
+    return enterPersonalRoom({restore:true,pos:v.pos});
+  }
+  return enterVisitRoom(v.ownerUid,v.ownerName,
+    {restore:true,pos:v.pos,deferFetch:true});
+}
+/* 登入完成（enterLobby、連線前）核對並完成還原：身分
+   對不上就清除紀錄回大廳；已在原房間就補 owner／抓房主
+   擺放；手動登入（沒走首繪還原）就在這裡進原房間。
+   連線在這之後建立，presence 一開始就報正確的房間。 */
+function restoreRoomSceneAfterLogin(){
+  const v=readRoomScene();
+  if(!v||v.mode==="hall") return;
+  if((v.letter&&v.letter!==myIdentity.letter)
+     ||(v.uid&&myIdentity.uid&&v.uid!==myIdentity.uid)){
+    clearRoomScene();
+    if(inPersonalRoom()) resetPersonalRoom();
+    return;
+  }
+  if(v.mode==="room"){
+    if(inOwnRoom()){
+      if(myIdentity.uid
+         &&myRoomState.ownerUid!==myIdentity.uid){
+        myRoomState.ownerUid=myIdentity.uid;
+      }
+      saveRoomScene();
+    }else enterPersonalRoom({restore:true,pos:v.pos});
+  }else if(v.mode==="visit"){
+    if(myIdentity.uid&&v.ownerUid===myIdentity.uid){
+      enterPersonalRoom({restore:true,pos:v.pos});
+    }else if(isVisitingRoom()
+             &&currentRoomOwnerUid()===v.ownerUid){
+      saveRoomScene();
+      if(typeof placeFetchRoomPlacement==="function")
+        placeFetchRoomPlacement(v.ownerUid);
+    }else{
+      if(inPersonalRoom()) resetPersonalRoom();
+      enterVisitRoom(v.ownerUid,v.ownerName,
+        {restore:true,pos:v.pos});
+    }
+  }
 }
 function exitPersonalRoom(){
   if(!inPersonalRoom()) return false;
@@ -838,6 +952,7 @@ function exitPersonalRoom(){
   if(!$("#app").classList.contains("chat-collapsed")
      &&typeof clearUnread==="function") clearUnread();
   hallSaved=null;
+  saveRoomScene(); /* 已回大廳：刷新就留在大廳 */
   renderOnline(); refreshLabels(); updateLabels();
   if(ONLINE&&Net&&entered){
     Net.trackPresence();
@@ -847,8 +962,10 @@ function exitPersonalRoom(){
   try{ sceneEl.focus({preventScroll:true}); }catch(e){}
   return true;
 }
-/* 登出／被踢／通行證失效／背景驗證失敗：房間狀態一律
-   回到大廳，下一個登入的人從大廳開始，不留在別人的房。 */
+/* 登出／被踢／通行證失效／背景驗證失敗：畫面房間狀態
+   一律回到大廳。所在房間紀錄由呼叫端決定：登出／被踢
+   清除（leaveToEntry），背景驗證失敗保留給同身分手動
+   登入還原，換身分登入時核對不上自動清除。 */
 function resetPersonalRoom(){
   visitRoomState=null; visitScene=null; visitOwnerName="";
   if(!inPersonalRoom()){

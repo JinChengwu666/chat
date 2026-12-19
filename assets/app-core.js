@@ -55,7 +55,8 @@ const MODULES={ three:"packaged (flat scene uses Canvas 2D)", gsap:"bundled", lu
    記憶體供個人資料卡整組顯示，不進 presence/broadcast/
    聊天訊息。登入狀態（通行證
    access/refresh token＋暱稱／造型／狀態快照）依「記住我」
-   存兩個地方之一，重新整理／強制更新都直接回大廳、
+   存兩個地方之一，重新整理／強制更新都直接回
+   原所在房間（大廳／個人房／參觀房）、
    背景驗證通行證，不出現跳轉頁面：
    勾記住我 → localStorage，關閉瀏覽器後下次開啟還在；
    沒勾 → sessionStorage，只限同一個分頁，關閉分頁／

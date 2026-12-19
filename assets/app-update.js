@@ -39,7 +39,8 @@
    計時器醒來都會順手補做過期的檢查，隱藏中確認安全
    就直接刷、不等提示延遲。
    登入狀態本來就存在 localStorage／sessionStorage，
-   刷完直接回大廳不用重登；造型等資料即時存雲端，
+   刷完直接回原所在房間（大廳／個人房／參觀房）
+   不用重登；造型等資料即時存雲端，
    不會丟。同一版本刷過一次就先停：指紋＋時間＋次數
    記在 sessionStorage 與網址 ?_upd= 參數（見 <head>），
    就算 CDN 還沒同步、刷完仍是舊版，也不會迴圈重刷；
@@ -143,6 +144,9 @@
        回來還能接著擺；退出擺放後才等安全時機更新。 */
     if(typeof placeMode!=="undefined"&&placeMode) return true;
     if(typeof placeDrag!=="undefined"&&placeDrag) return true;
+    /* 剛按「確定」、雲端保存還在飛：等它寫完驗證再刷
+       （就算被刷掉也有本機待補存會自動補，但能等就等） */
+    if(typeof placeSaving!=="undefined"&&placeSaving>0) return true;
     /* 以下移動類狀態只在畫面可見時擋：分頁隱藏時遊戲
        迴圈凍結，這些狀態永遠不會自己清掉（走路走到
        一半切分頁、跟隨中、被甩中…），若照擋，背景
@@ -281,6 +285,10 @@
   }
   function doReload(){
     reloading=true;
+    /* 記下所在房間（個人房／參觀房含位置）：重載後還原，
+       不跳回大廳；pagehide 也會再記一次當備援 */
+    try{ if(typeof saveRoomScene==="function") saveRoomScene(); }
+    catch(e){}
     const count=(attempted.sig===pendingSig?attempted.count:0)+1;
     try{ sessionStorage.setItem("lobby_autoupd_done",
       JSON.stringify({sig:pendingSig,at:Date.now(),count})); }

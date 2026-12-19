@@ -3,8 +3,11 @@
    - 大廳：每個人都可以擺，共用同一份擺設；拖曳／轉向過程
      即時廣播給所有人，家具旁顯示「暱稱 正在擺沙發」標示
      （類似抓取對方，大家都知道誰正在擺哪件），按「確定」
-     存雲端（需貼 assets/placement-hall.sql 開放大廳寫入；
-     還沒貼時按確定會還原並明講，不假裝存好）。
+     存雲端（需貼 assets/placement-hall.sql 開放大廳寫入）。
+     按確定先把待保存寫進本機、雲端寫入後再讀回驗證真的
+     存進去才報成功；寫入失敗／按完立刻重新整理中斷寫入
+     都不還原、不丟掉——這台先保留、重新整理後自動重試
+     補存，並明講錯誤碼與「大家還看不到」，不假裝存好。
    - 個人房：只有自己能擺；大家可以參觀（在線名單「參觀」），
      參觀時主人擺放中的拖曳過程也即時看到；訪客不能動家具。
    操作：
@@ -84,7 +87,46 @@ function placeApplyTo(items,saved){
    讀：已核准會員全可讀（大廳共用＋參觀看房主那份）。 */
 let placeCloudReady=false;      /* 資料表可讀＝雲端同步啟用 */
 let placeCloudWarned=false;
+let placeSaving=0;              /* 雲端保存進行中（自動更新不重載） */
+let placeLoadPromise=null;      /* 同時只跑一份雲端讀取 */
 const placeCloudCache={hall:null,rooms:{}}; /* {placement,at} */
+/* 待補存：按「確定」當下先寫本機，雲端讀回驗證成功才清。
+   重新整理／自動更新中斷寫入、或 RLS 還沒開放寫入時，
+   下次載入先套這份（畫面不恢復原狀）再自動重試補存；
+   雲端已有比它更新的一份（別人後來存的）就丟掉待補存，
+   不蓋掉大家共用的新擺放。 */
+const PLACE_PENDING_KEY="place_pending_v1";
+const PLACE_PENDING_MAX_AGE=7*24*3600*1000;
+function placePendingGet(){
+  const p=store.get(PLACE_PENDING_KEY,null);
+  if(!p||(p.scope!=="hall"&&p.scope!=="room")
+     ||!p.placement||!isFinite(p.at)) return null;
+  if(Date.now()-p.at>PLACE_PENDING_MAX_AGE){
+    store.del(PLACE_PENDING_KEY); return null;
+  }
+  const cleaned=placeClean(p.scope,p.placement);
+  return cleaned?{scope:p.scope,placement:cleaned,
+    at:p.at,uid:p.uid||null}:null;
+}
+function placePendingSet(scope,placement,at){
+  store.set(PLACE_PENDING_KEY,{scope,placement,
+    at:at||Date.now(),uid:myIdentity.uid||null});
+}
+function placePendingClear(scope,at){
+  const p=store.get(PLACE_PENDING_KEY,null);
+  if(p&&p.scope===scope&&(!at||p.at===at))
+    store.del(PLACE_PENDING_KEY);
+}
+function placeErrText(e){
+  if(!e) return "未知錯誤";
+  const code=e.code||e.status||"";
+  const msg=String(e.message||e||"").slice(0,90);
+  return (code?code+" ":"")+msg;
+}
+function placeSamePlacement(scope,a,b){
+  const ca=placeClean(scope,a), cb=placeClean(scope,b);
+  return !!ca&&!!cb&&JSON.stringify(ca)===JSON.stringify(cb);
+}
 function placeClean(scope,raw){
   if(!raw||typeof raw!=="object") return null;
   const ids=Object.keys(PLACE_DEFAULTS[scope]||{});
@@ -120,8 +162,12 @@ function placeApplyCloud(scope,ownerUid,raw,at){
   const placement=placeClean(scope,raw);
   if(!placement) return false;
   const prev=placeCacheGet(scope,ownerUid);
-  if(prev&&at&&prev.at&&at<prev.at) return false;
-  const entry={placement,at:at||Date.now()};
+  /* at=0 是「雲端還沒這列、用預設」：已有任何一份（廣播／
+     待補存／雲端列）時不准用預設蓋掉，預設的時間也不能
+     記成現在，否則之後讀到真正的雲端列會被誤判成舊訊息
+     擋下、大廳就永遠停在預設原狀。 */
+  if(prev&&prev.at&&(!at||at<prev.at)) return false;
+  const entry={placement,at:at||0};
   if(scope==="hall") placeCloudCache.hall=entry;
   else placeCloudCache.rooms[ownerUid]=entry;
   const items=placeTargetItems(scope,ownerUid);
@@ -165,37 +211,93 @@ function placeWarnCloudOff(){
   connToast("擺放雲端同步尚未啟用：管理員需在 Supabase 貼 "
     +"placement-hall.sql，目前擺放只存這台裝置","warn",6500);
 }
-/* 登入連上頻道後讀全部擺放（大廳 1 份＋每人個人房各 1 份，
-   最多 27 列小資料）。大廳沒有雲端列＝共用預設，所有人
-   看到同一份；自己個人房沒有雲端列但本機有舊擺放時，
-   第一次自動上傳成雲端那份。 */
-async function loadCloudPlacements(client){
-  if(!client||!authSession) return;
-  try{
-    const {data,error}=await client.from("room_placements")
-      .select("room_key,scope,owner_uid,placement,updated_at");
-    if(error) throw error;
-    placeCloudReady=true;
-    let hallRow=null, ownRow=null;
-    (data||[]).forEach(r=>{
-      const at=r.updated_at?new Date(r.updated_at).getTime():0;
-      if(r.scope==="hall") hallRow=r;
-      else if(r.scope==="room"&&r.owner_uid){
-        if(myIdentity.uid&&r.owner_uid===myIdentity.uid) ownRow=r;
-        placeApplyCloud("room",r.owner_uid,r.placement,at);
+/* 登入後讀全部擺放（大廳 1 份＋每人個人房各 1 份，最多
+   27 列小資料；頻道連上與進大廳各觸發一次，同時只跑一份，
+   重連會再讀）。大廳沒有雲端列＝共用預設；自己個人房
+   沒有雲端列但本機有舊擺放時，第一次自動上傳成雲端那份。
+   本機有待補存（上次按確定沒寫進雲端）時：雲端已有更新
+   的一份就丟掉待補存，否則套用待補存並立刻重試補存，
+   重新整理不會恢復原狀。讀取失敗重試幾次，仍失敗明講
+   錯誤碼（不再安靜吞掉、假裝是預設擺設）。 */
+function loadCloudPlacements(client){
+  if(!client||!authSession) return Promise.resolve(false);
+  if(placeLoadPromise) return placeLoadPromise;
+  placeLoadPromise=(async()=>{
+    let lastErr=null;
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const {data,error}=await client.from("room_placements")
+          .select("room_key,scope,owner_uid,placement,updated_at");
+        if(error) throw error;
+        placeCloudReady=true;
+        let hallRow=null, ownRow=null;
+        (data||[]).forEach(r=>{
+          const at=r.updated_at
+            ?new Date(r.updated_at).getTime():0;
+          if(r.scope==="hall") hallRow=r;
+          else if(r.scope==="room"&&r.owner_uid){
+            if(myIdentity.uid&&r.owner_uid===myIdentity.uid)
+              ownRow=r;
+            placeApplyCloud("room",r.owner_uid,r.placement,at);
+          }
+        });
+        const hallAt=hallRow&&hallRow.updated_at
+          ?new Date(hallRow.updated_at).getTime():0;
+        const ownAt=ownRow&&ownRow.updated_at
+          ?new Date(ownRow.updated_at).getTime():0;
+        const pending=placePendingGet();
+        if(hallRow) placeApplyCloud("hall",null,
+          hallRow.placement,hallAt);
+        else placeApplyCloud("hall",null,PLACE_DEFAULTS.hall,0);
+        if(pending){
+          const cloudRow=pending.scope==="hall"?hallRow:ownRow;
+          const cloudAt=pending.scope==="hall"?hallAt:ownAt;
+          const mine=pending.scope==="hall"
+            ||!pending.uid||pending.uid===myIdentity.uid;
+          if(!mine||(cloudRow&&cloudAt>pending.at+1000
+             &&!placeSamePlacement(pending.scope,
+               cloudRow.placement,pending.placement))){
+            /* 雲端已有別人後來存的更新一份：以雲端為準 */
+            placePendingClear(pending.scope,pending.at);
+          }else if(cloudRow&&placeSamePlacement(pending.scope,
+              cloudRow.placement,pending.placement)){
+            placePendingClear(pending.scope,pending.at);
+          }else{
+            /* 雲端還沒這份：先套待補存，再重試寫入 */
+            placeApplyCloud(pending.scope,
+              pending.scope==="hall"?null:myIdentity.uid,
+              pending.placement,pending.at);
+            saveCloudPlacement(pending.placement,false,
+              pending.scope,{retry:true,pendingAt:pending.at});
+          }
+        }
+        if(!ownRow&&myIdentity.uid
+           &&!(pending&&pending.scope==="room")){
+          const local=(store.get(PLACE_STORE_KEY,{})||{}).room;
+          const cleaned=placeClean("room",local);
+          if(cleaned) saveCloudPlacement(cleaned,true,"room");
+        }
+        return true;
+      }catch(e){
+        lastErr=e;
+        if(placeCloudMissing(e)) break;
+        await new Promise(r=>setTimeout(r,1200*(attempt+1)));
       }
-    });
-    if(hallRow) placeApplyCloud("hall",null,hallRow.placement,
-      hallRow.updated_at?new Date(hallRow.updated_at).getTime():0);
-    else placeApplyCloud("hall",null,PLACE_DEFAULTS.hall,0);
-    if(!ownRow&&myIdentity.uid){
-      const local=(store.get(PLACE_STORE_KEY,{})||{}).room;
-      const cleaned=placeClean("room",local);
-      if(cleaned) saveCloudPlacement(cleaned,true,"room");
     }
-  }catch(e){
-    if(placeCloudMissing(e)){ placeCloudReady=false; placeWarnCloudOff(); }
-  }
+    placeCloudReady=false;
+    if(placeCloudMissing(lastErr)) placeWarnCloudOff();
+    else connToast("擺放雲端讀取失敗（"+placeErrText(lastErr)
+      +"），先顯示這台保留的擺放，稍後自動重試","warn",6500);
+    /* 待補存先套上，讀不到雲端也不恢復原狀 */
+    const pending=placePendingGet();
+    if(pending) placeApplyCloud(pending.scope,
+      pending.scope==="hall"?null:myIdentity.uid,
+      pending.placement,pending.at);
+    setTimeout(()=>{ if(authSession)
+      getSbClient().then(c=>c&&loadCloudPlacements(c)); },15000);
+    return false;
+  })().finally(()=>{ placeLoadPromise=null; });
+  return placeLoadPromise;
 }
 /* 進參觀房時向雲端抓房主最新一份（快取可能還沒收到廣播） */
 async function placeFetchRoomPlacement(ownerUid){
@@ -214,48 +316,78 @@ async function placeFetchRoomPlacement(ownerUid){
     if(placeCloudMissing(e)){ placeCloudReady=false; placeWarnCloudOff(); }
   }
 }
-/* 按確定保存：先寫雲端，成功才廣播給其他人即時更新。
-   大廳寫入需 placement-hall.sql（舊 SQL 只放行自己個人房，
-   大廳會被 RLS 擋下）——失敗回傳 false，呼叫端還原大廳
-   擺放並明講要貼哪份 SQL，不讓大家看到不同的一份。 */
-async function saveCloudPlacement(placement,migrating,scope){
-  scope=scope||"room";
+/* 按確定保存：先寫本機待補存，再寫雲端，寫完讀回同一列
+   核對內容真的存進去才算成功、才廣播給其他人即時更新
+   （upsert 被 RLS 擋下時可能不報錯只回空結果，讀回核對
+   才不會誤報成功）。失敗不還原擺放：待補存留在本機，
+   重新整理先套這份並自動重試；明講錯誤碼，大家還看不到
+   就直說。還沒登入驗證完（uid／通行證未到）也先留待補存，
+   登入後讀雲端時自動補存。 */
+async function saveCloudPlacement(placement,migrating,scope,opts){
+  scope=scope||"room"; opts=opts||{};
+  placement=placeClean(scope,placement)||placement;
+  const pendingAt=opts.pendingAt||Date.now();
+  if(!migrating) placePendingSet(scope,placement,pendingAt);
   const uid=myIdentity.uid;
-  if(!ONLINE||!uid||!authSession) return false;
+  if(!ONLINE) return false;
+  if(!uid||!authSession){
+    if(!migrating) connToast("擺放先保留在這台，登入連上後"
+      +"自動保存到雲端","warn",5200);
+    return false;
+  }
   const client=await getSbClient();
-  if(!client) return false;
+  if(!client){
+    if(!migrating) connToast("擺放先保留在這台，連上後自動"
+      +"保存到雲端","warn",5200);
+    return false;
+  }
   const row=scope==="hall"
     ?{room_key:"hall",scope:"hall",owner_uid:null,
       placement,updated_by:uid}
     :{room_key:"room:"+uid,scope:"room",owner_uid:uid,
       placement,updated_by:uid};
+  placeSaving++;
   try{
-    const {data,error}=await client.from("room_placements")
-      .upsert(row,{onConflict:"room_key"})
-      .select("updated_at").single();
+    const {error}=await client.from("room_placements")
+      .upsert(row,{onConflict:"room_key"});
     if(error) throw error;
+    /* 讀回核對：列存在且內容一致才算真的存進雲端 */
+    const {data:back,error:backErr}=await client
+      .from("room_placements")
+      .select("placement,updated_at")
+      .eq("room_key",row.room_key).maybeSingle();
+    if(backErr) throw backErr;
+    if(!back||!placeSamePlacement(scope,back.placement,placement))
+      throw {code:"VERIFY",
+        message:"雲端讀回的擺放與剛保存的不一致"};
     placeCloudReady=true;
-    const at=data&&data.updated_at
-      ?new Date(data.updated_at).getTime():Date.now();
+    placePendingClear(scope,pendingAt);
+    const at=back.updated_at
+      ?new Date(back.updated_at).getTime():Date.now();
     if(scope==="hall") placeCloudCache.hall={placement,at};
     else placeCloudCache.rooms[uid]={placement,at};
     if(Net&&Net.sendPlacement)
       Net.sendPlacement({scope,
         ownerUid:scope==="hall"?null:uid,placement,at});
     if(!migrating)
-      connToast(scope==="hall"
-        ?"大廳擺放已保存到雲端，大家即時看到同一份"
-        :"擺放已保存到雲端，參觀的人即時看到同一份");
+      connToast(opts.retry
+        ?(scope==="hall"
+          ?"上次的大廳擺放已補存到雲端，大家即時看到同一份"
+          :"上次的擺放已補存到雲端，參觀的人即時看到同一份")
+        :(scope==="hall"
+          ?"大廳擺放已保存到雲端，大家即時看到同一份"
+          :"擺放已保存到雲端，參觀的人即時看到同一份"));
     return true;
   }catch(e){
-    if(placeCloudMissing(e)){ placeCloudReady=false; placeWarnCloudOff(); }
-    else if(!migrating) connToast(scope==="hall"
-      ?"大廳雲端保存失敗：管理員需在 Supabase 貼 "
-        +"placement-hall.sql 開放大廳擺放，這次調整已還原"
-      :"雲端保存失敗，擺放只存在這台裝置，別人還看不到",
-      "warn",6500);
+    if(placeCloudMissing(e)){ placeCloudReady=false;
+      placeWarnCloudOff(); }
+    else if(!migrating) connToast(
+      (scope==="hall"?"大廳":"個人房")+"雲端保存失敗（"
+      +placeErrText(e)+"）：這台先保留、重新整理會自動重試，"
+      +"大家還看不到這份；一直失敗請管理員確認 "
+      +"placement-hall.sql 已在 Supabase 跑完","warn",8000);
     return false;
-  }
+  }finally{ placeSaving--; }
 }
 /* 收到別人按確定後的廣播：大廳任何已核准會員送的都算
    （共用擺設、大家都能擺）；個人房只認房主本人送的。
@@ -445,29 +577,18 @@ function exitPlaceMode(save){
   if(save){
     const placement=placeSnapshotOf(items);
     placeBroadcastCurrent("end");
-    /* 本機只留自己個人房一份（離線退路／開機預覽）；
-       大廳是共用那份，不存本機免得跟大家看到的不同 */
+    /* 本機留自己個人房一份（離線退路／開機預覽）；大廳
+       共用那份不存成常駐本機擺放，只存待補存（雲端驗證
+       成功就清），免得跟大家看到的不同又蓋不掉。 */
     const all=store.get(PLACE_STORE_KEY,{})||{};
     if(scene==="room") all.room=placement;
     else delete all.hall;
     store.set(PLACE_STORE_KEY,all);
-    if(ONLINE&&myIdentity.uid){
+    if(ONLINE){
+      /* 先寫待補存再送雲端（saveCloudPlacement 內）：按完
+         立刻重新整理也不丟，失敗保留擺放自動重試，不還原 */
       connToast("擺放保存中…");
-      saveCloudPlacement(placement,false,scope).then(ok=>{
-        if(ok||scope!=="hall") return;
-        /* 大廳雲端沒存成（多半還沒貼 placement-hall.sql）：
-           還原自己動過的家具並廣播，讓大家回到同一份 */
-        const revert={};
-        touched.forEach(id=>{ if(snapshot[id])
-          revert[id]=snapshot[id]; });
-        placeApplyTo(HALL_ITEMS,revert);
-        placeRebuild();
-        touched.forEach(id=>{
-          const it=HALL_ITEMS.find(x=>x.id===id);
-          if(it&&snapshot[id]) sendPlaceLive("revert",it,
-            snapshot[id].x,snapshot[id].z,snapshot[id].rot);
-        });
-      });
+      saveCloudPlacement(placement,false,scope);
     }else{
       connToast("擺放已保存（只存在這台裝置）");
     }
@@ -828,6 +949,15 @@ function drawPlacementPreview(){
   }
   syncPlaceTools();
 }
+/* 換身分證重建自己房間後，套回本機那份（雲端讀到後
+   再以雲端為準覆蓋） */
+function placeApplyOwnLocal(){
+  const saved=store.get(PLACE_STORE_KEY,{})||{};
+  placeApplyTo(myRoomState.items,saved.room);
+  const pending=placePendingGet();
+  if(pending&&pending.scope==="room")
+    placeApplyTo(myRoomState.items,pending.placement);
+}
 /* ---------- 開機套用保存的擺放 ---------- */
 (function placeInit(){
   const saved=store.get(PLACE_STORE_KEY,null);
@@ -836,6 +966,16 @@ function drawPlacementPreview(){
        離線 demo 才用本機。自己個人房先套本機預覽。 */
     if(!ONLINE) placeApplyTo(HALL_ITEMS,saved.hall);
     placeApplyTo(myRoomState.items,saved.room);
-    placeRebuild();
   }
+  /* 待補存（上次按確定沒寫進雲端）：首繪就套上，重新
+     整理不閃回原狀；雲端讀到更新的一份時會再覆蓋 */
+  const pending=placePendingGet();
+  if(pending){
+    if(pending.scope==="hall"){
+      placeApplyTo(HALL_ITEMS,pending.placement);
+      placeCloudCache.hall={placement:pending.placement,
+        at:pending.at};
+    }else placeApplyTo(myRoomState.items,pending.placement);
+  }
+  if(saved||pending) placeRebuild();
 })();

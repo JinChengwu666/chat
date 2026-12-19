@@ -136,6 +136,12 @@ create trigger room_placements_touch
 
 -- ============================================================
 -- 跑完後自我檢查（可選，在 SQL Editor 跑）：
+--   select policyname, cmd from pg_policies
+--     where tablename = 'room_placements';
+--   （應看到 read 1 條＋hall insert/update＋own room
+--     insert/update 共 5 條；少了 hall 那兩條代表這份
+--     沒跑完，大廳按確定會被擋、前端提示 42501，
+--     把這整份再 Run 一次即可，不會刪既有擺放。）
 --   select room_key, scope, updated_at
 --     from public.room_placements;
 -- 一開始是空的也正常：大廳用預設擺設，有人在大廳或

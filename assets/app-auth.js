@@ -253,12 +253,20 @@ function enterLobby(name,opts){
   me.uid=myIdentity.uid;
   me.name=name; myName=name;
   entered=true;
-  provisionalHall=false; /* 背景驗證完成，大廳本來就在畫面上 */
+  provisionalHall=false; /* 背景驗證完成，場景本來就在畫面上 */
   $("#entryOverlay").classList.remove("show");
+  /* 重新整理／自動更新前所在房間：連線前先還原完成，
+     presence 一開始就報正確房間，不先在大廳出現再消失 */
+  if(typeof restoreRoomSceneAfterLogin==="function")
+    restoreRoomSceneAfterLogin();
   renderOnline(); refreshLabels();
   if(!quiet) ac();
   setTimeout(()=>{ initTone(); initJoystick(); },2800);
   BackendAdapter.connect();
+  /* 雲端擺放不等頻道訂閱成功才讀（訂閱慢／失敗時大廳
+     也要套共用擺放與待補存）；與訂閱後那次同時只跑一份 */
+  if(ONLINE&&typeof loadCloudPlacements==="function")
+    getSbClient().then(c=>{ if(c) loadCloudPlacements(c); });
   wave(me);
   if(!quiet){ confettiBurst(55); SFX.wave(); toneChime(); }
   showBubble(me,"我來啦 👋",2600);
@@ -558,6 +566,10 @@ function showProvisionalHall(saved){
   const nick=String(saved.nickname||"大廳成員").slice(0,12)||"大廳成員";
   me.name=nick; myName=nick;
   $("#entryOverlay").classList.remove("show");
+  /* 重新整理前在個人房／參觀房：首繪就留在原房間，
+     不先閃大廳再跳回去（背景驗證失敗會回登入口） */
+  if(typeof restoreRoomSceneEarly==="function")
+    restoreRoomSceneEarly(saved);
   renderOnline(); refreshLabels();
 }
 /* 背景驗證失敗／逾時：這時才回登入口並提示 */
