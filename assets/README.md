@@ -20,6 +20,7 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `assets/messages-cleanup.sql` | 聊天訊息自動清理（保留 30 天、上限 5000 則、每日排程，貼到 SQL Editor） |
 | `assets/pin-cloud.sql` | 4 個數字加密存雲端的加欄位 SQL（貼到 Supabase SQL Editor） |
 | `assets/login-lock.sql` | 登入鎖定升級（當日鎖 3 次改管理員鎖定＋解鎖函數，貼到 SQL Editor） |
+| `assets/placement-cloud.sql` | 家具擺放雲端保存＋即時同步（room_placements 表，貼到 SQL Editor） |
 | `README.md` | 本說明 |
 
 ## 第一步：申請 Supabase（免費）
@@ -490,3 +491,20 @@ depth（預設 x+z）、四方向旋轉 rot（0–3，每次 90°，佔地
 米色底），不要手繪感、紙紋、素描線；家具 SVG 素材與人物
 都用此畫風，材質細節以乾淨向量方式表現。商城等使用者
 看過這版覺得可以後才做。
+
+
+## 家具擺放雲端同步（placement-cloud.sql）
+
+個人房家具擺放綁身分證存雲端，按「確定」後即時廣播，
+參觀的人與換裝置登入都看到同一份；大廳是共用擺設，
+所有人讀同一份、個人不能改（避免互相覆蓋）。
+只存座標小資料，不占容量、不帶身分證英文。
+
+啟用步驟（只需一次，免費）：
+
+1. Supabase 後台左側 **SQL Editor** → **New query**。
+2. 把 `assets/placement-cloud.sql` 整份貼上 → 按 **Run**。
+   可重複執行，不會刪掉既有擺放。
+3. 回網站重新整理、用身分證登入，進個人房右鍵選「擺放」，
+   拖好按「確定」；看到「擺放已保存到雲端」就啟用成功。
+   還沒貼 SQL 之前網站照常運作，擺放只存這台裝置並會提示。

@@ -28,6 +28,7 @@
        app-room.js    個人房（房間狀態／場景／進出／presence room 值）
        app-chat.js    聊天／通知／貼圖／在線狀態
        app-ui.js      UI 動作／連線燈／聊天面板開合
+       app-place.js   家具擺放（個人房雲端保存＋廣播同步，大廳共用唯讀）
        app-float.js   浮動子母畫面
        app-panels.js  造型／離開／個人資料／兌換序號／背包／Excel 偽裝
        app-net.js     Supabase 即時連線
@@ -36,14 +37,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261219s13"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261219s13">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261219s13">
-<link rel="stylesheet" href="assets/app-style.css?v=20261219s13">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261219s13">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261219s13">
-<link rel="stylesheet" href="assets/app-float.css?v=20261219s13">
-<link rel="stylesheet" href="assets/app-room.css?v=20261219s13">
+<script src="assets/app-boot.js?v=20261219s16"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261219s16">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261219s16">
+<link rel="stylesheet" href="assets/app-style.css?v=20261219s16">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261219s16">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261219s16">
+<link rel="stylesheet" href="assets/app-float.css?v=20261219s16">
+<link rel="stylesheet" href="assets/app-room.css?v=20261219s16">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -102,10 +103,16 @@
         <button class="toolbtn" id="zoomOut" aria-label="縮小場景" title="縮小（雙擊場景回到預設大小）"><i data-lucide="minus"></i></button>
       </div>
       <div id="placeBar" role="toolbar" aria-label="擺放模式" hidden>
-        <span id="placeHint">擺放模式：左鍵拖曳家具移動，右鍵點家具轉方向</span>
+        <span id="placeHint">擺放模式：左鍵拖曳家具，家具旁按鈕左右轉向，好了按「確定」</span>
         <button type="button" id="placeReset">還原預設</button>
         <button type="button" id="placeCancel">取消</button>
         <button type="button" id="placeConfirm">確定</button>
+      </div>
+      <!-- 擺放浮動按鈕：跟隨選中家具（app-place.js 每幀定位） -->
+      <div id="placeTools" role="toolbar" aria-label="選中家具操作" hidden>
+        <button type="button" id="placeRotL" title="向左轉" aria-label="向左轉"><i data-lucide="rotate-ccw"></i>左轉</button>
+        <button type="button" id="placeRotR" title="向右轉" aria-label="向右轉"><i data-lucide="rotate-cw"></i>右轉</button>
+        <button type="button" id="placeToolsConfirm" title="確定保存" aria-label="確定保存"><i data-lucide="check"></i>確定</button>
       </div>
     </section>
 
@@ -443,19 +450,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261219s13"></script>
-<script src="assets/app-furniture-img.js?v=20261219s13"></script>
-<script src="assets/app-scene.js?v=20261219s13"></script>
-<script src="assets/app-actions.js?v=20261219s13"></script>
-<script src="assets/app-room.js?v=20261219s13"></script>
-<script src="assets/app-chat.js?v=20261219s13"></script>
-<script src="assets/app-ui.js?v=20261219s13"></script>
-<script src="assets/app-place.js?v=20261219s13"></script>
-<script src="assets/app-float.js?v=20261219s13"></script>
-<script src="assets/app-panels.js?v=20261219s13"></script>
-<script src="assets/app-net.js?v=20261219s13"></script>
-<script src="assets/app-auth.js?v=20261219s13"></script>
-<script src="assets/app-init.js?v=20261219s13"></script>
-<script src="assets/app-update.js?v=20261219s13"></script>
+<script src="assets/app-core.js?v=20261219s16"></script>
+<script src="assets/app-furniture-img.js?v=20261219s16"></script>
+<script src="assets/app-scene.js?v=20261219s16"></script>
+<script src="assets/app-actions.js?v=20261219s16"></script>
+<script src="assets/app-room.js?v=20261219s16"></script>
+<script src="assets/app-chat.js?v=20261219s16"></script>
+<script src="assets/app-ui.js?v=20261219s16"></script>
+<script src="assets/app-place.js?v=20261219s16"></script>
+<script src="assets/app-float.js?v=20261219s16"></script>
+<script src="assets/app-panels.js?v=20261219s16"></script>
+<script src="assets/app-net.js?v=20261219s16"></script>
+<script src="assets/app-auth.js?v=20261219s16"></script>
+<script src="assets/app-init.js?v=20261219s16"></script>
+<script src="assets/app-update.js?v=20261219s16"></script>
 </body>
 </html>

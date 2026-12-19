@@ -722,6 +722,8 @@ function enterPersonalRoom(){
   const uid=myIdentity.uid||null;
   if(myRoomState.ownerUid!==uid){
     myRoomState=createPersonalRoomState(uid);
+    /* 套回自己雲端那份擺放（換裝置／換身分證都正確） */
+    if(typeof placeApplyOwnCached==="function") placeApplyOwnCached();
     roomScene=buildRoomScene(myRoomState);
     roomSaved=null;
   }

@@ -13,6 +13,10 @@
      the result to everyone else.
    - Postgres `messages` table: chat log + status notices, latest
      100 rows loaded on entry, new rows pushed via Realtime.
+   - 家具擺放：連上後讀 room_placements（大廳共用一份＋每人
+     個人房一份），個人房按確定寫入雲端後 broadcast
+     "placement" 即時更新其他人快取（見 app-place.js）；
+     廣播只帶 owner uid 與座標，不帶身分證英文。
    Connection lamp: yellow connecting, green connected, yellow
    reconnecting/interrupted, red failed — driven by channel status. */
 Net=(function(){
@@ -208,6 +212,13 @@ Net=(function(){
       &&(p.loginAt==null||p.loginAt>(myIdentity.loginAt||0)))
       kickedOut();
   }
+  /* 家具擺放更新：送出者 uid 由 presence 核對（不信 payload
+     自稱），app-place 只接受房主本人送的自己個人房。 */
+  function onPlacement(p){
+    const c=senderOf(p);
+    if(c&&typeof placeOnBroadcast==="function")
+      placeOnBroadcast(p,c.uid||null);
+  }
   function onJump(p){
     const c=senderVisible(p); if(!c) return;
     setExpression(c,"happy",900); burstFx(c,"takeoff");
@@ -356,6 +367,7 @@ Net=(function(){
       .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
       .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
       .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
+      .on("broadcast",{event:"placement"},({payload})=>onPlacement(payload))
       .on("postgres_changes",
         {event:"INSERT",schema:"public",table:"messages"},
         ({new:row})=>renderRow(row,true))
@@ -369,6 +381,9 @@ Net=(function(){
             send("kick",{uid:myIdentity.uid,session:SESSION_ID,
               loginAt:myIdentity.loginAt||0});
           loadHistory();
+          /* 讀雲端擺放：大廳共用一份＋各人個人房（參觀快取） */
+          if(typeof loadCloudPlacements==="function")
+            loadCloudPlacements(client);
           sendPos(true);
           if(entered&&!greeted&&!inPersonalRoom()){ greeted=true;
             wave(me); showBubble(me,"我來啦 👋",2600); }
@@ -417,7 +432,9 @@ Net=(function(){
     sendAttack:(kind,target)=>{ if(!inPersonalRoom())
       send("attack",{kind,targetId:target.id}); },
     sendGrab:(c,phase)=>{ if(!inPersonalRoom())
-      send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z}); }};
+      send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z}); },
+    /* 擺放保存後廣播（在個人房也要送，參觀者即時看到） */
+    sendPlacement:payload=>send("placement",payload)};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
    背景期間 presence sync 本來就照常更新數字，這裡只是
