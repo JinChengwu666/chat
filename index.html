@@ -1354,6 +1354,28 @@ body.float-mode .bubble{max-width:150px}
   body.float-mode .composer{width:min(620px,calc(100% - 98px));
     transform:translateX(calc(-50% - 33px))}
 }
+
+/* ---------- 貼圖按鈕收進輸入橢圓內右端 ----------
+   輸入框右側預留按鈕寬度，文字不與按鈕重疊；貼圖面板
+   仍掛在輸入列上、開啟位置不變。浮動（子母畫面）維持
+   原精簡規則隱藏貼圖按鈕，輸入框右側空間一併收回。 */
+.chat-input-wrap{position:relative;flex:1;min-width:0;display:flex}
+.composer #chatInput{flex:1;width:100%;padding-right:52px}
+#stickerWrap{position:absolute;right:4px;top:50%;
+  transform:translateY(-50%);z-index:2}
+#stickerBtn{width:40px;height:40px;box-shadow:none}
+body.float-mode .composer #chatInput{padding-right:13px}
+@media (max-width:820px){
+  .composer #chatInput{padding-right:48px}
+  #stickerBtn{width:38px;height:38px}
+  body.float-mode .composer #chatInput{padding-right:13px}
+}
+
+/* 貼圖面板每格不留粉紅／彩色色塊底：透明乾淨底，
+   只留表情本身，hover／按下才淡淡提示 */
+.sticker-opt{background:transparent}
+.sticker-opt:hover{background:#fdf0da;filter:none}
+.sticker-opt:active{background:#ffe9c9}
 </style>
 </head>
 <body>
@@ -1451,9 +1473,11 @@ body.float-mode .bubble{max-width:150px}
       <div id="helpWrap">
         <button type="button" id="helpBtn" aria-haspopup="true" aria-expanded="false" title="按鍵" aria-label="按鍵"><i data-lucide="keyboard"></i><span class="help-label">按鍵</span></button>
       </div>
-      <input id="chatInput" maxlength="120" placeholder="說點什麼吧…" autocomplete="off" aria-label="聊天訊息">
-      <div id="stickerWrap">
-        <button type="button" id="stickerBtn" aria-haspopup="true" aria-expanded="false" title="貼圖" aria-label="貼圖"><i data-lucide="sticker"></i></button>
+      <div class="chat-input-wrap">
+        <input id="chatInput" maxlength="120" placeholder="說點什麼吧…" autocomplete="off" aria-label="聊天訊息">
+        <div id="stickerWrap">
+          <button type="button" id="stickerBtn" aria-haspopup="true" aria-expanded="false" title="貼圖" aria-label="貼圖"><i data-lucide="sticker"></i></button>
+        </div>
       </div>
       <button type="submit" id="sendBtn"><i data-lucide="send-horizontal"></i>送出</button>
       <button type="button" id="bossBtn" title="偽裝（Esc 往返）" aria-label="偽裝">
