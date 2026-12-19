@@ -1635,7 +1635,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
         aria-label="拖曳調整聊天室高度" title="拖曳調整聊天室高度" tabindex="0"></div>
       <div class="chat-head">
         <div class="row">
-          <h2><i data-lucide="messages-square"></i><span id="chatTitle">聊天室(1)</span></h2>
+          <h2><i data-lucide="messages-square"></i><span id="chatTitle">大廳聊天室(1)</span></h2>
           <div class="head-actions">
           <button id="chatCollapse" aria-label="收合聊天面板"><i data-lucide="panel-right-close"></i></button>
           </div>
@@ -6718,9 +6718,9 @@ function addMsg(from,name,text,sys,extra){
 function renderOnline(){
   /* 人數先更新、再畫名單：presence sync 是事件驅動（不靠計時器、
      不看 document.hidden），切到背景分頁或閒置時有人進出，
-     左上角與「聊天室(N)」標題立刻跟著變，不等畫面其他部分。 */
+     左上角與「大廳聊天室(N)」標題立刻跟著變，不等畫面其他部分。 */
   $("#onlineCount").textContent=chars.length;
-  $("#chatTitle").textContent="聊天室("+chars.length+")";
+  $("#chatTitle").textContent="大廳聊天室("+chars.length+")";
   $("#online").innerHTML=chars.map(c=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
     /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
