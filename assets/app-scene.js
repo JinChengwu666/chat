@@ -173,13 +173,13 @@ const HALL_ITEMS=[
   {id:"record-cabinet",kind:"recordCabinet",svg:"record-cabinet",x:-4.6,z:-8.13,w:1.9,d:.75,h:.82,rot:0,
    material:"wood",color:"#d29a58",
    surfaces:[{name:"唱片櫃",h:.82}]},
-  {id:"sofa-main",kind:"sofa",svg:"sofa-blue",x:2.8,z:-7.68,w:3.95,d:1.3,h:1.42,rot:2,
+  {id:"sofa-main",kind:"sofa",svg:"img-sofa",x:2.8,z:-7.68,w:3.95,d:1.3,h:1.42,rot:2,
    material:"fabric",colors:{body:"#71b886",cushion:"#a2d8ae"},
    pillows:["#fff3d6","#f79c42"],withBook:true,surfaces:sofaSpecs(3.95)},
   {id:"armchair-reading",kind:"armchair",svg:"armchair-lavender",x:-6.65,z:-0.2,w:1.17,d:1.44,h:1.3,rot:0,
    material:"fabric",colors:{body:"#8fbf97",cushion:"#b7dcbc",back:"#cde9d0"},
    feet:"wood",surfaces:armchairSpecs()},
-  {id:"coffee-main",kind:"coffeeTable",svg:"coffee-wood",x:2.8,z:-5.95,w:2.35,d:1.1,h:.64,rot:0,
+  {id:"coffee-main",kind:"coffeeTable",svg:"img-table",x:2.8,z:-5.95,w:2.35,d:1.1,h:.64,rot:0,
    variant:"wood",phase:.71,surfaces:[{name:"茶几",h:.64}]},
   {id:"tv-console",kind:"tvConsole",svg:"tv-console",x:-8.13,z:4.7,w:.7,d:2.9,h:.6,rot:0,
    material:"wood",color:"#c98a4b",
@@ -201,10 +201,10 @@ const HALL_ITEMS=[
   {id:"low-shelf",kind:"lowShelf",svg:"low-shelf",x:6.55,z:-8.13,w:2.2,d:.75,h:1.18,rot:0,
    material:"wood",color:"#d29a58",
    surfaces:[{name:"矮書架",h:1.18}]},
-  {id:"armchair-pair-a",kind:"armchair",svg:"armchair-pink",x:3.45,z:2.35,w:1.17,d:1.44,h:1.3,rot:0,
+  {id:"armchair-pair-a",kind:"armchair",svg:"img-chair",x:3.45,z:2.35,w:1.17,d:1.44,h:1.3,rot:0,
    material:"fabric",colors:{body:"#f49a4e",cushion:"#ffb37a",back:"#ffc493"},
    surfaces:armchairSpecs()},
-  {id:"armchair-pair-b",kind:"armchair",svg:"armchair-mustard",x:6.65,z:2.35,w:1.17,d:1.44,h:1.3,rot:2,
+  {id:"armchair-pair-b",kind:"armchair",svg:"img-chair",x:6.65,z:2.35,w:1.17,d:1.44,h:1.3,rot:2,
    material:"fabric",colors:{body:"#f29a3e",cushion:"#ffb35c",back:"#ffc987"},
    feet:"wood",armTop:"#c99a63",surfaces:armchairSpecs()},
   {id:"round-table",kind:"roundTable",svg:"round-table-glass",x:5.05,z:2.35,w:1.16,d:1.16,h:.62,rot:0,
@@ -750,6 +750,21 @@ function drawWalls(){
   seg(...P(-X,H,Z),...P(-X,H,-Z),Math.max(1.4,S*.035),"rgba(82,52,30,.5)");
   seg(...P(-X,H,-Z),...P(X,H,-Z),Math.max(1.4,S*.035),"rgba(82,52,30,.5)");
   seg(...P(-X,H,-Z),...P(-X,0,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.35)");
+  /* 牆面線板框（暖米牆細節層次）＋踢腳板高光 */
+  const panel=(wall,z0,x0,w)=>{
+    wall(z0,x0,.52,()=>{
+      ctx.strokeStyle="rgba(175,130,80,.32)";
+      ctx.lineWidth=Math.max(1,S*.024);
+      ctx.beginPath(); ctx.roundRect(0,0,w,3.05,.06); ctx.stroke();
+      ctx.strokeStyle="rgba(255,250,238,.5)";
+      ctx.beginPath(); ctx.roundRect(.07,.07,w-.14,2.91,.05); ctx.stroke();
+    });
+  };
+  panel(wallL,-X+.04,-7.9,3.1); panel(wallL,-X+.04,-4.4,3.1);
+  panel(wallL,-X+.04,-.9,3.1);  panel(wallL,-X+.04,2.6,3.4);
+  panel(wallR,-Z+.04,-7.9,3.4); panel(wallR,-Z+.04,5.3,2.7);
+  seg(...P(-X,.26,Z),...P(-X,.26,-Z),Math.max(1,S*.02),"rgba(255,240,210,.65)");
+  seg(...P(-X,.26,-Z),...P(X,.26,-Z),Math.max(1,S*.02),"rgba(255,240,210,.55)");
   drawWallDecor();
   drawCeilingDecor();
 }
@@ -808,12 +823,39 @@ function drawArchedWindow(W,H,seed,curtainCol){
       for(let wx=x+.05;wx<x+w-.06;wx+=.11)
         if(srand()<.55) ctx.fillRect(wx,wy,.045,.07);
   });
+  /* 前景樓群（深一階、屋頂水塔與亮窗） */
+  _seed=seed*100+53;
+  let fx=-.15;
+  while(fx<W){ const fw=.4+srand()*.4, fh=H*(.16+srand()*.16);
+    ctx.fillStyle=srand()<.5?"#6d93b5":"#7fa5c2";
+    ctx.fillRect(fx,0,fw,fh);
+    ctx.fillStyle="rgba(90,120,150,.9)"; ctx.fillRect(fx-.02,fh,fw+.04,.045);
+    if(srand()<.5){ ctx.fillStyle="#8a6a4a";
+      ctx.fillRect(fx+fw*.35,fh+.04,fw*.3,.14);
+      ctx.beginPath(); ctx.moveTo(fx+fw*.3,fh+.18);
+      ctx.lineTo(fx+fw*.5,fh+.3); ctx.lineTo(fx+fw*.7,fh+.18);
+      ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle="rgba(255,246,200,.9)";
+    for(let wy=.1;wy<fh-.08;wy+=.15)
+      for(let wx=fx+.06;wx<fx+fw-.07;wx+=.13)
+        if(srand()<.5) ctx.fillRect(wx,wy,.055,.08);
+    fx+=fw+.06+srand()*.1; }
+  /* 飛鳥 */
+  ctx.strokeStyle="rgba(70,95,120,.75)"; ctx.lineWidth=.028; ctx.lineCap="round";
+  for(let i=0;i<3;i++){
+    const bx=W*(.24+i*.17)+Math.sin(ambientT*.5+i)*.05, by=H*(.74-i*.05);
+    const flap=Math.sin(ambientT*4+i*2)*.025;
+    ctx.beginPath(); ctx.arc(bx-.07,by+flap,.07,Math.PI*1.15,Math.PI*1.85); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx+.07,by+flap,.07,Math.PI*1.15,Math.PI*1.85); ctx.stroke();
+  }
   /* 近景綠樹冠（底部一排圓潤樹叢） */
   _seed=seed*100+31;
   for(let x=-.15;x<W+.2;x+=.3){
     const r=.2+srand()*.14, y=.1+srand()*.14;
-    wcirc(x,y,r,srand()<.5?"#5da868":"#6fb87e");
-    wcirc(x-r*.35,y+r*.4,r*.45,"rgba(255,255,255,.18)");
+    wcirc(x,y,r,srand()<.5?"#4c9259":"#5da868");
+    wcirc(x-r*.4,y+r*.45,r*.55,"#6fb87e");
+    wcirc(x+r*.35,y+r*.55,r*.42,"#7cc78d");
+    wcirc(x-r*.3,y+r*.75,r*.3,"rgba(255,255,220,.35)");
   }
   ctx.fillStyle="#4c9259"; ctx.fillRect(0,0,W,.1);
   /* 玻璃反光斜帶 */
@@ -857,6 +899,13 @@ function drawArchedWindow(W,H,seed,curtainCol){
     ctx.quadraticCurveTo(u+.25+sway,H*.45,u+.24+sway*1.6,0); ctx.stroke();
     wrect(u+.02,H*.34,.32,.07,"#c98a4b",.03);   /* 綁帶 */
   });
+  /* 窗框木紋＋內側高光 bevel */
+  ctx.strokeStyle="rgba(122,79,36,.45)"; ctx.lineWidth=.025;
+  [.12,W-.12].forEach(u=>{
+    ctx.beginPath(); ctx.moveTo(u,.1);
+    ctx.quadraticCurveTo(u+.03,H*.5,u,springY); ctx.stroke(); });
+  archPath(.11); ctx.strokeStyle="rgba(255,240,210,.7)";
+  ctx.lineWidth=.035; ctx.stroke();
   /* 窗台＋小盆栽 */
   wrect(-.16,-.1,W+.32,.1,"#c98a4b",.03);
   ctx.strokeStyle="rgba(82,52,30,.45)"; ctx.lineWidth=.03;
@@ -1147,6 +1196,102 @@ function drawCeilingDecor(){
   /* Two pendants over the communal long table. */
   pendant(-1.7,-2.6,1.18,2.2,.85);
   pendant(0.1,-2.6,1.18,4.6,.85);
+  /* 吊掛盆栽（拱窗兩側，參考圖招牌綠植） */
+  const planter=(x,z,drop,ph)=>{
+    const [ax,ay]=P(x,4.55,z);
+    ctx.save(); ctx.translate(ax,ay); ctx.rotate(sway(ph,.03));
+    const u=S, top=drop*u;
+    seg(0,0,-.3*u,top,Math.max(1.1,S*.022),"rgba(150,115,75,.85)");
+    seg(0,0,.3*u,top,Math.max(1.1,S*.022),"rgba(150,115,75,.85)");
+    seg(0,0,0,top,Math.max(1.1,S*.022),"rgba(150,115,75,.7)");
+    circ(0,0,Math.max(2,S*.045),"#9e6b34");
+    const pg=ctx.createLinearGradient(-.34*u,top,.34*u,top+.4*u);
+    pg.addColorStop(0,"#e89a6a"); pg.addColorStop(1,"#c96f3f");
+    poly([[-.34*u,top],[.34*u,top],[.25*u,top+.38*u],[-.25*u,top+.38*u]],pg);
+    rrect(-.37*u,top-.07*u,.74*u,.11*u,.04*u,"#d97f4a");
+    ell(0,top-.02*u,.3*u,.07*u,0,"#7a5a3c");
+    for(let i=0;i<9;i++){
+      const a=(i/8-.5)*2.2, lx=Math.sin(a)*.34*u,
+            ly=top-.1*u-Math.cos(a)*.16*u;
+      ell(lx,ly,.09*u,.15*u,a*.7,i%3?"#4d9a63":"#6cb87a");
+    }
+    [[-.3,1.15],[0,1.35],[.3,1.05]].forEach(([dx,len],i)=>{
+      const bend=Math.sin(ambientT*.9+ph+i*2)*.05*u;
+      ctx.beginPath(); ctx.moveTo(dx*u,top+.05*u);
+      ctx.quadraticCurveTo(dx*u+bend,top+len*.6*u,dx*u+bend*1.6,top+len*u);
+      ctx.strokeStyle="rgba(62,120,76,.85)";
+      ctx.lineWidth=Math.max(1.1,S*.026); ctx.lineCap="round"; ctx.stroke();
+      for(let j=1;j<=5;j++){
+        const t=j/5;
+        ell(dx*u+bend*1.6*t*t+(j%2?1:-1)*.09*u,top+(.1+len*t)*u,
+            .06*u,.1*u,(j%2?1:-1)*.7,j%2?"#4d9a63":"#6cb87a");
+      }
+    });
+    ctx.restore();
+  };
+  planter(0.35,-8.05,.95,1.1);
+  planter(5.15,-8.05,1.2,3.4);
+  planter(-8.05,-4.6,1.05,5.0);
+}
+/* 編織圖案地毯：奶油底＋雙邊框＋菱格紋章＋小花點＋短邊流蘇，
+   照參考圖的地毯語言；大廳與個人房共用。 */
+function drawWovenRug(x0,x1,z0,z1,seed){
+  const pts=[P(x0,0,z0),P(x1,0,z0),P(x1,0,z1),P(x0,0,z1)];
+  poly(pts,"#f7ecd4");
+  ctx.save(); ctx.beginPath();
+  pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.closePath(); ctx.clip();
+  const band=(inset,col,wd)=>{
+    ctx.beginPath();
+    [P(x0+inset,0,z0+inset),P(x1-inset,0,z0+inset),
+     P(x1-inset,0,z1-inset),P(x0+inset,0,z1-inset)]
+      .forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+    ctx.closePath(); ctx.strokeStyle=col;
+    ctx.lineWidth=Math.max(1.2,S*wd); ctx.stroke();
+  };
+  band(.14,"rgba(201,138,75,.75)",.045);
+  band(.3,"rgba(143,199,154,.8)",.035);
+  band(.42,"rgba(226,150,90,.55)",.025);
+  const cols=["rgba(226,150,90,.85)","rgba(111,168,188,.85)",
+              "rgba(143,199,154,.9)","rgba(240,184,78,.85)"];
+  const nx=Math.max(2,Math.round((x1-x0)/1.15)),
+        nz=Math.max(2,Math.round((z1-z0)/1.15));
+  for(let i=0;i<nx;i++) for(let j=0;j<nz;j++){
+    const cx=x0+(i+.5)*(x1-x0)/nx, cz=z0+(j+.5)*(z1-z0)/nz;
+    const r=Math.min((x1-x0)/nx,(z1-z0)/nz)*.3;
+    const dia=(rr,col)=>poly([P(cx-rr,0,cz),P(cx,0,cz-rr),
+                              P(cx+rr,0,cz),P(cx,0,cz+rr)],col);
+    dia(r,cols[(i+j)%4]); dia(r*.62,"#f7ecd4"); dia(r*.34,cols[(i+j+2)%4]);
+    const [px,py]=P(cx,0,cz);
+    circ(px,py,Math.max(1.4,S*.035),"rgba(90,56,38,.65)");
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>{
+      const [qx,qy]=P(cx+a*r*1.25,0,cz+b*r*1.25);
+      circ(qx,qy,Math.max(1,S*.026),cols[(i+j+1)%4]);
+    });
+  }
+  ctx.strokeStyle="rgba(180,140,90,.16)";
+  ctx.lineWidth=Math.max(.7,S*.012);
+  for(let x=x0+.2;x<x1;x+=.22){
+    const a=P(x,0,z0),b=P(x,0,z1);
+    ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.beginPath();
+  pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.closePath(); ctx.strokeStyle="rgba(82,52,30,.45)";
+  ctx.lineWidth=Math.max(1.2,S*.03); ctx.stroke();
+  ctx.strokeStyle="rgba(243,226,194,.95)"; ctx.lineCap="round";
+  ctx.lineWidth=Math.max(1.2,S*.028);
+  const fringe=(xa,za,xb,zb,dx,dz)=>{
+    const n=Math.max(6,Math.round(Math.hypot(xb-xa,zb-za)/.16));
+    for(let i=0;i<=n;i++){
+      const t=i/n, x=xa+(xb-xa)*t, z=za+(zb-za)*t;
+      const a=P(x,0,z), b=P(x+dx,0,z+dz);
+      ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+    }
+  };
+  if(x1-x0>=z1-z0){ fringe(x0,z0,x0,z1,-.17,0); fringe(x1,z0,x1,z1,.17,0); }
+  else{ fringe(x0,z0,x1,z0,0,-.17); fringe(x0,z1,x1,z1,0,.17); }
 }
 function drawPlatformAndFloor(){
   const {x:X,z:Z,thick:T}=ROOM;
@@ -1167,6 +1312,18 @@ function drawPlatformAndFloor(){
   seg(...P(-X,-T,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
   seg(...P(X,-T,-Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
   seg(...P(X,0,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
+  /* 平台奶油收邊（參考圖底座白邊）＋側面木紋 */
+  poly([P(-X,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X,-.13,Z)],"#f7ecd4");
+  poly([P(X,-.02,-Z),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z)],"#eedcba");
+  _seed=888;
+  for(let i=0;i<14;i++){
+    const x=-X+srand()*2*X, y=-.2-srand()*(T-.28);
+    seg(...P(x,y,Z),...P(x+.7+srand()*.9,y,Z),Math.max(.8,S*.016),
+        "rgba(110,69,37,.35)");
+    const z=-Z+srand()*2*Z;
+    seg(...P(X,y,z),...P(X,y,z+.7+srand()*.9),Math.max(.8,S*.016),
+        "rgba(90,55,28,.38)");
+  }
   // 蜂蜜木地板：暖底＋木板列＋板縫＋木紋
   const corners=[P(-X,0,-Z),P(X,0,-Z),P(X,0,Z),P(-X,0,Z)];
   const fg=ctx.createLinearGradient(P(-X,0,-Z)[0],P(-X,0,-Z)[1],P(X,0,Z)[0],P(X,0,Z)[1]);
@@ -1205,44 +1362,27 @@ function drawPlatformAndFloor(){
   ctx.restore();
   /* 地毯：奶油底＋藍／橘／薄荷抽象色塊（參考圖圖案地毯），
      深棕細邊；各區同語言、色塊位置不同 */
-  const rugPattern=(x0,x1,z0,z1,seed)=>{
-    const pts=[P(x0,0,z0),P(x1,0,z0),P(x1,0,z1),P(x0,0,z1)];
-    poly(pts,"#f7ecd4");
-    ctx.save(); ctx.beginPath();
-    pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
-    ctx.closePath(); ctx.clip();
-    _seed=seed;
-    const cols=["rgba(143,199,221,.75)","rgba(244,154,78,.65)",
-      "rgba(143,199,154,.7)","rgba(240,184,78,.6)","rgba(247,220,190,.9)"];
-    const n=Math.max(5,Math.round((x1-x0)*(z1-z0)*.55));
-    for(let i=0;i<n;i++){
-      const x=x0+srand()*(x1-x0), z=z0+srand()*(z1-z0);
-      const [px,py]=P(x,0,z), r=(.35+srand()*.55)*S;
-      ctx.beginPath();
-      ctx.ellipse(px,py,r*1.225,r*.707,(srand()-.5)*.7,0,Math.PI*2);
-      ctx.fillStyle=cols[i%cols.length]; ctx.fill();
-    }
-    ctx.restore();
-    ctx.beginPath();
-    pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
-    ctx.closePath(); ctx.strokeStyle="rgba(82,52,30,.4)";
-    ctx.lineWidth=Math.max(1.2,S*.03); ctx.stroke();
-  };
+  const rugPattern=drawWovenRug;
   const rugRound=(x,z,r,seed)=>{
     const [px,py]=P(x,0,z);
     ell(px,py,r*1.225*S,r*.707*S,0,"#f7ecd4");
     ctx.save(); ctx.beginPath();
     ctx.ellipse(px,py,r*1.225*S,r*.707*S,0,0,Math.PI*2); ctx.clip();
-    _seed=seed;
-    const cols=["rgba(143,199,221,.75)","rgba(244,154,78,.65)",
-      "rgba(143,199,154,.7)","rgba(240,184,78,.6)"];
-    for(let i=0;i<9;i++){
-      const a=srand()*Math.PI*2, d=srand()*r*.75;
-      const bx=px+Math.cos(a)*d*1.225*S, by=py+Math.sin(a)*d*.707*S;
-      const rr=(.3+srand()*.45)*S;
-      ctx.beginPath(); ctx.ellipse(bx,by,rr*1.225,rr*.707,(srand()-.5)*.7,0,Math.PI*2);
-      ctx.fillStyle=cols[i%4]; ctx.fill();
+    const cols=["rgba(226,150,90,.85)","rgba(111,168,188,.85)",
+      "rgba(143,199,154,.9)","rgba(240,184,78,.85)"];
+    [.78,.6,.42].forEach((t,i)=>{
+      ctx.beginPath();
+      ctx.ellipse(px,py,r*t*1.225*S,r*t*.707*S,0,0,Math.PI*2);
+      ctx.strokeStyle=cols[i%4]; ctx.lineWidth=Math.max(1.4,S*.045); ctx.stroke();
+    });
+    for(let i=0;i<10;i++){
+      const a=i/10*Math.PI*2;
+      circ(px+Math.cos(a)*r*.69*1.225*S,py+Math.sin(a)*r*.69*.707*S,
+           Math.max(1.4,S*.04),cols[i%4]);
     }
+    poly([P(x-r*.3,0,z),P(x,0,z-r*.3),P(x+r*.3,0,z),P(x,0,z+r*.3)],cols[seed%4]);
+    poly([P(x-r*.17,0,z),P(x,0,z-r*.17),P(x+r*.17,0,z),P(x,0,z+r*.17)],"#f7ecd4");
+    circ(px,py,Math.max(1.6,S*.045),"rgba(90,56,38,.65)");
     ctx.restore();
     ctx.beginPath(); ctx.ellipse(px,py,r*1.225*S,r*.707*S,0,0,Math.PI*2);
     ctx.strokeStyle="rgba(82,52,30,.4)"; ctx.lineWidth=Math.max(1.2,S*.03); ctx.stroke();
@@ -1624,17 +1764,25 @@ const HALL_DRAWERS={
     drawSteam(bx+.18*S,by-.88*S,.6,.85);
   },
 };
-/* ---- 家具 SVG 素材 ----
-   每件家具先畫成完整 SVG 素材檔放在 assets/furniture/（文字檔、
-   每件幾 KB），網站載入後以錨點（佔地中心地面點）貼到等角
-   場景，不靠瀏覽器現場拼座標。方向性家具備 rot0／rot2 兩份
-   素材，rot1／rot3 水平翻轉共用（四方向旋轉預留）。素材還沒
-   載入或載入失敗時，退回上面的向量畫法，畫面永遠完整。 */
-const FURN_SVG_META={"armchair-lavender-r0":{"src":"assets/furniture/armchair-lavender-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r0":{"src":"assets/furniture/armchair-pink-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r0":{"src":"assets/furniture/armchair-mustard-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r0":{"src":"assets/furniture/reading-chair-r0.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r0":{"src":"assets/furniture/sofa-blue-r0.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r0":{"src":"assets/furniture/sofa-pink-r0.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r0":{"src":"assets/furniture/coffee-wood-r0.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r0":{"src":"assets/furniture/coffee-glass-r0.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r0":{"src":"assets/furniture/long-table-r0.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r0":{"src":"assets/furniture/bed-r0.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r0":{"src":"assets/furniture/desk-r0.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r0":{"src":"assets/furniture/desk-chair-r0.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"armchair-lavender-r2":{"src":"assets/furniture/armchair-lavender-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r2":{"src":"assets/furniture/armchair-pink-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r2":{"src":"assets/furniture/armchair-mustard-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r2":{"src":"assets/furniture/reading-chair-r2.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r2":{"src":"assets/furniture/sofa-blue-r2.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r2":{"src":"assets/furniture/sofa-pink-r2.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r2":{"src":"assets/furniture/coffee-wood-r2.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r2":{"src":"assets/furniture/coffee-glass-r2.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r2":{"src":"assets/furniture/long-table-r2.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r2":{"src":"assets/furniture/bed-r2.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r2":{"src":"assets/furniture/desk-r2.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r2":{"src":"assets/furniture/desk-chair-r2.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"bookshelf":{"src":"assets/furniture/bookshelf.svg","w":3.817,"h":6.09,"ax":1.909,"ay":4.895},"room-bookshelf":{"src":"assets/furniture/room-bookshelf.svg","w":3.384,"h":5.44,"ax":1.692,"ay":4.37},"record-cabinet":{"src":"assets/furniture/record-cabinet.svg","w":2.735,"h":3.115,"ax":1.367,"ay":2.232},"tv-console":{"src":"assets/furniture/tv-console.svg","w":3.558,"h":3.59,"ax":1.779,"ay":2.47},"side-stool":{"src":"assets/furniture/side-stool.svg","w":2.033,"h":2.66,"ax":1.017,"ay":1.98},"side-table-glass":{"src":"assets/furniture/side-table-glass.svg","w":2.311,"h":2.64,"ax":1.155,"ay":1.88},"round-table-glass":{"src":"assets/furniture/round-table-glass.svg","w":2.796,"h":2.9,"ax":1.398,"ay":2.0},"low-shelf":{"src":"assets/furniture/low-shelf.svg","w":2.995,"h":3.665,"ax":1.497,"ay":2.708},"nightstand":{"src":"assets/furniture/nightstand.svg","w":1.912,"h":2.94,"ax":0.956,"ay":2.295},"dresser":{"src":"assets/furniture/dresser.svg","w":3.558,"h":4.49,"ax":1.779,"ay":3.37},"stool-pink":{"src":"assets/furniture/stool-pink.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-blue":{"src":"assets/furniture/stool-blue.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-mustard":{"src":"assets/furniture/stool-mustard.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-sage":{"src":"assets/furniture/stool-sage.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-lavender":{"src":"assets/furniture/stool-lavender.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"pouf-pink":{"src":"assets/furniture/pouf-pink.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-blue":{"src":"assets/furniture/pouf-blue.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-lavender":{"src":"assets/furniture/pouf-lavender.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-mustard":{"src":"assets/furniture/pouf-mustard.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"plant-pink":{"src":"assets/furniture/plant-pink.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-blue":{"src":"assets/furniture/plant-blue.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-lavender":{"src":"assets/furniture/plant-lavender.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"floor-lamp":{"src":"assets/furniture/floor-lamp.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27},"floor-lamp-pink":{"src":"assets/furniture/floor-lamp-pink.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27}};
+/* ---- 家具素材（SVG＋圖片）----
+   每件家具先畫成完整素材檔放在 assets/furniture/，網站載入後
+   以錨點（佔地中心地面點）貼到等角場景，不靠瀏覽器現場拼
+   座標。方向性 SVG 家具備 rot0／rot2 兩份素材，rot1／rot3
+   水平翻轉共用（四方向旋轉預留）。img-* 是圖片素材方向的
+   驗收四件（沙發／茶几／扶手椅／床）：透明底 WebP、陰影畫進
+   圖裡、每件 80–100KB，單張素材以水平鏡像涵蓋相對方向，
+   隱形立體方塊（佔地／碰撞／支撐）與 SVG 版共用不變。素材
+   還沒載入或載入失敗時，退回上面的向量畫法，畫面永遠完整。 */
+const FURN_SVG_META={"armchair-lavender-r0":{"src":"assets/furniture/armchair-lavender-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r0":{"src":"assets/furniture/armchair-pink-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r0":{"src":"assets/furniture/armchair-mustard-r0.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r0":{"src":"assets/furniture/reading-chair-r0.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r0":{"src":"assets/furniture/sofa-blue-r0.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r0":{"src":"assets/furniture/sofa-pink-r0.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r0":{"src":"assets/furniture/coffee-wood-r0.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r0":{"src":"assets/furniture/coffee-glass-r0.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r0":{"src":"assets/furniture/long-table-r0.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r0":{"src":"assets/furniture/bed-r0.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r0":{"src":"assets/furniture/desk-r0.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r0":{"src":"assets/furniture/desk-chair-r0.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"armchair-lavender-r2":{"src":"assets/furniture/armchair-lavender-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-pink-r2":{"src":"assets/furniture/armchair-pink-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"armchair-mustard-r2":{"src":"assets/furniture/armchair-mustard-r2.svg","w":2.7,"h":3.145,"ax":1.35,"ay":2.272},"reading-chair-r2":{"src":"assets/furniture/reading-chair-r2.svg","w":2.692,"h":3.09,"ax":1.346,"ay":2.22},"sofa-blue-r2":{"src":"assets/furniture/sofa-blue-r2.svg","w":4.987,"h":4.585,"ax":2.493,"ay":3.053},"sofa-pink-r2":{"src":"assets/furniture/sofa-pink-r2.svg","w":4.337,"h":4.21,"ax":2.169,"ay":2.865},"coffee-wood-r2":{"src":"assets/furniture/coffee-wood-r2.svg","w":3.428,"h":3.315,"ax":1.714,"ay":2.232},"coffee-glass-r2":{"src":"assets/furniture/coffee-glass-r2.svg","w":2.995,"h":3.065,"ax":1.497,"ay":2.107},"long-table-r2":{"src":"assets/furniture/long-table-r2.svg","w":4.294,"h":4.215,"ax":2.147,"ay":2.883},"bed-r2":{"src":"assets/furniture/bed-r2.svg","w":5.809,"h":5.29,"ax":2.905,"ay":3.52},"desk-r2":{"src":"assets/furniture/desk-r2.svg","w":4.251,"h":4.59,"ax":2.125,"ay":3.27},"desk-chair-r2":{"src":"assets/furniture/desk-chair-r2.svg","w":2.259,"h":2.74,"ax":1.129,"ay":1.995},"bookshelf":{"src":"assets/furniture/bookshelf.svg","w":3.817,"h":6.09,"ax":1.909,"ay":4.895},"room-bookshelf":{"src":"assets/furniture/room-bookshelf.svg","w":3.384,"h":5.44,"ax":1.692,"ay":4.37},"record-cabinet":{"src":"assets/furniture/record-cabinet.svg","w":2.735,"h":3.115,"ax":1.367,"ay":2.232},"tv-console":{"src":"assets/furniture/tv-console.svg","w":3.558,"h":3.59,"ax":1.779,"ay":2.47},"side-stool":{"src":"assets/furniture/side-stool.svg","w":2.033,"h":2.66,"ax":1.017,"ay":1.98},"side-table-glass":{"src":"assets/furniture/side-table-glass.svg","w":2.311,"h":2.64,"ax":1.155,"ay":1.88},"round-table-glass":{"src":"assets/furniture/round-table-glass.svg","w":2.796,"h":2.9,"ax":1.398,"ay":2.0},"low-shelf":{"src":"assets/furniture/low-shelf.svg","w":2.995,"h":3.665,"ax":1.497,"ay":2.708},"nightstand":{"src":"assets/furniture/nightstand.svg","w":1.912,"h":2.94,"ax":0.956,"ay":2.295},"dresser":{"src":"assets/furniture/dresser.svg","w":3.558,"h":4.49,"ax":1.779,"ay":3.37},"stool-pink":{"src":"assets/furniture/stool-pink.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-blue":{"src":"assets/furniture/stool-blue.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-mustard":{"src":"assets/furniture/stool-mustard.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-sage":{"src":"assets/furniture/stool-sage.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"stool-lavender":{"src":"assets/furniture/stool-lavender.svg","w":1.826,"h":2.09,"ax":0.913,"ay":1.47},"pouf-pink":{"src":"assets/furniture/pouf-pink.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-blue":{"src":"assets/furniture/pouf-blue.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-lavender":{"src":"assets/furniture/pouf-lavender.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"pouf-mustard":{"src":"assets/furniture/pouf-mustard.svg","w":2.103,"h":2.08,"ax":1.051,"ay":1.38},"plant-pink":{"src":"assets/furniture/plant-pink.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-blue":{"src":"assets/furniture/plant-blue.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"plant-lavender":{"src":"assets/furniture/plant-lavender.svg","w":2.345,"h":3.29,"ax":1.173,"ay":2.52},"floor-lamp":{"src":"assets/furniture/floor-lamp.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27},"floor-lamp-pink":{"src":"assets/furniture/floor-lamp-pink.svg","w":2.172,"h":3.99,"ax":1.086,"ay":3.27},"img-sofa":{"src":"assets/furniture/img-sofa.webp","w":4.9,"h":4.255,"ax":2.45,"ay":3.36},"img-table":{"src":"assets/furniture/img-table.webp","w":3.35,"h":2.702,"ax":1.675,"ay":2.11},"img-chair":{"src":"assets/furniture/img-chair.webp","w":2.5,"h":2.622,"ax":1.25,"ay":2.1},"img-bed":{"src":"assets/furniture/img-bed.webp","w":5.6,"h":5.128,"ax":2.8,"ay":4.28}};
+/* img-* 圖片素材：優先用 app-furniture-img.js 內嵌的 data URI */
+if(window.FURN_IMG_DATA) Object.keys(window.FURN_IMG_DATA).forEach(k=>{
+  if(FURN_SVG_META[k]) FURN_SVG_META[k].src=window.FURN_IMG_DATA[k];
+});
 const FURN_SVG_IMGS={};
 Object.keys(FURN_SVG_META).forEach(k=>{
   const img=new Image();
-  img.src=FURN_SVG_META[k].src+"?v=20261219s10";
+  const _src=FURN_SVG_META[k].src;
+  img.src=_src.indexOf("data:")===0?_src:_src+"?v=20261219s12";
   FURN_SVG_IMGS[k]=img;
 });
 function furnitureSvgKey(item){
@@ -1660,7 +1808,7 @@ function drawFurnitureSVG(item){
   ctx.restore();
   /* 貓咪抱枕／藍蓋毯已畫進 SVG 素材本身 */
   /* 素材之上的即時小動畫：熱飲蒸氣／燈光呼吸 */
-  if(item.kind==="coffeeTable"){
+  if(item.kind==="coffeeTable"&&!(item.svg||"").startsWith("img-")){
     const [mx,my]=localPoint(item.x,item.z,item.rot,.5,-.23,.85);
     drawSteam(mx,my,.75,item.phase||0);
   }else if(item.kind==="roundTable"||item.kind==="sideTable"
