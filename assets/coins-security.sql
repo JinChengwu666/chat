@@ -44,6 +44,14 @@ alter table public.members
   add column if not exists items jsonb not null default '[]'::jsonb
     check (jsonb_typeof(items) = 'array');
 
+-- 登入鎖定計數（見 assets/login-lock.sql）：當日鎖定次數／
+-- 計數日期（台北曆日）／管理員鎖定旗標
+alter table public.members
+  add column if not exists daily_lock_count int not null default 0
+    check (daily_lock_count >= 0),
+  add column if not exists daily_lock_date date,
+  add column if not exists admin_locked boolean not null default false;
+
 -- ------------------------------------------------------------
 -- 物品清洗（與前端 cleanItems 同規格）：最多 30 格、
 -- id ≤ 40 字、name ≤ 12 字、icon ≤ 4 字、qty 1..9999。
@@ -204,6 +212,10 @@ grant execute on function public.get_my_member()
 -- ------------------------------------------------------------
 -- 6. login_member / register_member / update_member：
 --    回傳帶 coins/items；update_member 同樣剝除兩鍵。
+--    登入鎖定與 members-setup.sql／login-lock.sql 同一套：
+--    錯 5 次鎖 10 分鐘自動解，同一台北曆日鎖達 3 次改
+--    管理員鎖定（unlock_member 解鎖，定義在 login-lock.sql，
+--    重跑本檔不會拿掉它）。
 --    （邏輯與 members-setup.sql 相同，只加錢包欄位；
 --     執行權限維持資安鎖定狀態：只有 Edge Function 的
 --     service_role 能呼叫，前端不能直接打。）
@@ -255,6 +267,9 @@ as $$
 declare
   r public.members%rowtype;
   v_fails int;
+  v_locks int;
+  -- 「一天」以台北曆日計（Asia/Taipei），不是滾動 24 小時
+  v_today date := (now() at time zone 'Asia/Taipei')::date;
 begin
   if p_letter is null or p_letter !~ '^[A-Z]$'
      or p_pin is null or p_pin !~ '^[0-9]{4}$' then
@@ -264,7 +279,14 @@ begin
   select * into r from public.members
    where letter = p_letter for update;
   if not found then
-    return jsonb_build_object('ok', false, 'error', 'not_found');
+    -- 與數字錯誤同一個回應，不透露這個英文是否存在
+    return jsonb_build_object('ok', false, 'error', 'bad_pin');
+  end if;
+
+  -- 管理員鎖定：不自動解（隔天也不解），只能由管理員
+  -- 執行 unlock_member 解鎖；回應不帶次數／時間等細節
+  if r.admin_locked then
+    return jsonb_build_object('ok', false, 'error', 'admin_locked');
   end if;
 
   if r.locked_until is not null and r.locked_until > now() then
@@ -276,8 +298,14 @@ begin
   end if;
 
   if crypt(p_pin, r.pin_hash) = r.pin_hash then
+    -- 成功只清連續失敗次數；當日鎖定次數保留到隔日，
+    -- 免得「鎖兩次→登入成功→再鎖兩次」永遠碰不到上限
     update public.members
-       set fail_count = 0, locked_until = null
+       set fail_count = 0, locked_until = null,
+           daily_lock_count = case
+             when daily_lock_date = v_today then daily_lock_count
+             else 0 end,
+           daily_lock_date = v_today
      where letter = p_letter;
     return jsonb_build_object(
       'ok', true, 'letter', r.letter, 'nickname', r.nickname,
@@ -288,15 +316,36 @@ begin
 
   v_fails := r.fail_count + 1;
   if v_fails >= 5 then
+    -- 錯 5 次鎖一次；同一台北曆日累計鎖定次數 +1
+    v_locks := (case when r.daily_lock_date = v_today
+                     then r.daily_lock_count else 0 end) + 1;
+    if v_locks >= 3 then
+      -- 當日第 3 次鎖定：改管理員鎖定，不自動解
+      update public.members
+         set fail_count = 0, locked_until = null,
+             daily_lock_count = v_locks,
+             daily_lock_date = v_today,
+             admin_locked = true
+       where letter = p_letter;
+      return jsonb_build_object(
+        'ok', false, 'error', 'admin_locked');
+    end if;
     update public.members
        set fail_count = 0,
-           locked_until = now() + interval '10 minutes'
+           locked_until = now() + interval '10 minutes',
+           daily_lock_count = v_locks,
+           daily_lock_date = v_today
      where letter = p_letter;
     return jsonb_build_object(
       'ok', false, 'error', 'locked', 'retry_minutes', 10);
   end if;
 
-  update public.members set fail_count = v_fails
+  update public.members
+     set fail_count = v_fails,
+         daily_lock_count = case
+           when daily_lock_date = v_today then daily_lock_count
+           else 0 end,
+         daily_lock_date = v_today
    where letter = p_letter;
   return jsonb_build_object(
     'ok', false, 'error', 'bad_pin',
@@ -316,6 +365,8 @@ declare
   r public.members%rowtype;
   v_nick text := btrim(coalesce(p_nickname, ''));
   v_fails int;
+  v_locks int;
+  v_today date := (now() at time zone 'Asia/Taipei')::date;
 begin
   if p_letter is null or p_letter !~ '^[A-Z]$'
      or p_pin is null or p_pin !~ '^[0-9]{4}$'
@@ -331,33 +382,65 @@ begin
   select * into r from public.members
    where letter = p_letter for update;
   if not found then
-    return jsonb_build_object('ok', false, 'error', 'not_found');
+    return jsonb_build_object('ok', false, 'error', 'bad_pin');
+  end if;
+
+  -- 與 login_member 同一套鎖定規則，避免拿這個函數繞過
+  if r.admin_locked then
+    return jsonb_build_object('ok', false, 'error', 'admin_locked');
   end if;
 
   if r.locked_until is not null and r.locked_until > now() then
     return jsonb_build_object(
-      'ok', false, 'error', 'locked');
+      'ok', false, 'error', 'locked',
+      'retry_minutes',
+        greatest(1, ceil(extract(epoch from (r.locked_until - now()))
+                         / 60)::int));
   end if;
 
   if crypt(p_pin, r.pin_hash) <> r.pin_hash then
     v_fails := r.fail_count + 1;
     if v_fails >= 5 then
+      v_locks := (case when r.daily_lock_date = v_today
+                       then r.daily_lock_count else 0 end) + 1;
+      if v_locks >= 3 then
+        update public.members
+           set fail_count = 0, locked_until = null,
+               daily_lock_count = v_locks,
+               daily_lock_date = v_today,
+               admin_locked = true
+         where letter = p_letter;
+        return jsonb_build_object(
+          'ok', false, 'error', 'admin_locked');
+      end if;
       update public.members
          set fail_count = 0,
-             locked_until = now() + interval '10 minutes'
+             locked_until = now() + interval '10 minutes',
+             daily_lock_count = v_locks,
+             daily_lock_date = v_today
        where letter = p_letter;
-    else
-      update public.members set fail_count = v_fails
-       where letter = p_letter;
+      return jsonb_build_object(
+        'ok', false, 'error', 'locked', 'retry_minutes', 10);
     end if;
+    update public.members
+       set fail_count = v_fails,
+           daily_lock_count = case
+             when daily_lock_date = v_today then daily_lock_count
+             else 0 end,
+           daily_lock_date = v_today
+     where letter = p_letter;
     return jsonb_build_object('ok', false, 'error', 'bad_pin');
   end if;
 
   update public.members
      set nickname = v_nick,
-         avatar = p_avatar - 'coins' - 'items',
+         avatar = p_avatar - 'coins' - 'items',  -- 金幣／物品前端不能寫
          status = p_status,
-         fail_count = 0, locked_until = null
+         fail_count = 0, locked_until = null,
+         daily_lock_count = case
+           when daily_lock_date = v_today then daily_lock_count
+           else 0 end,
+         daily_lock_date = v_today
    where letter = p_letter;
   return jsonb_build_object('ok', true);
 end;

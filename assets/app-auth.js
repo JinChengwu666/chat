@@ -11,7 +11,11 @@
    驗證並取得 Auth session，聊天與私有頻道只放行已核准
    會員；函數暫時連不上時提示稍後重試，不退回舊路徑。
    members 未建表（RPC 404）時入口顯示「身分證系統尚未
-   啟用，請聯絡管理員」，不提供其他進入方式。 */
+   啟用，請聯絡管理員」，不提供其他進入方式。
+   登入鎖定（後端計數，見 assets/login-lock.sql）：錯 5 次
+   鎖 10 分鐘自動解；同一台北曆日累計鎖達 3 次改管理員
+   鎖定（error=admin_locked），不自動解，登入頁只提示
+   聯絡管理員解鎖，不顯示次數／時間等細節。 */
 const RANDOM_NAMES=[
   /* 可愛暱稱 */
   "小葵","阿哲","咪咪","小熊","奶茶","布丁","糰子","麻糬","小雨","晴天",
@@ -326,6 +330,8 @@ $("#loginPanel").addEventListener("submit",async e=>{
         "登入通行證建立失敗，請稍後再試；一直失敗請聯絡管理員");
     }
     if(!r||!r.ok){
+      if(r&&r.error==="admin_locked")
+        return entryFail("這張身分證已鎖定，請聯絡管理員解鎖");
       if(r&&r.error==="locked")
         return entryFail("這張身分證暫時鎖定了，請約 "
           +(r.retry_minutes||10)+" 分鐘後再試");

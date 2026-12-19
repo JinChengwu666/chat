@@ -18,6 +18,7 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `assets/redeem-codes.sql` | 兌換序號（一次性序號表＋產生／兌換 RPC，貼到 SQL Editor） |
 | `assets/messages-cleanup.sql` | 聊天訊息自動清理（保留 30 天、上限 5000 則、每日排程，貼到 SQL Editor） |
 | `assets/pin-cloud.sql` | 4 個數字加密存雲端的加欄位 SQL（貼到 Supabase SQL Editor） |
+| `assets/login-lock.sql` | 登入鎖定升級（當日鎖 3 次改管理員鎖定＋解鎖函數，貼到 SQL Editor） |
 | `README.md` | 本說明 |
 
 ## 第一步：申請 Supabase（免費）
@@ -131,7 +132,8 @@ const CONFIG = {
 - 萬一鎖定後進不去：重跑 `supabase-setup.sql` 與
   `members-setup.sql` 可暫時復原舊權限，修好函數後再重跑
   升級兩段 SQL 重新鎖定，並確認 Realtime 公開頻道開關狀態。
-- 4 個數字連續猜錯 5 次鎖 10 分鐘（後端計數）；申請時通關密語
+- 4 個數字連續猜錯 5 次鎖 10 分鐘自動解、同一台北曆日鎖達
+  3 次改管理員鎖定不自動解（後端計數，見「登入鎖定升級」）；申請時通關密語
   連續猜錯 10 次鎖 10 分鐘。Auth 帳號密碼由後端用專案 secret
   衍生，外人無法繞過函數直接登入 Auth 猜數字。
 - 已核准會員之間仍是互相信任的小圈子：政策會核對發話者英文
@@ -179,6 +181,54 @@ const CONFIG = {
   登入顯示舊數字；他用新數字登入後會自動補上新密文。
 - 忘記數字又已登出，還是只能找管理員重設；還登入著的
   人可以在個人資料卡直接看到整組。
+
+## 登入鎖定升級（當日鎖 3 次 → 管理員解鎖）
+
+4 個數字連續錯 5 次鎖 10 分鐘、時間到自動解；同一天
+（Asia/Taipei 台北曆日）累計鎖定達 3 次，改「管理員
+鎖定」，不自動解、隔天也不解，登入頁只顯示「這張
+身分證已鎖定，請聯絡管理員解鎖」（不顯示次數等細節）。
+成功登入只清連續失敗次數，當日鎖定次數保留到隔日
+自動重新計數；計數全在後端，前端改不了。
+
+啟用步驟（順序照這樣，每一步做完網站都還能用；
+任一步先做也不會壞，只是新提示／新規則等補齊才完整）：
+
+1. **先跑 SQL**：Supabase 後台左側 **SQL Editor** →
+   New query → 貼上 `assets/login-lock.sql` 整份 →
+   **Run**。它加當日鎖定計數欄位、換上新版登入函數、
+   建立管理員解鎖函數 `unlock_member`。可重複執行，
+   不刪資料、不清現有鎖定狀態。
+2. **再更新後端函數**：左側 **Edge Functions** →
+   點進 `member-auth` → 全選刪掉，貼上新版
+   `assets/member-auth.ts` 整份 → **Deploy**。
+   確認 **Details / Settings** 的 **Verify JWT**
+   維持關閉。
+3. **最後推送新版前端**（`index.html`＋`assets/app-*`，
+   版本戳已換新）。推送後用自己的身分證登入一次確認
+   正常即可，不用真的錯 15 次測試。
+   （只跑 SQL、還沒更新函數／前端時，管理員鎖定已
+   生效，只是登入頁暫時顯示一般錯誤訊息；先更新
+   函數／前端、SQL 還沒跑時，維持舊規則照常登入，
+   補跑 SQL 後新規則立刻生效。舊版函數在 SQL 未跑前
+   不會壞。）
+
+之後有人被管理員鎖定：同事會來找你，你只要對助理說
+「解鎖 X」（X 是他的身分證英文），助理會給你一行指令；
+你到 Supabase **SQL Editor** 貼上執行即可：
+
+```sql
+select public.unlock_member('X');
+```
+
+把 X 換成對方英文（例如 `select public.unlock_member('K');`）。
+回 `{ok:true, ...}` 就是解好了，請他重新登入；解鎖
+同時清失敗次數與當日鎖定次數，當日重新計數。回
+`not_found` 代表這個英文沒有身分證，確認英文再試。
+查看鎖定狀態（自己看就好，不要貼給同事）：
+`select letter, fail_count, locked_until, daily_lock_count, daily_lock_date, admin_locked from public.members where letter = 'K';`
+解鎖函數只有後端／管理員 SQL 能執行，前端任何角色
+都呼叫不了，同事無法自己解鎖。
 
 ## 拆檔後的檔案地圖（2026-12-19）
 

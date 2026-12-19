@@ -8,7 +8,11 @@
 //  不關的話所有登入都會被擋在門外）。
 //
 // 它做什麼：
-//   登入：驗證身分證（英文＋4 個數字，含失敗鎖定）→
+//   登入：驗證身分證（英文＋4 個數字，含失敗鎖定：
+//         錯 5 次鎖 10 分鐘自動解；同一台北曆日累計鎖
+//         達 3 次改管理員鎖定 admin_locked，不自動解，
+//         管理員以 unlock_member(英文) 解鎖，
+//         見 assets/login-lock.sql）→
 //         確保對應的 Supabase Auth 帳號存在並綁定核准 →
 //         回傳 Auth session（通行證）給前端。
 //   申請：先驗通關密語（連續猜錯 10 次鎖 10 分鐘）→
@@ -393,13 +397,26 @@ Deno.serve(async (req) => {
     }
 
     if (action === "login") {
-      // 沿用既有 RPC：bcrypt 驗證 + 連續失敗 5 次鎖 10 分鐘
+      // 沿用既有 RPC：bcrypt 驗證 + 失敗鎖定（錯 5 次鎖
+      // 10 分鐘自動解；同一台北曆日鎖達 3 次回
+      // admin_locked，管理員解鎖前不自動解）。
+      // 舊版 SQL 還沒跑時 RPC 只會回 locked/bad_pin，
+      // 這支函數照樣運作；新版 SQL 先跑、函數還是舊版時
+      // admin_locked 也會原樣透傳，只是前端提示較籠統。
       const { data: r, error } = await admin.rpc("login_member", {
         p_letter: letter,
         p_pin: pin,
       });
       if (error) throw error;
-      if (!r?.ok) return json(r ?? { ok: false, error: "bad_pin" });
+      if (!r?.ok) {
+        // 英文不存在與數字錯誤同一個回應，
+        // 不透露這個英文是否存在（舊版 RPC 的 not_found
+        // 在這裡也一併收斂成 bad_pin）
+        if (!r || r.error === "not_found") {
+          return json({ ok: false, error: "bad_pin" });
+        }
+        return json(r);
+      }
       const { ok: _ok, ...profile } = r;
       return json(await bindAndSignIn(letter, pin, profile));
     }
