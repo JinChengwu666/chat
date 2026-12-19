@@ -36,9 +36,10 @@ Net=(function(){
   const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
   function cleanLook(l){ return normalizeLook(l); }
   const senderOf=p=>p?chars.find(x=>x.id===p.from&&x.remote):null;
-  /* 大廳視覺／互動廣播（泡泡／攻擊／抓人等）只在雙方都
-     在大廳時處理；位置廣播改看同場景（大廳／同一個人
-     房），參觀與房主才互相看得到走動。 */
+  /* 攻擊廣播只在雙方都在大廳時處理（個人房停用打鬧）；
+     泡泡／貼圖／表情／emoji／揮手／跳躍／抓人與位置一樣
+     看同場景（大廳／同一個人房）：同空間的人即時看到
+     彼此的顯露變化，不同場景互不干擾。 */
   const senderVisible=p=>{
     const c=senderOf(p);
     return (c&&!c.inRoom&&!inPersonalRoom())?c:null;
@@ -162,7 +163,7 @@ Net=(function(){
     c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
     c.netMoving=!!p.moving;
     c.followId=p.followId||null; /* 他跟隨的目標 */
-    if(p.grab&&p.grab.id===MY_ID&&!inPersonalRoom()){
+    if(p.grab&&p.grab.id===MY_ID){
       me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
         y:clampNum(p.grab.y,0,3.2,1),
         z:clampNum(p.grab.z,-hallLimit(.25),hallLimit(.25),me.pos.z)};
@@ -173,7 +174,7 @@ Net=(function(){
   }
   function onGrab(p){
     if(!p||p.targetId!==MY_ID) return;
-    const a=senderVisible(p);
+    const a=senderSameScene(p);
     if(p.phase==="start"&&a&&!victimThrow&&!me.grabbedByRemote)
       startGrabbedBy(a);
     else if(p.phase==="drop"){
@@ -197,26 +198,26 @@ Net=(function(){
       startVictimThrow(a);
   }
   function onBubble(p){
-    const c=senderVisible(p); if(!c||!p) return;
+    const c=senderSameScene(p); if(!c||!p) return;
     showBubble(c,String(p.text||"").slice(0,120),
       clampNum(p.ms,600,8000,4200),
       EXPRS.indexOf(p.mood)>=0?p.mood:null);
   }
   function onSticker(p){
-    const c=senderVisible(p); if(!c||!p) return;
+    const c=senderSameScene(p); if(!c||!p) return;
     const def=stickerById(p.sticker);
     if(def) showSticker(c,def);
   }
   function onExpr(p){
-    const c=senderVisible(p); if(!c||!p) return;
+    const c=senderSameScene(p); if(!c||!p) return;
     if(EXPRS.indexOf(p.expr)>=0)
       setExpression(c,p.expr,clampNum(p.ms,300,4000,1600));
   }
   function onEmoji(p){
-    const c=senderVisible(p); if(!c||!p) return;
+    const c=senderSameScene(p); if(!c||!p) return;
     floatEmoji(c,String(p.emo||"").slice(0,4));
   }
-  function onWave(p){ const c=senderVisible(p); if(c) wave(c); }
+  function onWave(p){ const c=senderSameScene(p); if(c) wave(c); }
   /* 後登入者廣播 kick：同身分證的先前登入者收到就下線（只帶不公開 uid） */
   function onKick(p){
     if(!p||!entered||myIdentity.kind!=="member") return;
@@ -241,7 +242,7 @@ Net=(function(){
       placeOnLive(p,c);
   }
   function onJump(p){
-    const c=senderVisible(p); if(!c) return;
+    const c=senderSameScene(p); if(!c) return;
     setExpression(c,"happy",900); burstFx(c,"takeoff");
   }
   /* ---------- messages table ---------- */
@@ -327,7 +328,7 @@ Net=(function(){
     /* 位置帶場景 room 值廣播：大廳、自己房、參觀房都送，
        接收端只處理同場景的（房內座標不會漏進大廳）。 */
     if(!channel||!subscribed||!entered) return;
-    const held=(!inPersonalRoom()&&sceneDrag
+    const held=(sceneDrag
       &&sceneDrag.mode==="grab"&&sceneDrag.char
       &&sceneDrag.char.remote)?sceneDrag.char:null;
     const payload={
@@ -345,11 +346,10 @@ Net=(function(){
     send("pos",payload);
   }
   function sendExpr(expr,ms){
-    if(inPersonalRoom()) return;
     const now=Date.now();
     if(expr===lastExpr&&now-lastExprAt<600) return;
     lastExpr=expr; lastExprAt=now;
-    send("expr",{expr,ms:ms||1600});
+    send("expr",{expr,ms:ms||1600,room:presenceRoomValue()});
   }
   /* ---------- connect / disconnect ---------- */
   async function connect(){
@@ -442,20 +442,23 @@ Net=(function(){
        凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
        免得空名單誤判）。 */
     resyncPresence:()=>{ if(channel&&subscribed) syncPresence(); },
-    /* 大廳視覺／互動廣播在個人房一律不送（聊天與 kick 照常） */
-    sendBubble:(text,mood,ms)=>{ if(!inPersonalRoom())
+    /* 視覺／互動廣播帶場景 room 值送出：同場景（大廳／
+       同一個人房）的人即時看到；攻擊維持大廳限定。 */
+    sendBubble:(text,mood,ms)=>{
       send("bubble",{text:String(text).slice(0,120),
-        mood:mood||null,ms:ms||4200}); },
-    sendSticker:id=>{ if(!inPersonalRoom())
-      send("sticker",{sticker:id}); },
-    sendEmoji:emo=>{ if(!inPersonalRoom())
-      send("emoji",{emo:String(emo).slice(0,4)}); },
-    sendWave:()=>{ if(!inPersonalRoom()) send("wave",{}); },
-    sendJump:()=>{ if(!inPersonalRoom()) send("jump",{}); },
+        mood:mood||null,ms:ms||4200,room:presenceRoomValue()}); },
+    sendSticker:id=>{
+      send("sticker",{sticker:id,room:presenceRoomValue()}); },
+    sendEmoji:emo=>{
+      send("emoji",{emo:String(emo).slice(0,4),
+        room:presenceRoomValue()}); },
+    sendWave:()=>send("wave",{room:presenceRoomValue()}),
+    sendJump:()=>send("jump",{room:presenceRoomValue()}),
     sendAttack:(kind,target)=>{ if(!inPersonalRoom())
       send("attack",{kind,targetId:target.id}); },
-    sendGrab:(c,phase)=>{ if(!inPersonalRoom())
-      send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z}); },
+    sendGrab:(c,phase)=>{
+      send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z,
+        room:presenceRoomValue()}); },
     /* 擺放保存後廣播（在個人房也要送，參觀者即時看到） */
     sendPlacement:payload=>send("placement",payload),
     /* 拖曳／轉向過程即時廣播（誰正在擺哪件） */

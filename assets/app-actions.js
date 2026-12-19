@@ -3,7 +3,7 @@
 /* ================= animation & actions ================= */
 function setExpression(c,expr,ms){
   c.expr=expr; c.exprT=(ms||1600)/1000;
-  if(c.isMe&&ONLINE&&Net&&expr!=="normal"&&!inPersonalRoom())
+  if(c.isMe&&ONLINE&&Net&&expr!=="normal")
     Net.sendExpr(expr,ms);
   /* matching head-side effects, throttled per character */
   if(FX_FOR[expr]&&c.fxCool<=0){ spawnFx(c,expr); c.fxCool=.55; }
@@ -65,7 +65,7 @@ function followGoalFor(t){
   return nearestFloorSpot(t.pos.x+dx*FOLLOW_DIST,t.pos.z+dz*FOLLOW_DIST);
 }
 function startFollow(c){
-  if(!c||c.isMe||inPersonalRoom()||c.inRoom) return;
+  if(!c||c.isMe||!charVisibleInScene(c)) return; /* 同場景才能跟隨 */
   followTarget=c; followRepath=0;
   showBubble(me,"跟著"+c.name+"走～",1500);
   updateFollow(0);
@@ -182,7 +182,7 @@ function jump(c,inPlace){
   if(c.grabbed||c.hop||c.falling||c.thrownBy) return;
   if(c.isMe&&(c.atkT>0||atkChase)) return;
   burstFx(c,"takeoff");
-  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendJump();
+  if(c.isMe&&ONLINE&&Net) Net.sendJump();
   const sup=supportAt(c.pos.x,c.pos.z);
   const onPlaced=onPlacedSurface(c);
   SFX.boing(); if(c.fightT<=0) setExpression(c,"happy",900);
@@ -236,7 +236,7 @@ function squash(c){
 }
 function wave(c){
   c.waveT=1.6; setExpression(c,"happy",1600); burstFx(c,"wave");
-  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendWave();
+  if(c.isMe&&ONLINE&&Net) Net.sendWave();
 }
 function fightPair(a,b){
   [a,b].forEach((c,i)=>{ c.fightT=1.5; setExpression(c,"fight",1500); burstFx(c,"fight");

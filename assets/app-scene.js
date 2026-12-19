@@ -3483,7 +3483,7 @@ function showBubble(c,text,ms,mood){
   c.talkT=Math.max(c.talkT,clamp(.7+String(text).length*.09,.8,3.2));
   if(m&&!STRONG_EXPR.includes(c.expr)) setExpression(c,m,Math.min(ms||2200,2600));
   else if(m&&m===c.expr) spawnFx(c,m);
-  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendBubble(text,m,ms);
+  if(c.isMe&&ONLINE&&Net) Net.sendBubble(text,m,ms);
 }
 function floatEmoji(c,emo){
   if(!sceneOK) return;
@@ -3491,7 +3491,7 @@ function floatEmoji(c,emo){
   const el=document.createElement("div"); el.className="float-emo"; el.textContent=emo;
   el.style.left=p.x+"px"; el.style.top=p.y+"px";
   wrap.appendChild(el); setTimeout(()=>el.remove(),1700);
-  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendEmoji(emo);
+  if(c.isMe&&ONLINE&&Net) Net.sendEmoji(emo);
 }
 /* original big-expression animated stickers (no visible text; the
    label only names them for screen readers), each with its own tint,
@@ -3522,7 +3522,7 @@ function showSticker(c,def){
   setExpression(c,def.mood,2400);
   spawnFx(c,def.mood);
   if(def.id==="wave") wave(c);
-  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendSticker(def.id);
+  if(c.isMe&&ONLINE&&Net) Net.sendSticker(def.id);
 }
 function project(pos,yOff){
   if(!sceneOK) return null;
