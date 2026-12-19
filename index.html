@@ -151,11 +151,41 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 #chatToggle:hover{filter:brightness(1.05)}
 #app.chat-collapsed #chatToggle:active{transform:scale(.94)}
 #chatToggle svg.lucide{width:19px;height:19px}
-#chatToggle .badge{position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;
-  background:#e0524d;border:2px solid #fff;display:none}
-#chatToggle.unread .badge{display:block;animation:badgePulse 1.6s ease-in-out infinite}
-@keyframes badgePulse{0%,100%{box-shadow:0 0 0 0 rgba(224,82,77,.45)}
-  50%{box-shadow:0 0 0 5px rgba(224,82,77,0)}}
+/* Unread notice while collapsed: a red count badge on the pill's
+   corner (99+ cap), the pill gently pulsing with an expanding ring
+   for as long as anything is unread, and one bigger bounce (.bump,
+   re-triggered by JS) the moment each new message lands. Opening
+   the panel clears the count and every animation with it. */
+#chatToggle .badge{position:absolute;top:-8px;right:-8px;min-width:21px;height:21px;
+  padding:0 5px;border-radius:999px;background:#e0524d;border:2px solid #fff;
+  color:#fff;font-size:11px;font-weight:900;line-height:1;letter-spacing:.2px;
+  display:none;place-items:center;pointer-events:none;
+  box-shadow:0 3px 8px rgba(224,82,77,.45)}
+#chatToggle.unread .badge{display:grid}
+#app.chat-collapsed #chatToggle.unread{animation:chatUnreadPulse 1.6s ease-in-out infinite}
+@keyframes chatUnreadPulse{
+  0%,100%{transform:scale(1);
+    box-shadow:0 4px 14px rgba(90,70,40,.14),inset 0 1px 0 rgba(255,255,255,.9),
+      0 0 0 0 rgba(224,82,77,.4)}
+  50%{transform:scale(1.045);
+    box-shadow:0 6px 18px rgba(90,70,40,.18),inset 0 1px 0 rgba(255,255,255,.9),
+      0 0 0 9px rgba(224,82,77,0)}}
+#app.chat-collapsed #chatToggle.unread.bump{
+  animation:chatUnreadBounce .62s cubic-bezier(.34,1.4,.64,1)}
+@keyframes chatUnreadBounce{
+  0%{transform:translateY(0) scale(1) rotate(0)}
+  30%{transform:translateY(-9px) scale(1.1) rotate(-2deg)}
+  55%{transform:translateY(1px) scale(.97) rotate(1deg)}
+  75%{transform:translateY(-4px) scale(1.04) rotate(-.6deg)}
+  100%{transform:translateY(0) scale(1) rotate(0)}}
+#chatToggle.unread.bump .badge{animation:badgePop .62s cubic-bezier(.34,1.6,.64,1)}
+@keyframes badgePop{
+  0%{transform:scale(.4)}45%{transform:scale(1.35)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){
+  #app.chat-collapsed #chatToggle.unread,
+  #app.chat-collapsed #chatToggle.unread.bump,
+  #chatToggle.unread.bump .badge{animation:none}
+}
 @media (min-width:821px){
   #app.mini #chatToggle{right:12px;top:56px}
 }
@@ -1275,7 +1305,7 @@ html.hall-boot #entryOverlay{display:none!important}
 
     <!-- Floating reopen pill: hidden while the chat panel is open;
          appears where the panel was once it is collapsed. -->
-    <button id="chatToggle" aria-label="重新開啟聊天室" title="重新開啟聊天室" aria-expanded="true"><i data-lucide="messages-square"></i><span>聊天</span><span class="badge"></span></button>
+    <button id="chatToggle" aria-label="重新開啟聊天室" title="重新開啟聊天室" aria-expanded="true"><i data-lucide="messages-square"></i><span>聊天</span><span class="badge" aria-hidden="true"></span></button>
 
     <!-- Backpack: floating panel on the left, like the chat panel on
          the right. Not a modal — the scene stays interactive. -->
@@ -5693,6 +5723,37 @@ async function initJoystick(){
 /* ================= chat ================= */
 let messages=ONLINE?[]:store.get("msgs",[]);
 const msgsEl=$("#msgs");
+/* Unread count for the collapsed 「聊天」pill: only other people's
+   live chat/sticker messages count (never my own, never system or
+   status notices, never history loaded on entry). Each one bumps
+   the badge and replays the pill's bounce; opening the panel (or
+   leaving the hall) clears it. */
+let unreadCount=0, unreadBumpTimer=0;
+function refreshUnreadBadge(){
+  const t=$("#chatToggle"); if(!t) return;
+  const b=t.querySelector(".badge");
+  t.classList.toggle("unread",unreadCount>0);
+  if(b) b.textContent=unreadCount>99?"99+":String(unreadCount||"");
+  const label=unreadCount>0
+    ?"重新開啟聊天室，有 "+unreadCount+" 則未讀訊息":"重新開啟聊天室";
+  t.setAttribute("aria-label",label); t.title=label;
+}
+function bumpUnread(){
+  if(!$("#app").classList.contains("chat-collapsed")) return;
+  unreadCount++;
+  refreshUnreadBadge();
+  const t=$("#chatToggle");
+  t.classList.remove("bump"); void t.offsetWidth; /* restart bounce */
+  t.classList.add("bump");
+  clearTimeout(unreadBumpTimer);
+  unreadBumpTimer=setTimeout(()=>t.classList.remove("bump"),700);
+}
+function clearUnread(){
+  unreadCount=0;
+  clearTimeout(unreadBumpTimer);
+  const t=$("#chatToggle"); if(t) t.classList.remove("bump");
+  refreshUnreadBadge();
+}
 function avatarColor(c){ return c.look.outfit; }
 function renderMsg(m){
   const div=document.createElement("div");
@@ -5737,8 +5798,7 @@ function addMsg(from,name,text,sys,extra){
   messages.push(m); if(messages.length>140) messages=messages.slice(-140);
   if(!ONLINE) store.set("msgs",messages);
   renderMsg(m);
-  if(from!=="me"&&from!==MY_ID&&!sys&&$("#app").classList.contains("chat-collapsed"))
-    $("#chatToggle").classList.add("unread");
+  if(from!=="me"&&from!==MY_ID&&!sys) bumpUnread();
   const c=charById(from);
   if(c&&!sys){
     const stk=m.sticker?stickerById(m.sticker):null;
@@ -5944,8 +6004,6 @@ function notifyStatusChange(c,key,extra){
   const d=STATUS_DEFS[key];
   const m=addMsg("sys",c.name,c.name+"切換為「"+d.emoji+" "+d.label+"」",true,
     Object.assign({sysKind:"status",status:key,actorId:c.id},extra||{}));
-  if($("#app").classList.contains("chat-collapsed"))
-    $("#chatToggle").classList.add("unread");
   return m;
 }
 function applyStatusChange(c,key,extra){
@@ -6109,7 +6167,7 @@ function setChatOpen(open){
   const t=$("#chatToggle");
   t.classList.toggle("on",open);
   t.setAttribute("aria-expanded",open?"true":"false");
-  if(open) t.classList.remove("unread");
+  if(open) clearUnread();
   computeView._m=null; /* re-measure overlays for the new layout */
   const from=chatOpen, to=open?1:0, t0=performance.now();
   cancelAnimationFrame(setChatOpen._raf);
@@ -6405,6 +6463,7 @@ function leaveToEntry(clear){
   if(clear){ ["nick","look","status","msgs","sound"].forEach(k=>store.del(k));
     messages=[]; msgsEl.innerHTML=""; myName=""; }
   entered=false;
+  clearUnread();
   provisionalHall=false; provisionalDirty=false;
   savedLoginGen++; /* 背景驗證還在跑也取消，不要登出後又進大廳 */
   autoLoginPending=false;
@@ -6886,7 +6945,7 @@ Net=(function(){
       status:r.status||null,sticker:r.sticker||null,
       color:cleanColor(r.color),msg_id:r.msg_id||null};
   }
-  function renderRow(r){
+  function renderRow(r,live){
     if(!r) return null;
     if(r.msg_id){
       if(seenMsgIds.has(r.msg_id)) return null;
@@ -6896,9 +6955,7 @@ Net=(function(){
     messages.push(m);
     if(messages.length>140) messages=messages.slice(-140);
     const div=renderMsg(m);
-    if(m.from!==MY_ID&&$("#app").classList.contains("chat-collapsed"))
-      $("#chatToggle").classList.add("unread");
-    if(m.from!==MY_ID&&!m.sys) SFX.recv();
+    if(live&&m.from!==MY_ID&&!m.sys){ bumpUnread(); SFX.recv(); }
     return div;
   }
   async function loadHistory(){
@@ -6919,7 +6976,7 @@ Net=(function(){
       }
       /* history goes above anything that arrived live meanwhile */
       const anchor=msgsEl.firstChild;
-      const divs=rows.map(renderRow).filter(Boolean);
+      const divs=rows.map(r=>renderRow(r,false)).filter(Boolean);
       if(anchor) divs.forEach(d=>msgsEl.insertBefore(d,anchor));
       msgsEl.scrollTop=msgsEl.scrollHeight;
     }catch(e){
@@ -7010,7 +7067,7 @@ Net=(function(){
       .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
       .on("postgres_changes",
         {event:"INSERT",schema:"public",table:"messages"},
-        ({new:row})=>renderRow(row))
+        ({new:row})=>renderRow(row,true))
       .subscribe(async (status,err)=>{
         if(status==="SUBSCRIBED"){
           subscribed=true;
