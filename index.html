@@ -349,10 +349,9 @@
     <form class="redeem-box" id="redeemForm">
       <label for="redeemInput"><i data-lucide="ticket"></i>兌換序號</label>
       <div class="redeem-row">
-        <input id="redeemInput" maxlength="64" placeholder="輸入管理員給的序號" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="redeemHint redeemStatus">
+        <input id="redeemInput" maxlength="64" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="redeemStatus">
         <button type="submit" id="redeemBtn"><i data-lucide="gift"></i><span id="redeemBtnLabel">兌換</span></button>
       </div>
-      <div class="redeem-hint" id="redeemHint">輸入管理員給的序號，金幣與物品會直接放進背包；不分大小寫，空白可省略。</div>
       <div class="redeem-status" id="redeemStatus" role="status" aria-live="polite"></div>
     </form>
     <button class="ghostbtn" data-close="profileOverlay">關閉</button>
