@@ -99,7 +99,11 @@ function placeApplyCloud(scope,ownerUid,raw,at){
     &&myIdentity.uid&&ownerUid===myIdentity.uid;
   if(scope!=="hall"&&!mine) return true;   /* 參觀快取 */
   const scene=scope==="hall"?"hall":"room";
-  if(placeMode&&placeSceneKey()===scene){
+  /* 擺放中一律先擱著（不限同一間）：placeRebuild 會整組
+     重建場景清單＋把被壓住的人挪位，擺到一半畫面跳一下
+     就是閃爍來源。快取已更新，退出擺放才套用（見
+     exitPlaceMode）；參觀快取不受影響。 */
+  if(placeMode){
     placePendingCloud={scope,ownerUid,placement};
     return true;
   }
@@ -156,7 +160,11 @@ async function loadCloudPlacements(client){
       hallRow.updated_at?new Date(hallRow.updated_at).getTime():0);
     else{
       placeCloudCache.hall={placement:PLACE_DEFAULTS.hall,at:0};
-      if(!(placeMode&&placeSceneKey()==="hall")){
+      if(placeMode){
+        /* 擺放中不重繪場景，退出擺放再套用共用預設 */
+        placePendingCloud={scope:"hall",ownerUid:null,
+          placement:PLACE_DEFAULTS.hall};
+      }else{
         placeApplyTo(HALL_ITEMS,PLACE_DEFAULTS.hall);
         placeRebuild();
       }
@@ -304,7 +312,17 @@ function exitPlaceMode(save){
     const all=store.get(PLACE_STORE_KEY,{})||{};
     all[scene]=placement;
     store.set(PLACE_STORE_KEY,all);
-    placePendingCloud=null;   /* 自己這次保存為準 */
+    /* 擺放期間擱著的雲端更新：同一間以自己這次保存為準
+       丟掉；另一間（例如在個人房擺放時大廳共用擺設更新）
+       退出後補套用，不用等重新整理。 */
+    if(placePendingCloud){
+      const p=placePendingCloud; placePendingCloud=null;
+      if(p.scope!==scene){
+        placeApplyTo(p.scope==="hall"?HALL_ITEMS:myRoomState.items,
+          p.placement);
+        placeRebuild();
+      }
+    }
     if(scene==="room"&&ONLINE&&myIdentity.uid){
       connToast("擺放保存中…");
       saveCloudPlacement(placement,false);
@@ -363,14 +381,14 @@ let placeToolsPos={x:-999,y:-999};
 function syncPlaceTools(){
   if(!placeToolsEl) return;
   const it=placeMode?(placeDrag?placeDrag.item:placeSel):null;
-  if(!it){ placeToolsEl.hidden=true; return; }
+  if(!it){ if(!placeToolsEl.hidden) placeToolsEl.hidden=true; return; }
   const x=placeDrag?placeDrag.cand.x:it.x;
   const z=placeDrag?placeDrag.cand.z:it.z;
   const [cx,cy]=P(x,(it.h||1)+.15,z);
   /* 夾在場景內：不被上緣工具列與下緣擺放列蓋住 */
   const px=clamp(cx,105,Math.max(105,viewW-105));
   const py=clamp(cy,64,Math.max(64,viewH-96));
-  placeToolsEl.hidden=false;
+  if(placeToolsEl.hidden) placeToolsEl.hidden=false;
   if(Math.abs(px-placeToolsPos.x)>.5
      ||Math.abs(py-placeToolsPos.y)>.5){
     placeToolsPos={x:px,y:py};
