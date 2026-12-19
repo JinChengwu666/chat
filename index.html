@@ -9226,55 +9226,108 @@ onDocument("pointerdown",()=>ac(),{once:true});
 
 /* ================= 新版自動更新 =================
    每約 60 秒對自己這頁發一次 HEAD 輕量檢查（只拿標頭、
-   不下載整頁、不碰 Supabase）：比對 ETag／Last-Modified／
-   Content-Length 與載入時版本，不同就是有新版。先隔幾秒
-   再確認一次指紋相同才成立（部署傳播中各節點版本不一
-   時不誤刷）。有新版不立刻刷：等到安全時機——輸入框沒
-   有未送出文字、造型／背包／個人資料／教學等面板與選單
-   都關著、沒在移動／抓人／拖曳／跟隨、浮動 PiP 沒開、
-   Excel 偽裝沒開（鈴鐺偏好有存，刷完照舊）——且閒置滿 5 秒、安全狀態
-   持續 3 秒，才提示並自動重新整理。登入狀態本來就存在
-   localStorage／sessionStorage，刷完直接回大廳不用重登；
-   造型等資料即時存雲端，不會丟。同一版本只刷一次：
-   指紋記在 sessionStorage 與網址 ?_upd= 參數（見 <head>），
-   就算 CDN 還沒同步、刷完仍是舊版，也不會迴圈重刷，
-   等下一版再更新。檢查失敗（離線、標頭缺失）就安靜
-   跳過，下分鐘再試，絕不因檢查出錯而誤刷。 */
+   不下載整頁、不碰 Supabase；HEAD 拿不到版本標頭時退回
+   GET 只讀標頭、立刻取消內文）：比對 ETag／Last-Modified／
+   Content-Length 與載入時版本，不同就是有新版。請求帶
+   cache:"no-store"＋時間戳參數，GitHub Pages 的
+   max-age=600 快取擋不住檢查。先隔幾秒再確認一次仍是
+   新版才成立（部署傳播中各節點版本不一時不誤刷；確認
+   只要求「仍比載入版新」，不要求指紋逐字相同，避免
+   CDN 各節點 ETag 寫法不同就永遠確認失敗）。檢查請求
+   有 10 秒逾時，網路卡住不會把 checking／candidate
+   鎖死到永遠不再檢查。
+   有新版不立刻刷：等到安全時機——輸入框沒有未送出
+   文字、造型／背包／個人資料／教學等面板與選單都
+   關著、Excel 偽裝沒開、沒在移動／抓人／拖曳／跟隨
+   ——且閒置滿 5 秒、安全狀態持續 3 秒，才提示並自動
+   重新整理。鈴鐺通知開著不擋更新（偏好有存，刷完
+   照舊）；浮動小視窗開著也不永久擋：改成閒置滿 60 秒
+   才刷（刷完小視窗會關、大廳回原分頁，再按浮動即可），
+   浮動視窗裡的操作一樣算活動、不會誤判閒置。
+   背景分頁：遊戲迴圈在分頁隱藏時完全凍結，人物可能
+   卡在走路／跟隨／攻擊狀態永遠不清，所以分頁隱藏時
+   移動類狀態不擋更新（人不在這頁操作、位置本來就
+   不存檔）；面板開著、聊天打到一半、Excel 偽裝仍擋。
+   電腦玩家說話只走 addMsg，不產生任何使用者事件，
+   不會重置閒置計時。背景計時器被 Chrome 節流到約
+   每分鐘一次也沒關係：所有判定都用時間戳、任一個
+   計時器醒來都會順手補做過期的檢查，隱藏中確認安全
+   就直接刷、不等提示延遲。
+   登入狀態本來就存在 localStorage／sessionStorage，
+   刷完直接回大廳不用重登；造型等資料即時存雲端，
+   不會丟。同一版本刷過一次就先停：指紋＋時間＋次數
+   記在 sessionStorage 與網址 ?_upd= 參數（見 <head>），
+   就算 CDN 還沒同步、刷完仍是舊版，也不會迴圈重刷；
+   但若 10 分鐘後伺服器版本仍比手上這頁新（證明上次
+   沒刷到新版），允許再試，同一版最多 3 次。檢查失敗
+   （離線、標頭缺失）就安靜跳過，下分鐘再試，絕不因
+   檢查出錯而誤刷。 */
 (function(){
   if(!/^https?:$/.test(location.protocol)) return;
-  const CHECK_MS=60000, IDLE_MS=5000, SAFE_MS=3000;
+  const CHECK_MS=60000, IDLE_MS=5000, FLOAT_IDLE_MS=60000, SAFE_MS=3000;
+  const FETCH_TIMEOUT_MS=10000, RETRY_AFTER_MS=600000, MAX_ATTEMPTS=3;
   let baseETag=null, baseLen=null;
   const baseLM=Date.parse(document.lastModified||"")||0;
-  let pendingSig=null, candidateSig=null, safeSince=0;
+  let pendingSig=null, candidateSig=null, candidateAt=0, safeSince=0;
   let reloading=false, toastShown=false, checking=false, lastCheck=0;
   let lastActivity=Date.now(), composing=false;
-  const attempted=new Set();
-  if(window.__updAttempted) attempted.add(window.__updAttempted);
+  /* 已嘗試過的版本：{sig,at,count}。舊版只存指紋字串
+     的格式也讀得懂（視為很久以前試過 1 次）。 */
+  let attempted={sig:"",at:0,count:0};
+  const normSig=s=>String(s||"").split("-")[0];
+  if(window.__updAttempted)
+    attempted={sig:normSig(window.__updAttempted),at:Date.now(),count:1};
   try{
     const s=sessionStorage.getItem("lobby_autoupd_done");
-    if(s) attempted.add(s);
+    if(s){
+      const v=JSON.parse(s);
+      if(v&&v.sig) attempted={sig:normSig(v.sig),
+        at:+v.at||0,count:+v.count||1};
+      else if(typeof v==="string"&&v)
+        attempted={sig:normSig(v),at:0,count:1};
+    }
   }catch(e){}
   const hash=str=>{
     let h=5381;
     for(let i=0;i<str.length;i++) h=((h<<5)+h+str.charCodeAt(i))>>>0;
     return h.toString(36);
   };
+  const floatOpen=()=>!!(floatWin&&!floatWin.closed);
+  /* 人不在大廳畫面前：大廳所在文件（浮動時是小視窗文件）
+     隱藏。浮動開著時原分頁切走不算離開。 */
+  const away=()=>{ try{ return !!appDoc().hidden; }catch(e){
+    return !!document.hidden; } };
+  /* 活動只認真人事件；onDocument 讓浮動小視窗裡的操作
+     也算。電腦玩家說話不產生這些事件，不影響閒置。 */
   ["pointerdown","keydown","wheel","touchstart","input"]
-    .forEach(t=>document.addEventListener(t,
+    .forEach(t=>onDocument(t,
       ()=>{ lastActivity=Date.now(); },{capture:true,passive:true}));
-  document.addEventListener("compositionstart",
+  onDocument("compositionstart",
     ()=>{ composing=true; lastActivity=Date.now(); },true);
-  document.addEventListener("compositionend",
+  onDocument("compositionend",
     ()=>{ composing=false; lastActivity=Date.now(); },true);
+  /* 組字中切走分頁／視窗失焦，compositionend 可能永遠
+     不來，composing 卡住會永久擋更新，離開時先清掉。 */
+  window.addEventListener("blur",()=>{ composing=false; });
   function busy(){
-    if(floatOpening||(floatWin&&!floatWin.closed)) return true;
-    if(excelOpen()) return true;
-    if($(".overlay.show")) return true; /* 造型／個人資料／登入／教學… */
+    if(floatOpening) return true; /* 開窗搬移中，短暫 */
+    if(excelOpen()) return true; /* 偽裝中絕不刷出大廳 */
+    /* 造型／個人資料／教學…；登入口在已進大廳時若殘留
+       show 只是舊狀態，不擋（還沒進大廳時照擋，保護
+       輸入中的登入資料）。 */
+    if($$(".overlay.show").some(o=>o.id!=="entryOverlay"||!inHall()))
+      return true;
     if($("#backpackOverlay.show,#helpPanel.open,#stickerPanel.open,"
       +".pop.show,#onlineWrap.open,#statusWrap.open")) return true;
     const ci=$("#chatInput");
     if(ci&&ci.value) return true; /* 打到一半未送出 */
     if(composing) return true;
+    /* 以下移動類狀態只在畫面可見時擋：分頁隱藏時遊戲
+       迴圈凍結，這些狀態永遠不會自己清掉（走路走到
+       一半切分頁、跟隨中、被甩中…），若照擋，背景
+       就永遠等不到更新。鈴鐺通知與浮動小視窗不在
+       這裡擋（浮動改用較長閒置，見 tick）。 */
+    if(away()) return false;
     if(sceneDrag||pinchState||activePointers.size>0) return true;
     if(Object.keys(keysDown).length) return true;
     if(joyVec&&Math.hypot(joyVec.x,joyVec.y)>.12) return true;
@@ -9289,14 +9342,31 @@ onDocument("pointerdown",()=>ac(),{once:true});
     url.hash="";
     url.searchParams.delete("_upd");
     url.searchParams.set("_updchk",Date.now().toString(36));
-    const r=await fetch(url.href,
-      {method:"HEAD",cache:"no-store",credentials:"same-origin"});
-    if(!r.ok) return null;
-    const et=r.headers.get("etag")||"";
-    const lm=r.headers.get("last-modified")||"";
-    const len=r.headers.get("content-length")||"";
-    if(!et&&!lm) return null; /* 沒有版本標記就不猜 */
-    return {et,lm,len,sig:hash(et+"|"+lm+"|"+len)};
+    for(const method of ["HEAD","GET"]){
+      const ctrl=("AbortController" in window)
+        ?new AbortController():null;
+      const timer=ctrl?setTimeout(()=>{ try{ctrl.abort();}catch(e){} },
+        FETCH_TIMEOUT_MS):0;
+      try{
+        const r=await fetch(url.href,{method,cache:"no-store",
+          credentials:"same-origin",
+          signal:ctrl?ctrl.signal:undefined});
+        if(timer) clearTimeout(timer);
+        if(method==="GET"&&r.body){
+          try{ r.body.cancel(); }catch(e){} /* 只讀標頭 */
+        }
+        if(!r.ok) continue;
+        const et=r.headers.get("etag")||"";
+        const lm=r.headers.get("last-modified")||"";
+        const len=r.headers.get("content-length")||"";
+        if(!et&&!lm) continue; /* 沒有版本標記就不猜 */
+        return {et,lm,len,sig:hash(et+"|"+lm+"|"+len)};
+      }catch(e){
+        if(timer) clearTimeout(timer);
+        /* HEAD 失敗／逾時就退回 GET 再試一次 */
+      }
+    }
+    return null;
   }
   function isChanged(v){
     const lmMs=Date.parse(v.lm)||0;
@@ -9305,21 +9375,42 @@ onDocument("pointerdown",()=>ac(),{once:true});
     if(baseLen&&v.len&&v.len!==baseLen) return true;
     return false;
   }
+  /* 這版刷過了嗎：刷過且還在冷卻期、或已達次數上限，
+     就不重刷；冷卻過後伺服器仍比手上這頁新，代表上次
+     沒拿到新版，允許再試（有次數上限，不會迴圈）。 */
+  function attemptBlocked(v){
+    if(!attempted.sig||attempted.sig!==v.sig) return false;
+    if(attempted.count>=MAX_ATTEMPTS) return true;
+    return Date.now()-attempted.at<RETRY_AFTER_MS;
+  }
   async function check(){
-    if(checking||pendingSig||candidateSig||reloading) return;
+    if(checking||pendingSig||reloading) return;
+    if(candidateSig){
+      /* 確認計時器被節流／遺失時，候選不能無限期擋住
+         之後的檢查，過期就放掉重來。 */
+      if(Date.now()-candidateAt<120000) return;
+      candidateSig=null;
+    }
     checking=true; lastCheck=Date.now();
     try{
       const v=await fetchSig();
       if(!v) return;
-      if(baseETag===null){ baseETag=v.et; baseLen=v.len; }
+      const lmMs=Date.parse(v.lm)||0;
+      const newerThanDoc=!!(baseLM&&lmMs>baseLM+1000);
+      if(baseETag===null&&!newerThanDoc){
+        /* 第一次檢查且伺服器就是手上這版，才把 ETag／
+           長度記為基準。若第一次檢查時伺服器已經是
+           新版（例如快取拿到舊頁、推送已完成），把
+           新版記成基準會永遠偵測不到，絕不能記。 */
+        baseETag=v.et; baseLen=v.len;
+      }
       if(!isChanged(v)) return;
-      if(attempted.has(v.sig)) return; /* 這版刷過了，不迴圈 */
-      candidateSig=v.sig;
+      if(attemptBlocked(v)) return; /* 這版刷過了，不迴圈 */
+      candidateSig=v.sig; candidateAt=Date.now();
       setTimeout(async()=>{
         try{
           const v2=await fetchSig();
-          if(v2&&v2.sig===candidateSig&&isChanged(v2)
-            &&!attempted.has(v2.sig)){
+          if(v2&&isChanged(v2)&&!attemptBlocked(v2)){
             pendingSig=v2.sig; safeSince=0; toastShown=false;
           }
         }catch(e){}
@@ -9329,37 +9420,58 @@ onDocument("pointerdown",()=>ac(),{once:true});
   }
   function doReload(){
     reloading=true;
-    try{ sessionStorage.setItem("lobby_autoupd_done",pendingSig); }
+    const count=(attempted.sig===pendingSig?attempted.count:0)+1;
+    try{ sessionStorage.setItem("lobby_autoupd_done",
+      JSON.stringify({sig:pendingSig,at:Date.now(),count})); }
     catch(e){}
     const url=new URL(location.href);
-    url.searchParams.set("_upd",pendingSig); /* 繞過快取拿新版 */
+    /* 繞過快取拿新版；每次帶不同尾巴，重試時也不會
+       命中上次那個網址的 CDN 快取。 */
+    url.searchParams.set("_upd",
+      pendingSig+"-"+Date.now().toString(36));
     location.replace(url.href);
   }
+  function idleEnough(now){
+    if(away()) return true; /* 人不在這頁，閒置成立 */
+    const need=floatOpen()?FLOAT_IDLE_MS:IDLE_MS;
+    return now-lastActivity>=need;
+  }
   function tick(){
-    if(!pendingSig||reloading) return;
     const now=Date.now();
-    if(busy()||now-lastActivity<IDLE_MS){
+    /* 背景節流下任一個計時器醒來都順手補檢查，不靠
+       單一 setInterval 準時。 */
+    if(!pendingSig&&now-lastCheck>=CHECK_MS) check();
+    if(!pendingSig||reloading) return;
+    if(busy()||!idleEnough(now)){
       safeSince=0; toastShown=false; return;
     }
     if(!safeSince){ safeSince=now; return; }
     if(now-safeSince<SAFE_MS||toastShown) return;
     toastShown=true;
+    if(away()){ doReload(); return; } /* 沒人在看，直接刷 */
     try{ connToast("有新版本，正在自動更新…","",4000); }catch(e){}
     setTimeout(()=>{
       if(reloading||!pendingSig) return;
       /* 提示期間有任何操作就取消這次，等下一個安全時機 */
-      if(busy()||Date.now()-lastActivity<IDLE_MS){
+      if(busy()||!idleEnough(Date.now())){
         safeSince=0; toastShown=false; return;
       }
       doReload();
     },1500);
   }
-  setTimeout(check,8000);
+  setTimeout(check,4000);
   setInterval(check,CHECK_MS);
   setInterval(tick,2000);
   document.addEventListener("visibilitychange",()=>{
+    composing=false;
     if(document.hidden) return;
     lastActivity=Date.now(); /* 回到分頁先給幾秒，不馬上刷 */
+    if(Date.now()-lastCheck>CHECK_MS) check();
+  });
+  window.addEventListener("focus",()=>{
+    if(Date.now()-lastCheck>CHECK_MS) check();
+  });
+  window.addEventListener("pageshow",()=>{
     if(Date.now()-lastCheck>CHECK_MS) check();
   });
   window.addEventListener("online",()=>{
