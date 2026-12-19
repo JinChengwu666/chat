@@ -23,6 +23,11 @@
      張身分證讀回同一份。SQL 沒貼／連不上時個人房退回本機
      保存並提示；廣播與資料表都不帶身分證英文，暱稱標示
      取 presence（不信廣播 payload 自稱）。
+   - 首繪快取：上次已知（雲端讀到／廣播收到／自己按確定）
+     的擺放另存本機 place_preview_v1，重新整理首繪直接用
+     它畫，不先閃預設原狀再跳雲端那份；它只是預覽，雲端
+     仍是唯一正式紀錄，登入讀到雲端後一律以雲端校正
+     （別人後來改的、或雲端已無此列，都會蓋掉快取）。
    - 「取消」只還原自己這次動過的家具（不蓋掉別人同時的
      擺放）；「還原預設」把這間房圖片家具放回原始位置
      （按確定才保存）。
@@ -117,6 +122,50 @@ function placePendingClear(scope,at){
   if(p&&p.scope===scope&&(!at||p.at===at))
     store.del(PLACE_PENDING_KEY);
 }
+/* 首繪快取：最後已知擺放（大廳 1 份＋每間個人房各 1 份）
+   存本機，開機首繪先套它，重新整理不閃預設原狀；雲端
+   讀到後以雲端為準校正並回寫快取。只存家具 id → x/z/rot
+   與時間，不帶身分證英文。舊的（at 較小）不准蓋新的，
+   預設原狀（at=0）更不准蓋掉已知擺放；force 只給雲端
+   寫入驗證成功時用伺服器時間校正本機時鐘偏差。 */
+const PLACE_PREVIEW_KEY="place_preview_v1";
+function placePreviewRead(){
+  const raw=store.get(PLACE_PREVIEW_KEY,null);
+  const out={hall:null,rooms:{}};
+  if(!raw||typeof raw!=="object") return out;
+  const cleanEntry=(scope,e)=>{
+    if(!e||typeof e!=="object") return null;
+    const placement=placeClean(scope,e.placement);
+    return placement?{placement,
+      at:isFinite(e.at)?e.at:0}:null;
+  };
+  out.hall=cleanEntry("hall",raw.hall);
+  if(raw.rooms&&typeof raw.rooms==="object")
+    Object.keys(raw.rooms).slice(0,64).forEach(uid=>{
+      const e=cleanEntry("room",raw.rooms[uid]);
+      if(e) out.rooms[uid]=e;
+    });
+  return out;
+}
+function placePreviewSet(scope,ownerUid,placement,at,force){
+  if(scope==="room"&&!ownerUid) return;
+  const cleaned=placeClean(scope,placement);
+  if(!cleaned) return;
+  const all=placePreviewRead();
+  const prev=scope==="hall"?all.hall:all.rooms[ownerUid];
+  const when=isFinite(at)?at:0;
+  if(prev&&!force&&prev.at>when) return;
+  const entry={placement:cleaned,at:when};
+  if(scope==="hall") all.hall=entry;
+  else all.rooms[ownerUid]=entry;
+  store.set(PLACE_PREVIEW_KEY,all);
+}
+function placePreviewClear(scope,ownerUid){
+  const all=placePreviewRead();
+  if(scope==="hall") all.hall=null;
+  else delete all.rooms[ownerUid];
+  store.set(PLACE_PREVIEW_KEY,all);
+}
 function placeErrText(e){
   if(!e) return "未知錯誤";
   const code=e.code||e.status||"";
@@ -170,6 +219,8 @@ function placeApplyCloud(scope,ownerUid,raw,at){
   const entry={placement,at:at||0};
   if(scope==="hall") placeCloudCache.hall=entry;
   else placeCloudCache.rooms[ownerUid]=entry;
+  /* 回寫首繪快取：下次重新整理首繪就是這份，不閃預設 */
+  placePreviewSet(scope,ownerUid,placement,at||0);
   const items=placeTargetItems(scope,ownerUid);
   if(!items) return true;   /* 參觀快取 */
   const sameScene=placeMode&&scope===placeScope()
@@ -223,6 +274,7 @@ function loadCloudPlacements(client){
   if(!client||!authSession) return Promise.resolve(false);
   if(placeLoadPromise) return placeLoadPromise;
   placeLoadPromise=(async()=>{
+    const loadStartedAt=Date.now();
     let lastErr=null;
     for(let attempt=0;attempt<3;attempt++){
       try{
@@ -248,7 +300,17 @@ function loadCloudPlacements(client){
         const pending=placePendingGet();
         if(hallRow) placeApplyCloud("hall",null,
           hallRow.placement,hallAt);
-        else placeApplyCloud("hall",null,PLACE_DEFAULTS.hall,0);
+        else if(!(pending&&pending.scope==="hall")){
+          /* 雲端已無大廳列＝正式紀錄是預設：清掉首繪快取
+             回預設，不讓舊快取永遠擋住校正；但讀取途中
+             剛收到別人確認的廣播（at 比讀取開始新）不蓋 */
+          const prev=placeCloudCache.hall;
+          if(!prev||prev.at<=loadStartedAt){
+            placeCloudCache.hall=null;
+            placePreviewClear("hall",null);
+            placeApplyCloud("hall",null,PLACE_DEFAULTS.hall,0);
+          }
+        }
         if(pending){
           const cloudRow=pending.scope==="hall"?hallRow:ownRow;
           const cloudAt=pending.scope==="hall"?hallAt:ownAt;
@@ -276,6 +338,20 @@ function loadCloudPlacements(client){
           const local=(store.get(PLACE_STORE_KEY,{})||{}).room;
           const cleaned=placeClean("room",local);
           if(cleaned) saveCloudPlacement(cleaned,true,"room");
+          else{
+            /* 雲端已無自己那列、也無本機舊擺放可上傳：
+               清掉首繪快取回預設（讀取途中剛收到的廣播
+               除外），不讓舊快取永遠擋住雲端校正 */
+            const prev=placeCloudCache.rooms[myIdentity.uid];
+            if(prev&&prev.at<=loadStartedAt
+               &&!placeSamePlacement("room",prev.placement,
+                 PLACE_DEFAULTS.room)){
+              delete placeCloudCache.rooms[myIdentity.uid];
+              placePreviewClear("room",myIdentity.uid);
+              placeApplyCloud("room",myIdentity.uid,
+                PLACE_DEFAULTS.room,0);
+            }
+          }
         }
         return true;
       }catch(e){
@@ -304,6 +380,7 @@ async function placeFetchRoomPlacement(ownerUid){
   if(!ONLINE||!ownerUid||!authSession) return;
   const client=await getSbClient();
   if(!client) return;
+  const fetchStartedAt=Date.now();
   try{
     const {data,error}=await client.from("room_placements")
       .select("placement,updated_at")
@@ -312,6 +389,18 @@ async function placeFetchRoomPlacement(ownerUid){
     placeCloudReady=true;
     if(data) placeApplyCloud("room",ownerUid,data.placement,
       data.updated_at?new Date(data.updated_at).getTime():0);
+    else{
+      /* 房主雲端已無此列＝預設：清掉首繪快取回預設
+         （抓取途中剛收到房主確認的廣播除外） */
+      const prev=placeCloudCache.rooms[ownerUid];
+      if(prev&&prev.at<=fetchStartedAt
+         &&!placeSamePlacement("room",prev.placement,
+           PLACE_DEFAULTS.room)){
+        delete placeCloudCache.rooms[ownerUid];
+        placePreviewClear("room",ownerUid);
+        placeApplyCloud("room",ownerUid,PLACE_DEFAULTS.room,0);
+      }
+    }
   }catch(e){
     if(placeCloudMissing(e)){ placeCloudReady=false; placeWarnCloudOff(); }
   }
@@ -366,6 +455,10 @@ async function saveCloudPlacement(placement,migrating,scope,opts){
       ?new Date(back.updated_at).getTime():Date.now();
     if(scope==="hall") placeCloudCache.hall={placement,at};
     else placeCloudCache.rooms[uid]={placement,at};
+    /* 首繪快取以伺服器時間為準（force 校正本機時鐘）：
+       待補存清掉後，重新整理靠這份首繪、不閃預設 */
+    placePreviewSet(scope,scope==="hall"?null:uid,
+      placement,at,true);
     if(Net&&Net.sendPlacement)
       Net.sendPlacement({scope,
         ownerUid:scope==="hall"?null:uid,placement,at});
@@ -578,12 +671,16 @@ function exitPlaceMode(save){
     const placement=placeSnapshotOf(items);
     placeBroadcastCurrent("end");
     /* 本機留自己個人房一份（離線退路／開機預覽）；大廳
-       共用那份不存成常駐本機擺放，只存待補存（雲端驗證
-       成功就清），免得跟大家看到的不同又蓋不掉。 */
+       共用那份不存成常駐本機擺放。另寫首繪快取（只是
+       下次重新整理首繪預覽，雲端驗證成功會以伺服器
+       時間校正、雲端讀到更新的也會蓋掉），按確定後
+       立刻重新整理首繪就是這份、不閃預設原狀。 */
     const all=store.get(PLACE_STORE_KEY,{})||{};
     if(scene==="room") all.room=placement;
     else delete all.hall;
     store.set(PLACE_STORE_KEY,all);
+    placePreviewSet(scope,
+      scope==="hall"?null:myIdentity.uid,placement,Date.now());
     if(ONLINE){
       /* 先寫待補存再送雲端（saveCloudPlacement 內）：按完
          立刻重新整理也不丟，失敗保留擺放自動重試，不還原 */
@@ -958,24 +1055,61 @@ function placeApplyOwnLocal(){
   if(pending&&pending.scope==="room")
     placeApplyTo(myRoomState.items,pending.placement);
 }
-/* ---------- 開機套用保存的擺放 ---------- */
+/* ---------- 開機套用保存的擺放（首繪，不閃預設） ----------
+   順序：本機舊保存 → 首繪快取（上次已知雲端／確認的
+   擺放）→ 待補存（上次按確定還沒寫進雲端，且不比快取
+   舊時）。全部在首繪前套完，記住帳號重新整理直接畫
+   上次確認的狀態，不先閃預設原狀再跳雲端那份；登入後
+   雲端讀到的一律再校正（更新的蓋掉、已無此列回預設）。 */
 (function placeInit(){
   const saved=store.get(PLACE_STORE_KEY,null);
+  let applied=false;
   if(saved){
-    /* 大廳是共用那份：連線模式等雲端那份，不套本機舊擺放；
-       離線 demo 才用本機。自己個人房先套本機預覽。 */
+    /* 大廳是共用那份：連線模式不套本機舊擺放（下面用
+       首繪快取）；離線 demo 才用本機。自己房先套本機。 */
     if(!ONLINE) placeApplyTo(HALL_ITEMS,saved.hall);
     placeApplyTo(myRoomState.items,saved.room);
+    applied=true;
+  }
+  const preview=placePreviewRead();
+  if(preview.hall){
+    placeCloudCache.hall=preview.hall;
+    placeApplyTo(HALL_ITEMS,preview.hall.placement);
+    applied=true;
+  }
+  /* 每間個人房快取先進記憶體：參觀／進自己房時直接套，
+     不等雲端；重新整理前就在自己房時，首繪就套自己那份 */
+  Object.keys(preview.rooms).forEach(uid=>{
+    placeCloudCache.rooms[uid]=preview.rooms[uid];
+  });
+  const sceneRec=typeof readRoomScene==="function"
+    ?readRoomScene():null;
+  if(sceneRec&&sceneRec.mode==="room"&&sceneRec.uid
+     &&preview.rooms[sceneRec.uid]){
+    placeApplyTo(myRoomState.items,
+      preview.rooms[sceneRec.uid].placement);
+    applied=true;
   }
   /* 待補存（上次按確定沒寫進雲端）：首繪就套上，重新
-     整理不閃回原狀；雲端讀到更新的一份時會再覆蓋 */
+     整理不閃回原狀；但快取已有更新的一份（別人後來
+     存的）時不套舊待補存，雲端讀到後也會丟掉它 */
   const pending=placePendingGet();
-  if(pending){
-    if(pending.scope==="hall"){
-      placeApplyTo(HALL_ITEMS,pending.placement);
-      placeCloudCache.hall={placement:pending.placement,
-        at:pending.at};
-    }else placeApplyTo(myRoomState.items,pending.placement);
+  if(pending&&pending.scope==="hall"
+     &&(!preview.hall||pending.at>=preview.hall.at)){
+    placeApplyTo(HALL_ITEMS,pending.placement);
+    placeCloudCache.hall={placement:pending.placement,
+      at:pending.at};
+    applied=true;
+  }else if(pending&&pending.scope==="room"){
+    const prevRoom=pending.uid
+      ?preview.rooms[pending.uid]:null;
+    if(!prevRoom||pending.at>=prevRoom.at){
+      placeApplyTo(myRoomState.items,pending.placement);
+      if(pending.uid)
+        placeCloudCache.rooms[pending.uid]={
+          placement:pending.placement,at:pending.at};
+      applied=true;
+    }
   }
-  if(saved||pending) placeRebuild();
+  if(applied) placeRebuild();
 })();

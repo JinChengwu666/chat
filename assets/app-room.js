@@ -147,9 +147,22 @@ function readRoomScene(){
     return v;
   }catch(e){ return null; }
 }
-function saveRoomScene(){
+function saveRoomScene(opts){
   try{
     const prev=readRoomScene()||{};
+    /* 連續刷新防護：目前畫面是大廳、但紀錄是個人房／
+       參觀房時，非本人主動離開（opts.intentional）不准
+       把紀錄覆寫成大廳。會發生在：第二次刷新搶在房間
+       還原跑完前（roomMode 還是初始大廳就 pagehide）、
+       或背景登入未完成／失敗被退回大廳狀態後刷新——
+       以前這兩種都會清掉房間紀錄、跳回大廳回不去。
+       保留原紀錄，下次載入照常還原；換了另一張身分證
+       （letter 不同）才寫大廳，不還原別人的場景。 */
+    if(roomMode==="hall"&&prev.mode&&prev.mode!=="hall"
+       &&!(opts&&opts.intentional)
+       &&!(myIdentity.letter&&prev.letter
+            &&myIdentity.letter!==prev.letter))
+      return;
     const v={mode:roomMode,
       letter:myIdentity.letter||prev.letter||null,
       uid:myIdentity.uid||prev.uid||null,
@@ -952,7 +965,8 @@ function exitPersonalRoom(){
   if(!$("#app").classList.contains("chat-collapsed")
      &&typeof clearUnread==="function") clearUnread();
   hallSaved=null;
-  saveRoomScene(); /* 已回大廳：刷新就留在大廳 */
+  saveRoomScene({intentional:true});
+  /* 本人主動回大廳：刷新就留在大廳 */
   renderOnline(); refreshLabels(); updateLabels();
   if(ONLINE&&Net&&entered){
     Net.trackPresence();
