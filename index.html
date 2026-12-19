@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
 <title>大廳聊天室</title>
-<meta name="theme-color" content="#e9f0ec">
+<meta name="theme-color" content="#f7f1e6">
 <link rel="manifest" href="assets/manifest.json">
 <script>
 /* 重新整理直接回大廳、不要任何跳轉頁面：頁面還沒畫出來前
@@ -64,6 +64,7 @@
 </script>
 <style>
 :root{
+  color-scheme:light;
   --ink:#5a3820; --ink2:#8a6a4f; --cream:#fff8ec; --cream2:#fdf0da; --paper:#fffdf7;
   --orange:#ef8f3c; --orange-d:#d96f1e; --green:#7dbb6a; --pink:#f2a0a8; --line:#ecd9bd;
   --shadow:0 10px 30px rgba(90,50,15,.22); --r:24px;
@@ -6910,6 +6911,21 @@ function showFloatHelp(text,offerPopup,mode){
   SFX.pop();
 }
 function hideFloatHelp(){ $("#floatHelpOverlay").classList.remove("show"); }
+/* 子母畫面標題列底色：小視窗文件同步暖白 theme-color 與
+   color-scheme: light，讓瀏覽器有機會把標題列畫成淺色、
+   與面板相符（最終仍由瀏覽器／系統決定，網頁不能強制）。
+   最小化與浮動共用同一個小視窗文件，兩種模式都套用；
+   模式互切時再呼叫一次確保不被覆蓋。 */
+function syncFloatTheme(doc){
+  try{
+    doc.documentElement.style.colorScheme="light";
+    [["theme-color","#f7f1e6"],["color-scheme","light"]].forEach(([name,content])=>{
+      let m=doc.head.querySelector('meta[name="'+name+'"]');
+      if(!m){ m=doc.createElement("meta"); m.name=name; doc.head.appendChild(m); }
+      m.content=content;
+    });
+  }catch(e){}
+}
 function setupFloatWindow(win,kind,mode){
   floatWin=win; floatKind=kind; floatMode=mode||"float";
   const minimized=floatMode==="minimized";
@@ -6920,12 +6936,13 @@ function setupFloatWindow(win,kind,mode){
   if(doc.documentElement.classList.contains("hall-boot"))
     win.setTimeout(()=>doc.documentElement.classList.remove("hall-boot"),20000);
   /* 複製樣式到小視窗文件（它一開始是空白文件） */
-  document.querySelectorAll('style,link[rel="stylesheet"],meta[name="viewport"],meta[name="theme-color"]')
+  document.querySelectorAll('style,link[rel="stylesheet"],meta[name="viewport"],meta[name="theme-color"],meta[name="color-scheme"]')
     .forEach(n=>{
       const c=n.cloneNode(true);
       if(c.tagName==="LINK") c.href=new URL(n.getAttribute("href"),location.href).href;
       doc.head.appendChild(c);
     });
+  syncFloatTheme(doc); /* 浮動／最小化標題列都套暖白主題色 */
   doc.body.className="float-mode"+(minimized?" minimized-mode":"");
   /* 小視窗另外載入 lucide，搬過去後新產生的圖示才畫得出來 */
   try{
@@ -7149,6 +7166,7 @@ function switchFloatToMinimized(){
     win.document.body.classList.add("minimized-mode");
     win.document.body.classList.remove("has-unread");
     win.document.title="大廳聊天室 · 最小化";
+    syncFloatTheme(win.document);
   }catch(e){}
   syncPipPlaceholder(); /* 原分頁佔位卡同步改成最小化文案 */
   setFloatBtnLabel();
@@ -7177,6 +7195,7 @@ function switchMinimizedToFloat(){
   try{
     win.document.body.classList.remove("minimized-mode","has-unread");
     win.document.title="大廳聊天室 · 浮動";
+    syncFloatTheme(win.document);
   }catch(e){}
   syncPipPlaceholder(); /* 原分頁佔位卡同步改成浮動文案 */
   setFloatBtnLabel();
