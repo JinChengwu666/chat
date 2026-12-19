@@ -1414,7 +1414,8 @@ body.float-mode .bubble{max-width:150px}
    不顯示訊息列表（#msgs 只隱藏、DOM 保留，回大廳完整
    恢復），只剩一條垂直置中的通知條：聊天室(N)（N＝在線
    人數，不再下拉）＋未讀徽章＋浮動圓鈕（只留圖示），
-   標題列下方一行最新訊息小字（單行截斷、即時更新）。
+   標題列下方一行最新訊息小字（單行截斷；新訊息淡入
+   顯示約 4 秒後淡出，行高保留不跳動）。
    他人聊天／貼圖／狀態通知累計未讀數，徽章脈動、整條
    轉暖色提示；沒有新通知保持安靜。點「浮動」在同一個
    小視窗放大切換浮動模式（大廳＋聊天、清除未讀），
@@ -1488,18 +1489,19 @@ body.float-mode.minimized-mode #minReturnBtn svg.lucide{width:18px;height:18px}
 body.float-mode.minimized-mode #msgs{display:none!important}
 /* 最新一則小字：只在最小化顯示，標題列下方單行截斷；
    聊天「暱稱：內容」、貼圖「暱稱：[貼圖]」、狀態通知
-   顯示通知文字，新訊息進來即時更新並輕微淡入 */
+   顯示通知文字。短暫顯示：新訊息（或剛進最小化）淡入，
+   約 4 秒後淡出消失（JS 計時拿掉 .show，連續新訊息
+   重置計時）；淡出後仍保留該行高度，通知條不跳動。
+   未讀徽章／暖色提醒不受影響，保留到切浮動才清除。 */
 #minLatest{display:none}
 body.float-mode.minimized-mode #minLatest{display:block;margin-top:5px;
+  min-height:1.4em;opacity:0;transition:opacity .55s ease;
   font-size:12.5px;line-height:1.4;font-weight:700;color:var(--ink2);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.float-mode.minimized-mode #minLatest.show{
+  opacity:1;transition-duration:.32s}
 body.float-mode.minimized-mode #minLatest .ml-name{
   color:var(--ink);font-weight:900}
-body.float-mode.minimized-mode #minLatest.fresh{
-  animation:minLatestIn .35s ease-out}
-@keyframes minLatestIn{
-  from{opacity:0;transform:translateY(2px)}
-  to{opacity:1;transform:none}}
 /* 未讀數徽章：只在最小化且有未讀時出現（JS 控制 .show），
    在聊天室(N)旁；有未讀時整條通知條底色轉暖、徽章輕
    脈動，一眼知道有新通知（JS 同步 body.has-unread） */
@@ -1517,8 +1519,8 @@ body.float-mode.minimized-mode.has-unread #chat{
   background:linear-gradient(160deg,#ffe3ba,#fff0da);
   border-color:rgba(239,143,60,.55)}
 @media (prefers-reduced-motion:reduce){
-  body.float-mode.minimized-mode #minUnread.show,
-  body.float-mode.minimized-mode #minLatest.fresh{animation:none}}
+  body.float-mode.minimized-mode #minUnread.show{animation:none}
+  body.float-mode.minimized-mode #minLatest{transition:none}}
 /* 拉到只剩頂欄的矮高度：訊息區收起、頂欄置中完整顯示，
    浮動膠囊略縮高，任何高度都不裁切頂欄與未讀徽章 */
 @media (max-height:130px){
@@ -6193,6 +6195,9 @@ let unreadCount=0, unreadBumpTimer=0;
    模式或關閉小視窗清除。徽章在聊天室(N)旁，整條轉暖色，
    視窗標題同步 (N)。 */
 let minUnread=0;
+/* 最新一則小字短暫顯示的淡出計時（約 4 秒）；計時器掛在
+   小視窗上，原分頁切走被節流也不影響淡出時機 */
+let minLatestTimer=0, minLatestTimerWin=null;
 function refreshMinUnread(){
   const b=$("#minUnread");
   if(b){
@@ -6226,8 +6231,11 @@ function noteMinimizedActivity(){
 }
 /* 最小化最新一則小字（標題列下方單行）：聊天「暱稱：
    內容」、貼圖「暱稱：[貼圖]」、狀態通知顯示通知文字；
-   進出大廳等一般系統訊息不算。平常也持續更新（原頁
-   隱藏），進最小化就直接看到最新一則；新訊息輕微淡入。 */
+   進出大廳等一般系統訊息不算。短暫顯示：新訊息進來
+   淡入、約 4 秒後淡出（行高由 CSS 保留、不跳動），
+   連續新訊息重置計時；進最小化時 refreshMinLatest 也
+   同樣顯示 4 秒。未讀徽章／暖色不跟著消失，切浮動
+   （或關閉小視窗）才清除。 */
 function minLatestParts(m){
   if(!m) return null;
   if(m.sys){
@@ -6241,6 +6249,23 @@ function minLatestParts(m){
   return {name:String(m.name||"大廳成員"),
     body:m.sticker?"[貼圖]":String(m.text||"")};
 }
+/* 顯示最新一則小字並（重新）啟動約 4 秒淡出計時；
+   連續新訊息每則都重置，計時器掛小視窗避免原分頁
+   切走被節流、淡出拖太久 */
+function showMinLatestBriefly(el){
+  if(minLatestTimer){
+    try{ (minLatestTimerWin||window).clearTimeout(minLatestTimer); }
+    catch(e){}
+    minLatestTimer=0;
+  }
+  el.classList.add("show");
+  const w=(floatWin&&!floatWin.closed)?floatWin:window;
+  minLatestTimerWin=w;
+  minLatestTimer=w.setTimeout(()=>{
+    minLatestTimer=0;
+    el.classList.remove("show"); /* 淡出；行高保留不跳動 */
+  },4000);
+}
 function setMinLatest(m,animate){
   const el=$("#minLatest"); if(!el) return;
   const p=minLatestParts(m);
@@ -6253,17 +6278,23 @@ function setMinLatest(m,animate){
   }
   el.appendChild(document.createTextNode(p.body));
   el.title=(p.name?p.name+"：":"")+p.body;
-  if(animate){
-    el.classList.remove("fresh"); void el.offsetWidth;
-    el.classList.add("fresh");
-  }
+  showMinLatestBriefly(el);
 }
 function refreshMinLatest(){
   for(let i=messages.length-1;i>=0;i--){
     if(minLatestParts(messages[i])){ setMinLatest(messages[i],false); return; }
   }
+  /* 尚無最新訊息：不顯示文字，只留保留高度的空行 */
   const el=$("#minLatest");
-  if(el){ el.textContent="尚無訊息"; el.title=""; }
+  if(el){
+    if(minLatestTimer){
+      try{ (minLatestTimerWin||window).clearTimeout(minLatestTimer); }
+      catch(e){}
+      minLatestTimer=0;
+    }
+    el.classList.remove("show");
+    el.textContent=""; el.title="";
+  }
 }
 function refreshUnreadBadge(){
   const t=$("#chatToggle"); if(!t) return;
