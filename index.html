@@ -1294,7 +1294,8 @@ html.hall-boot #entryOverlay{display:none!important}
 #floatHelpOverlay .card h2{margin:0 0 10px;font-size:22px;font-weight:900}
 #floatHelpOverlay .card p{color:var(--ink2);font-weight:700;
   font-size:14.5px;line-height:1.7;margin:0 0 18px}
-@media (max-width:820px){ body:not(.float-mode) #floatBtn{display:none} }
+@media (max-width:820px){ body:not(.float-mode) #floatBtn,
+  body:not(.float-mode) #miniBtn{display:none} }
 
 /* 小視窗本體：大廳滿版，不留頁內浮框的圓角與陰影 */
 body.float-mode{overflow:hidden}
@@ -1404,6 +1405,82 @@ body.float-mode .bubble{max-width:150px}
   body.float-mode .chat-head{padding-top:16px}
 }
 
+
+/* ---------- 最小化（子母畫面）：只留聊天訊息動態 ----------
+   「最小化」與「浮動」共用同一套節點搬移（不重登、不斷線、
+   互斥），差別只在小視窗文件多掛 body.minimized-mode：
+   大廳場景與造型／背包／縮放／貼圖／偽裝等 UI 全部藏起，
+   只留頂部聊天室／未讀數／在線／回大廳與 LINE 式訊息
+   動態列表（頭像＋暱稱＋內容＋時間，狀態通知置中）：
+   純看有沒有新訊息，沒有輸入框／送出／狀態／貼圖。
+   聊天面板滿版貼齊視窗，新訊息進場動畫＋短暫高亮
+   （.msg-new 由 addMsg 加上），他人新訊息累計未讀數，
+   點列表或回大廳清除。 */
+#minReturnBtn{display:none}
+body.float-mode.minimized-mode #sceneWrap,
+body.float-mode.minimized-mode #chatToggle,
+body.float-mode.minimized-mode #backpackOverlay,
+body.float-mode.minimized-mode #chatCollapse,
+body.float-mode.minimized-mode #chatResizeHandle,
+body.float-mode.minimized-mode #helpWrap,
+body.float-mode.minimized-mode #helpPanel,
+body.float-mode.minimized-mode #stickerWrap,
+body.float-mode.minimized-mode #stickerPanel,
+body.float-mode.minimized-mode #bossBtn,
+body.float-mode.minimized-mode .composer,
+body.float-mode.minimized-mode #personPop,
+body.float-mode.minimized-mode #styleOverlay,
+body.float-mode.minimized-mode #profileOverlay,
+body.float-mode.minimized-mode #leaveOverlay,
+body.float-mode.minimized-mode #excel{display:none!important}
+body.float-mode.minimized-mode #chat{left:8px;right:8px;top:8px;
+  width:auto;height:auto;max-height:none;
+  bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  border-radius:24px}
+body.float-mode.minimized-mode #app.chat-collapsed #chat{
+  transform:none;opacity:1;pointer-events:auto}
+body.float-mode.minimized-mode .chat-head{padding:10px 12px 8px}
+body.float-mode.minimized-mode .chat-head h2{font-size:16px;white-space:nowrap}
+body.float-mode.minimized-mode #onlineWrap{display:block}
+body.float-mode.minimized-mode #onlineToggle{padding:6px 10px;font-size:12.5px}
+body.float-mode.minimized-mode #onlineToggle .conn-txt2{display:none}
+body.float-mode.minimized-mode #minReturnBtn{display:inline-flex;
+  align-items:center;gap:5px;min-height:36px;padding:6px 12px;
+  border-radius:999px;font-weight:900;font-size:12.5px;color:var(--ink);
+  white-space:nowrap;background:var(--glass-dark);
+  border:1px solid rgba(220,205,180,.65);
+  box-shadow:0 2px 8px rgba(90,70,40,.07),inset 0 1px 0 rgba(255,255,255,.95);
+  transition:transform .12s,background .15s}
+body.float-mode.minimized-mode #minReturnBtn:hover{
+  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(253,240,218,.8))}
+body.float-mode.minimized-mode #minReturnBtn:active{transform:scale(.94)}
+body.float-mode.minimized-mode #minReturnBtn svg.lucide{width:15px;height:15px}
+body.float-mode.minimized-mode #msgs{padding:12px 6px 14px 12px;margin-right:4px}
+/* 未讀數徽章：只在最小化且有未讀時出現（JS 控制 .show） */
+#minUnread{display:none;min-width:22px;height:22px;padding:0 6px;
+  border-radius:999px;background:#e0524d;color:#fff;font-size:12px;
+  font-weight:900;line-height:1;place-items:center;flex:none}
+body.float-mode.minimized-mode #minUnread.show{display:grid;
+  animation:badgePop .45s cubic-bezier(.34,1.6,.64,1)}
+@media (prefers-reduced-motion:reduce){
+  body.float-mode.minimized-mode #minUnread.show{animation:none}}
+/* 新訊息：滑入進場，泡泡短暫暖色高亮後淡回原色 */
+body.float-mode.minimized-mode .msg.msg-new{
+  animation:msgInMin .38s cubic-bezier(.34,1.4,.64,1)}
+@keyframes msgInMin{from{opacity:0;transform:translateY(12px) scale(.97)}}
+body.float-mode.minimized-mode .msg.msg-new .txt,
+body.float-mode.minimized-mode .msg.msg-new .sticker-msg{
+  animation:msgHighlight 1.7s ease-out}
+@keyframes msgHighlight{
+  0%{background:#ffe3ba;box-shadow:0 0 0 3px rgba(255,179,92,.75)}
+  100%{box-shadow:0 0 0 0 rgba(255,179,92,0)}}
+body.float-mode.minimized-mode .msg.sys.msg-new .txt{border-radius:999px}
+@media (prefers-reduced-motion:reduce){
+  body.float-mode.minimized-mode .msg.msg-new,
+  body.float-mode.minimized-mode .msg.msg-new .txt,
+  body.float-mode.minimized-mode .msg.msg-new .sticker-msg{animation:none}
+}
+
 /* ---------- 貼圖按鈕收進輸入橢圓內右端 ----------
    輸入框右側預留按鈕寬度，文字不與按鈕重疊；貼圖面板
    仍掛在輸入列上、開啟位置不變。浮動（子母畫面）維持
@@ -1441,7 +1518,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
     <h1 id="pipTitle">大廳浮動中</h1>
     <p id="pipText">大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。</p>
     <button type="button" class="bigbtn" id="pipReturnBtn">回到大廳</button>
-    <p class="pip-note">也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。</p>
+    <p class="pip-note" id="pipNote">也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。</p>
   </div>
 </div>
 <div id="app">
@@ -1453,7 +1530,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
       <div class="scene-top">
         <span class="chip"><span class="dot conn-dot"></span><span class="chip-title">大廳客廳 · </span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
         <div class="toolbox">
-          <button class="toolbtn" id="miniBtn" aria-label="縮小視窗"><i data-lucide="minimize-2"></i><span class="tl">縮小</span></button>
+          <button class="toolbtn" id="miniBtn" title="最小化：只看聊天新訊息的置頂小視窗，切分頁也在" aria-label="最小化視窗"><i data-lucide="minimize-2"></i><span class="tl">最小化</span></button>
           <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
@@ -1479,7 +1556,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
         aria-label="拖曳調整聊天室高度" title="拖曳調整聊天室高度" tabindex="0"></div>
       <div class="chat-head">
         <div class="row">
-          <h2><i data-lucide="messages-square"></i>聊天室</h2>
+          <h2><i data-lucide="messages-square"></i>聊天室<span id="minUnread" role="status" aria-label=""></span></h2>
           <div class="head-actions">
           <div id="onlineWrap">
             <button id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單">
@@ -1490,6 +1567,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
               <div id="online"></div>
             </div>
           </div>
+          <button id="minReturnBtn" aria-label="回大廳" title="回大廳"><i data-lucide="maximize-2"></i>回大廳</button>
           <button id="chatCollapse" aria-label="收合聊天面板"><i data-lucide="panel-right-close"></i></button>
           </div>
         </div>
@@ -1575,6 +1653,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">浮動</kbd></span>搬到置頂小視窗，切分頁也在</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">最小化</kbd></span>只看新訊息與未讀數的置頂小視窗</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
@@ -1756,7 +1835,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
 <!-- 浮動不支援／被擋時的說明（留在原分頁，不跟著搬） -->
 <div class="overlay" id="floatHelpOverlay" role="dialog" aria-modal="true" aria-label="浮動視窗說明">
   <div class="card">
-    <h2>浮動需要桌面 Chrome / Edge</h2>
+    <h2>子母畫面需要桌面 Chrome / Edge</h2>
     <p id="floatHelpText">這個瀏覽器不支援子母畫面浮動。請用桌面版 Chrome 或 Edge 開大廳，再按「浮動」，大廳就會變成永遠置頂的小視窗，切分頁、切程式都還在。</p>
     <button type="button" class="bigbtn" id="floatPopupBtn">改用一般小視窗開啟</button>
     <button type="button" class="ghostbtn" id="floatHelpClose">知道了</button>
@@ -1990,6 +2069,7 @@ async function clearAuthSession(){
    焦點、可見性、視窗尺寸、rAF 都要以它為準（原分頁切走
    後 rAF 與計時器會被節流，浮動視窗的才持續跑）。 */
 let floatWin=null, floatKind=null; /* "pip" | "popup" | null */
+let floatMode=null; /* "float" 浮動大廳 | "minimized" 最小化只留聊天 | null；兩者互斥、共用同一小視窗 */
 const $ = s => document.querySelector(s)
   || (floatWin&&!floatWin.closed ? floatWin.document.querySelector(s) : null);
 const $$ = s => {
@@ -4355,6 +4435,7 @@ function springPan(){
   if(Math.abs(t.x-pan.x)>.5||Math.abs(t.y-pan.y)>.5) animateView(zoom,t.x,t.y,320);
 }
 function resizeScene(){
+  if(floatMode==="minimized") return; /* 場景藏起中，不動畫布與視角，回大廳再 fit */
   computeView._m=null; /* overlays may have resized with the viewport */
   computeView();
   if(canvas){
@@ -5353,7 +5434,8 @@ function loop(){
   const now=performance.now();
   // Boss key / hidden tab: scene animation fully stops (no step, no draw).
   // 浮動時看浮動文件是否可見，原分頁被切走不算隱藏。
-  if(excelOpen()||appDoc().hidden){ lastT=now; return; }
+  if(excelOpen()||appDoc().hidden||floatMode==="minimized"){
+    lastT=now; return; }
   const frameMs=isSmallScreen()?33:16;     // ~30fps on phones, 60fps desktop
   if(now-lastRender<frameMs) return;
   lastRender=now;
@@ -5980,10 +6062,11 @@ onDocument("keydown",e=>{
       hidePops(); closeOnline(); setStatusOpen(false);
       setStickerOpen(false); setHelpOpen(false); closeStylePanel(); closeBackpack();
       $$(".overlay.show").forEach(o=>{ if(o.id!=="entryOverlay") o.classList.remove("show"); });
-    }else if(inHall()){
+    }else if(inHall()&&floatMode!=="minimized"){
       e.preventDefault(); toggleExcel(true);
     }
     return; }
+  if(floatMode==="minimized") return; /* 最小化純看訊息，不走動／不攻擊 */
   if(isTyping()||!inHall()) return;
   if(ARROW_KEYS.includes(e.key)){
     e.preventDefault();
@@ -6055,6 +6138,28 @@ const msgsEl=$("#msgs");
    the badge and replays the pill's bounce; opening the panel (or
    leaving the hall) clears it. */
 let unreadCount=0, unreadBumpTimer=0;
+/* 最小化未讀：進入最小化後新進的他人聊天／貼圖累計（自己的與
+   系統／狀態通知不算，與收合徽章同一口徑）；點訊息列表或
+   回大廳清除。徽章在聊天室標題旁，視窗標題同步 (N)。 */
+let minUnread=0;
+function refreshMinUnread(){
+  const b=$("#minUnread");
+  if(b){
+    b.textContent=minUnread>99?"99+":String(minUnread||"");
+    b.classList.toggle("show",minUnread>0);
+    b.setAttribute("aria-label",
+      minUnread>0?"有 "+minUnread+" 則未讀訊息":"");
+  }
+  if(floatWin&&!floatWin.closed&&floatMode==="minimized"){
+    try{ floatWin.document.title=(minUnread>0
+      ?"("+(minUnread>99?"99+":minUnread)+") ":"")
+      +"大廳聊天室 · 最小化"; }catch(e){}
+  }
+}
+function clearMinUnread(){
+  if(!minUnread) return;
+  minUnread=0; refreshMinUnread();
+}
 function refreshUnreadBadge(){
   const t=$("#chatToggle"); if(!t) return;
   const b=t.querySelector(".badge");
@@ -6065,9 +6170,12 @@ function refreshUnreadBadge(){
   t.setAttribute("aria-label",label); t.title=label;
   /* 浮動小視窗標題同步未讀數，聊天收合時也看得到 */
   if(floatWin&&!floatWin.closed){
-    try{ floatWin.document.title=(unreadCount>0
-      ?"("+(unreadCount>99?"99+":unreadCount)+") ":"")
-      +"大廳聊天室 · 浮動"; }catch(e){}
+    if(floatMode==="minimized"){ refreshMinUnread(); }
+    else{
+      try{ floatWin.document.title=(unreadCount>0
+        ?"("+(unreadCount>99?"99+":unreadCount)+") ":"")
+        +"大廳聊天室 · 浮動"; }catch(e){}
+    }
   }
 }
 function bumpUnread(){
@@ -6129,7 +6237,18 @@ function addMsg(from,name,text,sys,extra){
   const m=Object.assign({from,name,text,t:Date.now(),sys:!!sys},extra||{});
   messages.push(m); if(messages.length>140) messages=messages.slice(-140);
   if(!ONLINE) store.set("msgs",messages);
-  renderMsg(m);
+  const div=renderMsg(m);
+  if(floatMode==="minimized"&&div){
+    /* 最小化：新訊息進場動畫＋短暫高亮，並捲到最底（歷史載入走
+       renderMsg 不經這裡，不會整批高亮） */
+    div.classList.add("msg-new");
+    if(from!=="me"&&from!==MY_ID&&!sys){
+      minUnread++; refreshMinUnread();
+    }
+    appWin().requestAnimationFrame(()=>{
+      if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight; });
+    setTimeout(()=>div.classList.remove("msg-new"),1800);
+  }
   if(from!=="me"&&from!==MY_ID&&!sys) bumpUnread();
   const c=charById(from);
   if(c&&!sys){
@@ -6153,6 +6272,7 @@ function renderOnline(){
   $("#onlineCount").textContent=chars.length;
   const oc2=$("#onlineCount2"); if(oc2) oc2.textContent=chars.length;
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
+    if(floatMode==="minimized"){ closeOnline(); return; }
     const inp=$("#chatInput");
     inp.value=("@"+b.dataset.mention+" "+inp.value).slice(0,120);
     closeOnline(); inp.focus(); SFX.pop();
@@ -6557,13 +6677,7 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
     setChatHeight(chatEl.offsetHeight+(e.key==="ArrowUp"?16:-16));
   });
 })();
-$("#miniBtn").onclick=()=>{
-  if(floatWin) return; /* 浮動中不切縮小，搬回原頁後再用 */
-  const app=$("#app"); app.classList.toggle("mini");
-  app.style.left=app.style.top="";
-  $("#miniBtn").classList.toggle("on",app.classList.contains("mini"));
-  setTimeout(()=>{resizeScene();resetView();},480); SFX.pop();
-};
+/* 「最小化」按鈕在下方與「浮動」共用子母畫面邏輯（互斥） */
 
 /* ================= 浮動（子母畫面） =================
    像 YouTube 子母畫面：把整個大廳節點（#app＋造型/離開/
@@ -6578,14 +6692,16 @@ $("#miniBtn").onclick=()=>{
    不支援子母畫面的瀏覽器改用一般小彈出視窗備援（同樣
    搬移節點，不重載頁面），只是不會永遠置頂；連彈出
    視窗都被擋時才顯示說明，請改用桌面 Chrome/Edge。
-   小視窗只留場景、人物泡泡、聊天輸入/送出、聊天紀錄
-   開關與未讀、狀態、偽裝與回原頁；造型、背包、個人
-   資料、登出、按鍵教學、縮放、在線名單、貼圖、音效、
-   縮小等非必要 UI 在 body.float-mode 樣式裡隱藏，搬回
-   原分頁後完整恢復（原頁功能不移除）。 */
-const FLOAT_W=460, FLOAT_H=640;
+   兩種模式共用這套搬移、互斥（同一時間只有一個小視窗）：
+   「浮動」小視窗只留場景、人物泡泡、聊天輸入/送出、聊天
+   紀錄開關與未讀、狀態、偽裝與回原頁；「最小化」再簡化，
+   只看新訊息：聊天室標題／未讀數／在線／回大廳＋訊息
+   動態列表，沒有輸入框（body.minimized-mode 樣式）。
+   造型、背包、個人資料、登出、按鍵教學、縮放、貼圖、
+   音效等非必要 UI 隱藏，搬回原分頁後完整恢復。 */
+const FLOAT_W=460, FLOAT_H=640, MINI_W=360, MINI_H=560;
 let floatMoved=[], floatChatWasOpen=false, floatOpening=false,
-    floatPosTimer=0;
+    floatPosTimer=0, floatHelpMode="float";
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
 function setFloatBtnLabel(){
@@ -6597,17 +6713,19 @@ function setFloatBtnLabel(){
     :"浮動：搬到永遠置頂的小視窗，切分頁也在";
   b.setAttribute("aria-label",on?"回原頁":"浮動視窗");
 }
-function showFloatHelp(text,offerPopup){
+function showFloatHelp(text,offerPopup,mode){
+  floatHelpMode=mode||"float";
   $("#floatHelpText").textContent=text;
   $("#floatPopupBtn").style.display=offerPopup?"":"none";
   $("#floatHelpOverlay").classList.add("show");
   SFX.pop();
 }
 function hideFloatHelp(){ $("#floatHelpOverlay").classList.remove("show"); }
-function setupFloatWindow(win,kind){
-  floatWin=win; floatKind=kind;
+function setupFloatWindow(win,kind,mode){
+  floatWin=win; floatKind=kind; floatMode=mode||"float";
+  const minimized=floatMode==="minimized";
   const doc=win.document;
-  doc.title="大廳聊天室 · 浮動";
+  doc.title="大廳聊天室 · "+(minimized?"最小化":"浮動");
   doc.documentElement.lang="zh-Hant";
   doc.documentElement.className=document.documentElement.className;
   if(doc.documentElement.classList.contains("hall-boot"))
@@ -6619,7 +6737,7 @@ function setupFloatWindow(win,kind){
       if(c.tagName==="LINK") c.href=new URL(n.getAttribute("href"),location.href).href;
       doc.head.appendChild(c);
     });
-  doc.body.className="float-mode";
+  doc.body.className="float-mode"+(minimized?" minimized-mode":"");
   /* 小視窗另外載入 lucide，搬過去後新產生的圖示才畫得出來 */
   try{
     const sc=doc.createElement("script");
@@ -6636,6 +6754,7 @@ function setupFloatWindow(win,kind){
   ["profileOverlay","leaveOverlay"].forEach(id=>{
     const o=$("#"+id); if(o) o.classList.remove("show");
   });
+  if(minimized){ const x=$("#excel"); if(x) x.classList.remove("show"); }
   const app=$("#app");
   floatChatWasOpen=!app.classList.contains("chat-collapsed");
   app.classList.remove("mini");
@@ -6676,22 +6795,41 @@ function setupFloatWindow(win,kind){
     if(ONLINE&&entered&&Net) Net.sendPos(false);
   },100);
   /* 原分頁佔位 */
-  $("#pipText").textContent=kind==="pip"
-    ?"大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。"
-    :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。";
+  $("#pipTitle").textContent=minimized?"大廳最小化中":"大廳浮動中";
+  $("#pipText").textContent=minimized
+    ?(kind==="pip"
+      ?"聊天訊息已搬到永遠置頂的小視窗，只看新訊息與未讀數，切分頁、切程式都還在，登入與連線沒有中斷。"
+      :"聊天訊息已搬到一般小視窗（這個瀏覽器不支援永遠置頂），只看新訊息與未讀數，登入與連線沒有中斷。想要置頂請用桌面 Chrome / Edge。")
+    :(kind==="pip"
+      ?"大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。"
+      :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。");
+  $("#pipNote").textContent=minimized
+    ?"也可以直接關閉最小化小視窗，大廳會自動搬回這個分頁。"
+    :"也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。";
   $("#pipPlaceholder").classList.add("show");
   setFloatBtnLabel();
-  /* 浮動預設展開聊天面板（原頁收合也一樣），大廳 fit 到
-     面板上方可用區；resetView 回到預設比例不留太空 */
+  /* 浮動／最小化都預設展開聊天面板（原頁收合也一樣）；
+     浮動大廳 fit 到面板上方可用區、resetView 回預設比例，
+     最小化不動場景視角、未讀從 0 開始累計、列表捲到最底 */
   if(!floatChatWasOpen) setChatOpen(true);
+  if(minimized){ minUnread=0; refreshMinUnread(); clearUnread(); }
   restartLoop();
-  resizeScene(); resetView();
-  win.setTimeout(()=>{ resizeScene(); },90);
+  if(!minimized){ resizeScene(); resetView(); }
+  win.setTimeout(()=>{
+    if(minimized){ if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight; }
+    else resizeScene();
+  },90);
   try{ win.focus(); }catch(e){}
-  try{ sceneEl.focus({preventScroll:true}); }catch(e){}
-  connToast(kind==="pip"
-    ?"已浮動：切分頁或切程式都還在，關閉小視窗就回原頁"
-    :"已開小視窗：不會永遠置頂，關閉小視窗就回原頁");
+  if(!minimized){
+    try{ sceneEl.focus({preventScroll:true}); }catch(e){}
+  }
+  connToast(minimized
+    ?(kind==="pip"
+      ?"已最小化：只看新訊息，關閉小視窗就回大廳"
+      :"已最小化到小視窗：不會永遠置頂，關閉就回大廳")
+    :(kind==="pip"
+      ?"已浮動：切分頁或切程式都還在，關閉小視窗就回原頁"
+      :"已開小視窗：不會永遠置頂，關閉小視窗就回原頁"));
   SFX.pop();
 }
 function restoreFloat(closeWindow){
@@ -6704,7 +6842,8 @@ function restoreFloat(closeWindow){
   });
   if(msgsEl) msgsEl.scrollTop=msgsScroll;
   floatMoved=[];
-  floatWin=null; floatKind=null;
+  floatWin=null; floatKind=null; floatMode=null;
+  minUnread=0; refreshMinUnread(); /* 回大廳清除最小化未讀 */
   if(floatPosTimer){ try{ win.clearInterval(floatPosTimer); }catch(e){}
     floatPosTimer=0; }
   for(const k in keysDown) delete keysDown[k];
@@ -6722,56 +6861,79 @@ function restoreFloat(closeWindow){
   try{ sceneEl.focus({preventScroll:true}); }catch(e){}
   SFX.pop();
 }
-async function enterPipFloat(){
+async function enterPipFloat(mode){
   if(floatOpening) return;
   floatOpening=true;
+  const minimized=mode==="minimized";
   try{
     const win=await documentPictureInPicture.requestWindow(
-      {width:FLOAT_W,height:FLOAT_H});
-    setupFloatWindow(win,"pip");
+      {width:minimized?MINI_W:FLOAT_W,
+       height:minimized?MINI_H:FLOAT_H});
+    setupFloatWindow(win,"pip",mode);
   }catch(e){
-    showFloatHelp("子母畫面浮動開啟失敗（可能被瀏覽器或內嵌環境擋下）。"
-      +"可以改用一般小視窗開啟，或用桌面版 Chrome / Edge 開大廳再按「浮動」。",
-      true);
+    showFloatHelp("子母畫面開啟失敗（可能被瀏覽器或內嵌環境擋下）。"
+      +"可以改用一般小視窗開啟，或用桌面版 Chrome / Edge 開大廳再按「"
+      +(minimized?"最小化":"浮動")+"」。",
+      true,mode);
   }finally{ floatOpening=false; }
 }
-function enterPopupFloat(){
-  const left=Math.max(0,(window.screenX||0)+(window.outerWidth||FLOAT_W)-FLOAT_W-24);
+function enterPopupFloat(mode){
+  const minimized=mode==="minimized";
+  const W=minimized?MINI_W:FLOAT_W, H=minimized?MINI_H:FLOAT_H;
+  const left=Math.max(0,(window.screenX||0)+(window.outerWidth||W)-W-24);
   const top=Math.max(0,(window.screenY||0)+40);
   let win=null;
   try{
     win=window.open("","lobbyFloatWindow",
-      "popup,width="+FLOAT_W+",height="+FLOAT_H
+      "popup,width="+W+",height="+H
       +",left="+left+",top="+top);
   }catch(e){ win=null; }
   if(!win||win.closed){
-    showFloatHelp("這個瀏覽器不支援子母畫面浮動，彈出視窗也被擋下了。"
-      +"請允許本站彈出視窗，或改用桌面版 Chrome / Edge 開大廳再按「浮動」，"
-      +"大廳就會變成永遠置頂的小視窗。",true);
+    showFloatHelp("這個瀏覽器不支援子母畫面，彈出視窗也被擋下了。"
+      +"請允許本站彈出視窗，或改用桌面版 Chrome / Edge 開大廳再按「"
+      +(minimized?"最小化":"浮動")+"」，就會變成永遠置頂的小視窗。",
+      true,mode);
     return;
   }
-  try{ setupFloatWindow(win,"popup"); }
+  try{ setupFloatWindow(win,"popup",mode); }
   catch(e){
     try{ win.close(); }catch(err){}
-    floatWin=null; floatKind=null; floatMoved=[];
-    showFloatHelp("小視窗開啟失敗，請改用桌面版 Chrome / Edge 再按「浮動」。",
-      false);
+    floatWin=null; floatKind=null; floatMode=null; floatMoved=[];
+    showFloatHelp("小視窗開啟失敗，請改用桌面版 Chrome / Edge 再按「"
+      +(minimized?"最小化":"浮動")+"」。",
+      false,mode);
   }
+}
+function openFloatWindow(mode){
+  /* 浮動與最小化互斥：已開小視窗時不重開（浮動中最小化按鈕
+     已隱藏、最小化中場景工具列也藏起），回大廳後再切換 */
+  if(floatWin&&!floatWin.closed) return;
+  if(!inHall()) return;
+  const minimized=mode==="minimized";
+  if(innerWidth<=820){
+    showFloatHelp((minimized?"最小化":"浮動")
+      +"是桌面功能：請用電腦的 Chrome / Edge 開大廳，再按「"
+      +(minimized?"最小化":"浮動")+"」，就會變成永遠置頂的小視窗。",
+      false,mode);
+    return;
+  }
+  if(pipSupported()) enterPipFloat(mode);
+  else enterPopupFloat(mode);
 }
 $("#floatBtn").onclick=()=>{
   if(floatWin&&!floatWin.closed){ restoreFloat(true); return; }
-  if(!inHall()) return;
-  if(innerWidth<=820){
-    showFloatHelp("浮動是桌面功能：請用電腦的 Chrome / Edge 開大廳，"
-      +"再按「浮動」，大廳就會變成永遠置頂的小視窗。",false);
-    return;
-  }
-  if(pipSupported()) enterPipFloat();
-  else enterPopupFloat();
+  openFloatWindow("float");
 };
+$("#miniBtn").onclick=()=>openFloatWindow("minimized");
+/* 最小化小視窗裡的「回大廳」；點訊息列表只清除未讀數 */
+$("#minReturnBtn").onclick=()=>restoreFloat(true);
+if(msgsEl) msgsEl.addEventListener("click",()=>{
+  if(floatMode==="minimized") clearMinUnread();
+});
 $("#pipReturnBtn").onclick=()=>restoreFloat(true);
 $("#floatHelpClose").onclick=()=>{ hideFloatHelp(); SFX.pop(); };
-$("#floatPopupBtn").onclick=()=>{ hideFloatHelp(); enterPopupFloat(); };
+$("#floatPopupBtn").onclick=()=>{
+  hideFloatHelp(); enterPopupFloat(floatHelpMode); };
 $("#floatHelpOverlay").addEventListener("pointerdown",e=>{
   if(e.target===e.currentTarget) hideFloatHelp();
 });
