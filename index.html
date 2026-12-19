@@ -1434,15 +1434,22 @@ body.float-mode.minimized-mode #styleOverlay,
 body.float-mode.minimized-mode #profileOverlay,
 body.float-mode.minimized-mode #leaveOverlay,
 body.float-mode.minimized-mode #excel{display:none!important}
-body.float-mode.minimized-mode #chat{left:8px;right:8px;top:8px;
-  width:auto;height:auto;max-height:none;min-height:0;
-  bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-  border-radius:24px;justify-content:center;
+/* 通知條固定尺寸：寬度封頂、高度貼合內容，置中顯示。
+   就算視窗被拉大（彈回固定尺寸前的一瞬間，或瀏覽器不給
+   程式調整大小），也只是一條矮通知條，不會撐成大片
+   空白面板；視窗本身由 JS 鎖在約 360×110（見下方
+   enforceMiniSize），拉大會自動彈回。 */
+body.float-mode.minimized-mode #chat{left:50%;right:auto;top:50%;
+  width:min(344px,calc(100% - 16px));height:auto;
+  max-height:none;min-height:0;bottom:auto;
+  transform:translate(-50%,-50%);
+  border-radius:18px;justify-content:center;
+  box-shadow:0 8px 24px rgba(4,28,26,.22);
   transition:background .3s,border-color .3s}
 body.float-mode.minimized-mode #app.chat-collapsed #chat{
-  transform:none;opacity:1;pointer-events:auto}
-/* 通知條本體：唯一可見的一行，垂直置中、不參與 flex 收縮 */
-body.float-mode.minimized-mode .chat-head{padding:10px 12px;flex:none;
+  transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+/* 通知條本體：唯一可見的一行，不參與 flex 收縮 */
+body.float-mode.minimized-mode .chat-head{padding:8px 12px;flex:none;
   border-bottom:0;background:transparent}
 /* 頂欄同一行不換行：標題「聊天室(N)」(N＝即時在線人數，
    最小化時拿掉在線下拉膠囊)＋未讀徽章＋浮動，
@@ -1493,9 +1500,8 @@ body.float-mode.minimized-mode.has-unread #chat{
 /* 拉到只剩頂欄的矮高度：訊息區收起、頂欄置中完整顯示，
    浮動膠囊略縮高，任何高度都不裁切頂欄與未讀徽章 */
 @media (max-height:130px){
-  body.float-mode.minimized-mode #chat{left:4px;right:4px;top:4px;
-    bottom:calc(4px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-    border-radius:18px;justify-content:center}
+  body.float-mode.minimized-mode #chat{width:min(344px,calc(100% - 8px));
+    border-radius:16px}
   body.float-mode.minimized-mode .chat-head{padding:5px 10px;border-bottom:0}
   body.float-mode.minimized-mode .chat-head h2{font-size:15px}
   body.float-mode.minimized-mode #minReturnBtn{min-height:32px;padding-top:4px;padding-bottom:4px}
@@ -6738,6 +6744,49 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
 const FLOAT_W=460, FLOAT_H=640, MINI_W=360, MINI_H=110;
 let floatMoved=[], floatChatWasOpen=false, floatOpening=false,
     floatPosTimer=0, floatHelpMode="float";
+/* 最小化固定尺寸鎖：通知條只是要看有沒有新訊息，視窗
+   鎖在約 360×110、不能拉大。進入最小化先 resizeTo 該
+   尺寸，之後小視窗每次 resize 都檢查：偏離超過容差就
+   彈回。防抖動／無限迴圈三層保護——(1) debounce 220ms，
+   拖曳中連續 resize 不出手、停下才彈回；(2) 容差 ±6px，
+   瀏覽器取整／邊框差異不觸發；(3) 同一個偏離尺寸只
+   嘗試修正一次，瀏覽器拒絕或有最小尺寸下限時不反覆
+   拉扯（尺寸再被改動才會再試）。切浮動／回原頁就解除
+   鎖定，浮動視窗可自由拉大小。 */
+let miniLockTimer=0, miniLockWin=null, miniSnapAt=0, miniSnapFrom="";
+function cancelMiniSizeLock(){
+  if(miniLockTimer&&miniLockWin){
+    try{ miniLockWin.clearTimeout(miniLockTimer); }catch(e){}
+  }
+  miniLockTimer=0; miniLockWin=null; miniSnapFrom="";
+}
+function enforceMiniSize(win){
+  miniLockTimer=0;
+  if(floatMode!=="minimized"||!win||win.closed||win!==floatWin) return;
+  const ow=win.outerWidth||win.innerWidth||0;
+  const oh=win.outerHeight||win.innerHeight||0;
+  if(Math.abs(ow-MINI_W)<=6&&Math.abs(oh-MINI_H)<=6){
+    miniSnapFrom=""; return; /* 已在固定尺寸 */
+  }
+  const sig=ow+"x"+oh;
+  if(sig===miniSnapFrom) return; /* 試過了、瀏覽器不給改，不硬拉 */
+  if(Date.now()-miniSnapAt<450){ /* 剛彈回還在動畫中，稍後再看 */
+    scheduleMiniSizeLock(win,260); return;
+  }
+  miniSnapFrom=sig; miniSnapAt=Date.now();
+  try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
+}
+function scheduleMiniSizeLock(win,delay){
+  if(floatMode!=="minimized"||!win||win.closed) return;
+  if(miniLockTimer&&miniLockWin){
+    try{ miniLockWin.clearTimeout(miniLockTimer); }catch(e){}
+  }
+  miniLockWin=win;
+  try{
+    miniLockTimer=win.setTimeout(()=>enforceMiniSize(win),
+      delay==null?220:delay);
+  }catch(e){ miniLockTimer=0; }
+}
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
 /* 原頁這顆是「浮動」；進了小視窗改成「最小化」（不再回原頁，
@@ -6848,7 +6897,10 @@ function setupFloatWindow(win,kind,mode){
     try{ location.reload(!!(e.shiftKey||(isF5&&e.ctrlKey))); }
     catch(err){ location.reload(); }
   },true);
-  win.addEventListener("resize",()=>resizeScene());
+  win.addEventListener("resize",()=>{
+    resizeScene();
+    scheduleMiniSizeLock(win); /* 最小化時拉大自動彈回固定尺寸 */
+  });
   win.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
   /* 關閉小視窗（含標題列回分頁鈕）→ 同步把節點搬回原分頁 */
   win.addEventListener("pagehide",()=>restoreFloat(false));
@@ -6866,7 +6918,13 @@ function setupFloatWindow(win,kind,mode){
      浮動大廳 fit 到面板上方可用區、resetView 回預設比例，
      最小化不動場景視角、未讀從 0 開始累計 */
   if(!floatChatWasOpen) setChatOpen(true);
-  if(minimized){ closeOnline(); minUnread=0; refreshMinUnread(); clearUnread(); }
+  if(minimized){
+    closeOnline(); minUnread=0; refreshMinUnread(); clearUnread();
+    /* 直接進最小化也固定約 360×110（requestWindow 的尺寸
+       口徑與 resizeTo 不同，這裡統一並啟動尺寸鎖檢查） */
+    try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
+    scheduleMiniSizeLock(win,80);
+  }
   restartLoop();
   if(!minimized){ resizeScene(); resetView(); }
   if(!minimized) win.setTimeout(()=>resizeScene(),90);
@@ -6885,6 +6943,7 @@ function setupFloatWindow(win,kind,mode){
 }
 function restoreFloat(closeWindow){
   if(!floatWin) return;
+  cancelMiniSizeLock(); /* 回原頁解除最小化尺寸鎖 */
   const win=floatWin;
   const wasMinimized=floatMode==="minimized";
   const msgsScroll=msgsEl?msgsEl.scrollTop:0;
@@ -7013,9 +7072,12 @@ function switchFloatToMinimized(){
   }catch(e){}
   syncPipPlaceholder(); /* 原分頁佔位卡同步改成最小化文案 */
   setFloatBtnLabel();
-  /* 同一個視窗縮到通知條尺寸（瀏覽器不允許程式調整時
-     維持現有大小，通知條仍置中顯示，使用者可手動縮小） */
+  /* 同一個視窗縮到通知條固定尺寸約 360×110，並啟動尺寸
+     鎖：之後被拉大會自動彈回，不能拉大（通知條本身也
+     固定寬高置中，就算瀏覽器不給調整也不會變空白面板） */
+  miniSnapFrom="";
   try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
+  scheduleMiniSizeLock(win,80);
   restartLoop();
   try{ win.focus(); }catch(e){}
   const rb=$("#minReturnBtn");
@@ -7029,6 +7091,7 @@ function switchFloatToMinimized(){
 function switchMinimizedToFloat(){
   if(floatMode!=="minimized"||!floatWin||floatWin.closed) return;
   const win=floatWin;
+  cancelMiniSizeLock(); /* 切浮動解除固定尺寸，可自由拉大小 */
   floatMode="float";
   minUnread=0; refreshMinUnread(); /* 切換浮動清除未讀 */
   try{
