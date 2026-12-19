@@ -1412,27 +1412,40 @@ body.float-mode #leaveBtn{display:none}
 body.float-mode #cornerTools{display:none}
 /* 返回大廳只在浮動小視窗右上角出現（工具列其餘按鈕都藏起，
    它是唯一一顆，靠 toolbox 的 margin-left:auto 貼右）；原頁不顯示。
-   圓形圖示鈕、無文字，樣式同偽裝墨鏡鈕（白色半透明毛玻璃圓底）；
-   圖示是同墨鏡黃棕色調的實心粗 U 形左轉箭頭（填滿，
-   不是筆畫線條圖示） */
+   圓形圖示鈕、無文字，與站上其他圓鈕同一套語言：暖奶油毛玻璃
+   圓底（不是冷白）、細暖邊、柔和暖色陰影＋內側高光；箭頭是
+   實心粗 U 形左轉箭頭（填滿，不是筆畫線條），暖橘黃漸層
+   （同送出／大按鈕的 #ffb35c→#ef8f3c 家族）加奶油色高光
+   斜紋（同偽裝墨鏡的反光），箭頭本身帶一層柔影浮起來，
+   尺寸收小、四周留白，不貼圓邊。 */
 #pipBackBtn{display:none}
 body.float-mode #pipBackBtn{display:grid;place-items:center;
   width:50px;height:50px;min-height:50px;padding:0;border-radius:50%;
-  color:#a86a1c;
-  background:linear-gradient(160deg,rgba(255,255,255,.74),rgba(255,255,255,.42));
-  border:1px solid rgba(255,255,255,.88);
-  box-shadow:0 8px 22px rgba(90,70,40,.18),
-    inset 0 1px 0 rgba(255,255,255,.95),
-    inset 0 -6px 12px rgba(255,255,255,.28);
+  color:var(--orange-d);
+  background:linear-gradient(160deg,rgba(255,251,242,.94),rgba(255,240,218,.74));
+  border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 6px 18px rgba(150,95,35,.18),
+    0 0 0 1px rgba(236,217,189,.55),
+    inset 0 1px 0 rgba(255,255,255,1),
+    inset 0 -8px 14px rgba(255,199,130,.28);
   backdrop-filter:blur(14px) saturate(160%);
   -webkit-backdrop-filter:blur(14px) saturate(160%);
-  transition:transform .12s,background .15s}
-body.float-mode #pipBackBtn:hover{transform:scale(1.05);
-  background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(255,255,255,.6))}
-body.float-mode #pipBackBtn:active{transform:scale(.92)}
-body.float-mode #pipBackBtn svg{width:32px;height:32px;display:block}
+  transition:transform .12s,background .15s,box-shadow .15s}
+body.float-mode #pipBackBtn:hover{transform:translateY(-1px) scale(1.04);
+  background:linear-gradient(160deg,rgba(255,253,247,.98),rgba(255,233,201,.88));
+  box-shadow:0 9px 22px rgba(150,95,35,.22),
+    0 0 0 1px rgba(236,217,189,.65),
+    inset 0 1px 0 rgba(255,255,255,1),
+    inset 0 -8px 14px rgba(255,199,130,.32)}
+body.float-mode #pipBackBtn:active{transform:scale(.93);
+  box-shadow:0 3px 10px rgba(150,95,35,.18),
+    0 0 0 1px rgba(236,217,189,.55),
+    inset 0 1px 0 rgba(255,255,255,.95),
+    inset 0 -6px 12px rgba(255,199,130,.28)}
+body.float-mode #pipBackBtn svg{width:30px;height:30px;display:block;
+  filter:drop-shadow(0 2px 2px rgba(160,90,20,.32))}
 @media (prefers-reduced-transparency:reduce){
-  body.float-mode #pipBackBtn{background:rgba(255,255,255,.94);
+  body.float-mode #pipBackBtn{background:rgba(255,248,236,.97);
     backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 body.float-mode .toolbtn{min-height:36px;padding:5px 11px;font-size:12.5px}
@@ -1643,12 +1656,17 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <button class="toolbtn" id="pipBackBtn" title="返回大廳：把大廳搬回原分頁" aria-label="返回大廳">
             <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <defs>
-                <linearGradient id="returnArrow" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#d99a35"/>
-                  <stop offset="1" stop-color="#8a5a1e"/>
+                <linearGradient id="returnArrow" x1="0" y1="0" x2=".55" y2="1">
+                  <stop offset="0" stop-color="#ffd166"/>
+                  <stop offset=".45" stop-color="#ffb35c"/>
+                  <stop offset=".78" stop-color="#ef8f3c"/>
+                  <stop offset="1" stop-color="#d96f1e"/>
                 </linearGradient>
               </defs>
-              <path d="M2 21.5 11.5 14.8v3.5H21a3.3 3.3 0 0 0 0-6.6h-8.5a3.2 3.2 0 0 1 0-6.4H21a9.7 9.7 0 0 1 0 19.4h-9.5v3.5Z" fill="url(#returnArrow)"/>
+              <path d="M3.8 19.4 12.2 13.2V17H20a2.35 2.35 0 0 0 0-4.7h-6.9a2.4 2.4 0 0 1 0-4.8H20a7.15 7.15 0 0 1 0 14.3h-7.8v3.8Z"
+                fill="url(#returnArrow)" stroke="#b96a1e" stroke-width="1.1" stroke-linejoin="round"/>
+              <path d="M13.6 9.7h5.6M7.4 18.1l3.4-2.5" stroke="#fff6e0" stroke-width="1.8"
+                stroke-linecap="round" opacity=".6" fill="none"/>
             </svg>
           </button>
           <nav id="cornerTools" aria-label="音效與離開">
