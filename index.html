@@ -828,7 +828,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 #stickerBtn:active{transform:scale(.92)}
 #stickerBtn svg.lucide{width:22px;height:22px}
 #stickerWrap.open #stickerBtn{background:#ffe9c9}
-/* 偽裝：送出按鈕旁的漂浮圓形按鈕，綠色試算表格線圖示；
+/* 偽裝：送出按鈕旁的漂浮圓形按鈕，草綠九宮格圖示；
    點擊或按 Esc 進 Excel 偽裝，再按 Esc（或右下 100%）返回 */
 #bossBtn{width:48px;height:48px;flex:none;border-radius:50%;
   display:grid;place-items:center;color:#fff;
@@ -1178,7 +1178,7 @@ html.hall-boot #entryOverlay{display:none!important}
 }
 
 /* ---------- 偽裝鍵：橢圓區塊外部右側懸浮 ----------
-   獨立圓形、白色半透明毛玻璃底，綠色試算表圖示保留；
+   獨立圓形、白色半透明毛玻璃底，草綠圓角方形九宮格圖示（白格線）；
    與輸入橢圓之間留 12px 間距，不在區塊內。橢圓本身
    縮窄並左移半顆按鈕的寬度，讓「橢圓＋間距＋圓鈕」
    整組仍置中，窄螢幕與 mini／float 視窗也不溢出。 */
@@ -1301,9 +1301,11 @@ html.hall-boot #entryOverlay{display:none!important}
       <button type="submit" id="sendBtn"><i data-lucide="send-horizontal"></i>送出</button>
       <button type="button" id="bossBtn" title="偽裝（Esc 往返）" aria-label="偽裝">
         <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-          <rect x="4" y="5" width="20" height="18" rx="3" fill="#ffffff" stroke="#6fbf8a" stroke-width="1.6"/>
-          <path d="M4 8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v3H4z" fill="#8fd0a0"/>
-          <path d="M10.7 11v12M17.3 11v12M4 17h20" stroke="#7cc793" stroke-width="1.8"/>
+          <defs><clipPath id="bossGridClip"><rect x="3" y="3" width="22" height="22" rx="6"/></clipPath></defs>
+          <g clip-path="url(#bossGridClip)">
+            <rect x="3" y="3" width="22" height="22" fill="#7ac74f"/>
+            <path d="M10.3 3v22M17.7 3v22M3 10.3h22M3 17.7h22" stroke="#ffffff" stroke-width="2.4"/>
+          </g>
         </svg>
       </button>
       <div id="stickerPanel" role="menu" aria-label="選擇貼圖">
