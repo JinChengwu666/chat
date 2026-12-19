@@ -34,12 +34,12 @@ function createPersonalRoomState(ownerUid){
     spawn:{x:0.25,z:2.95},
     rug:{x:0.1,z:0.15,w:5.7,d:4.9},
     items:[
-      {id:"bed",kind:"bed",x:-5.35,z:-3.7,w:2.3,d:3.9,h:0.78,depth:-9.05,
+      {id:"bed",kind:"bed",x:-5.35,z:-3.55,w:2.3,d:3.9,h:0.78,depth:-8.9,
        surfaces:[{name:"床",h:0.78}]},
-      {id:"nightstand",kind:"nightstand",x:-3.75,z:-5.55,w:0.95,d:0.95,
-       h:0.72,depth:-9.3,surfaces:[{name:"床頭櫃",h:0.72}]},
-      {id:"dresser",kind:"dresser",x:-3.4,z:-6.05,w:2.6,d:1.0,h:1.55,
-       depth:-9.45,surfaces:[{name:"梳妝櫃",h:1.55}]},
+      {id:"nightstand",kind:"nightstand",x:-3.92,z:-5.95,w:0.8,d:0.9,
+       h:0.72,depth:-9.87,surfaces:[{name:"床頭櫃",h:0.72}]},
+      {id:"dresser",kind:"dresser",x:-2.2,z:-6.08,w:2.6,d:1.0,h:1.55,
+       depth:-8.28,surfaces:[{name:"梳妝櫃",h:1.55}]},
       {id:"bookshelf",kind:"bookshelf",x:-6.15,z:1.15,w:0.7,d:2.7,h:2.75,
        depth:-5.0,surfaces:[{name:"書架頂部",h:2.75}]},
       {id:"reading-chair",kind:"readingChair",x:-4.75,z:3.85,w:1.3,d:1.3,
@@ -59,8 +59,8 @@ function createPersonalRoomState(ownerUid){
        surfaces:[
          {name:"椅背",h:1.05,dx:0,dz:0.42,w:1.0,d:0.26},
          {name:"椅座",h:0.58,dx:0,dz:-0.08,w:0.92,d:0.78}]},
-      {id:"floor-lamp",kind:"floorLamp",x:5.15,z:-5.75,w:0.52,d:0.52,
-       h:1.9,depth:-0.6,surfaces:[],
+      {id:"floor-lamp",kind:"floorLamp",x:5.35,z:-4.95,w:0.52,d:0.52,
+       h:1.9,depth:0.4,surfaces:[],
        extraSolids:[{name:"落地燈",shape:"disc",h:1.9,r:0.26}]},
       {id:"plant-front-left",kind:"plant",x:-5.8,z:5.85,scale:1.2,
        pot:"#c96f4a",depth:0.05,
@@ -246,7 +246,7 @@ function drawRoomWallDecor(){
     }
   });
   /* 右牆：梳妝櫃上方層架（書＋小盆栽） */
-  wallR(-6.52,-4.55,2.3,()=>{
+  wallR(-6.52,-3.35,2.3,()=>{
     const cols=["#e2607a","#5da9c4","#f2c14e","#7dbb6a","#8a7fd6"];
     _seed=77; let u=.05;
     for(let i=0;i<8;i++){ const w=.09+srand()*.05,h=.4+srand()*.16;
@@ -312,7 +312,7 @@ function drawRoomWallDecor(){
     wcirc(W-.55+sway,.15,.08,"#57b47e");
   });
   /* 右牆：小三角旗串（梳妝櫃與窗之間） */
-  wallR(-6.52,-1.9,3.3,()=>{
+  wallR(-6.52,-0.85,3.3,()=>{
     ctx.beginPath(); ctx.moveTo(0,0);
     ctx.quadraticCurveTo(1.05,-.34,2.1,0);
     ctx.strokeStyle="rgba(110,80,60,.6)"; ctx.lineWidth=.022;
@@ -452,18 +452,21 @@ function drawRoomFloor(){
 const ROOM_DRAWERS={
   bed(it){
     const {x,z,w,d}=it;
+    groundShadow(x,z,w,d);
     box(x,z,w,d,.42,"#a9743f","#8a5a33","#96653a");            /* 床架 */
-    box(x,z-w*0+0.02,w-.14,d-.14,.36,"#fdf6e9","#f0e2cc","#e8d8bc",.42); /* 床墊 */
+    box(x,z,w-.14,d-.14,.36,"#fdf6e9","#f0e2cc","#e8d8bc",.42); /* 床墊 */
     box(x,z-d/2+.14,w,.28,1.5,"#96653a","#7c4f2a","#8a5a33");  /* 床頭板 */
     box(x,z+d/2-.1,w,.2,.88,"#96653a","#7c4f2a","#8a5a33");    /* 床尾板 */
-    /* 被子：蓋住靠床尾的六成，薄荷綠＋摺邊 */
-    box(x,z+d*.17,w-.1,d*.62,.2,"#8fd0b8","#6fb89a","#7cc2a6",.74);
-    box(x,z-d*.12,w-.1,.34,.1,"#fdf6e9","#f0e2cc","#e8d8bc",.86);
-    /* 枕頭兩顆 */
-    box(x-w*.24,z-d/2+.72,w*.42,.78,.2,"#ffffff","#f0e6d8","#e8dcc8",.78);
-    box(x+w*.24,z-d/2+.72,w*.42,.78,.2,"#fff3f6","#f3dbe2","#eccfd8",.78);
-    /* 小熊玩偶靠在枕邊 */
-    const [bx,by]=P(x+w*.3,.98,z-d/2+1.25);
+    /* 被子：靠床尾六成，頭尾都收在床墊內，不穿床尾板；
+       摺邊壓在被子頭端上，不懸在床單上方 */
+    box(x,z+d*.155,w-.1,d*.565,.18,"#8fd0b8","#6fb89a","#7cc2a6",.72);
+    box(x,z-d*.1,w-.1,.32,.09,"#fdf6e9","#f0e2cc","#e8d8bc",.84);
+    /* 枕頭兩顆：貼著床頭板、底面落在床墊上（.78） */
+    box(x-w*.24,z-d/2+.7,w*.42,.76,.2,"#ffffff","#f0e6d8","#e8dcc8",.78);
+    box(x+w*.24,z-d/2+.7,w*.42,.76,.2,"#fff3f6","#f3dbe2","#eccfd8",.78);
+    /* 小熊玩偶坐在右枕上（枕面 .98），腳下加接觸陰影 */
+    const [bx,by]=P(x+w*.26,.98,z-d/2+.78);
+    ell(bx,by+.3*S,.2*S,.07*S,0,"rgba(160,110,90,.25)");
     circ(bx-.16*S,by-.34*S,.11*S,"#c98a5e");
     circ(bx+.16*S,by-.34*S,.11*S,"#c98a5e");
     circ(bx,by-.22*S,.2*S,"#d9a06b");
@@ -474,14 +477,16 @@ const ROOM_DRAWERS={
     ell(bx,by-.15*S,.07*S,.05*S,0,"#f2ddc0");
   },
   nightstand(it){
+    groundShadow(it.x,it.z,it.w,it.d);
     box(it.x,it.z,it.w,it.d,it.h,"#b9834c","#96653a","#a9743f");
     wallR(it.z+it.d/2+.01,it.x-it.w/2+.08,.1,()=>{
       wrect(0,0,it.w-.16,.42,"#8a5a33",.02);
       wcirc((it.w-.16)/2,.21,.035,"#f2c14e");
     });
-    /* 小檯燈（暖光呼吸）＋書＋馬克杯 */
-    const [lx,ly]=P(it.x-.18,it.h,it.z-.15);
-    seg(lx,ly,lx,ly-.42*S,.05*S,"#7c5a38");
+    /* 小檯燈（暖光呼吸）在櫃面右前角、底座落在櫃面；書在左後角 */
+    const [lx,ly]=P(it.x+.17,it.h,it.z+.16);
+    ell(lx,ly,.15*S,.055*S,0,"#7c5a38");
+    seg(lx,ly-.02*S,lx,ly-.42*S,.05*S,"#7c5a38");
     const breathe=.5+.5*Math.sin(ambientT*.9+2);
     const gr=S*(1.05+.25*breathe);
     const g=ctx.createRadialGradient(lx,ly-.55*S,3,lx,ly-.55*S,gr);
@@ -491,11 +496,10 @@ const ROOM_DRAWERS={
     poly([[lx-.2*S,ly-.42*S],[lx+.2*S,ly-.42*S],
           [lx+.28*S,ly-.72*S],[lx-.28*S,ly-.72*S]],"#f2d492");
     ell(lx,ly-.72*S,.28*S,.07*S,0,"#fdf0d5");
-    const [bx,by]=P(it.x+.24,it.h,it.z+.18);
-    rrect(bx-.2*S,by-.09*S,.4*S,.09*S,.02*S,"#8a7fd6");
-    rrect(bx-.17*S,by-.17*S,.34*S,.08*S,.02*S,"#e2607a");
+    /* 櫃面只放檯燈：小書會被梳妝櫃遮住一半，拿掉更乾淨 */
   },
   dresser(it){
+    groundShadow(it.x,it.z,it.w,it.d);
     box(it.x,it.z,it.w,it.d,it.h,"#c49a68","#a97c4c","#b3895a");
     wallR(it.z+it.d/2+.01,it.x-it.w/2+.12,.14,()=>{
       for(let rI=0;rI<2;rI++) for(let cI=0;cI<3;cI++){
@@ -522,6 +526,7 @@ const ROOM_DRAWERS={
     rrect(tx-.24*S,ty-.3*S,.48*S,.14*S,.05*S,"#f7c4cc");
   },
   bookshelf(it){
+    groundShadow(it.x,it.z,it.w,it.d);
     box(it.x,it.z,it.w,it.d,it.h,"#a97c4c","#8a6238","#96653a");
     wallL(it.x+it.w/2+.01,it.z-it.d/2+.08,.12,()=>{
       wrect(0,0,it.d-.16,it.h-.24,"#7c5230",.03);
@@ -550,20 +555,14 @@ const ROOM_DRAWERS={
     /* 一體成型椅身（與大廳扶手椅同一套畫法）：連體圓潤扶手與
        椅背、座墊嵌入，沒有分離靠枕；尺寸／高度同碰撞面 */
     drawOnePieceArmchair(x,z,1,
-      ["#d98a9a","#c06a7c","#cc7a8a","#e3a0ae","#f0bcc6"],
+      ["#d98a9a","#c06a7c","#cc7a8a","#dda0ae","#e8aebc"],
       {uBack:-.65,uFront:.65,halfD:.65,backH:1.25,armH:.95,seatH:.72});
-    /* 座面上攤開的書 */
-    const [fx,fy]=P(x+.28,.74,z+.18);
-    poly([[fx-.3*S,fy-.03*S],[fx,fy-.09*S],[fx,fy+.07*S],
-          [fx-.3*S,fy+.04*S]],"#fdf6e9");
-    poly([[fx,fy-.09*S],[fx+.3*S,fy-.03*S],[fx+.3*S,fy+.04*S],
-          [fx,fy+.07*S]],"#f7ecd4");
-    seg(fx,fy-.09*S,fx,fy+.07*S,2,"rgba(90,70,50,.4)");
   },
   sideTable(it){
     const [bx,by]=P(it.x,0,it.z);
-    ell(bx,by,.42*S,.16*S,0,"rgba(0,0,0,.2)");
-    seg(bx,by,bx,by-.6*S,.08*S,"#7c4f2a");
+    ell(bx,by,.42*S,.16*S,0,"rgba(74,48,26,.18)");
+    ell(bx,by-.02*S,.28*S,.1*S,0,"#7c4f2a");
+    seg(bx,by-.04*S,bx,by-.6*S,.08*S,"#7c4f2a");
     ell(bx,by-.62*S,.46*S,.18*S,0,"#b9834c");
     rrect(bx-.26*S,by-.74*S,.34*S,.09*S,.02*S,"#5da9c4");
     rrect(bx+.1*S,by-.84*S,.2*S,.19*S,.05*S,"#fdf6e9");
@@ -571,10 +570,11 @@ const ROOM_DRAWERS={
   },
   desk(it){
     const {x,z,w,d,h}=it;
+    groundShadow(x,z,w,d);
     [[x-w/2+.16,z-d/2+.16],[x+w/2-.16,z-d/2+.16],
      [x-w/2+.16,z+d/2-.16]].forEach(([lx,lz])=>
       box(lx,lz,.12,.12,h-.12,"#8a5a33","#7c4f2a","#8a5a33"));
-    box(x+w/2-.55,z,1.0,d-.14,h-.14,"#b9834c","#96653a","#a9743f");
+    box(x+w/2-.55,z,1.0,d-.14,h-.12,"#b9834c","#96653a","#a9743f");
     wallR(z+d/2-.06,x+w/2-1.0,.12,()=>{
       wrect(.08,.34,.84,.3,"#96653a",.02);
       wrect(.08,0,.84,.3,"#96653a",.02);
@@ -630,20 +630,21 @@ const ROOM_DRAWERS={
   },
   floorLamp(it){
     const [bx,by]=P(it.x,0,it.z);
-    ell(bx,by,.32*S,.12*S,0,"rgba(0,0,0,.22)");
+    ell(bx,by,.32*S,.12*S,0,"rgba(74,48,26,.2)");
     ell(bx,by-.03*S,.28*S,.11*S,0,"#5a4632");
-    seg(bx,by,bx,by-1.8*S,.055*S,"#7c5a38");
+    seg(bx,by-.04*S,bx,by-1.92*S,.055*S,"#7c5a38");
     const breathe=.5+.5*Math.sin(ambientT*.85+1);
     const gr=S*(1.5+.35*breathe);
     const g=ctx.createRadialGradient(bx,by-1.95*S,4,bx,by-1.95*S,gr);
     g.addColorStop(0,"rgba(255,205,150,"+(.32+.22*breathe)+")");
     g.addColorStop(1,"rgba(255,205,150,0)");
     ctx.fillStyle=g; ctx.fillRect(bx-gr,by-1.95*S-gr,gr*2,gr*2);
-    poly([[bx-.3*S,by-1.7*S],[bx+.3*S,by-1.7*S],
-          [bx+.43*S,by-2.24*S],[bx-.43*S,by-2.24*S]],"#f2c4ce");
-    poly([[bx-.3*S,by-1.7*S],[bx,by-1.7*S],
-          [bx,by-2.24*S],[bx-.43*S,by-2.24*S]],"#e8aebc");
-    ell(bx,by-2.24*S,.43*S,.11*S,0,"#fdf0f3");
+    poly([[bx-.43*S,by-1.68*S],[bx+.43*S,by-1.68*S],
+          [bx+.32*S,by-2.22*S],[bx-.32*S,by-2.22*S]],"#f2c4ce");
+    poly([[bx-.43*S,by-1.68*S],[bx,by-1.68*S],
+          [bx,by-2.22*S],[bx-.32*S,by-2.22*S]],"#e8aebc");
+    ell(bx,by-2.22*S,.32*S,.09*S,0,"#fdf0f3");
+    ell(bx,by-1.68*S,.43*S,.1*S,0,"rgba(253,240,243,.55)");
   },
   plant(it){ plant(it.x,it.z,it.scale||1,it.pot||"#c96f4a"); },
   pouf(it){ pouf(it.x,it.z,it.color||"#e8a0a8"); },
