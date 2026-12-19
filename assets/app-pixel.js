@@ -39,10 +39,16 @@
    - 擴充接口：PX_MAPS 每張地圖有 expansions（未開放
      區域，locked:true）；之後視人數開放新區域時，在
      這裡加 zone／換底圖即可，聊天與走動邏輯不動。
-   - 日夜：依系統時間每 30 分鐘交替（:00–:29 白天、
-     :30–:59 夜晚），切換 100 秒平滑過渡；左下晶片可
-     手動預覽白天／夜晚／自動。白天場景提亮、夜晚
-     燈火壁爐光暈。
+   - 日夜＋季節（s52）：夏日／夏夜／冬日／冬夜四張
+     場景圖（大廳與個人房各四張，布置與碰撞遮擋幾何
+     全同，只換窗外景、落雪與燈光：冬日關燈、壁爐
+     不燃；夏夜為原底圖）。依系統時間自動切換、全員
+     同步：日夜每 10 分鐘交替（:00–:09 白天、
+     :10–:19 夜晚、依此類推），夏冬每 1 小時交替
+     （偶數時夏、奇數時冬），切換 2.8 秒交叉淡入。
+     場景外深色背景＋漂浮粒子不變。工具列有「季節
+     變化」按鈕可手動預覽四種狀態（只改自己畫面，
+     其他玩家不受影響），再點一次回到自動同步。
    素材打包：以上圖片全部 base64 內嵌在
    assets/bin-data/pxart-*.txt（每檔 <800KB），
    不再放二進位圖檔，載入方式見「素材載入」段。
@@ -50,11 +56,22 @@
    （碰撞／支撐面與 app-scene.js 共用同一份 items）。 */
 "use strict";
 
-/* ================= 地圖資料（擴充接口） ================= */
+/* ================= 地圖資料（擴充接口） =================
+   windows：窗玻璃在底圖上的比例多邊形
+   [x0,topL,topR,x1,botR,botL]，季節窗外景只畫在
+   玻璃內（依底圖深藍玻璃像素量測後內縮，不蓋
+   窗簾／窗框／家具）。 */
 const PX_MAPS={
   hall:{
     id:"hall",name:"大廳",plate:"assets/pxart/hall-cozy.webp",
+    plates:{"summer-day":"assets/pxart/hall-summer-day.webp",
+      "summer-night":"assets/pxart/hall-cozy.webp",
+      "winter-day":"assets/pxart/hall-winter-day.webp",
+      "winter-night":"assets/pxart/hall-winter-night.webp"},
     plateW:23.16,plateH:19.524,offY:-3.36,
+    windows:[[0.072,0.398,0.368,0.132,0.505,0.555],
+      [0.196,0.318,0.298,0.250,0.432,0.485],
+      [0.318,0.248,0.230,0.368,0.358,0.368]],
     expansions:[
       {id:"east-wing",name:"東側擴充區",locked:true,x:7.8,z:-7.8,
        note:"視人數開放"},
@@ -68,7 +85,12 @@ const PX_MAPS={
   courtyard:{
     id:"courtyard",name:"個人房",
     plate:"assets/pxart/room-bedroom.webp",
+    plates:{"summer-day":"assets/pxart/room-summer-day.webp",
+      "summer-night":"assets/pxart/room-bedroom.webp",
+      "winter-day":"assets/pxart/room-winter-day.webp",
+      "winter-night":"assets/pxart/room-winter-night.webp"},
     plateW:17.732,plateH:13.423,offY:-2.072,
+    windows:[[0.088,0.188,0.152,0.196,0.392,0.485]],
     expansions:[
       {id:"room-wing",name:"房間擴充區",locked:true,
        x:-5.8,z:-5.8,note:"之後擴充"},
@@ -77,6 +99,23 @@ const PX_MAPS={
       [4.7,1.9,-5.9],[-6.3,2.8,2.2],[-6.2,2.2,-3.2]],
   },
 };
+/* 四種日夜季節狀態（s52）：夏夜是原底圖，其餘三張
+   由核准預覽圖對齊合成（同幾何、只換窗景／落雪／
+   燈光，冬日關燈）。遮擋層各狀態一份（夏夜用原
+   occl/*.png，其餘 occl/<狀態>-*.webp）。 */
+const PX_STATES={
+  "summer-day":{id:"summer-day",label:"夏日",season:"summer",night:0},
+  "summer-night":{id:"summer-night",label:"夏夜",season:"summer",night:1},
+  "winter-day":{id:"winter-day",label:"冬日",season:"winter",night:0},
+  "winter-night":{id:"winter-night",label:"冬夜",season:"winter",night:1},
+};
+const PX_STATE_ORDER=["summer-day","summer-night",
+  "winter-day","winter-night"];
+function pxOcclSrc(it,stateId){
+  return stateId==="summer-night"
+    ?"assets/pxart/occl/"+it.occl+".png"
+    :"assets/pxart/occl/"+stateId+"-"+it.occl+".webp";
+}
 
 /* ================= 物件（碰撞／支撐／遮擋共用） =================
    家具畫在場景圖裡，每件一份隱形資料：
@@ -142,7 +181,7 @@ function pxTerrainH(x,z,inRoom){
 
 /* ================= 素材載入（bin-data 內嵌） =================
    pxart 圖片不再放二進位圖檔：全部以 base64 文字分批
-   放在 assets/bin-data/pxart-01.txt … pxart-19.txt
+   放在 assets/bin-data/pxart-01.txt … pxart-25.txt
    （每檔 <800KB，推送只需文字檔）。每行格式：
    key \t mime \t 片段序號 \t 片段總數 \t base64 片段，
    key 是原 pxart 相對路徑（如 hall-cozy.webp、
@@ -150,8 +189,8 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s50";
-const PX_BIN_COUNT=19;
+const PX_BIN_VERSION="20261220s52";
+const PX_BIN_COUNT=25;
 const PX_IMG={};
 const PX_BIN_PARTS={};
 const PX_BIN_URL={};
@@ -212,9 +251,13 @@ const PX_OCCL_KINDS=PX_HALL_ITEMS.concat(PX_ROOM_ITEMS)
 const PX_CHAR_POSES=["idle","walkf","walks","back","run",
   "happy","angry","cry"];
 function pxPreload(){
-  pxLoadImg(PX_MAPS.hall.plate);
-  pxLoadImg(PX_MAPS.courtyard.plate);
-  PX_OCCL_KINDS.forEach(k=>pxLoadImg("assets/pxart/occl/"+k+".png"));
+  /* 四種狀態底圖＋各狀態遮擋層全預載，切換時不閃圖；
+     bin-data 平行抓取，先到先畫（見 pixelDraw 的
+     任一狀態底圖先行繪製） */
+  [PX_MAPS.hall,PX_MAPS.courtyard].forEach(map=>
+    PX_STATE_ORDER.forEach(id=>pxLoadImg(map.plates[id])));
+  PX_STATE_ORDER.forEach(id=>PX_OCCL_KINDS.forEach(k=>
+    pxLoadImg(pxOcclSrc({occl:k},id))));
   for(let r=0;r<4;r++) PX_CHAR_POSES.forEach(p=>
     pxLoadImg("assets/pxart/chars2/q"+r+"_"+p+".png"));
 }
@@ -280,49 +323,156 @@ function pxCharDataURL(look,view){
   return cv.toDataURL();
 }
 
-/* ================= 日夜（每 30 分鐘交替） ================= */
-const PX={canvas:null,ctx:null,dpr:1,mode:"auto",night:0,
-  nightInit:false,chip:null,chipAt:0,stars:[],motes:[]};
-function pxAutoNight(date){
-  const mins=date.getHours()*60+date.getMinutes();
-  const slot=Math.floor(mins/30), target=slot%2;
-  const into=(mins%30)*60+date.getSeconds();
-  const TRANS=100;
-  if(into>=TRANS) return target;
-  const p=into/TRANS, s=p*p*(3-2*p);
-  return target?s:1-s;
+/* ============ 日夜＋季節（s52，依系統時間全員同步） ============
+   日夜每 10 分鐘交替：:00–:09 白天、:10–:19 夜晚、
+   :20–:29 白天……（分鐘十位數偶白奇夜）。
+   季節只有夏、冬，每 1 小時交替：偶數時（0、2、4…
+   時）夏、奇數時冬。大家看同一時鐘，同一時間看到
+   同一狀態；切換時新舊場景圖 2.8 秒交叉淡入。
+   工具列「季節變化」按鈕可手動預覽四種狀態（只改
+   自己畫面、其他玩家不受影響），依序點夏日→夏夜
+   →冬日→冬夜→回到自動同步。
+   場景圖本身已畫好窗外景／落雪／燈光（冬日關燈），
+   程式不再疊色調濾鏡；只保留窗外動態粒子（夏夜
+   螢光／冬日窗外飄雪＋窗霜）、夜晚燈火光暈，與場
+   景外深色背景＋漂浮粒子（不隨狀態改變）。 */
+const PX={canvas:null,ctx:null,dpr:1,night:0,
+  stars:[],motes:[],season:"summer",
+  state:null,fromState:null,fade:1,preview:null,
+  btnLabel:""};
+function pxAutoStateId(date){
+  const season=date.getHours()%2===0?"summer":"winter";
+  const night=Math.floor(date.getMinutes()/10)%2===1;
+  return season+(night?"-night":"-day");
 }
-function pxNightDesired(){
-  if(PX.mode==="day") return 0;
-  if(PX.mode==="night") return 1;
-  return pxAutoNight(new Date());
+function pxTargetStateId(){
+  return PX.preview||pxAutoStateId(new Date());
 }
-function pxUpdateNight(dt){
-  const want=pxNightDesired();
-  if(!PX.nightInit){ PX.night=want; PX.nightInit=true; }
-  else{
-    const step=dt/1.3;
-    PX.night+=clamp(want-PX.night,-step,step);
+function pxStatePlatesReady(id){
+  return pxImgReady(pxLoadImg(PX_MAPS.hall.plates[id]))
+    &&pxImgReady(pxLoadImg(PX_MAPS.courtyard.plates[id]));
+}
+function pxRefreshSeasonBtn(){
+  const btn=document.getElementById("seasonBtn");
+  if(!btn) return;
+  const target=pxTargetStateId();
+  const label=PX_STATES[target].label
+    +(PX.preview?"預覽":"・自動");
+  if(label===PX.btnLabel) return;
+  PX.btnLabel=label;
+  const lab=document.getElementById("seasonLabel");
+  if(lab) lab.textContent=label;
+  btn.classList.toggle("on",!!PX.preview);
+  btn.setAttribute("aria-pressed",PX.preview?"true":"false");
+  btn.querySelectorAll(".season-ico").forEach(el=>{
+    el.hidden=el.getAttribute("data-state")!==target;
+  });
+}
+function pxCyclePreview(){
+  const order=[null].concat(PX_STATE_ORDER);
+  const i=order.indexOf(PX.preview);
+  PX.preview=order[(i+1)%order.length];
+  try{ SFX.pop(); }catch(e){}
+  pxRefreshSeasonBtn();
+}
+function pxUpdateState(dt){
+  const target=pxTargetStateId();
+  if(!PX.state){
+    PX.state=PX.fromState=target; PX.fade=1;
+    PX.night=PX_STATES[target].night;
+    PX.season=PX_STATES[target].season;
+    pxRefreshSeasonBtn();
+    return;
   }
-  const now=performance.now();
-  if(PX.chip&&now-PX.chipAt>900){
-    PX.chipAt=now;
-    const isNight=PX.night>0.5;
-    let sub;
-    if(PX.mode==="auto"){
-      const d=new Date();
-      const remain=1800-((d.getMinutes()%30)*60+d.getSeconds());
-      const mm=String(Math.floor(remain/60)).padStart(2,"0");
-      const ss=String(remain%60).padStart(2,"0");
-      sub="自動・"+mm+":"+ss+" 後轉"+(isNight?"白天":"夜晚");
-    }else sub="手動預覽・點按切換";
-    PX.chip.innerHTML="<span aria-hidden=\"true\">"
-      +(isNight?"🌙":"☀️")+"</span> "+(isNight?"夜晚":"白天")
-      +"<small>"+sub+"</small>";
-    PX.chip.title="日夜依系統時間每 30 分鐘自動轉換"
-      +"（:00–:29 白天、:30–:59 夜晚）；點按可預覽"
-      +"白天／夜晚／回到自動";
+  /* 新狀態底圖還沒載好就先維持舊圖，載好才淡入，
+     不閃空白場景 */
+  if(target!==PX.state&&pxStatePlatesReady(target)){
+    PX.fromState=PX.state;
+    PX.state=target;
+    PX.fade=reducedMotion?1:0;
   }
+  if(PX.fade<1) PX.fade=Math.min(1,PX.fade+dt/2.8);
+  const p=PX.fade,e=p*p*(3-2*p);
+  const from=PX_STATES[PX.fromState],to=PX_STATES[PX.state];
+  PX.night=from.night+(to.night-from.night)*e;
+  PX.season=p<0.5?from.season:to.season;
+  pxRefreshSeasonBtn();
+}
+function pxSeed(n){
+  const x=Math.sin(n*127.1+311.7)*43758.5453;
+  return x-Math.floor(x);
+}
+function pxWindowPath(g,x0,yTL,yTR,x1,yBR,yBL){
+  g.beginPath();
+  g.moveTo(x0,yTL);
+  g.quadraticCurveTo((x0+x1)/2,
+    Math.min(yTL,yTR)-(x1-x0)*0.34,x1,yTR);
+  g.lineTo(x1,yBR); g.lineTo(x0,yBL); g.closePath();
+}
+/* 窗外動態粒子：只畫在窗玻璃多邊形內，底圖之後、
+   人物家具之前，站在窗前的人自然遮住它。窗外景
+   本身已畫在各狀態場景圖裡，這裡只加動態：夏夜
+   螢光（白天幾乎看不見）、冬日飄雪＋窗霜。粒子
+   位置由系統時間推算，大家看到的飄落大致同步。 */
+function pxDrawSeasonWindow(g,map,plateRect,night){
+  if(!plateRect||!map.windows) return;
+  const winter=PX.season==="winter";
+  const t=reducedMotion?0:Date.now()/1000;
+  const unit=plateRect[2]/1720;
+  const base=map.id==="courtyard"?5000:1000;
+  map.windows.forEach((win,wi)=>{
+    const x0=plateRect[0]+win[0]*plateRect[2];
+    const x1=plateRect[0]+win[3]*plateRect[2];
+    const yTL=plateRect[1]+win[1]*plateRect[3];
+    const yTR=plateRect[1]+win[2]*plateRect[3];
+    const yBR=plateRect[1]+win[4]*plateRect[3];
+    const yBL=plateRect[1]+win[5]*plateRect[3];
+    const w=x1-x0, top=Math.min(yTL,yTR)-w*0.18;
+    const bot=Math.max(yBL,yBR);
+    g.save();
+    pxWindowPath(g,x0,yTL,yTR,x1,yBR,yBL);
+    g.clip();
+    const n=Math.max(14,Math.min(46,
+      Math.round(w*(bot-top)/240)));
+    for(let i=0;i<n;i++){
+      const seed=base+wi*1000+i;
+      const u=pxSeed(seed), v=pxSeed(seed+0.37);
+      const sp=0.7+pxSeed(seed+0.73)*0.7;
+      const ph=pxSeed(seed+1.13)*6.283;
+      const sz=0.7+pxSeed(seed+1.71)*0.9;
+      let prog=(v+t*(winter?0.07:-0.04)*sp)%1;
+      if(prog<0) prog+=1;
+      const x=x0+u*w
+        +Math.sin(t*(0.6+sp*0.5)+ph)*(winter?9:10)*unit;
+      const y=top+prog*(bot-top);
+      if(winter){
+        g.fillStyle="rgba(255,255,255,"
+          +((0.45+0.35*sz)*(1-0.25*night)).toFixed(3)+")";
+        g.beginPath();
+        g.arc(x,y,(1.6+sz*1.8)*unit,0,7); g.fill();
+      }else{
+        const blink=0.55+0.45*Math.sin(t*2.2+ph*3);
+        const a=(0.08+0.92*night)*blink;
+        const col=i%2?"210,255,180":"255,240,170";
+        g.fillStyle="rgba("+col+","+(a*0.16).toFixed(3)+")";
+        g.beginPath();
+        g.arc(x,y,5*sz*unit,0,7); g.fill();
+        g.fillStyle="rgba("+col+","+(a*0.9).toFixed(3)+")";
+        g.beginPath();
+        g.arc(x,y,1.9*sz*unit,0,7); g.fill();
+      }
+    }
+    if(winter){
+      pxWindowPath(g,x0,yTL,yTR,x1,yBR,yBL);
+      g.strokeStyle="rgba(235,245,255,.20)";
+      g.lineWidth=Math.max(6,16*unit);
+      g.shadowColor="rgba(235,245,255,.55)";
+      g.shadowBlur=18*unit;
+      g.stroke();
+      g.shadowBlur=0;
+    }
+    g.restore();
+  });
 }
 
 /* ================= 繪製 ================= */
@@ -346,22 +496,23 @@ function pxShadow(g,x,y,rx,alpha){
    與底圖逐像素相同；深度排序決定它蓋住站在後面的人，
    或被站在前面的人蓋住。plateRect 是底圖在畫布上的
    矩形 [x,y,w,h]。 */
-function pxDrawProp(g,it,plateRect,night){
+function pxDrawProp(g,it,plateRect,fromId,toId,fadeE){
   if(!it.occl||!it.occlRect||!plateRect) return;
-  const img=pxLoadImg("assets/pxart/occl/"+it.occl+".png");
-  if(!pxImgReady(img)) return;
   const r=it.occlRect;
-  /* 與底圖同一組日夜提亮，避免遮擋層浮出色塊 */
-  if(night<0.98&&"filter" in g)
-    g.filter="brightness("+(1.16-0.16*night).toFixed(3)
-      +") saturate("+(1.06-0.06*night).toFixed(3)+")";
-  /* 高度由切圖原寬高比推，不用 occlRect 的 fh 硬拉：
-     rect 與切圖尺寸同源時兩者相等，漂移時也不壓扁 */
   const dw=r[2]*plateRect[2];
-  const dh=dw*img.naturalHeight/img.naturalWidth;
-  g.drawImage(img,plateRect[0]+r[0]*plateRect[2],
-    plateRect[1]+r[1]*plateRect[3],dw,dh);
-  g.filter="none";
+  const layers=fadeE<1&&fromId!==toId
+    ?[[fromId,1-fadeE],[toId,fadeE]]:[[toId,1]];
+  layers.forEach(([stateId,alpha])=>{
+    const img=pxLoadImg(pxOcclSrc(it,stateId));
+    if(!pxImgReady(img)||alpha<=0.01) return;
+    /* 高度由切圖原寬高比推，不用 occlRect 的 fh 硬拉：
+       rect 與切圖尺寸同源時兩者相等，漂移時也不壓扁 */
+    const dh=dw*img.naturalHeight/img.naturalWidth;
+    g.globalAlpha=alpha;
+    g.drawImage(img,plateRect[0]+r[0]*plateRect[2],
+      plateRect[1]+r[1]*plateRect[3],dw,dh);
+    g.globalAlpha=1;
+  });
 }
 function pxDrawCharSprite(g,c){
   const sup=supportAt(c.pos.x,c.pos.z);
@@ -410,40 +561,30 @@ function pxDrawCharSprite(g,c){
   });
 }
 function pxDrawLighting(g,night,map){
-  const dusk=Math.sin(Math.PI*clamp(night,0,1));
-  if(dusk>0.03){
-    g.fillStyle="rgba(255,124,64,"+(0.12*dusk)+")";
-    g.fillRect(0,0,viewW,viewH);
-  }
+  /* 場景圖已畫好各狀態燈光（冬日關燈、夜晚燈火），
+     這裡只補夜晚燈火光暈與暗角，不再疊色罩調光 */
   if(night>0.02){
-    g.fillStyle="rgba(18,22,56,"+(0.40*night)+")";
-    g.fillRect(0,0,viewW,viewH);
-  }else{
-    g.fillStyle="rgba(255,196,110,.05)";
-    g.fillRect(0,0,viewW,viewH);
-  }
-  g.save();
-  g.globalCompositeOperation="lighter";
-  map.glows.forEach((gl,i)=>{
-    const p=P(gl[0],gl[1],gl[2]);
-    const flick=0.92+0.08*Math.sin(elapsed*7+i*2.3);
-    pxGlow(g,p[0],p[1],S*2.7,"255,196,110",
-      (0.07+0.5*night)*flick);
-    if(night>0.04){
+    g.save();
+    g.globalCompositeOperation="lighter";
+    map.glows.forEach((gl,i)=>{
+      const p=P(gl[0],gl[1],gl[2]);
+      const flick=0.92+0.08*Math.sin(elapsed*7+i*2.3);
+      pxGlow(g,p[0],p[1],S*2.7,"255,196,110",
+        0.38*night*flick);
       const fp=P(gl[0],pxTerrainH(gl[0],gl[2],
         map.id==="courtyard")+0.03,gl[2]+0.5);
       g.save();
       g.translate(fp[0],fp[1]); g.scale(1,0.42);
-      pxGlow(g,0,0,S*1.9,"255,196,122",0.3*night*flick);
+      pxGlow(g,0,0,S*1.9,"255,196,122",0.24*night*flick);
       g.restore();
-    }
-  });
-  g.restore();
+    });
+    g.restore();
+  }
   const vg=g.createRadialGradient(viewW/2,viewH*0.46,
     Math.min(viewW,viewH)*0.44,viewW/2,viewH*0.52,
     Math.max(viewW,viewH)*0.8);
   vg.addColorStop(0,"rgba(30,18,44,0)");
-  vg.addColorStop(1,"rgba(30,18,44,"+(0.14+0.14*night)+")");
+  vg.addColorStop(1,"rgba(30,18,44,"+(0.12+0.12*night)+")");
   g.fillStyle=vg; g.fillRect(0,0,viewW,viewH);
 }
 function pxDrawAmbient(g,night,dt){
@@ -461,8 +602,9 @@ function pxDrawAmbient(g,night,dt){
     p.x+=Math.sin(elapsed*0.9+p.ph)*0.00035;
     if(p.y>1.04){ p.y=-0.04; p.x=Math.random(); }
     const x=p.x*viewW,y=p.y*viewH;
-    g.fillStyle=night>0.5?"rgba(255,214,150,.85)"
-      :"rgba(255,236,200,.75)";
+    g.fillStyle="rgba("+(PX.season==="winter"
+      ?"208,228,255":"255,232,150")+","
+      +(night>0.5?0.85:0.7)+")";
     const s=p.s*Math.max(1.6,S*0.035);
     g.beginPath(); g.arc(x,y,s,0,7); g.fill();
   });
@@ -554,7 +696,7 @@ function pixelDraw(){
   const dt=pixelDraw._last
     ?Math.min(0.06,(now-pixelDraw._last)/1000):0.016;
   pixelDraw._last=now;
-  pxUpdateNight(dt);
+  pxUpdateState(dt);
   const night=PX.night;
   const inRoom=typeof inPersonalRoom==="function"
     &&inPersonalRoom();
@@ -562,11 +704,26 @@ function pixelDraw(){
   g.setTransform(PX.dpr,0,0,PX.dpr,0,0);
   g.imageSmoothingEnabled=true;
   g.imageSmoothingQuality="high";
+  /* 場景外深色背景不隨狀態改變（白天也保留暗色＋
+     漂浮粒子），只依季節微調冷暖 */
   const bg=g.createLinearGradient(0,0,0,viewH);
-  bg.addColorStop(0,night>0.5?"#191423":"#3d3128");
-  bg.addColorStop(1,night>0.5?"#0d0a16":"#241b14");
+  const bgCols=PX.season==="winter"
+    ?["#161c2c","#0b101e"]:["#191a24","#0e1016"];
+  bg.addColorStop(0,bgCols[0]);
+  bg.addColorStop(1,bgCols[1]);
   g.fillStyle=bg; g.fillRect(0,0,viewW,viewH);
-  const plate=pxLoadImg(map.plate);
+  /* 目前狀態場景圖（切換時與前一狀態交叉淡入）；
+     目標圖還沒載好時先畫任一已載好的狀態圖，
+     不留空白場景 */
+  const fadeP=PX.fade,fadeE=fadeP*fadeP*(3-2*fadeP);
+  let toId=PX.state||pxTargetStateId();
+  let fromId=PX.fromState||toId;
+  if(!pxImgReady(pxLoadImg(map.plates[toId]))){
+    const readyId=PX_STATE_ORDER.find(id=>
+      pxImgReady(pxLoadImg(map.plates[id])));
+    if(readyId){ toId=fromId=readyId; }
+  }
+  const plate=pxLoadImg(map.plates[toId]);
   let plateRect=null;
   if(pxImgReady(plate)){
     /* 寬高比鎖定原圖：h 由 natural 比例推，不用
@@ -575,19 +732,24 @@ function pixelDraw(){
     const w=map.plateW*S;
     const h=w*plate.naturalHeight/plate.naturalWidth;
     plateRect=[ox-w/2,oy+(map.offY||0)*S-h/2,w,h];
-    /* 白天提亮場景（不改場景內容，只調光線） */
-    if(night<0.98&&"filter" in g)
-      g.filter="brightness("+(1.16-0.16*night).toFixed(3)
-        +") saturate("+(1.06-0.06*night).toFixed(3)+")";
-    g.drawImage(plate,plateRect[0],plateRect[1],w,h);
-    g.filter="none";
+    if(fadeE<1&&fromId!==toId){
+      const fromPlate=pxLoadImg(map.plates[fromId]);
+      if(pxImgReady(fromPlate))
+        g.drawImage(fromPlate,plateRect[0],plateRect[1],w,h);
+      g.globalAlpha=fadeE;
+      g.drawImage(plate,plateRect[0],plateRect[1],w,h);
+      g.globalAlpha=1;
+    }else{
+      g.drawImage(plate,plateRect[0],plateRect[1],w,h);
+    }
+    pxDrawSeasonWindow(g,map,plateRect,night);
   }
   const items=inRoom?PX_ROOM_ITEMS:PX_HALL_ITEMS;
   const ents=[];
   items.forEach(it=>{
     if(!it.occl) return;
     ents.push({prop:it,depth:it.x+it.z+(it.d+it.w)*0.12,
-      draw:()=>pxDrawProp(g,it,plateRect,night)});
+      draw:()=>pxDrawProp(g,it,plateRect,fromId,toId,fadeE)});
   });
   chars.forEach(c=>{
     if(!charVisibleInScene(c)) return;
@@ -660,33 +822,39 @@ function buildPixel(){
     return false;
   }
   pxPreload();
-  const chip=document.createElement("button");
-  chip.type="button"; chip.id="dayNightBtn";
-  chip.className="chip day-night-chip";
-  chip.setAttribute("aria-label","日夜轉換：每 30 分鐘自動"
-    +"交替，點按預覽白天、夜晚或回到自動");
-  chip.addEventListener("click",e=>{
-    e.stopPropagation();
-    PX.mode=PX.mode==="auto"?"day"
-      :PX.mode==="day"?"night":"auto";
-    PX.chipAt=0;
-    if(typeof SFX!=="undefined") SFX.pop();
-  });
-  wrap.appendChild(chip);
-  PX.chip=chip;
+  /* 季節變化按鈕：手動預覽四種狀態（只改自己畫面），
+     再點一次回到依系統時間自動同步 */
+  const seasonBtn=document.getElementById("seasonBtn");
+  if(seasonBtn&&!seasonBtn._pxBound){
+    seasonBtn._pxBound=true;
+    seasonBtn.addEventListener("click",pxCyclePreview);
+  }
+  pxRefreshSeasonBtn();
   pixelResize();
   return true;
 }
 window.__pixel={
   get night(){ return PX.night; },
-  get mode(){ return PX.mode; },
-  setMode(m){ PX.mode=m; PX.chipAt=0; },
-  setNight(v){ PX.mode=v>0.5?"night":"day"; PX.night=v;
-    PX.nightInit=true; PX.chipAt=0; },
-  autoNight:()=>pxAutoNight(new Date()),
+  get season(){ return PX.season; },
+  get state(){ return PX.state; },
+  get preview(){ return PX.preview; },
+  autoState:()=>pxAutoStateId(new Date()),
+  autoStateAt:d=>pxAutoStateId(d),
+  cyclePreview:pxCyclePreview,
   charDataURL:pxCharDataURL,
   maps:PX_MAPS,
   terrainH:pxTerrainH,
-  assetsReady:()=>Object.values(PX_IMG)
-    .every(img=>pxImgReady(img)),
+  /* 場景可繪製判定：大廳與個人房各有任一狀態底圖
+     載好、人物圖到齊（更新重載快照淡出用，不必等
+     全部四種狀態素材） */
+  assetsReady:()=>{
+    const plateOk=map=>PX_STATE_ORDER.some(id=>
+      pxImgReady(pxLoadImg(map.plates[id])));
+    if(!plateOk(PX_MAPS.hall)||!plateOk(PX_MAPS.courtyard))
+      return false;
+    for(let r=0;r<4;r++)for(const p of PX_CHAR_POSES)
+      if(!pxImgReady(pxLoadImg(
+        "assets/pxart/chars2/q"+r+"_"+p+".png"))) return false;
+    return true;
+  },
 };
