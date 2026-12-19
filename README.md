@@ -13,6 +13,7 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `assets/security-upgrade.sql` | 資安升級第 1 段 SQL（貼到 Supabase SQL Editor） |
 | `assets/security-lock.sql` | 資安升級第 2 段 SQL（測試成功後才貼，鎖定 anon） |
 | `assets/member-auth.ts` | 後端函數 member-auth（貼到 Supabase Edge Functions） |
+| `assets/pin-cloud.sql` | 4 個數字加密存雲端的加欄位 SQL（貼到 Supabase SQL Editor） |
 | `README.md` | 本說明 |
 
 ## 第一步：申請 Supabase（免費）
@@ -131,6 +132,65 @@ const CONFIG = {
   衍生，外人無法繞過函數直接登入 Auth 猜數字。
 - 已核准會員之間仍是互相信任的小圈子：政策會核對發話者英文
   防冒名，但同事本人能看到全部聊天紀錄，這是聊天室本來的設計。
+
+## 4 個數字加密存雲端（個人資料卡整組顯示、跨裝置）
+
+暱稱、造型、狀態、背包本來就存在雲端（`members` 表）；這次把
+4 個數字也存進雲端，但加密：登入／申請成功時，後端函數
+`member-auth` 用專案 secret key 衍生的金鑰以 AES-GCM 加密，
+存進 `members.pin_cipher`，資料庫裡只有密文、沒有明碼
+（驗證用的 bcrypt 雜湊 `pin_hash` 照舊不變）。之後自動登入、
+換裝置登入，個人資料卡都直接整組顯示；數字只經函數解密
+回傳給已登入的本人（函數驗通行證、只認自己綁定的身分證），
+不進 presence／broadcast／聊天訊息，大廳裡其他人看不到。
+本機也不再存數字明碼（舊快照裡的會自動清除）。
+
+照順序做，每一步做完網站都還能用：
+
+1. **貼 SQL 加欄位**：Supabase 後台左側 **SQL Editor** →
+   New query → 把 `assets/pin-cloud.sql` 整份貼上 → **Run**。
+   只加 `pin_cipher` 欄位並確認權限，可重複執行、不刪資料。
+2. **更新後端函數**：左側 **Edge Functions** → 點進
+   `member-auth` → 把編輯器內容全選刪掉，貼上新版
+   `assets/member-auth.ts` 整份 → **Deploy**。部署後確認
+   **Details / Settings** 的 **Verify JWT** 維持關閉
+   （函數自己驗身分證與通行證）。
+3. **更新網站**：新版 `index.html`（與 `assets/`）上線。
+4. **每個人手動登入一次**：用身分證打英文＋4 個數字登入
+   （或新申請）成功的那一刻，數字就加密存進雲端。
+   在那之前個人資料卡暫時顯示圓點（雲端還沒存過）；
+   存過之後，自動登入、換電腦／手機登入都整組顯示。
+
+注意事項：
+
+- 順序不要顛倒：先跑 SQL、再部署函數。萬一先更新了函數，
+  登入也不會壞，只是數字暫時存不進去，補跑 SQL 後
+  下次手動登入自動補上。
+- 加密金鑰由專案 secret key 在函數內衍生，不存在資料庫、
+  不寫在任何檔案，不要把 secret key 貼給任何人。
+  secret key 若輪替，舊密文解不開，下次手動登入成功會
+  用新金鑰重新加密存回，自動修復。
+- 管理員幫人重設數字時，順手把 `pin_cipher` 清掉
+  （`assets/pin-cloud.sql` 檔尾有現成指令），避免自動
+  登入顯示舊數字；他用新數字登入後會自動補上新密文。
+- 忘記數字又已登出，還是只能找管理員重設；還登入著的
+  人可以在個人資料卡直接看到整組。
+
+## 本機資料盤點（哪些在雲端、哪些只在本機）
+
+| 資料 | 位置 | 說明 |
+| --- | --- | --- |
+| 暱稱／造型／狀態／金幣／物品 | 雲端 `members` | 換裝置登入還在（金幣物品在 avatar 欄位裡） |
+| 聊天紀錄 | 雲端 `messages` | 線上模式只存雲端 |
+| 身分證英文／數字雜湊／數字密文 | 雲端 `members` | 數字只有密文 `pin_cipher`，本人登入才解密顯示 |
+| 登入通行證＋暱稱造型快照（`lobby_remember`／`lobby_session`） | 本機 localStorage／sessionStorage | 勾「記住我」存前者、沒勾存後者（關分頁清除）；只是這台裝置的登入憑證＋開場快照，雲端才是正本，不含數字明碼 |
+| 裝置識別碼（`lobby_clientId`） | 本機 localStorage | 分辨這台瀏覽器的連線用，本來就該每台不同，不存雲端 |
+| 音效開關（`lobby_sound`） | 本機 localStorage | 唯一未存雲端的個人偏好，每台裝置各自記 |
+| 本機聊天（`lobby_msgs`） | 本機 localStorage | 只有未連 Supabase 的 demo 模式才寫；線上模式不寫 |
+| 舊版暱稱／造型／狀態（`lobby_nick` 等） | 本機 localStorage | 已改存雲端，載入時自動清除舊資料 |
+
+Supabase 通行證本身不另存（`persistSession: false`），
+只用上面那份登入快照還原；沒有用 cookie 或 IndexedDB。
 
 ## 上線後自我測試（2 分鐘）
 

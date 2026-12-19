@@ -13,6 +13,11 @@
 //         回傳 Auth session（通行證）給前端。
 //   申請：先驗通關密語（連續猜錯 10 次鎖 10 分鐘）→
 //         建立身分證 → 同上綁定核准 → 回傳 session。
+//   my_pin：已登入本人取回自己的 4 個數字（個人資料卡
+//         整組顯示，換裝置／自動登入也看得到）。先驗
+//         Authorization 通行證，只認 auth.uid 綁定的那一張
+//         身分證，解密 pin_cipher 回傳；不接受前端指定
+//         英文，拿不到別人的數字。
 // 前端拿到 session 後，聊天紀錄與私有即時頻道只放行
 // 已核准會員；沒登入的人拿公開金鑰什麼都讀不到。
 //
@@ -26,6 +31,13 @@
 //     4 個數字的猜測一律經過這裡，失敗鎖定才擋得住。
 //   * secret key 只從 Edge Function 的預設環境變數讀，
 //     不寫在程式裡、不要貼到任何地方給任何人。
+//   * 4 個數字存雲端但加密：登入／申請成功時用 secret key
+//     衍生的金鑰 AES-GCM 加密存進 members.pin_cipher
+//     （先跑 assets/pin-cloud.sql 加欄位），資料庫只有
+//     密文、沒有明碼；pin_hash（bcrypt）驗證照舊不變。
+//     數字只回傳給已登入的本人，不進 presence／broadcast／
+//     聊天訊息。secret key 輪替後舊密文解不開，下次手動
+//     登入成功會用新金鑰重新加密存回，自動修復。
 // ============================================================
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -98,6 +110,122 @@ async function derivedPassword(
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   return `Lb!${hex}`;
+}
+
+// ---- 4 個數字加密存雲端（members.pin_cipher）----
+// 金鑰 = SHA-256(secret key + 用途標籤) 衍生的 AES-GCM 256
+// 金鑰，只活在函數記憶體，不存在資料庫、不外流。
+// 密文格式：v1.<base64 iv>.<base64 密文>，iv 每次隨機；
+// 附加驗證資料（AAD）綁身分證英文，密文被搬到別人的
+// 那一列也解不開。
+async function pinCipherKey(): Promise<CryptoKey> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`lobby-pin-cipher:v1:${SECRET_KEY}`),
+  );
+  return crypto.subtle.importKey(
+    "raw",
+    digest,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+const b64encode = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes));
+const b64decode = (text: string) =>
+  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+async function encryptPin(letter: string, pin: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv,
+      additionalData: new TextEncoder().encode(letter),
+    },
+    await pinCipherKey(),
+    new TextEncoder().encode(pin),
+  );
+  return `v1.${b64encode(iv)}.${b64encode(new Uint8Array(cipher))}`;
+}
+
+async function decryptPin(
+  letter: string,
+  stored: string,
+): Promise<string | null> {
+  const parts = String(stored ?? "").split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return null;
+  try {
+    const plain = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: b64decode(parts[1]),
+        additionalData: new TextEncoder().encode(letter),
+      },
+      await pinCipherKey(),
+      b64decode(parts[2]),
+    );
+    const pin = new TextDecoder().decode(plain);
+    return /^[0-9]{4}$/.test(pin) ? pin : null;
+  } catch (_) {
+    // 金鑰輪替／密文損壞：回 null，前端顯示圓點，
+    // 下次手動登入成功會重新加密存回。
+    return null;
+  }
+}
+
+// 登入／申請成功後把數字加密存回雲端。pin-cloud.sql 還沒
+// 跑（欄位不存在）時只記 log、不擋登入，跑完 SQL 後
+// 下次手動登入就會補上。
+async function storePinCipher(letter: string, pin: string) {
+  try {
+    const { error } = await admin
+      .from("members")
+      .update({ pin_cipher: await encryptPin(letter, pin) })
+      .eq("letter", letter);
+    if (error) throw error;
+  } catch (e) {
+    console.error(
+      "pin_cipher store failed (pin-cloud.sql 未跑？):",
+      (e as Error)?.message ?? e,
+    );
+  }
+}
+
+// my_pin：已登入本人取回自己的 4 個數字。
+// Verify JWT 是關閉的，所以這裡自己驗通行證：
+// 用 access token 向 Auth 查使用者，再以 auth.uid
+// 查綁定的身分證——身分完全由通行證決定，
+// 前端送什麼英文都不算數，拿不到別人的數字。
+async function myPin(req: Request) {
+  const auth = req.headers.get("Authorization") ?? "";
+  const token = auth.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return json({ ok: false, error: "not_approved" }, 401);
+
+  const { data: userData, error: userErr } =
+    await admin.auth.getUser(token);
+  if (userErr || !userData?.user) {
+    return json({ ok: false, error: "not_approved" }, 401);
+  }
+
+  const { data: row, error } = await admin
+    .from("members")
+    .select("letter, pin_cipher")
+    .eq("auth_uid", userData.user.id)
+    .eq("approved", true)
+    .maybeSingle();
+  if (error) throw error;
+  if (!row) return json({ ok: false, error: "not_approved" }, 401);
+
+  // pin_cipher 還沒存（還沒手動登入過／欄位剛加）或
+  // 解不開（金鑰輪替）：回 pin:null，前端顯示圓點，
+  // 下次手動打身分證登入成功就會補上。
+  const pin = row.pin_cipher
+    ? await decryptPin(row.letter, row.pin_cipher)
+    : null;
+  return json({ ok: true, letter: row.letter, pin });
 }
 
 async function findAuthUser(email: string) {
@@ -178,6 +306,10 @@ async function bindAndSignIn(
     .eq("letter", letter);
   if (bindErr) throw bindErr;
 
+  // 4 個數字加密存雲端（個人資料卡整組顯示、跨裝置）。
+  // 非致命：欄位還沒加也不擋登入，見 storePinCipher。
+  await storePinCipher(letter, pin);
+
   const { data: signIn, error: signErr } =
     await pub.auth.signInWithPassword({
       email: emailFor(letter),
@@ -249,11 +381,17 @@ Deno.serve(async (req) => {
   const action = String(body.action ?? "");
   const letter = String(body.letter ?? "").toUpperCase();
   const pin = String(body.pin ?? "");
-  if (!/^[A-Z]$/.test(letter) || !/^[0-9]{4}$/.test(pin)) {
-    return json({ ok: false, error: "invalid" });
-  }
 
   try {
+    if (action === "my_pin") {
+      // 已登入本人取回數字：身分只認通行證，不看 letter/pin
+      return await myPin(req);
+    }
+
+    if (!/^[A-Z]$/.test(letter) || !/^[0-9]{4}$/.test(pin)) {
+      return json({ ok: false, error: "invalid" });
+    }
+
     if (action === "login") {
       // 沿用既有 RPC：bcrypt 驗證 + 連續失敗 5 次鎖 10 分鐘
       const { data: r, error } = await admin.rpc("login_member", {

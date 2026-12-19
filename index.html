@@ -1644,8 +1644,11 @@ const MODULES={ three:"packaged (flat scene uses Canvas 2D)", gsap:"bundled", lu
   gltf:"in three bundle" };
 
 /* ---- Supabase client（全站共用一個，含 Auth session）----
-   4 個數字只跟登入快照存在這台裝置（個人資料卡整組
-   顯示用），不進 presence/broadcast/聊天訊息。登入狀態（通行證
+   4 個數字存雲端但加密（members.pin_cipher，member-auth
+   以伺服器金鑰 AES-GCM 加密，見 assets/pin-cloud.sql），
+   本機不存明碼：登入後經 member-auth 解密取回、只放
+   記憶體供個人資料卡整組顯示，不進 presence/broadcast/
+   聊天訊息。登入狀態（通行證
    access/refresh token＋暱稱／造型／狀態快照）依「記住我」
    存兩個地方之一，重新整理／強制更新都直接回大廳、
    背景驗證通行證，不出現跳轉頁面：
@@ -1667,7 +1670,9 @@ function readSavedLoginFrom(kind){
     const key=kind==="session"?SESSION_KEY:REMEMBER_KEY;
     const v=JSON.parse(savedLoginStorage(kind).getItem(key)||"null");
     if(!(v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""))) return null;
-    v.pin=validPin(v.pin); /* 舊快照沒有數字就維持 null，個人資料才遮罩 */
+    /* 舊版快照曾存 4 個數字明碼：數字已改加密存雲端，
+       讀到就刪掉並寫回，本機不再留明碼 */
+    if("pin" in v){ delete v.pin; writeSavedLogin(v,kind); }
     return Object.assign(v,{store:kind});
   }catch(e){ return null; }
 }
@@ -1702,15 +1707,15 @@ function endHallBoot(){
   }
   document.documentElement.classList.remove("hall-boot");
 }
-/* 登入／申請成功：存通行證 + 資料快照（含 4 個數字，
-   只存在這台裝置供個人資料卡整組顯示，不對外廣播；
+/* 登入／申請成功：存通行證 + 資料快照（不含 4 個數字，
+   數字加密存在雲端、登入後取回只放記憶體；
    登出／被踢／通行證失效時 clearSavedLogin 一併清除）。
    remember=true 存 localStorage，false 存 sessionStorage；
    另一種舊的清掉，同一時間只留一份。 */
 function saveSavedLogin(profile,remember){
   if(!authSession||!authSession.refresh_token) return false;
   const kind=remember?"local":"session";
-  writeSavedLogin({v:1,letter:profile.letter,pin:validPin(profile.pin),
+  writeSavedLogin({v:1,letter:profile.letter,
     nickname:profile.nickname||"",avatar:profile.avatar||{},
     status:profile.status||"online",loginAt:profile.loginAt||0,
     access_token:authSession.access_token,
@@ -1735,9 +1740,7 @@ function updateSavedSession(session){
 function updateSavedProfile(){
   const cur=readCurrentSavedLogin(); if(!cur) return;
   cur.nickname=me.name; cur.avatar=avatarPayload(); cur.status=myStatus;
-  /* 快照更新保留數字；舊快照沒有、但這次登入記憶體裡有就補上 */
-  if(!validPin(cur.pin)&&typeof myIdentity!=="undefined")
-    cur.pin=validPin(myIdentity.pin);
+  delete cur.pin; /* 數字加密存雲端，本機快照不留明碼 */
   writeSavedLogin(cur,cur.store);
 }
 async function getSbClient(){
@@ -2002,8 +2005,8 @@ let provisionalDirty=false; /* 背景驗證期間改過暱稱／造型／狀態 
 let savedLoginGen=0; /* 登出時 +1，取消還在跑的背景驗證 */
 const inHall=()=>entered||provisionalHall;
 /* 聊聊身分證身分：member = 已用身分證登入。英文與 4 個數字
-   都不公開：只在自己的個人資料卡整組顯示，pin 只存這台
-   裝置的登入快照；兩者都不進 presence/broadcast/聊天訊息，內部識別改用
+   都不公開：只在自己的個人資料卡整組顯示，pin 加密存
+   雲端（pin_cipher）、登入後取回只放記憶體；兩者都不進 presence/broadcast/聊天訊息，內部識別改用
    不公開的 uid（Auth 使用者編號）與 client_id。
    none = 尚未登入（入口畫面，進不了大廳）。 */
 let myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
@@ -6527,8 +6530,8 @@ function updateProfNickSave(){
 }
 function renderProfile(){
   const letter=myIdentity.letter||"?", pin=validPin(myIdentity.pin);
-  /* 預設整組英數直接顯示；只有舊快照自動登入、本機還沒有
-     數字時才遮罩，下次手動登入／申請成功就會存入快照 */
+  /* 預設整組英數直接顯示；數字還沒從雲端取回（或雲端
+     還沒存過）時先遮罩，取回後自動刷新成整組 */
   $("#profNo").textContent=letter+(pin||"••••");
   $("#profBadge").textContent=letter;
   $("#profNick").textContent=me.name;
@@ -6544,6 +6547,7 @@ $("#profileBtn").onclick=()=>{
   $("#profNickHint").textContent=PROF_NICK_HINT;
   renderProfile();
   $("#profileOverlay").classList.add("show"); SFX.pop();
+  fetchMyPinFromCloud(); /* 數字還沒取回就向雲端拿（本人限定） */
 };
 /* ---- 背包：金幣 + 物品格（每頁 15 格、共 2 頁）----
    金幣與物品存在會員資料裡一起同步：後端 members 尚無專用
@@ -7128,7 +7132,9 @@ Net=(function(){
    入口兩個方式：身分證登入 / 申請身分證，所有人都要有身分證。
    身分證 = 1 個大寫英文（全大廳唯一，只發 26 張）+ 4 個數字（就是密碼）。
    後端是 Supabase members 表 + security definer RPC（見
-   assets/members-setup.sql）；pin_hash 永遠不離開後端。
+   assets/members-setup.sql）；pin_hash 永遠不離開後端，
+   數字另以 AES-GCM 密文存 pin_cipher（pin-cloud.sql），
+   只有本人登入後經 member-auth 解密取回顯示。
    資安升級後登入／申請只經 Edge Function「member-auth」
    驗證並取得 Auth session，聊天與私有頻道只放行已核准
    會員；函數暫時連不上時提示稍後重試，不退回舊路徑。
@@ -7184,16 +7190,26 @@ async function rpc(fn,args,useAuth){
    回傳函數的 JSON（ok true/false 都是正常回應，憑證
    錯誤與鎖定計數都由函數判定）；連不上／逾時／伺服器
    錯誤時 throw，呼叫端提示稍後重試，不退回舊路徑。 */
-async function memberAuth(payload){
+async function memberAuth(payload,useAuth){
   if(!ONLINE){ const e=new Error("offline"); e.code="OFFLINE"; throw e; }
+  const headers={apikey:CONFIG.supabase.anonKey,
+    "Content-Type":"application/json"};
+  if(useAuth){
+    /* my_pin 用：帶通行證，函數自己驗證、只認 auth.uid
+       綁定的那一張身分證，拿不到別人的數字 */
+    let token=(authSession&&authSession.access_token)||null;
+    if(sbClient){
+      try{ const {data}=await sbClient.auth.getSession();
+        if(data&&data.session) token=data.session.access_token; }catch(e){}
+    }
+    if(token) headers.Authorization="Bearer "+token;
+  }
   const ctrl=("AbortController" in window)?new AbortController():null;
   const timer=ctrl?setTimeout(()=>ctrl.abort(),20000):null;
   let res;
   try{
     res=await fetch(CONFIG.supabase.url+"/functions/v1/member-auth",{
-      method:"POST",
-      headers:{apikey:CONFIG.supabase.anonKey,
-        "Content-Type":"application/json"},
+      method:"POST",headers,
       body:JSON.stringify(payload),
       signal:ctrl?ctrl.signal:undefined});
   }finally{ if(timer) clearTimeout(timer); }
@@ -7203,6 +7219,36 @@ async function memberAuth(payload){
   const e=new Error("member-auth unavailable (HTTP "+res.status+")");
   e.status=res.status; e.code="FN_UNAVAILABLE";
   throw e;
+}
+/* ---- 4 個數字從雲端取回（本人限定，跨裝置）----
+   數字加密存在 members.pin_cipher（登入／申請成功時
+   member-auth 以伺服器金鑰 AES-GCM 加密存入）；自動
+   登入／換裝置時本機沒有數字，經 member-auth 的 my_pin
+   解密取回，只放記憶體供個人資料卡整組顯示，不存本機、
+   不廣播。雲端還沒存過（還沒手動登入過）或後端還沒
+   更新（pin-cloud.sql／新版函數未部署）時保持圓點，
+   下次手動打身分證登入成功就會補上，不跳錯誤打擾。 */
+let myPinFetch=null;
+async function fetchMyPinFromCloud(){
+  if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth
+     ||validPin(myIdentity.pin)) return;
+  if(myPinFetch) return myPinFetch;
+  const letter=myIdentity.letter;
+  myPinFetch=(async()=>{
+    try{
+      const r=await memberAuth({action:"my_pin"},true);
+      const pin=(r&&r.ok)?validPin(r.pin):null;
+      /* 取回期間已登出／換人就不要套上去 */
+      if(pin&&myIdentity.kind==="member"
+         &&myIdentity.letter===letter){
+        myIdentity.pin=pin;
+        if($("#profileOverlay").classList.contains("show"))
+          renderProfile();
+      }
+    }catch(e){ /* 保持圓點，開個人資料時會再試 */ }
+    finally{ myPinFetch=null; }
+  })();
+  return myPinFetch;
 }
 /* members 表 / RPC 還沒建立（尚未貼 members-setup.sql） */
 function rpcNotEnabled(e){
@@ -7312,8 +7358,8 @@ function enterLobby(name,opts){
   const quiet=!!(opts&&opts.quiet);
   const identity=(opts&&opts.identity)||{};
   /* 沒有身分證與有效通行證就進不了大廳（用戶資料一律
-     存資料庫）；自動登入以通行證為準，4 個數字從本機
-     快照帶入、只供個人資料卡顯示 */
+     存資料庫）；自動登入以通行證為準，4 個數字登入後
+     從雲端解密取回、只供個人資料卡顯示 */
   if(identity.kind!=="member"||!/^[A-Z]$/.test(identity.letter||"")
      ||!identity.auth||(ONLINE&&!authSession)){
     provisionalHall=false;
@@ -7430,7 +7476,7 @@ $("#loginPanel").addEventListener("submit",async e=>{
     /* 存登入狀態：勾記住我存 localStorage（下次開啟自動
        登入），沒勾存 sessionStorage（同分頁重新整理直接回
        大廳，關閉分頁／瀏覽器就清除） */
-    saveSavedLogin({letter:m[1],pin:m[2],nickname:nick,
+    saveSavedLogin({letter:m[1],nickname:nick,
       avatar:avatarPayload(),status:myStatus,loginAt},
       $("#rememberMe").checked);
     enterLobby(nick,{identity:{
@@ -7560,7 +7606,7 @@ $("#idCardOk").onclick=()=>{
   /* 申請完成預設記住我（可取消勾選）；沒勾只存同分頁，
      關閉分頁／瀏覽器後下次開啟要重新登入 */
   if(p.auth)
-    saveSavedLogin({letter:p.letter,pin:p.pin,nickname:p.nickname,
+    saveSavedLogin({letter:p.letter,nickname:p.nickname,
       avatar:avatarPayload(),status:myStatus,loginAt:p.loginAt},
       $("#rememberReg").checked);
   else clearSavedLogin();
@@ -7642,7 +7688,7 @@ function showProvisionalHall(saved){
   provisionalHall=true; provisionalDirty=false;
   savedLoginStore=saved.store;
   myIdentity={kind:"member",letter:saved.letter,
-    pin:validPin(saved.pin),uid:null,
+    pin:null,uid:null, /* 數字驗證成功後從雲端取回 */
     loginAt:saved.loginAt||0,auth:false};
   applyMemberProfile({avatar:saved.avatar,status:saved.status});
   const nick=String(saved.nickname||"大廳成員").slice(0,12)||"大廳成員";
@@ -7753,8 +7799,9 @@ async function trySavedLogin(saved){
     const nick=dirty?me.name
       :String(profile.nickname||saved.nickname||"大廳成員").slice(0,12);
     enterLobby(nick,{quiet:true,identity:{kind:"member",
-      letter:saved.letter,pin:validPin(saved.pin),auth:true,
+      letter:saved.letter,pin:null,auth:true,
       loginAt:saved.loginAt||Date.now()}});
+    fetchMyPinFromCloud(); /* 個人資料卡整組顯示，跨裝置 */
     provisionalDirty=false;
     if(entered){
       /* 個人資料卡正開著就跟著最新暱稱刷新（未儲存的編輯不蓋掉） */
