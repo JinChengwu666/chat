@@ -4368,7 +4368,8 @@ function drawPoopPx(x,y,sc,rot){
 }
 function drawScene(){
   if(!ctx) return;
-  const dpr=Math.min(devicePixelRatio||1,2);
+  const dpr=Math.min(((canvas&&canvas.ownerDocument.defaultView)
+    ||window).devicePixelRatio||1,2);
   ctx.setTransform(dpr,0,0,dpr,0,0);
   drawBackground();
   drawWalls();
@@ -4560,13 +4561,17 @@ function springPan(){
   const t=clampPanValues(pan.x,pan.y,0);
   if(Math.abs(t.x-pan.x)>.5||Math.abs(t.y-pan.y)>.5) animateView(zoom,t.x,t.y,320);
 }
-function resizeScene(){
+function resizeScene(force){
   if(floatMode==="minimized") return; /* 場景藏起中，不動畫布與視角，回大廳再 fit */
   computeView._m=null; /* overlays may have resized with the viewport */
   computeView();
   if(canvas){
-    const dpr=Math.min(devicePixelRatio||1,2);
-    const pw=Math.round(viewW*dpr), ph=Math.round(viewH*dpr);
+    /* DPR 以畫布所在文件為準：回原頁用原頁的、浮動用小視窗的
+       （兩邊可能在不同螢幕／縮放比例） */
+    const dpr=Math.min((canvas.ownerDocument.defaultView
+      ||window).devicePixelRatio||1,2);
+    const pw=Math.max(1,Math.round(viewW*dpr));
+    const ph=Math.max(1,Math.round(viewH*dpr));
     /* Assigning canvas.width/height — even the same value — clears the
        bitmap to transparent. ResizeObserver + window resize both fire
        for one real resize (and the observer also fires once on observe
@@ -4575,8 +4580,9 @@ function resizeScene(){
        unconditional reset painted one blank frame: the scene flashing
        away and back. Only touch the bitmap on a real size change, and
        then redraw synchronously in the same task so the cleared canvas
-       is never the frame that gets painted. */
-    if(canvas.width!==pw||canvas.height!==ph){
+       is never the frame that gets painted. force（跨文件搬移後）
+       則無條件重設尺寸並同步重繪，確保新文件裡立刻有畫面。 */
+    if(force||canvas.width!==pw||canvas.height!==ph){
       canvas.width=pw; canvas.height=ph;
       canvas.style.width=viewW+"px"; canvas.style.height=viewH+"px";
       if(ctx&&sceneOK){ drawScene(); updateLabels(); }
@@ -4584,6 +4590,82 @@ function resizeScene(){
       canvas.style.width=viewW+"px"; canvas.style.height=viewH+"px";
     }
   }
+}
+/* ResizeObserver 要跟著大廳所在文件走：原頁建立的 observer
+   觀察被搬到子母文件的節點可能失效，搬移後在新文件重建。 */
+let sceneRO=null;
+function observeScene(){
+  try{
+    if(sceneRO) sceneRO.disconnect();
+    const RO=appWin().ResizeObserver||window.ResizeObserver;
+    sceneRO=new RO(()=>resizeScene());
+    sceneRO.observe(wrap);
+  }catch(e){}
+}
+/* 跨文件搬移後的場景復活（進浮動／最小化切浮動／關小視窗
+   回原頁／開啟失敗搬回都走這裡）：舊 canvas 跟著被銷毀的
+   子母文件一起失效——drawScene 照跑、名字標籤照更新，
+   但畫布永遠白（按 X 回原頁只剩名字與狀態泡泡就是這個）。
+   所以每次搬移後換一張在目前文件建立的全新 canvas＋ctx，
+   強制依目前視窗尺寸/DPR 重設畫布、同步重繪、重啟主迴圈；
+   refit 時清掉跨視窗的視角補償基準、回到預設 fit。 */
+let sceneVerifyTries=0, sceneVerifyTimer=0;
+function reviveScene(refit,isRetry){
+  if(!isRetry) sceneVerifyTries=0;
+  try{
+    if(sceneOK){
+      const doc=sceneEl.ownerDocument;
+      const fresh=doc.createElement("canvas");
+      const fctx=fresh.getContext("2d");
+      if(fctx){
+        if(canvas&&canvas.parentNode) canvas.remove();
+        canvas=fresh; ctx=fctx;
+        sceneEl.appendChild(canvas);
+        canvas.addEventListener("contextlost",e=>{
+          e.preventDefault();
+          setTimeout(()=>{ if(canvas===fresh) reviveScene(false,true); },50);
+        });
+      }else if(canvas&&!sceneEl.contains(canvas)){
+        sceneEl.appendChild(canvas);
+      }
+    }
+  }catch(e){}
+  computeView._m=null;
+  if(refit){
+    computeView._fit=null; /* 不拿小視窗的 fit 基準補償原頁視角 */
+    viewManual=false; zoom=1; pan.x=0; pan.y=0;
+  }
+  observeScene();
+  restartLoop();
+  resizeScene(true);
+  scheduleSceneVerify();
+}
+/* 搬移後自我檢測：背景是整幅不透明漸層，畫布中心像素
+   應該不透明；若還是全透明（畫布失效），自動再換一張
+   重繪，最多 3 次。只在搬移後短暫檢查，不常駐讀像素。 */
+function scheduleSceneVerify(){
+  clearTimeout(sceneVerifyTimer);
+  if(floatMode==="minimized") return; /* 場景藏起，切浮動／回原頁再驗 */
+  sceneVerifyTimer=setTimeout(()=>{
+    if(floatMode==="minimized"||!sceneOK||!canvas||!ctx) return;
+    if(excelOpen()||appDoc().hidden){
+      if(++sceneVerifyTries<=6) scheduleSceneVerify();
+      return;
+    }
+    let alpha=255;
+    try{
+      const dpr=Math.min((canvas.ownerDocument.defaultView
+        ||window).devicePixelRatio||1,2);
+      const x=Math.max(0,Math.min(canvas.width-1,
+        Math.round(viewW*dpr/2)));
+      const y=Math.max(0,Math.min(canvas.height-1,
+        Math.round(viewH*dpr/2)));
+      alpha=ctx.getImageData(x,y,1,1).data[3];
+    }catch(e){ return; }
+    if(alpha>0){ sceneVerifyTries=0; return; }
+    if(++sceneVerifyTries>3) return;
+    reviveScene(false,true);
+  },200);
 }
 function rebuildLook(c){ /* flat drawing reads c.look every frame */ }
 function initScene(){
@@ -4595,7 +4677,7 @@ function initScene(){
   sceneOK=true;
   sceneEl.appendChild(canvas);
   resizeScene();
-  new ResizeObserver(()=>resizeScene()).observe(wrap);
+  observeScene();
   scheduleLoop();
 }
 window.addEventListener("resize",resizeScene);
@@ -7119,7 +7201,11 @@ function ensureHallBack(savedChatWasOpen){
       if(chatNowOpen!==savedChatWasOpen) setChatOpen(savedChatWasOpen);
     }catch(e){}
   }
-  try{ restartLoop(); resizeScene(); }catch(e){}
+  /* 搬回後場景復活：全新 canvas＋強制 resize/重繪＋重新 fit，
+     不留白場景（見 reviveScene） */
+  try{ reviveScene(true); }catch(e){}
+  [70,300].forEach(ms=>setTimeout(()=>{
+    if(!floatWin) resizeScene(true); },ms));
 }
 /* 空白小視窗看門狗：setup 後檢查大廳真的在小視窗文件裡。
    若競態把大廳搬回原頁、卻留著開著的空白小視窗，就把
@@ -7215,22 +7301,22 @@ function setupFloatWindow(win,kind,mode){
     resizeScene();
   });
   win.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
-  /* 關閉小視窗（含標題列回分頁鈕）→ 把節點搬回原分頁。
-     但 pagehide 也可能來自切換重開時舊視窗遲到的 close
-     （Chrome 重用同一子母視窗時，舊 close 的 pagehide 會
-     送到剛搬好大廳的新視窗上）：立刻搬回就會留下空白
-     小視窗。所以延遲確認視窗真的 closed 才搬回；視窗
-     還開著就是遲到的假 pagehide，大廳留在小視窗不動。 */
+  /* 關閉小視窗（含標題列 X／回分頁鈕）→ pagehide 當下立刻
+     把節點搬回原分頁（子母文件還活著時搬，標準作法）。
+     以前延遲等 win.closed 才搬，文件已銷毀，canvas 跟著
+     失效：回原頁 UI 與名字標籤都在、場景全白。模式切換
+     已改同視窗不重開，不會再有舊 close 的假 pagehide；
+     萬一 pagehide 後視窗還開著（假訊號），大廳已回原頁，
+     把空白小視窗關掉，不留空白。 */
   win.addEventListener("pagehide",()=>{
     if(win!==floatWin) return;
-    let tries=0;
-    const check=()=>{
-      if(win!==floatWin) return;
-      if(win.closed){ restoreFloat(false); return; }
-      if(++tries<12){ setTimeout(check,120); return; }
-      /* 視窗仍開著：假 pagehide，不搬回、不留空白 */
-    };
-    setTimeout(check,60);
+    restoreFloat(false);
+    setTimeout(()=>{
+      try{
+        if(win.closed||win===floatWin) return;
+        if(!win.document.querySelector("#app")) win.close();
+      }catch(e){}
+    },450);
   });
   /* 位置廣播改由小視窗計時器驅動：原分頁切走後計時器被
      節流，只靠它別人會看到我凍住（sendPos 本身有去重，
@@ -7254,7 +7340,6 @@ function setupFloatWindow(win,kind,mode){
     try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
     scheduleMiniSizeLock(win,80);
   }
-  restartLoop();
   if(!minimized){
     /* 直接進浮動也守最小尺寸：子母畫面可能還原上次
        最小化的矮尺寸而忽略 requestWindow 的 460×640，
@@ -7262,9 +7347,13 @@ function setupFloatWindow(win,kind,mode){
        聊天完整顯示（尺寸夠大則不動使用者上次的大小） */
     enforceFloatSize(win);
     scheduleFloatSizeGuard(win,90);
-    resizeScene(); resetView();
   }
-  if(!minimized) win.setTimeout(()=>resizeScene(),90);
+  /* 搬進小視窗後場景復活：全新 canvas（舊的跨文件搬移
+     可能失效）＋強制依小視窗尺寸/DPR 重繪＋重啟迴圈；
+     浮動重新 fit，最小化場景藏起不動視角、切浮動再 fit */
+  reviveScene(!minimized);
+  if(!minimized) win.setTimeout(()=>{
+    if(win===floatWin&&floatMode==="float") resizeScene(true); },90);
   /* 直接開也多次嘗試正確尺寸（瀏覽器還原上次大小時補上） */
   tryResizeFloatWindow(win,floatMode);
   watchFloatWindow(win); /* 空白小視窗看門狗，絕不留空白 */
@@ -7308,9 +7397,14 @@ function restoreFloat(closeWindow){
      預設展開都不影響原頁）；預設 fit 時大廳自動重新 fit */
   const chatNowOpen=!$("#app").classList.contains("chat-collapsed");
   if(chatNowOpen!==floatChatWasOpen) setChatOpen(floatChatWasOpen);
-  restartLoop();
-  resizeScene();
-  setTimeout(()=>resizeScene(),70);
+  /* 回原頁場景復活（浮動／最小化關閉都走這裡）：換全新
+     canvas、強制依原頁尺寸/DPR 重設畫布並同步重繪、
+     重啟主迴圈、重新 fit 視角——不再只剩名字與狀態
+     泡泡、場景全白。版面還在沉澱時 70/300ms 再強制
+     resize 重繪補上（期間若已重開小視窗就不插手）。 */
+  reviveScene(true);
+  [70,300].forEach(ms=>setTimeout(()=>{
+    if(!floatWin) resizeScene(true); },ms));
   if(closeWindow&&!win.closed){ try{ win.close(); }catch(e){} }
   try{ window.focus(); }catch(e){}
   try{ sceneEl.focus({preventScroll:true}); }catch(e){}
@@ -7477,13 +7571,14 @@ function switchFloatMode(target){
      切回浮動也要完整看到大廳＋聊天紀錄＋輸入列 */
   setChatOpen(true);
   if(!minimized&&msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
-  restartLoop();
   tryResizeFloatWindow(win,target);
-  if(minimized) scheduleMiniSizeLock(win,80);
+  if(minimized){ scheduleMiniSizeLock(win,80); restartLoop(); }
   else{
     scheduleFloatSizeGuard(win,90);
-    resizeScene(); resetView();
-    win.setTimeout(()=>{ if(win===floatWin&&floatMode==="float") resizeScene(); },90);
+    /* 最小化期間場景藏起、迴圈暫停：切回浮動同樣換全新
+       canvas、強制 resize 重繪、重新 fit，不留白場景 */
+    reviveScene(true);
+    win.setTimeout(()=>{ if(win===floatWin&&floatMode==="float") resizeScene(true); },90);
   }
   try{ win.focus(); }catch(e){}
   if(minimized){
