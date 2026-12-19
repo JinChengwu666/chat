@@ -7,16 +7,24 @@
      被切的窗頂／牆頂／書櫃頂／屋頂桁架／地板前角，
      場景外黑底已去背透明融入頁面背景；裁切後
      大廳 1720x1450、個人房 1720x1350，plateW/H/offY
-     已換算保持原圖位置與縮放不變（fit 仍以
-     app-scene.js 原 plate 尺寸計算，預設視角不變）。
+     已換算保持原圖位置與縮放不變。fit 尺寸在
+     app-scene.js HALL_ROOM／PERSONAL_ROOM，必須與這裡
+     的 plateW/H/offY 同版同步（oyOff=-offY）：舊版 fit
+     用擴圖前的寬扁尺寸，底圖畫出來比可用區高約三成
+     上下被裁；混到舊快取程式配新圖時更會整張壓扁
+     拉伸。繪製端另外以圖片 naturalWidth/Height 鎖定
+     寬高比，plate／occlRect 尺寸就算日後漂移也不拉伸。
    - 碰撞：每件家具一份隱形碰撞盒（w/d）＋可站高度
      （top，抓人物可放上沙發／桌椅），走路繞開、不穿模。
    - 遮擋：前景家具另有從原圖逐件貼合輪廓切出的
      遮擋層（occl/*.png，像素與底圖相同、畫面不變；
      2026-12-20 重切：舊版橢圓羽毛塊含周邊地板牆面，
-     會蓋掉站在家具旁的人物身體造成破圖），
-     依 x+z 深度排序重畫在原位：站在家具後面會被擋住，
-     站前面或被抓上家具則畫在前面。
+     會蓋掉站在家具旁的人物身體造成破圖），重畫在
+     原位做前後遮擋。前後判斷逐對比（pxCharInFrontOfProp：
+     人物位置對家具佔地矩形的最近點比 x+z），不可只比
+     家具中心深度：長桌／沙發這類長形家具，站在前緣
+     靠端點的人 x+z 比中心小，舊版會被整件家具蓋住
+     切掉身體（2026-12-20 使用者截圖紅色區）。
    - 人物：chars2 Q版大頭小身體生圖素材，情緒
      五官與走路／奔跑／揮手動作換圖播放。
    - 擴充接口：PX_MAPS 每張地圖有 expansions（未開放
@@ -133,7 +141,7 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s47";
+const PX_BIN_VERSION="20261220s48";
 const PX_BIN_COUNT=19;
 const PX_IMG={};
 const PX_BIN_PARTS={};
@@ -338,9 +346,12 @@ function pxDrawProp(g,it,plateRect,night){
   if(night<0.98&&"filter" in g)
     g.filter="brightness("+(1.16-0.16*night).toFixed(3)
       +") saturate("+(1.06-0.06*night).toFixed(3)+")";
+  /* 高度由切圖原寬高比推，不用 occlRect 的 fh 硬拉：
+     rect 與切圖尺寸同源時兩者相等，漂移時也不壓扁 */
+  const dw=r[2]*plateRect[2];
+  const dh=dw*img.naturalHeight/img.naturalWidth;
   g.drawImage(img,plateRect[0]+r[0]*plateRect[2],
-    plateRect[1]+r[1]*plateRect[3],
-    r[2]*plateRect[2],r[3]*plateRect[3]);
+    plateRect[1]+r[1]*plateRect[3],dw,dh);
   g.filter="none";
 }
 function pxDrawCharSprite(g,c){
@@ -447,6 +458,86 @@ function pxDrawAmbient(g,night,dt){
     g.beginPath(); g.arc(x,y,s,0,7); g.fill();
   });
 }
+/* 人物在這件家具前面（後畫）還是後面（先畫、被遮擋層
+   蓋住）？拿人物位置對家具佔地矩形的「最近點」比
+   x+z 深度（同 app-scene.js charVsFurniture 的判法）：
+   站南／東側＝前面，站北／西側＝後面，斜角用最近角落
+   分界，站在佔地內（被抓上家具）＝前面。不可只比家具
+   中心 x+z：長桌（w 6.2）前緣靠西端、沙發（d 4.6／5.0）
+   東側靠北端的人，中心深度都比家具小，舊版整個人被
+   遮擋層蓋掉只剩頭。被抓／被甩／跳躍高過家具也算前面。 */
+function pxCharInFrontOfProp(c,it){
+  if(c.grabbed||c.thrownBy||c.flyingThrow) return true;
+  if(c.pos.y>it.h+0.02) return true;
+  if(c.placedOn&&c.placedOn.name===it.name) return true;
+  const nearX=clamp(c.pos.x,it.x-it.w/2,it.x+it.w/2);
+  const nearZ=clamp(c.pos.z,it.z-it.d/2,it.z+it.d/2);
+  return (c.pos.x+c.pos.z)-(nearX+nearZ)>=-0.0001;
+}
+/* 人物精靈（約寬 1.7S、高 2.35S，含邊距）與遮擋層
+   矩形在畫面上是否重疊。不重疊的物件畫前畫後都看不
+   出來，不強制順序，避免遠處物件（例如站在沙發旁卻
+   被要求排在另一頭花盆前面）與近處物件形成無解的
+   順序循環，把真正重疊的那件擠錯邊。 */
+function pxCharOverlapsProp(c,it,plateRect){
+  if(!plateRect||!it.occlRect) return true;
+  const p=P(c.pos.x,c.pos.y,c.pos.z);
+  const r=it.occlRect;
+  const px0=plateRect[0]+r[0]*plateRect[2];
+  const py0=plateRect[1]+r[1]*plateRect[3];
+  const px1=px0+r[2]*plateRect[2];
+  const py1=py0+r[3]*plateRect[3];
+  return p[0]+0.9*S>px0&&p[0]-0.9*S<px1
+    &&p[1]+0.15*S>py0&&p[1]-2.5*S<py1;
+}
+/* 繪製順序：深度排序打底，再用拓撲排序滿足每一對
+   「畫面上真的重疊」的人物／家具前後判斷。只對重疊的
+   配對加約束（家具-家具看 occlRect 是否重疊、人物-人物
+   看精靈是否重疊、人物-家具看 pxCharOverlapsProp），
+   不重疊的配對不加邊——否則遠處物件的深度順序會與
+   近處判斷形成無解循環（例如站在個人房沙發東側北端，
+   要在沙發前、茶几後，卻被另一頭花盆的深度卡住）。
+   真出現循環時以深度小者先畫打破，不會卡死。 */
+function pxOrderEnts(ents,plateRect){
+  const n=ents.length;
+  const adj=[],indeg=new Array(n).fill(0);
+  for(let i=0;i<n;i++) adj.push([]);
+  const edge=(a,b)=>{ adj[a].push(b); indeg[b]++; };
+  const rectHit=(a,b)=>a&&b&&a[0]<b[0]+b[2]&&b[0]<a[0]+a[2]
+    &&a[1]<b[1]+b[3]&&b[1]<a[1]+a[3];
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const a=ents[i],b=ents[j];
+    if(a.prop&&b.prop){
+      if(rectHit(a.prop.occlRect,b.prop.occlRect)) edge(i,j);
+      continue;
+    }
+    if(a.char&&b.char){
+      const pa=P(a.char.pos.x,a.char.pos.y,a.char.pos.z);
+      const pb=P(b.char.pos.x,b.char.pos.y,b.char.pos.z);
+      if(Math.abs(pa[0]-pb[0])<1.7*S
+        &&Math.abs(pa[1]-pb[1])<2.35*S) edge(i,j);
+      continue;
+    }
+    const charEnt=a.char?a:b, propEnt=a.prop?a:b;
+    const ci=a.char?i:j, pi=a.prop?i:j;
+    if(!pxCharOverlapsProp(charEnt.char,propEnt.prop,plateRect))
+      continue;
+    if(pxCharInFrontOfProp(charEnt.char,propEnt.prop))
+      edge(pi,ci);
+    else edge(ci,pi);
+  }
+  const done=new Array(n).fill(false),out=[];
+  for(let k=0;k<n;k++){
+    let pick=-1;
+    for(let i=0;i<n;i++)
+      if(!done[i]&&indeg[i]===0){ pick=i; break; }
+    if(pick<0)
+      for(let i=0;i<n;i++) if(!done[i]){ pick=i; break; }
+    done[pick]=true; out.push(ents[pick]);
+    adj[pick].forEach(m=>{ indeg[m]--; });
+  }
+  return out;
+}
 function pixelDraw(){
   const g=PX.ctx;
   if(!g) return;
@@ -469,7 +560,11 @@ function pixelDraw(){
   const plate=pxLoadImg(map.plate);
   let plateRect=null;
   if(pxImgReady(plate)){
-    const w=map.plateW*S,h=map.plateH*S;
+    /* 寬高比鎖定原圖：h 由 natural 比例推，不用
+       plateH 硬拉（plateH 只供 fit 計算，兩者同源時
+       相等；就算日後換圖忘了同步尺寸也不會壓扁） */
+    const w=map.plateW*S;
+    const h=w*plate.naturalHeight/plate.naturalWidth;
     plateRect=[ox-w/2,oy+(map.offY||0)*S-h/2,w,h];
     /* 白天提亮場景（不改場景內容，只調光線） */
     if(night<0.98&&"filter" in g)
@@ -482,18 +577,16 @@ function pixelDraw(){
   const ents=[];
   items.forEach(it=>{
     if(!it.occl) return;
-    ents.push({depth:it.x+it.z+(it.d+it.w)*0.12,
+    ents.push({prop:it,depth:it.x+it.z+(it.d+it.w)*0.12,
       draw:()=>pxDrawProp(g,it,plateRect,night)});
   });
   chars.forEach(c=>{
     if(!charVisibleInScene(c)) return;
-    /* 被抓／被甩／站在家具上的人畫在遮擋層前面 */
-    const bonus=(c.placedOn?1.0:0)
-      +((c.grabbed||c.thrownBy||c.flyingThrow)?2.5:0);
-    ents.push({depth:c.pos.x+c.pos.z+bonus,
+    ents.push({char:c,depth:c.pos.x+c.pos.z,
       draw:()=>pxDrawCharSprite(g,c)});
   });
-  ents.sort((a,b)=>a.depth-b.depth).forEach(e=>e.draw());
+  ents.sort((a,b)=>a.depth-b.depth);
+  pxOrderEnts(ents,plateRect).forEach(e=>e.draw());
   if(markerObj.alpha>0){
     const mh=pxTerrainH(markerObj.x,markerObj.z,inRoom);
     const p=P(markerObj.x,mh+0.03,markerObj.z);
