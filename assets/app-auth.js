@@ -277,17 +277,6 @@ function enterLobby(name,opts){
   }
   if(!quiet) setTimeout(()=>sceneEl.focus(),350);
 }
-async function sha256Hex(text){
-  const buf=await crypto.subtle.digest("SHA-256",
-    new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)]
-    .map(b=>b.toString(16).padStart(2,"0")).join("");
-}
-async function passphraseOk(pass){
-  let hash="";
-  try{ hash=await sha256Hex(pass); }catch(_){ /* 非安全環境無 crypto.subtle */ }
-  return !!hash&&hash===CONFIG.passphraseHash;
-}
 function setBusy(btn,busy,label){
   if(!btn) return;
   btn.disabled=busy;
@@ -389,10 +378,11 @@ $("#regPinRedraw").onclick=()=>{
 };
 $("#registerPanel").addEventListener("submit",async e=>{
   e.preventDefault();
-  /* 第一步：通關密語驗證，通過才抽英文 */
+  /* 第一步：先填通關密語再抽英文；密語只在送出申請時
+     由後端驗證（猜錯計入鎖定），前端不預檢、不存雜湊。 */
   if($("#regStep2").style.display==="none"){
-    if(!await passphraseOk($("#regPassInput").value))
-      return entryFail("通關密語不正確，再想想看");
+    if(!$("#regPassInput").value)
+      return entryFail("請先輸入通關密語");
     const btn=$("#regStep1Btn"); setBusy(btn,true,"隨機跑一組中…");
     try{
       await loadRegLetters();

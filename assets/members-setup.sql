@@ -97,8 +97,8 @@ $$;
 -- register_member(letter, pin, nickname, passphrase)：申請身分證
 -- 通關密語在後端再驗一次（只比對 SHA-256 雜湊，SQL 裡沒有明文），
 -- 避免有人拿公開金鑰直接呼叫 RPC 搶走 26 個英文。
--- ⚠️ 下面 v_pass_hash 必須與 index.html 的 CONFIG.passphraseHash 相同；
---    之後換通關密語時，兩邊都要一起換（換完重跑這份 SQL 即可）。
+-- ⚠️ v_pass_hash 只存在後端（前端不放密語雜湊，避免離線猜測）；
+--    之後換通關密語時，改這裡並重跑這份 SQL 即可。
 -- 成功回 {ok:true,...}；英文剛被拿走回 {ok:false,error:'taken'}
 -- ------------------------------------------------------------
 create or replace function public.register_member(
@@ -110,8 +110,10 @@ set search_path = public, extensions
 as $$
 declare
   v_nick text := btrim(coalesce(p_nickname, ''));
+  -- 執行前把下面換成通關密語的 SHA-256（小寫 hex）；不要把
+  -- 真雜湊提交回公開專案（會被離線猜測），已部署的後端不受影響。
   v_pass_hash constant text :=
-    'd33a15f5d36029d7c0247c978465481bf0f1ab2ff0e66e9a333e4940876544c6';
+    'REPLACE_WITH_SHA256_HEX_OF_PASSPHRASE';
 begin
   if encode(digest(coalesce(p_passphrase, ''), 'sha256'), 'hex')
        <> v_pass_hash then

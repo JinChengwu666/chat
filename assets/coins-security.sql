@@ -229,8 +229,10 @@ set search_path = public, extensions
 as $$
 declare
   v_nick text := btrim(coalesce(p_nickname, ''));
+  -- 執行前把下面換成通關密語的 SHA-256（小寫 hex）；不要把
+  -- 真雜湊提交回公開專案（會被離線猜測），已部署的後端不受影響。
   v_pass_hash constant text :=
-    'd33a15f5d36029d7c0247c978465481bf0f1ab2ff0e66e9a333e4940876544c6';
+    'REPLACE_WITH_SHA256_HEX_OF_PASSPHRASE';
 begin
   if encode(digest(coalesce(p_passphrase, ''), 'sha256'), 'hex')
        <> v_pass_hash then

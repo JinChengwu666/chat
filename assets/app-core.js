@@ -3,10 +3,11 @@
 /* ================= CONFIG（上線前改這裡） =================
    入口只有兩種方式：身分證登入／申請身分證，所有人都要有
      身分證，暱稱／造型／狀態都存資料庫。後端見 members-setup.sql。
-   passphraseHash：通關密語的 SHA-256 雜湊（原始碼不放明文密語）。
-     要換密語：算出新密語的 SHA-256（小寫 hex）換掉這一格，
-     members-setup.sql 裡的 v_pass_hash 也要換成同一個並重跑，
-     再把新密語告訴要進來的人（不要寫在網頁畫面上）。
+   通關密語只在後端驗證（members-setup.sql 的 v_pass_hash），
+     前端不放密語也不放雜湊，避免被離線猜測。要換密語：
+     算出新密語的 SHA-256（小寫 hex）換掉 SQL 裡的
+     v_pass_hash 並重跑，再把新密語告訴要進來的人
+     （不要寫在網頁畫面上）。
    supabase.url / anonKey：Supabase 專案的 Project URL 與
      publishable key（公開金鑰，可以放在前端；secret /
      service_role key 絕對不要放進來）。兩格都填 = 真人連線
@@ -18,11 +19,9 @@
      驗證身分證、拿到 Auth session（通行證），聊天紀錄與
      私有即時頻道只放行已核准會員，沒登入的人拿公開金鑰
      讀不到；沒有通行證就進不了大廳，也沒有舊路徑可退。
-     passphraseHash 只作申請第一步的即時提示，通關密語
-     送出申請時後端會再驗一次（並計入猜錯鎖定），前端
-     預檢不作安全依據。鎖定步驟見 assets/README.md。 */
+     通關密語送出申請時由後端驗證（並計入猜錯鎖定），
+     前端不作任何預檢。鎖定步驟見 assets/README.md。 */
 const CONFIG = {
-  passphraseHash: "d33a15f5d36029d7c0247c978465481bf0f1ab2ff0e66e9a333e4940876544c6",
   supabase: { url: "https://yogskwovfuusroplggvu.supabase.co", anonKey: "sb_publishable_xRA5hK_54psAMuk8m0j8pA_Wn_CowNs" },
 };
 const ONLINE = !!(CONFIG.supabase.url && CONFIG.supabase.anonKey);
@@ -436,16 +435,16 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-3.9,0.9], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:1,outfit:"#e2607a",bottom:5,bottomColor:"#7a4a63",shoe:1,shoeColor:"#fdfaf2",acc:2}},
- {id:"npc2",name:"阿哲",status:"online",pos:[1.9,-1.5],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#5da9c4",bottom:3,bottomColor:"#3c4a3a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
- {id:"npc3",name:"咪咪",status:"online",pos:[2.2,3.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#8a7fd6",bottom:2,bottomColor:"#4a3a6b",shoe:4,shoeColor:"#3a3f4a",acc:5}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-5.4,-5.3],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#7dbb6a",bottom:0,bottomColor:"#5a4632",shoe:4,shoeColor:"#8a5a2b",acc:1}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-3.9,0.9], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:1,outfit:"#f0a8bc",bottom:5,bottomColor:"#c9bce8",shoe:1,shoeColor:"#fdfaf2",acc:2}},
+ {id:"npc2",name:"阿哲",status:"online",pos:[1.9,-1.5],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#8fc7dd",bottom:3,bottomColor:"#5a6b8a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
+ {id:"npc3",name:"咪咪",status:"online",pos:[2.2,3.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#c9bce8",bottom:2,bottomColor:"#8a7fd6",shoe:4,shoeColor:"#3a3f4a",acc:5}},
+ {id:"npc4",name:"老陳",status:"working",  pos:[-5.4,-5.3],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#a8d8b8",bottom:0,bottomColor:"#8a6a4f",shoe:4,shoeColor:"#8a5a2b",acc:1}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
 ["nick","look","status"].forEach(k=>store.del(k));
 const DEFAULT_LOOK={hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",eyeColor:"#2b1d16",
-  blush:1,top:0,outfit:"#ef8f3c",bottom:0,bottomColor:"#33415e",
+  blush:1,top:0,outfit:"#eec25e",bottom:0,bottomColor:"#5a6b8a",
   shoe:0,shoeColor:"#fdfaf2",acc:0};
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
