@@ -37,14 +37,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261219s28"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261219s28">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261219s28">
-<link rel="stylesheet" href="assets/app-style.css?v=20261219s28">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261219s28">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261219s28">
-<link rel="stylesheet" href="assets/app-float.css?v=20261219s28">
-<link rel="stylesheet" href="assets/app-room.css?v=20261219s28">
+<script src="assets/app-boot.js?v=20261219s29"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261219s29">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261219s29">
+<link rel="stylesheet" href="assets/app-style.css?v=20261219s29">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261219s29">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261219s29">
+<link rel="stylesheet" href="assets/app-float.css?v=20261219s29">
+<link rel="stylesheet" href="assets/app-room.css?v=20261219s29">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -288,9 +288,10 @@
         </div>
       </form>
 
-      <!-- 新風格預覽免登入：入口直接看，關閉後回到入口 -->
+      <!-- 家具圖鑑免登入：新風格已換進正式大廳與單人房，
+           這裡逐件編號 F01–F65 供調整溝通 -->
       <label class="ghostbtn" id="entryPreviewBtn" for="newStylePreviewToggle" role="button" tabindex="0"
-        style="color:#5c6b3c;cursor:pointer;touch-action:manipulation">預覽大廳・單人房（免登入）</label>
+        style="color:#5c6b3c;cursor:pointer;touch-action:manipulation">家具圖鑑 F01–F65（免登入）</label>
     </div>
 
     <!-- 申請成功：身分證卡片 -->
@@ -311,14 +312,12 @@
   </div>
 </div>
 
-<!-- 新風格預覽（厚塗插圖 F01–F65，s28 重新推送待批准發布；正式大廳與單人房維持現行版，新風格先以預覽入口上線） -->
+<!-- 家具圖鑑（厚塗插圖 F01–F65；新風格已換進正式大廳與單人房，圖鑑供逐件編號調整溝通） -->
 <style>
-#newStylePreviewBtn{position:fixed;touch-action:manipulation;user-select:none;-webkit-user-select:none;left:10px;top:172px;z-index:99998;background:#5c6b3c;color:#fff8ec;border:2px solid #fff8ec;border-radius:999px;padding:10px 18px;font-size:15px;font-weight:700;box-shadow:0 4px 16px rgba(90,60,30,.35);cursor:pointer}
 #newStylePreview{position:fixed;inset:0;z-index:99999;background:#e9ede6;overflow-y:auto;display:none;padding:20px 16px calc(40px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 #newStylePreviewToggle{position:fixed;left:8px;top:8px;width:1px;height:1px;opacity:0;pointer-events:none}
 #newStylePreviewToggle:checked~#newStylePreview{display:block}
-body:has(#newStylePreviewToggle:focus-visible) #entryPreviewBtn,
-body:has(#newStylePreviewToggle:focus-visible) #newStylePreviewBtn{outline:3px solid #ffb35c;outline-offset:2px}
+body:has(#newStylePreviewToggle:focus-visible) #entryPreviewBtn{outline:3px solid #ffb35c;outline-offset:2px}
 #newStylePreview .wrap{max-width:980px;margin:0 auto;color:#33413a;font-family:inherit}
 #newStylePreview ul{line-height:1.7;margin:6px 0;padding-left:22px}
 #newStylePreview h2{font-size:26px;margin:6px 0 4px}
@@ -366,8 +365,7 @@ body:has(#newStylePreviewToggle:focus-visible) #newStylePreviewBtn{outline:3px s
 @media(max-width:640px){#newStylePreview td,#newStylePreview th{padding:6px 5px;font-size:12.5px}}
 </style>
 <input type="checkbox" id="newStylePreviewToggle" hidden aria-hidden="true" tabindex="-1">
-<label id="newStylePreviewBtn" for="newStylePreviewToggle" role="button" tabindex="0">預覽大廳・單人房 F01–F65（s28）</label>
-<div id="newStylePreview" role="dialog" aria-label="新風格預覽">
+<div id="newStylePreview" role="dialog" aria-label="家具圖鑑">
  <!-- 程式柔光共用定義：左上暖光→右下冷影、場景光暈、牆腳暗角、柔邊模糊 -->
  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <defs>
@@ -399,9 +397,9 @@ body:has(#newStylePreviewToggle:focus-visible) #newStylePreviewBtn{outline:3px s
  </svg>
  <div class="wrap">
   <label class="close" for="newStylePreviewToggle" role="button" tabindex="0">關閉</label>
-  <h2>預覽：大廳・單人房</h2>
-  <p><strong>先看空間效果</strong>，地板與兩面牆的上下段牆紙都可直接在圖下方切換；規則與逐件 F01–F65 在下方。</p>
-  <h3 class="top-scene-title">大廳預覽（進空間看）</h3>
+  <h2>家具圖鑑：大廳・單人房</h2>
+  <p><strong>新風格已換進正式大廳與單人房</strong>，登入就看得到。這裡是逐件編號的圖鑑與試擺：地板與兩面牆的上下段牆紙都可直接在圖下方切換，規則與逐件 F01–F65 在下方，要改哪件直接報編號。</p>
+  <h3 class="top-scene-title">大廳試擺</h3>
   <div id="trialHall" aria-label="大廳厚塗試擺空間"></div>
   <div class="mat-row" data-scene="hall">
    <label>地板 <select data-mat="floor"></select></label>
@@ -412,7 +410,7 @@ body:has(#newStylePreviewToggle:focus-visible) #newStylePreviewBtn{outline:3px s
   </div>
   <p>左牆 F06 書櫃、F05 電視櫃、F16 落地燈、F15 盆栽＋F56 掛鐘、F57 壁掛層板；右牆 F01 沙發、F02 扶手椅、F12 邊几＋F54 畫框；中央 F17 地毯＋F03 茶几、F14 坐墩、F13 凳子，前方 F04 長桌，桌前兩張 F13 凳子盒邊直接貼桌盒邊（無安全距離、不重疊，靠本體出血邊分開）。灰剪影與人物都是 1×1×2，比高度用。地板整片一次換；牆紙上下分段不同花色，兩面牆的上下段都可各選。</p>
 
-  <h3 class="top-scene-title">單人房預覽（進空間看）</h3>
+  <h3 class="top-scene-title">單人房試擺</h3>
   <div id="trialRoom" aria-label="單人房厚塗試擺空間"></div>
   <div class="mat-row" data-scene="room">
    <label>地板 <select data-mat="floor"></select></label>
@@ -423,10 +421,10 @@ body:has(#newStylePreviewToggle:focus-visible) #newStylePreviewBtn{outline:3px s
   </div>
   <p>個人房家具 F07 床、F08 床頭櫃、F10 書桌、F11 書桌椅、F09 梳妝櫃，加上大廳家具 F06 書櫃、F02 閱讀椅、F12 邊几、F16 落地燈、F15 盆栽、F17 地毯（大廳家具兩處可放；個人房家具不放大廳）。壁掛 F55 畫框、F58 壁燈、F60 壁掛鏡貼牆面斜度。</p>
 
-  <h2>全新原創風格預覽（厚塗插圖 F01–F65 · 單位盒正面）</h2>
+  <h2>厚塗插圖 F01–F65 · 單位盒正面</h2>
   <p>等角小房間、厚塗插圖家具、Q版人物，全部用 <strong>2（厚塗插圖）</strong>：筆觸、布紋木紋、柔光陰影。舊家具與舊人物風格全部丟掉，這是全新設計；只取參考圖的通用畫風感覺，不模仿其中角色與家具。</p>
   <p><strong>不再整片橘黃。</strong>中性日光＋冷色藍灰陰影，每件不同色調、不同材質：深青藍與灰紫織紋沙發、陶土圈圈布扶手椅、胡桃木桌、鼠尾草綠烤漆櫃配黃銅把手、淺橡木書櫃與衣櫃、黑金屬燈、藍白釉面陶瓷、綠植配陶盆與藍釉盆，冷色點綴拉開層次。</p>
-  <p><strong>s28 重新推送，待批准後發布上線。</strong>正式大廳與單人房維持現行版；新風格 F01–F65 先以這個預覽入口上線。先進大廳與單人房空間看效果，再逐件驗 F01–F65 正面；正面確認後，再做另外 3 面（背面、左、右）。要改哪件、哪個顏色、哪種材質，直接報編號。</p>
+  <p><strong>已換進正式大廳與單人房。</strong>正式版先用正面圖（轉向以翻轉呈現），另外 3 面（背面、左、右）之後再補。要改哪件、哪個顏色、哪種材質，直接報編號。</p>
   <h3>規則（之後每件都照這個驗）</h3>
   <ul>
    <li><strong>單位盒</strong>：單位方塊 1×1×1、人物 1×1×2 為基準，每件定 x×y×z 並畫進盒內；擺放以 0.5 格吸附，轉向 x、y 互換。座面高 0.5（膝高）、桌面高 1（腰高）、電視上緣 1.5、落地燈 2（與人物同高）、書櫃 2.5（高過頭）。</li>
@@ -835,12 +833,12 @@ body:has(#newStylePreviewToggle:focus-visible) #newStylePreviewBtn{outline:3px s
 
 <script>
 (function(){
- /* 免登入預覽開關是純 CSS（checkbox＋label）：入口卡片與大廳
-    左側標籤點下去立刻開，不等後面整排 app-* 程式載完、
+ /* 家具圖鑑開關是純 CSS（checkbox＋label）：入口卡片點下去
+    立刻開，不等後面整排 app-* 程式載完、
     也不靠 JS 綁定（載入中點按鈕沒反應就是這樣來的）。
     這支小程式只是加強：Esc 關閉、每次開啟捲回頂部。
     容器 id 用 newStylePreview，不可改回 stylePreview——那是
-    造型面板人物畫布的 id，撞名會讓預覽永遠打不開。 */
+    造型面板人物畫布的 id，撞名會讓圖鑑永遠打不開。 */
  var t=document.getElementById("newStylePreviewToggle");
  var p=document.getElementById("newStylePreview");
  if(!t||!p) return;
@@ -998,19 +996,19 @@ body:has(#newStylePreviewToggle:focus-visible) #newStylePreviewBtn{outline:3px s
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261219s28"></script>
-<script src="assets/app-furniture-img.js?v=20261219s28"></script>
-<script src="assets/app-scene.js?v=20261219s28"></script>
-<script src="assets/app-actions.js?v=20261219s28"></script>
-<script src="assets/app-room.js?v=20261219s28"></script>
-<script src="assets/app-chat.js?v=20261219s28"></script>
-<script src="assets/app-ui.js?v=20261219s28"></script>
-<script src="assets/app-place.js?v=20261219s28"></script>
-<script src="assets/app-float.js?v=20261219s28"></script>
-<script src="assets/app-panels.js?v=20261219s28"></script>
-<script src="assets/app-net.js?v=20261219s28"></script>
-<script src="assets/app-auth.js?v=20261219s28"></script>
-<script src="assets/app-init.js?v=20261219s28"></script>
-<script src="assets/app-update.js?v=20261219s28"></script>
+<script src="assets/app-core.js?v=20261219s29"></script>
+<script src="assets/app-furniture-img.js?v=20261219s29"></script>
+<script src="assets/app-scene.js?v=20261219s29"></script>
+<script src="assets/app-actions.js?v=20261219s29"></script>
+<script src="assets/app-room.js?v=20261219s29"></script>
+<script src="assets/app-chat.js?v=20261219s29"></script>
+<script src="assets/app-ui.js?v=20261219s29"></script>
+<script src="assets/app-place.js?v=20261219s29"></script>
+<script src="assets/app-float.js?v=20261219s29"></script>
+<script src="assets/app-panels.js?v=20261219s29"></script>
+<script src="assets/app-net.js?v=20261219s29"></script>
+<script src="assets/app-auth.js?v=20261219s29"></script>
+<script src="assets/app-init.js?v=20261219s29"></script>
+<script src="assets/app-update.js?v=20261219s29"></script>
 </body>
 </html>

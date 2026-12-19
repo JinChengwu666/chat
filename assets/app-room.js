@@ -1,6 +1,7 @@
 /* 聊聊基地 — app-room.js（個人房＋參觀，載入順序見 index.html，勿調換）
    大廳工具列「個人房」→ 切到自己的個人房（溫馨臥室／書房，
-   同專案扁平等角畫風、原創家具），可點地板走動、方向鍵、
+   與大廳同一套厚塗新風格 F01–F65：床 F07、梳妝櫃 F09、
+   書桌 F10、地板 F47 魚骨拼、雙色牆紙 F62／F53），可點地板走動、方向鍵、
    碰撞避家具、縮放／平移／雙擊回預設完整入鏡，名字與狀態
    泡泡保留；工具列「返回大廳」回大廳並恢復大廳位置、視角
    與聊天面板開合狀態。
@@ -41,17 +42,17 @@ function createPersonalRoomState(ownerUid){
     spawn:{x:0.25,z:2.95},
     rug:{x:0.1,z:0.15,w:5.7,d:4.9},
     items:[
-      {id:"bed",kind:"bed",svg:"img-bed",x:-5.35,z:-3.55,w:2.3,d:3.9,h:0.78,depth:-8.9,rot:0,baseRot:0,
+      {id:"bed",kind:"bed",svg:"img-bed",f2:"F07",x:-5.35,z:-3.55,w:2.3,d:3.9,h:0.78,depth:-8.9,rot:0,baseRot:0,
        material:"wood",color:"#c98a4b",
        colors:{blanket:"#8fc7a8",throw:"#f49a4e",pillow:"#fffaf0",pillow2:"#f8c9d4"},
        surfaces:[{name:"床",h:0.78}]},
-      {id:"nightstand",kind:"nightstand",svg:"nightstand",x:-3.92,z:-5.95,w:0.9,d:0.9,
+      {id:"nightstand",kind:"nightstand",svg:"nightstand",f2:"F08",f2flip:true,f2scale:1.2,x:-3.92,z:-5.95,w:0.9,d:0.9,
        h:0.72,depth:-9.87,rot:0,material:"wood",color:"#d29a58",surfaces:[{name:"床頭櫃",h:0.72}]},
-      {id:"dresser",kind:"dresser",svg:"dresser",x:-2.2,z:-6.08,w:2.6,d:1.0,h:1.55,
+      {id:"dresser",kind:"dresser",svg:"dresser",f2:"F09",f2flip:true,f2scale:1.05,x:-2.2,z:-6.08,w:2.6,d:1.0,h:1.55,
        depth:-8.28,rot:0,material:"wood",color:"#d8a35f",surfaces:[{name:"梳妝櫃",h:1.55}]},
-      {id:"bookshelf",kind:"bookshelf",svg:"room-bookshelf",x:-6.15,z:1.15,w:0.7,d:2.7,h:2.75,
+      {id:"bookshelf",kind:"bookshelf",svg:"room-bookshelf",f2:"F06",x:-6.15,z:1.15,w:0.7,d:2.7,h:2.75,
        depth:-5.0,rot:0,material:"wood",color:"#c98a4b",surfaces:[{name:"書架頂部",h:2.75}]},
-      {id:"reading-chair",kind:"readingChair",svg:"reading-chair",x:-4.75,z:3.85,w:1.3,d:1.3,
+      {id:"reading-chair",kind:"readingChair",svg:"reading-chair",f2:"F02",f2scale:.95,x:-4.75,z:3.85,w:1.3,d:1.3,
        h:1.25,depth:-0.9,rot:0,material:"fabric",
        colors:{body:"#f49a4e",cushion:"#ffb37a",back:"#ffc493"},
        surfaces:[
@@ -59,36 +60,36 @@ function createPersonalRoomState(ownerUid){
          {name:"扶手椅扶手",h:0.95,dx:0,dz:-0.52,w:1.3,d:0.26},
          {name:"扶手椅扶手",h:0.95,dx:0,dz:0.52,w:1.3,d:0.26},
          {name:"扶手椅座面",h:0.72,dx:0.12,dz:0,w:0.85,d:0.8}]},
-      {id:"side-table",kind:"sideTable",svg:"side-table-glass",x:-3.35,z:2.75,w:0.84,d:0.84,
+      {id:"side-table",kind:"sideTable",svg:"side-table-glass",f2:"F12",f2scale:1.1,x:-3.35,z:2.75,w:0.84,d:0.84,
        h:0.64,depth:-0.6,rot:0,variant:"glass",
        surfaces:[{name:"邊几",shape:"disc",h:0.64,r:0.42}]},
-      {id:"desk",kind:"desk",svg:"desk",x:2.9,z:-5.9,w:3.2,d:1.2,h:0.92,depth:-3.0,rot:0,
+      {id:"desk",kind:"desk",svg:"desk",f2:"F10",f2flip:true,f2scale:1.15,x:2.9,z:-5.9,w:3.2,d:1.2,h:0.92,depth:-3.0,rot:0,
        material:"wood",color:"#d8a35f",
        surfaces:[{name:"書桌",h:0.92}]},
-      {id:"desk-chair",kind:"deskChair",svg:"desk-chair",x:2.9,z:-4.45,w:1.1,d:1.1,
+      {id:"desk-chair",kind:"deskChair",svg:"desk-chair",f2:"F11",x:2.9,z:-4.45,w:1.1,d:1.1,
        h:1.05,depth:-1.55,rot:0,material:"fabric",
        colors:{body:"#f29a3e",cushion:"#ffb35c"},
        surfaces:[
          {name:"椅背",h:1.05,dx:0,dz:0.42,w:1.0,d:0.26},
          {name:"椅座",h:0.58,dx:0,dz:-0.08,w:0.92,d:0.78}]},
-      {id:"floor-lamp",kind:"floorLamp",svg:"floor-lamp-pink",x:5.35,z:-4.95,w:0.52,d:0.52,
+      {id:"floor-lamp",kind:"floorLamp",svg:"floor-lamp-pink",f2:"F16",f2scale:.95,x:5.35,z:-4.95,w:0.52,d:0.52,
        h:1.9,depth:0.4,rot:0,surfaces:[],
        extraSolids:[{name:"落地燈",shape:"disc",h:1.9,r:0.26}]},
       {id:"plant-front-left",kind:"plant",x:-5.8,z:5.85,scale:1.2,
-       pot:"#e08a5f",depth:0.05,rot:0,svg:"plant-pink",
+       pot:"#e08a5f",depth:0.05,rot:0,svg:"plant-pink",f2:"F15",
        surfaces:[{name:"盆栽盆緣",shape:"disc",h:0.62,r:0.27}],
        extraSolids:[{name:"盆栽",shape:"disc",h:1.35,r:0.46}]},
       {id:"plant-front-right",kind:"plant",x:5.85,z:5.75,scale:1.05,
-       pot:"#9dbb8f",depth:11.6,rot:0,svg:"plant-lavender",
+       pot:"#9dbb8f",depth:11.6,rot:0,svg:"plant-lavender",f2:"F15",
        surfaces:[{name:"盆栽盆緣",shape:"disc",h:0.56,r:0.25}],
        extraSolids:[{name:"盆栽",shape:"disc",h:1.3,r:0.44}]},
       {id:"plant-desk-side",kind:"plant",x:5.85,z:-4.15,scale:0.95,
-       pot:"#f2e3c2",depth:1.7,rot:0,svg:"plant-blue",
+       pot:"#f2e3c2",depth:1.7,rot:0,svg:"plant-blue",f2:"F15",
        surfaces:[{name:"盆栽盆緣",shape:"disc",h:0.52,r:0.24}],
        extraSolids:[{name:"盆栽",shape:"disc",h:1.25,r:0.42}]},
-      {id:"pouf-rose",kind:"pouf",x:1.65,z:3.85,color:"#f49a4e",depth:5.5,rot:0,svg:"pouf-pink",
+      {id:"pouf-rose",kind:"pouf",x:1.65,z:3.85,color:"#f49a4e",depth:5.5,rot:0,svg:"pouf-pink",f2:"F14",f2scale:.9,
        surfaces:[{name:"坐墩",shape:"disc",h:0.42,r:0.38}]},
-      {id:"pouf-mint",kind:"pouf",x:-1.85,z:4.75,color:"#8fc79a",depth:2.9,rot:0,svg:"pouf-blue",
+      {id:"pouf-mint",kind:"pouf",x:-1.85,z:4.75,color:"#8fc79a",depth:2.9,rot:0,svg:"pouf-blue",f2:"F14",f2scale:.9,
        surfaces:[{name:"坐墩",shape:"disc",h:0.42,r:0.38}]},
     ],
   };
@@ -110,7 +111,7 @@ function buildRoomScene(state){
     surfaces.push(...itemSurfaces(item));
     solids.push(...itemSolids(item));
     furniture.push({d:itemDepth(item),rect:itemRect(item),h:item.h,
-      f:()=>{ if(!drawFurnitureSVG(item)) ROOM_DRAWERS[item.kind](item); }});
+      f:()=>{ if(!drawFurnitureAny(item)) ROOM_DRAWERS[item.kind](item); }});
   });
   return {surfaces,solids,furniture,dims:PERSONAL_ROOM};
 }
@@ -224,19 +225,19 @@ function charVisibleInScene(c){
 
 /* ================= 個人房場景繪製（原創家具，扁平等角） ================= */
 function drawRoomBackground(){
-  /* 與大廳同一套暖奶油底＋平台投影（參考圖） */
+  /* 與大廳同一套中性鼠尾草灰底＋平台投影 */
   const g=ctx.createRadialGradient(viewW/2,viewH*.3,60,
     viewW/2,viewH*.55,Math.max(viewW,viewH)*.85);
-  g.addColorStop(0,"#fdf6e7"); g.addColorStop(.55,"#f7ead0");
-  g.addColorStop(1,"#ecd9b8");
+  g.addColorStop(0,"#f4f6f0"); g.addColorStop(.55,"#e9ede6");
+  g.addColorStop(1,"#d8dfd2");
   ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
   const [px,py]=P(0,-ROOM.thick,0);
   const sg=ctx.createRadialGradient(px,py+ROOM.x*.42*S,10,px,py+ROOM.x*.42*S,ROOM.x*1.5*S);
-  sg.addColorStop(0,"rgba(120,80,40,.20)"); sg.addColorStop(1,"rgba(120,80,40,0)");
+  sg.addColorStop(0,"rgba(70,85,95,.20)"); sg.addColorStop(1,"rgba(70,85,95,0)");
   ctx.fillStyle=sg;
   ctx.beginPath(); ctx.ellipse(px,py+ROOM.x*.42*S,ROOM.x*1.5*S,ROOM.x*.5*S,0,0,Math.PI*2);
   ctx.fill();
-  [[viewW*.8,viewH*.22,"rgba(170,215,245,.20)"],[viewW*.18,viewH*.3,"rgba(255,205,130,.16)"]]
+  [[viewW*.8,viewH*.22,"rgba(170,215,245,.18)"],[viewW*.18,viewH*.3,"rgba(255,240,205,.16)"]]
   .forEach(([gx,gy,col])=>{
     const lg=ctx.createRadialGradient(gx,gy,4,gx,gy,Math.min(viewW,viewH)*.42);
     lg.addColorStop(0,col); lg.addColorStop(1,"rgba(255,255,255,0)");
@@ -249,48 +250,18 @@ function drawRoomWalls(){
   drawWallShell(()=>{
     const [lx,ly]=P(-1.2,3.2,-2.4);
     const g=ctx.createRadialGradient(lx,ly,10,lx,ly,S*7);
-    g.addColorStop(0,"rgba(255,205,150,.22)");
-    g.addColorStop(1,"rgba(255,205,150,0)");
+    g.addColorStop(0,"rgba(255,240,205,.20)");
+    g.addColorStop(1,"rgba(255,240,205,0)");
     ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
   });
-  /* 牆面線板框＋踢腳板高光（與大廳同語言） */
-  const panel=(wall,z0,x0,w)=>{
-    wall(z0,x0,.52,()=>{
-      ctx.strokeStyle="rgba(175,130,80,.32)";
-      ctx.lineWidth=Math.max(1,S*.024);
-      ctx.beginPath(); ctx.roundRect(0,0,w,3.05,.06); ctx.stroke();
-      ctx.strokeStyle="rgba(255,250,238,.5)";
-      ctx.beginPath(); ctx.roundRect(.07,.07,w-.14,2.91,.05); ctx.stroke();
-    });
-  };
-  panel(wallL,-X+.04,-6.1,2.9); panel(wallL,-X+.04,-2.8,2.9);
-  panel(wallL,-X+.04,.5,2.9);   panel(wallL,-X+.04,3.8,2.5);
-  panel(wallR,-Z+.04,-6.1,2.6); panel(wallR,-Z+.04,4.9,1.5);
-  seg(...P(-X,.26,Z),...P(-X,.26,-Z),Math.max(1,S*.02),"rgba(255,240,210,.65)");
-  seg(...P(-X,.26,-Z),...P(X,.26,-Z),Math.max(1,S*.02),"rgba(255,240,210,.55)");
+  /* 護牆板板線已由雙色牆紙畫出（F62／F53） */
   drawRoomWallDecor();
   drawRoomCeiling();
 }
 function drawRoomWallDecor(){
-  /* 左牆：床頭上方兩幅小畫＋一串小燈泡 */
-  wallL(-6.55,-4.95,2.25,()=>{
-    wrect(0,0,1.05,1.3,"#a9763e",.03); wrect(.08,.08,.89,1.14,"#fdf3e0");
-    const g=ctx.createLinearGradient(0,.08,0,1.22);
-    g.addColorStop(0,"#f7c8c8"); g.addColorStop(1,"#f2a65a");
-    ctx.fillStyle=g; ctx.fillRect(.08,.08,.89,1.14);
-    wcirc(.52,.82,.2,"#fdf0d5");
-    ctx.fillStyle="#7a5a8a"; ctx.beginPath(); ctx.moveTo(.08,.08);
-    ctx.quadraticCurveTo(.45,.5,.97,.18); ctx.lineTo(.97,.08);
-    ctx.closePath(); ctx.fill();
-  });
-  wallL(-6.55,-3.55,2.5,()=>{
-    wrect(0,0,.8,.95,"#c9bce8",.03); wrect(.07,.07,.66,.81,"#eef4fb");
-    wcirc(.4,.58,.16,"#eec25e");
-    ctx.strokeStyle="#8fc7dd"; ctx.lineWidth=.045; ctx.lineCap="round";
-    ctx.beginPath(); ctx.moveTo(.12,.28);
-    ctx.quadraticCurveTo(.3,.42,.48,.28);
-    ctx.quadraticCurveTo(.62,.16,.7,.3); ctx.stroke();
-  });
+  /* 左牆：床頭上方 F55 畫框（抽象）＋F54 畫框（山景）＋小燈串 */
+  drawWallF2("L",-4.95,2.25,1.25,1.05,"F55");
+  drawWallF2("L",-3.55,2.5,1.15,.95,"F54");
   /* 小燈串：沿左牆垂三段，燈泡呼吸 */
   wallL(-6.52,-6.1,3.55,()=>{
     const cols=["#ffd166","#f2a0a8","#8fc7dd","#a8d8a8"];
@@ -312,21 +283,10 @@ function drawRoomWallDecor(){
       }
     }
   });
-  /* 右牆：梳妝櫃上方層架（書＋小盆栽） */
-  wallR(-6.52,-3.35,2.3,()=>{
-    const cols=["#e2607a","#8fc7dd","#eec25e","#a8d8b8","#8a7fd6"];
-    _seed=77; let u=.05;
-    for(let i=0;i<8;i++){ const w=.09+srand()*.05,h=.4+srand()*.16;
-      wrect(u,.07,w,h,cols[i%5],.015); u+=w+.02; }
-    const sway=Math.sin(ambientT*1.5+2)*.02;
-    wcirc(1.72+sway,.24,.11,"#3e9b6a");
-    wcirc(1.62+sway,.35,.08,"#57b47e");
-    wcirc(1.82+sway,.36,.07,"#57b47e");
-    wrect(1.64,.07,.17,.15,"#f0a8bc",.02);
-    wrect(-.05,0,2.05,.07,"#a9763e",.02);
-  });
+  /* 右牆：梳妝櫃上方 F57 壁掛層板 */
+  drawWallF2("R",-3.35,2.3,1.9,1.25,"F57");
   /* 右牆：書桌上方拱形大窗，藍天城市＋奶油窗簾（參考圖） */
-  wallR(-6.54,1.3,1.15,()=>{ drawArchedWindow(3.25,2.75,5,"#f6e7c8"); });
+  wallR(-6.54,1.3,1.15,()=>{ drawArchedWindow(3.25,2.75,5,"#eef0e4"); });
   /* 右牆：小三角旗串（梳妝櫃與窗之間） */
   wallR(-6.52,-0.85,3.3,()=>{
     ctx.beginPath(); ctx.moveTo(0,0);
@@ -397,10 +357,10 @@ function drawRoomCeiling(){
 function drawRoomFloor(){
   const {x:X,z:Z,thick:T}=ROOM;
   const pl=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
-  pl.addColorStop(0,"#c98a4b"); pl.addColorStop(1,"#a9763e");
+  pl.addColorStop(0,"#a98a68"); pl.addColorStop(1,"#8a6f52");
   poly([P(-X-WALL_THICK,0,Z),P(X,0,Z),P(X,-T,Z),P(-X-WALL_THICK,-T,Z)],pl);
   const pr=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
-  pr.addColorStop(0,"#b57f42"); pr.addColorStop(1,"#8f5f2e");
+  pr.addColorStop(0,"#9a7c5c"); pr.addColorStop(1,"#7d6247");
   poly([P(X,0,-Z-WALL_THICK),P(X,0,Z),P(X,-T,Z),P(X,-T,-Z-WALL_THICK)],pr);
   [.35,.68].forEach(t=>{
     seg(...P(-X-WALL_THICK,-T*t,Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.35)");
@@ -414,8 +374,8 @@ function drawRoomFloor(){
   seg(...P(X,0,-Z-WALL_THICK),...P(X,-T,-Z-WALL_THICK),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
   seg(...P(X,0,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
   /* 平台奶油收邊＋側面木紋 */
-  poly([P(-X-WALL_THICK,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X-WALL_THICK,-.13,Z)],"#f7ecd4");
-  poly([P(X,-.02,-Z-WALL_THICK),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z-WALL_THICK)],"#eedcba");
+  poly([P(-X-WALL_THICK,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X-WALL_THICK,-.13,Z)],"#fbfaf6");
+  poly([P(X,-.02,-Z-WALL_THICK),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z-WALL_THICK)],"#eef0e4");
   _seed=999;
   for(let i=0;i<11;i++){
     const x=-X+srand()*2*X, y=-.2-srand()*(T-.28);
@@ -425,54 +385,38 @@ function drawRoomFloor(){
     seg(...P(X,y,z),...P(X,y,z+.7+srand()*.9),Math.max(.8,S*.016),
         "rgba(90,55,28,.38)");
   }
+  /* 地板整片換 F47 魚骨拼（tex 鋪滿，圖未載入用底色） */
   const corners=[P(-X,0,-Z),P(X,0,-Z),P(X,0,Z),P(-X,0,Z)];
-  const fg=ctx.createLinearGradient(P(-X,0,-Z)[0],P(-X,0,-Z)[1],P(X,0,Z)[0],P(X,0,Z)[1]);
-  fg.addColorStop(0,"#e2ac66"); fg.addColorStop(.55,"#dda45e"); fg.addColorStop(1,"#d29a58");
-  poly(corners,fg);
+  poly(corners,"#c9a878");
   ctx.save(); ctx.beginPath();
   corners.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
   ctx.closePath(); ctx.clip();
-  for(let i=0;i<18;i++){ const z=-Z+i*(2*Z/18);
-    if(i%2) poly([P(-X,0,z),P(X,0,z),P(X,0,z+2*Z/18),P(-X,0,z+2*Z/18)],
-      "rgba(255,226,170,.18)");
-    else poly([P(-X,0,z),P(X,0,z),P(X,0,z+2*Z/18),P(-X,0,z+2*Z/18)],
-      "rgba(160,105,50,.07)");
-    seg(...P(-X,0,z),...P(X,0,z),Math.max(1,S*.026),"rgba(130,84,40,.45)");
-  }
-  _seed=777;
-  for(let i=0;i<18;i++){ const z=-Z+i*(2*Z/18);
-    for(let j=0;j<5;j++){ const x=-X+((i*3.1+j*2.7)%(2*X));
-      seg(...P(x,0,z),...P(x,0,z+2*Z/18),Math.max(1,S*.022),
-        "rgba(130,84,40,.4)"); }
-    for(let j=0;j<6;j++){ const x=-X+srand()*2*X, zz=z+srand()*(2*Z/18);
-      const a=P(x,0,zz),b=P(x+.5+srand()*.8,0,zz);
-      seg(a[0],a[1],b[0],b[1],Math.max(.8,S*.015),
-        "rgba(150,100,52,.32)"); }
-  }
+  drawFloorTex("F47",3.4);
+  const fl=ctx.createLinearGradient(P(-X,0,-Z)[0],P(-X,0,-Z)[1],
+                                    P(X,0,Z)[0],P(X,0,Z)[1]);
+  fl.addColorStop(0,"rgba(255,246,223,.18)");
+  fl.addColorStop(.55,"rgba(255,255,255,0)");
+  fl.addColorStop(1,"rgba(65,84,108,.14)");
+  poly(corners,fl);
   /* 拱窗窗光斜灑書桌前地板 */
   const sun=ctx.createLinearGradient(...P(2.9,0,-6.4),...P(2.9,0,-1.6));
-  sun.addColorStop(0,"rgba(255,240,195,.4)"); sun.addColorStop(1,"rgba(255,240,195,0)");
+  sun.addColorStop(0,"rgba(255,240,195,.32)"); sun.addColorStop(1,"rgba(255,240,195,0)");
   poly([P(1.5,0,-6.45),P(4.35,0,-6.45),P(5.2,0,-1.6),P(2.2,0,-1.6)],sun);
   const [cx,cy]=P(-.4,0,-.6);
   const breathe=.14+.03*Math.sin(ambientT*.6+1);
   const g=ctx.createRadialGradient(cx,cy,10,cx,cy,S*7.4);
-  g.addColorStop(0,"rgba(255,214,160,"+breathe+")");
-  g.addColorStop(1,"rgba(255,214,160,0)");
+  g.addColorStop(0,"rgba(255,240,205,"+breathe+")");
+  g.addColorStop(1,"rgba(255,240,205,0)");
   ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
   ctx.restore();
-  /* 主地毯：編織菱格圖案（與大廳共用 drawWovenRug） */
+  /* 主地毯 F17＋床邊長毯 F42＋右前方圓毯 F41（圖未載入退回編織） */
   const r=(currentRoomState()||myRoomState).rug;
-  drawWovenRug(r.x-r.w/2,r.x+r.w/2,r.z-r.d/2,r.z+r.d/2,99);
-  /* 床邊長毯＋右前方圓毯：同圖案語言 */
-  poly([P(-4.05,0,-5.5),P(-3.15,0,-5.5),P(-3.15,0,-1.9),P(-4.05,0,-1.9)],"#f7ecd4");
-  poly([P(-3.92,0,-5.35),P(-3.28,0,-5.35),P(-3.28,0,-2.05),P(-3.92,0,-2.05)],
-    "rgba(143,199,221,.55)");
-  const [qx,qy]=P(4.15,0,3.9);
-  ell(qx,qy,1.55*1.225*S,1.55*.707*S,0,"#f7ecd4");
-  ell(qx,qy,1.2*1.225*S,1.2*.707*S,0,"rgba(143,199,154,.55)");
-  ell(qx,qy,.82*1.225*S,.82*.707*S,0,"rgba(244,154,78,.45)");
-  ctx.beginPath(); ctx.ellipse(qx,qy,1.55*1.225*S,1.55*.707*S,0,0,Math.PI*2);
-  ctx.strokeStyle="rgba(82,52,30,.4)"; ctx.lineWidth=Math.max(1.2,S*.03); ctx.stroke();
+  if(!drawRugF2("F17",r.x,r.z,r.w,r.d))
+    drawWovenRug(r.x-r.w/2,r.x+r.w/2,r.z-r.d/2,r.z+r.d/2,99);
+  if(!drawRugF2("F42",-3.6,-3.7,1.15,3.9))
+    drawWovenRug(-4.05,-3.15,-5.5,-1.9,7);
+  if(!drawRugF2("F41",4.15,3.9,2.7,2.7))
+    drawWovenRug(2.6,5.7,2.35,5.45,9);
   if(markerObj.alpha>0){
     const [mx,my]=P(markerObj.x,markerObj.y||0,markerObj.z);
     const rr=(.34+Math.sin(elapsed*8)*.045)*S;

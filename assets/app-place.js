@@ -1,4 +1,4 @@
-/* 聊聊基地 — app-place.js（圖片家具擺放，載入順序見 index.html）
+/* 聊聊基地 — app-place.js（厚塗家具擺放，載入順序見 index.html）
    權限（使用者定案）：
    - 大廳：每個人都可以擺，共用同一份擺設；拖曳／轉向過程
      即時廣播給所有人，家具旁顯示「暱稱 正在擺沙發」標示
@@ -13,8 +13,8 @@
    操作：
    - 平常右鍵點家具或地板 → 選單選「擺放」進入擺放模式
      （手機長按代替右鍵；右鍵點人物仍是人物選單）。
-   - 擺放模式中左鍵直接拖放圖片家具（大廳：沙發／茶几／
-     扶手椅，個人房：床），拖曳時半透明預覽＋佔地框，綠色
+   - 擺放模式中左鍵直接拖放厚塗家具（大廳：F01 沙發／
+     F03 茶几／F02 扶手椅，個人房：F07 床），拖曳時半透明預覽＋佔地框，綠色
      可放、紅色撞到其他家具或牆；轉方向只用選中家具旁跟隨
      的浮動按鈕（左轉／右轉／確定，四方向），右鍵不轉向。
    - 雲端同步（placement-hall.sql）：大廳一份、個人房綁
@@ -658,7 +658,7 @@ function placeRebuild(){
   HALL_SCENE.solids=HALL_ITEMS.flatMap(itemSolids);
   HALL_SCENE.furniture=HALL_ITEMS.map(it=>({d:itemDepth(it),
     rect:itemRect(it),h:it.h,
-    f:()=>{ if(!drawFurnitureSVG(it)) HALL_DRAWERS[it.kind](it); }}));
+    f:()=>{ if(!drawFurnitureAny(it)) HALL_DRAWERS[it.kind](it); }}));
   roomScene=buildRoomScene(myRoomState);
   if(visitRoomState) visitScene=buildRoomScene(visitRoomState);
   applySceneSet(isVisitingRoom()?visitScene
@@ -701,6 +701,12 @@ function pickPlaceItem(e){
   const items=placeMovable().slice()
     .sort((a,b)=>(b.x+b.z)-(a.x+a.z));
   for(const it of items){
+    const lay=typeof f2Layout==="function"?f2Layout(it):null;
+    if(lay){
+      if(px>=lay.x&&px<=lay.x+lay.w&&py>=lay.y&&py<=lay.y+lay.h)
+        return it;
+      continue;
+    }
     const sel=furnitureSvgKey(it);
     const meta=sel&&FURN_SVG_META[sel.key];
     if(meta){
@@ -858,7 +864,7 @@ $("#placeStartBtn").onclick=()=>enterPlaceMode(placeMenuItem);
 function openPlaceMenu(item,x,y){
   placeMenuItem=item;
   $("#placePopName").textContent=(item
-    ?(PLACE_NAMES[item.svg]||"家具")+"（圖片家具）":"場景家具")
+    ?(PLACE_NAMES[item.svg]||"家具")+"（厚塗家具）":"場景家具")
     +(isVisitingRoom()?"・參觀中（主人的家具）"
       :inOwnRoom()?"・我的房間"
       :"・大廳共用（大家都能擺）");
@@ -1047,9 +1053,8 @@ function drawPlacementPreview(){
     if(hold.phase==="drag"){
       ctx.save();
       ctx.globalAlpha=.68;
-      drawFurnitureSVG({svg:it.svg,kind:it.kind,scale:it.scale,
-        baseRot:it.baseRot,baseFlip:it.baseFlip,
-        x:hold.x,z:hold.z,rot:hold.rot});
+      drawFurnitureAny(Object.assign({},it,
+        {x:hold.x,z:hold.z,rot:hold.rot}));
       ctx.restore();
     }
     drawPlaceTag(hold.name,it,hold.x,hold.z,hold.rot);
@@ -1070,9 +1075,8 @@ function drawPlacementPreview(){
       d.valid?"rgba(46,139,87,.95)":"rgba(190,40,70,.95)");
     ctx.save();
     ctx.globalAlpha=.68;
-    drawFurnitureSVG({svg:it.svg,kind:it.kind,scale:it.scale,
-      baseRot:it.baseRot,baseFlip:it.baseFlip,
-      x:d.cand.x,z:d.cand.z,rot:d.cand.rot});
+    drawFurnitureAny(Object.assign({},it,
+      {x:d.cand.x,z:d.cand.z,rot:d.cand.rot}));
     ctx.restore();
     drawPlaceTag(me.name,it,d.cand.x,d.cand.z,d.cand.rot);
   }else if(placeSel){
