@@ -1644,7 +1644,8 @@ const MODULES={ three:"packaged (flat scene uses Canvas 2D)", gsap:"bundled", lu
   gltf:"in three bundle" };
 
 /* ---- Supabase client（全站共用一個，含 Auth session）----
-   4 個數字永遠只在記憶體、不落地。登入狀態（通行證
+   4 個數字只跟登入快照存在這台裝置（個人資料卡整組
+   顯示用），不進 presence/broadcast/聊天訊息。登入狀態（通行證
    access/refresh token＋暱稱／造型／狀態快照）依「記住我」
    存兩個地方之一，重新整理／強制更新都直接回大廳、
    背景驗證通行證，不出現跳轉頁面：
@@ -1660,12 +1661,14 @@ let savedLoginStore=null; /* "local" | "session" | null：這次登入存哪 */
 function savedLoginStorage(kind){
   return kind==="session"?sessionStorage:localStorage;
 }
+function validPin(pin){ return /^[0-9]{4}$/.test(pin||"")?pin:null; }
 function readSavedLoginFrom(kind){
   try{
     const key=kind==="session"?SESSION_KEY:REMEMBER_KEY;
     const v=JSON.parse(savedLoginStorage(kind).getItem(key)||"null");
-    return (v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""))
-      ?Object.assign(v,{store:kind}):null;
+    if(!(v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""))) return null;
+    v.pin=validPin(v.pin); /* 舊快照沒有數字就維持 null，個人資料才遮罩 */
+    return Object.assign(v,{store:kind});
   }catch(e){ return null; }
 }
 /* 先看同分頁的（這個分頁自己的登入），再看記住我的 */
@@ -1699,13 +1702,15 @@ function endHallBoot(){
   }
   document.documentElement.classList.remove("hall-boot");
 }
-/* 登入／申請成功：存通行證 + 資料快照（不存數字）。
+/* 登入／申請成功：存通行證 + 資料快照（含 4 個數字，
+   只存在這台裝置供個人資料卡整組顯示，不對外廣播；
+   登出／被踢／通行證失效時 clearSavedLogin 一併清除）。
    remember=true 存 localStorage，false 存 sessionStorage；
    另一種舊的清掉，同一時間只留一份。 */
 function saveSavedLogin(profile,remember){
   if(!authSession||!authSession.refresh_token) return false;
   const kind=remember?"local":"session";
-  writeSavedLogin({v:1,letter:profile.letter,
+  writeSavedLogin({v:1,letter:profile.letter,pin:validPin(profile.pin),
     nickname:profile.nickname||"",avatar:profile.avatar||{},
     status:profile.status||"online",loginAt:profile.loginAt||0,
     access_token:authSession.access_token,
@@ -1730,6 +1735,9 @@ function updateSavedSession(session){
 function updateSavedProfile(){
   const cur=readCurrentSavedLogin(); if(!cur) return;
   cur.nickname=me.name; cur.avatar=avatarPayload(); cur.status=myStatus;
+  /* 快照更新保留數字；舊快照沒有、但這次登入記憶體裡有就補上 */
+  if(!validPin(cur.pin)&&typeof myIdentity!=="undefined")
+    cur.pin=validPin(myIdentity.pin);
   writeSavedLogin(cur,cur.store);
 }
 async function getSbClient(){
@@ -1994,8 +2002,8 @@ let provisionalDirty=false; /* 背景驗證期間改過暱稱／造型／狀態 
 let savedLoginGen=0; /* 登出時 +1，取消還在跑的背景驗證 */
 const inHall=()=>entered||provisionalHall;
 /* 聊聊身分證身分：member = 已用身分證登入。英文與 4 個數字
-   都不公開：英文只在自己的個人資料卡顯示，pin 只留記憶體；
-   兩者都不進 presence/broadcast/聊天訊息，內部識別改用
+   都不公開：只在自己的個人資料卡整組顯示，pin 只存這台
+   裝置的登入快照；兩者都不進 presence/broadcast/聊天訊息，內部識別改用
    不公開的 uid（Auth 使用者編號）與 client_id。
    none = 尚未登入（入口畫面，進不了大廳）。 */
 let myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
@@ -6518,8 +6526,10 @@ function updateProfNickSave(){
   btn.disabled=!name||name===me.name;
 }
 function renderProfile(){
-  const letter=myIdentity.letter||"?", pin=myIdentity.pin;
-  $("#profNo").textContent=letter+(pin?pin:"••••"); /* 自動登入本機無數字才遮罩 */
+  const letter=myIdentity.letter||"?", pin=validPin(myIdentity.pin);
+  /* 預設整組英數直接顯示；只有舊快照自動登入、本機還沒有
+     數字時才遮罩，下次手動登入／申請成功就會存入快照 */
+  $("#profNo").textContent=letter+(pin||"••••");
   $("#profBadge").textContent=letter;
   $("#profNick").textContent=me.name;
   const nickInp=$("#profNickInput");
@@ -7302,7 +7312,8 @@ function enterLobby(name,opts){
   const quiet=!!(opts&&opts.quiet);
   const identity=(opts&&opts.identity)||{};
   /* 沒有身分證與有效通行證就進不了大廳（用戶資料一律
-     存資料庫）；自動登入不帶 4 個數字，以通行證為準 */
+     存資料庫）；自動登入以通行證為準，4 個數字從本機
+     快照帶入、只供個人資料卡顯示 */
   if(identity.kind!=="member"||!/^[A-Z]$/.test(identity.letter||"")
      ||!identity.auth||(ONLINE&&!authSession)){
     provisionalHall=false;
@@ -7312,7 +7323,7 @@ function enterLobby(name,opts){
     return;
   }
   myIdentity={kind:"member",letter:identity.letter,
-    pin:identity.pin||null,
+    pin:validPin(identity.pin),
     uid:(authSession&&authSession.user&&authSession.user.id)||null,
     loginAt:identity.loginAt||0,auth:!!identity.auth};
   me.uid=myIdentity.uid;
@@ -7419,8 +7430,9 @@ $("#loginPanel").addEventListener("submit",async e=>{
     /* 存登入狀態：勾記住我存 localStorage（下次開啟自動
        登入），沒勾存 sessionStorage（同分頁重新整理直接回
        大廳，關閉分頁／瀏覽器就清除） */
-    saveSavedLogin({letter:m[1],nickname:nick,avatar:avatarPayload(),
-      status:myStatus,loginAt},$("#rememberMe").checked);
+    saveSavedLogin({letter:m[1],pin:m[2],nickname:nick,
+      avatar:avatarPayload(),status:myStatus,loginAt},
+      $("#rememberMe").checked);
     enterLobby(nick,{identity:{
       kind:"member",letter:m[1],pin:m[2],auth:true,loginAt}});
   }catch(err){
@@ -7548,7 +7560,7 @@ $("#idCardOk").onclick=()=>{
   /* 申請完成預設記住我（可取消勾選）；沒勾只存同分頁，
      關閉分頁／瀏覽器後下次開啟要重新登入 */
   if(p.auth)
-    saveSavedLogin({letter:p.letter,nickname:p.nickname,
+    saveSavedLogin({letter:p.letter,pin:p.pin,nickname:p.nickname,
       avatar:avatarPayload(),status:myStatus,loginAt:p.loginAt},
       $("#rememberReg").checked);
   else clearSavedLogin();
@@ -7629,7 +7641,8 @@ function commitProfileNick(){
 function showProvisionalHall(saved){
   provisionalHall=true; provisionalDirty=false;
   savedLoginStore=saved.store;
-  myIdentity={kind:"member",letter:saved.letter,pin:null,uid:null,
+  myIdentity={kind:"member",letter:saved.letter,
+    pin:validPin(saved.pin),uid:null,
     loginAt:saved.loginAt||0,auth:false};
   applyMemberProfile({avatar:saved.avatar,status:saved.status});
   const nick=String(saved.nickname||"大廳成員").slice(0,12)||"大廳成員";
@@ -7740,7 +7753,7 @@ async function trySavedLogin(saved){
     const nick=dirty?me.name
       :String(profile.nickname||saved.nickname||"大廳成員").slice(0,12);
     enterLobby(nick,{quiet:true,identity:{kind:"member",
-      letter:saved.letter,pin:null,auth:true,
+      letter:saved.letter,pin:validPin(saved.pin),auth:true,
       loginAt:saved.loginAt||Date.now()}});
     provisionalDirty=false;
     if(entered){
