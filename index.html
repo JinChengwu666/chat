@@ -592,25 +592,18 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   border:1px solid rgba(255,255,255,.6);color:#fff;
   box-shadow:0 4px 12px rgba(217,111,30,.3)}
 /* ---------- hidden online list + status button ----------
-   The roster stays folded away behind a small glass pill; hovering or
-   clicking it floats a solid white panel over the messages. The old @
+   The roster stays folded away behind the scene-top chip (the only
+   online/connection display); hovering or clicking it floats a solid
+   white panel under the chip. The old @
    button is now my-status: a pill showing the current status, opening a
    white menu. Name tags in the scene are frosted-glass capsules. */
-#onlineWrap{position:relative}
-#onlineToggle{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;
-  border-radius:999px;font-weight:900;font-size:13px;color:var(--ink);
-  background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(255,250,240,.5));
-  border:1px solid rgba(255,255,255,.9);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 6px 16px rgba(90,50,15,.14);
-  backdrop-filter:blur(14px) saturate(170%);-webkit-backdrop-filter:blur(14px) saturate(170%);
-  transition:transform .12s,background .15s}
-#onlineToggle:hover{background:rgba(255,255,255,.9)}
-#onlineToggle:active{transform:scale(.94)}
-#onlineToggle .odot{width:9px;height:9px;border-radius:50%;background:#43b581;
-  box-shadow:0 0 0 3px rgba(67,181,129,.25)}
+#onlineWrap{position:relative;pointer-events:auto}
+#onlineToggle{cursor:pointer;font-family:inherit;transition:transform .12s,background .15s}
+#onlineToggle:hover{background:rgba(255,255,255,.92)}
+#onlineToggle:active{transform:scale(.96)}
 #onlineToggle svg.lucide{width:15px;height:15px;transition:transform .2s}
 #onlineWrap.open #onlineToggle svg.lucide{transform:rotate(180deg)}
-#onlinePanel{position:absolute;right:0;top:calc(100% + 9px);z-index:30;width:min(258px,calc(100vw - 44px));
+#onlinePanel{position:absolute;left:0;top:calc(100% + 9px);z-index:30;width:min(258px,calc(100vw - 44px));
   background:#fffdf7;border:1px solid var(--line);border-radius:20px;color:var(--ink);
   box-shadow:0 20px 44px rgba(60,32,5,.3);padding:13px 14px;display:none}
 #onlineWrap.open #onlinePanel{display:block;animation:panelPop .22s cubic-bezier(.34,1.5,.64,1)}
@@ -647,15 +640,14 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   70%{box-shadow:0 0 0 8px rgba(87,217,141,0)}
   100%{box-shadow:0 0 0 0 rgba(87,217,141,0);opacity:1}}
 .chip .conn-txt{font-size:11px;font-weight:800;color:#2e8b62;letter-spacing:.5px}
-#onlineToggle .conn-txt2{font-size:11px;font-weight:800;color:#2e8b62}
 @media (prefers-reduced-motion:reduce){ .conn-dot{animation:none} }
 /* full connection states: colour, pulse speed and wording change together.
    connecting / reconnecting / interrupted = yellow fast breathing,
    connected = green soft breathing, failed / offline = red pulse. */
-.chip .dot.conn-green,#onlineToggle .odot.conn-green{background:#43d98d}
-.chip .dot.conn-yellow,#onlineToggle .odot.conn-yellow{background:#f2c14e;
+.chip .dot.conn-green{background:#43d98d}
+.chip .dot.conn-yellow{background:#f2c14e;
   animation:connPulseYellow .7s ease-out infinite}
-.chip .dot.conn-red,#onlineToggle .odot.conn-red{background:#e0524d;
+.chip .dot.conn-red{background:#e0524d;
   animation:connPulseRed 1s ease-out infinite}
 @keyframes connPulseYellow{
   0%{box-shadow:0 0 0 0 rgba(242,193,78,.6);opacity:1}
@@ -670,10 +662,6 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .chip[data-conn="connecting"] .conn-txt,.chip[data-conn="reconnecting"] .conn-txt,
 .chip[data-conn="interrupted"] .conn-txt{color:#b07d10}
 .chip[data-conn="failed"] .conn-txt{color:#c0392b}
-#onlineToggle[data-conn="connecting"] .conn-txt2,
-#onlineToggle[data-conn="reconnecting"] .conn-txt2,
-#onlineToggle[data-conn="interrupted"] .conn-txt2{color:#b07d10}
-#onlineToggle[data-conn="failed"] .conn-txt2{color:#c0392b}
 #connToast{position:absolute;left:16px;z-index:8;pointer-events:none;
   bottom:calc(58px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   background:var(--glass-dark);border:var(--glass-rim-dark);color:var(--ink);
@@ -688,8 +676,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   #connToast{bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 }
 @media (prefers-reduced-motion:reduce){
-  .chip .dot.conn-yellow,.chip .dot.conn-red,
-  #onlineToggle .odot.conn-yellow,#onlineToggle .odot.conn-red{animation:none}
+  .chip .dot.conn-yellow,.chip .dot.conn-red{animation:none}
 }
 
 @media (max-width:820px){
@@ -706,7 +693,9 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
   .nametag .nm{font-size:9px;padding:1.5px 7px 2.5px}
   .nametag .st-badge{width:clamp(24px,calc(var(--u,40px)*.9),44px);
     height:clamp(24px,calc(var(--u,40px)*.9),44px)}
-  .chip{display:none}.toolbox{margin-left:auto}
+  .chip{padding:6px 11px;font-size:12.5px}
+  .chip .chip-title,.chip .conn-txt{display:none}
+  .toolbox{margin-left:auto}
   .toolbtn{padding:6px 9px;font-size:12px;min-height:36px}
   .toolbtn .tl{display:none}
   #app:not(.chat-collapsed) #joystick{display:none!important}
@@ -1429,7 +1418,7 @@ body.float-mode .composer #sendBtn .send-label{display:none}
 body.float-mode #bossBtn{width:50px;height:50px}
 body.float-mode #bossBtn svg{width:30px;height:30px}
 body.float-mode #zoomStack{display:none}
-body.float-mode #onlineWrap,body.float-mode #stickerWrap{display:none}
+body.float-mode #stickerWrap{display:none}
 body.float-mode #connToast{left:8px;max-width:calc(100% - 16px);
   white-space:normal;line-height:1.45;border-radius:16px;
   bottom:calc(126px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
@@ -1567,7 +1556,13 @@ body.float-mode .composer #chatInput{padding-right:13px}
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
-        <span class="chip"><span class="dot conn-dot"></span><span class="chip-title">大廳客廳 · </span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
+        <div id="onlineWrap">
+          <button type="button" class="chip" id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單"><span class="dot conn-dot"></span><span class="chip-title">大廳客廳 · </span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span><i data-lucide="chevron-down"></i></button>
+          <div id="onlinePanel" role="menu" aria-label="在線名單">
+            <div class="online-title">在線人物</div>
+            <div id="online"></div>
+          </div>
+        </div>
         <div class="toolbox">
           <button class="toolbtn on" id="miniBtn" title="通知已開啟（長亮）：收起聊天或切離分頁時，新訊息跳系統通知提醒；再按一次關閉" aria-label="通知已開啟，點按關閉" aria-pressed="true"><i data-lucide="bell"></i><span id="miniBadge" role="status" aria-label=""></span></button>
           <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
@@ -1597,15 +1592,6 @@ body.float-mode .composer #chatInput{padding-right:13px}
         <div class="row">
           <h2><i data-lucide="messages-square"></i><span>聊天室</span></h2>
           <div class="head-actions">
-          <div id="onlineWrap">
-            <button id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單">
-              <span class="odot conn-dot"></span>在線 <span id="onlineCount2">1</span><span class="conn-txt2">連線中</span><i data-lucide="chevron-down"></i>
-            </button>
-            <div id="onlinePanel" role="menu" aria-label="在線名單">
-              <div class="online-title">在線人物</div>
-              <div id="online"></div>
-            </div>
-          </div>
           <button id="chatCollapse" aria-label="收合聊天面板"><i data-lucide="panel-right-close"></i></button>
           </div>
         </div>
@@ -6625,7 +6611,6 @@ function renderOnline(){
   }).join("");
   refreshIcons();
   $("#onlineCount").textContent=chars.length;
-  const oc2=$("#onlineCount2"); if(oc2) oc2.textContent=chars.length;
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
     const inp=$("#chatInput");
     inp.value=("@"+b.dataset.mention+" "+inp.value).slice(0,120);
@@ -6961,9 +6946,6 @@ function setConnectionState(state,opts){
   const chip=$(".chip");
   if(chip){ chip.dataset.conn=state;
     const t=chip.querySelector(".conn-txt"); if(t) t.textContent=def.text; }
-  const tog=$("#onlineToggle");
-  if(tog){ tog.dataset.conn=state;
-    const t=tog.querySelector(".conn-txt2"); if(t) t.textContent=def.text; }
   if(opts&&opts.toast) connToast(opts.toast,opts.kind,opts.ms);
   else if(state==="interrupted"&&prev!=="interrupted")
     connToast("連線中斷，重新連線中…","warn");
