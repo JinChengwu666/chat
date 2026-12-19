@@ -6269,33 +6269,68 @@ const msgsEl=$("#msgs");
    the badge and replays the pill's bounce; opening the panel (or
    leaving the hall) clears it. */
 let unreadCount=0, unreadBumpTimer=0;
-/* ================= 最小化＝系統通知模式 =================
-   不用子母畫面：按「最小化」先進模式（聊天面板收起、
-   最小化鈕亮起可再按取消、分頁標題顯示未讀數），
-   他人新訊息／貼圖／狀態跳系統通知（暱稱＋內容），
-   點通知聚焦回大廳、退出通知模式並開聊天。自己的
-   訊息不通知，歷史載入不通知。通知權限已允許直接
-   用；第一次未設定先跳教學談話視窗說明、按按鈕才
-   請求權限；已被封鎖跳教學視窗教去網站設定改允許
-   （註明只要設定一次永久可用）。教學視窗可關閉，
-   關閉後維持標題未讀＋音效，模式照常運作；瀏覽器
-   不支援通知同樣退回標題未讀＋音效。通知模式內不
-   提供浮動入口（CSS 藏浮動鈕＋JS 守衛），浮動 PiP
-   內也沒有最小化鈕——兩者只能各自從大廳進入、回
-   大廳再選。 */
+/* ================= 系統通知（最小化＋切走分頁） =================
+   不用子母畫面。兩種情況他人新訊息／貼圖／狀態都跳
+   系統通知（暱稱＋內容）並在分頁標題累計未讀數：
+   (1) 按「最小化」進通知模式（聊天面板收起、最小化
+   鈕亮起可再按取消），人在前景也通知；
+   (2) 沒按最小化、聊天也沒收起，但大廳分頁不在前景
+   （切到其他分頁、或視窗失去焦點去逛別的網頁）——
+   不必先收起聊天室也收得到通知。人在大廳前景且聊天
+   開著時不跳；回到大廳分頁（分頁變可見／視窗重獲
+   焦點）就清掉標題未讀。點通知聚焦回大廳並開聊天
+   （最小化模式同時退出）。自己的訊息不通知，歷史
+   載入不通知。浮動 PiP 開著時小視窗就在眼前，不另
+   跳系統通知（未讀走浮動視窗標題＋聊天鈕徽章）。
+   通知權限已允許才跳系統通知；未允許不主動打擾，
+   只累計標題未讀＋音效，教學談話視窗維持按「最小
+   化」時才出現：第一次未設定先說明、按按鈕才請求
+   權限；已被封鎖教去網站設定改允許（註明只要設定
+   一次永久可用）。教學視窗可關閉，關閉後模式照常
+   運作；瀏覽器不支援通知同樣退回標題未讀＋音效。
+   通知模式內不提供浮動入口（CSS 藏浮動鈕＋JS 守
+   衛），浮動 PiP 內也沒有最小化鈕——兩者只能各自
+   從大廳進入、回大廳再選。 */
 let notifyMode=false, notifyUnread=0;
 const BASE_TITLE="大廳聊天室";
 function refreshNotifyUnread(){
-  document.title=(notifyMode&&notifyUnread>0
+  document.title=(notifyUnread>0
     ?"("+(notifyUnread>99?"99+":notifyUnread)+") ":"")+BASE_TITLE;
   const b=$("#miniBadge");
   if(b){
     b.textContent=notifyUnread>99?"99+":String(notifyUnread||"");
-    b.classList.toggle("show",notifyMode&&notifyUnread>0);
+    b.classList.toggle("show",notifyUnread>0);
     b.setAttribute("aria-label",
       notifyUnread>0?"有 "+notifyUnread+" 則未讀訊息":"");
   }
 }
+function clearNotifyUnread(){
+  if(!notifyUnread) return;
+  notifyUnread=0; refreshNotifyUnread();
+}
+/* 大廳分頁不在前景：切到其他分頁（hidden）或視窗失去
+   焦點（在別的視窗／程式逛網頁）。浮動 PiP 開著時大廳
+   就在小視窗裡看得到，算在前景、不另跳通知。 */
+function hallAway(){
+  if(floatWin&&!floatWin.closed) return false;
+  if(document.hidden) return true;
+  return typeof document.hasFocus==="function"&&!document.hasFocus();
+}
+/* 現在該不該跳通知：不在大廳不跳；分頁不在前景就跳
+   （不管聊天有沒有收起、有沒有按最小化）；人在前景
+   只有最小化模式且聊天收起時跳，聊天開著看得到不跳 */
+function shouldNotify(){
+  if(!inHall()) return false;
+  if(hallAway()) return true; /* 浮動 PiP 開著時 hallAway 為 false */
+  return notifyMode&&$("#app").classList.contains("chat-collapsed");
+}
+/* 回到大廳分頁就清標題未讀（最小化模式本身不退出，
+   之後的新訊息照常通知；聊天鈕的未讀徽章維持到開
+   聊天才清，提醒還沒看的訊息） */
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden) clearNotifyUnread();
+});
+window.addEventListener("focus",clearNotifyUnread);
 /* 通知內容：聊天「暱稱／內容」、貼圖「暱稱／[貼圖]」、
    狀態通知整句；進出大廳等一般系統訊息回 null 不通知 */
 function notifyParts(m){
@@ -6311,13 +6346,15 @@ function notifyParts(m){
   return {title:String(m.name||"大廳成員"),
     body:m.sticker?"[貼圖]":String(m.text||"")};
 }
-/* 通知模式期間他人新訊息：累計未讀＋標題＋系統通知；
-   權限未允許或 Notification 建構失敗（部分手機瀏覽器
-   需 service worker）就退回音效提醒，不中斷模式 */
+/* 他人新訊息且該通知時（最小化模式，或分頁不在前景）：
+   累計未讀＋標題＋系統通知；權限未允許或 Notification
+   建構失敗（部分手機瀏覽器需 service worker）就退回
+   音效提醒，不中斷模式。回傳是否已處理，呼叫端據此
+   避免再播一次接收音效。 */
 function noteNotifyActivity(m){
-  if(!notifyMode) return;
+  if(!shouldNotify()) return false;
   const parts=notifyParts(m);
-  if(!parts||!parts.body) return;
+  if(!parts||!parts.body) return false;
   notifyUnread++; refreshNotifyUnread();
   let shown=false;
   if("Notification" in window&&Notification.permission==="granted"){
@@ -6326,13 +6363,19 @@ function noteNotifyActivity(m){
         {body:parts.body,tag:"hall-chat",renotify:true});
       n.onclick=()=>{
         try{ window.focus(); }catch(e){}
-        exitNotifyMode(true);
+        if(notifyMode) exitNotifyMode(true);
+        else{
+          clearNotifyUnread();
+          setChatOpen(true);
+          if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
+        }
         try{ n.close(); }catch(e){}
       };
       shown=true;
     }catch(e){}
   }
   if(!shown){ try{ SFX.recv(); }catch(e){} }
+  return true;
 }
 /* 教學談話視窗兩種版本：default＝第一次未設定，先說明
    再由主按鈕請求權限；denied＝已被封鎖，照步驟去網站
@@ -6439,7 +6482,7 @@ function enterNotifyMode(){
   }
 }
 function exitNotifyMode(openChat){
-  if(!notifyMode) return;
+  if(!notifyMode){ clearNotifyUnread(); return; }
   notifyMode=false; notifyUnread=0;
   document.body.classList.remove("notify-mode");
   hideNotifyHelp(); /* 退出最小化（點通知／登出）教學視窗一起關 */
@@ -6531,15 +6574,16 @@ function addMsg(from,name,text,sys,extra){
   messages.push(m); if(messages.length>140) messages=messages.slice(-140);
   if(!ONLINE) store.set("msgs",messages);
   renderMsg(m);
-  /* 最小化通知模式：他人聊天／貼圖與他人狀態通知
-     （sysKind=status、actorId 不是我）跳系統通知＋累計
-     未讀；自己的訊息／狀態、進出大廳等系統訊息不算。
-     歷史載入走 renderMsg／renderRow(live=false)，不經
-     這裡、不通知。 */
+  /* 系統通知：他人聊天／貼圖與他人狀態通知
+     （sysKind=status、actorId 不是我）在最小化模式或
+     分頁不在前景時跳通知＋累計標題未讀；自己的訊息／
+     狀態、進出大廳等系統訊息不算。歷史載入走
+     renderMsg／renderRow(live=false)，不經這裡、不通知。
+     _notified 讓呼叫端知道音效已由通知邏輯處理。 */
   if((!sys&&from!=="me"&&from!==MY_ID)
      ||(m.sysKind==="status"&&m.actorId&&m.actorId!=="me"
         &&m.actorId!==MY_ID))
-    noteNotifyActivity(m);
+    m._notified=noteNotifyActivity(m);
   if(from!=="me"&&from!==MY_ID&&!sys) bumpUnread();
   const c=charById(from);
   if(c&&!sys){
@@ -6598,7 +6642,7 @@ function npcReply(userText){
     else if(/造型|衣服|髮型/.test(userText)) text="造型在上方「我的造型」可以換喔，我這套好看嗎？";
     else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在輸入框右邊外面那顆白色半透明圓鈕，按它或按 Esc 就變 Excel，再按 Esc 回來 🤫";
     else if(userText.includes("？")||userText.includes("?")) text=pick(["嗯…我覺得可以欸","好問題，我想想","當然好啊！","我投贊成票 🙋"]);
-    addMsg(c.id,c.name,text); SFX.recv();
+    const rm=addMsg(c.id,c.name,text); if(!rm._notified) SFX.recv();
     if(Math.random()<.4) wave(c);
   },450+delay);
 }
@@ -6793,13 +6837,14 @@ function setMyStatus(key){
 setInterval(()=>{
   if(ONLINE||!entered||appDoc().hidden||Math.random()<.45) return;
   const [id,text]=pick(AMBIENT); const c=charById(id);
-  setTimeout(()=>{ addMsg(id,c.name,text); SFX.recv(); },rand(1100,1900));
+  setTimeout(()=>{ const am=addMsg(id,c.name,text);
+    if(!am._notified) SFX.recv(); },rand(1100,1900));
 },26000);
 /* 電腦玩家輪流說話：整體約 8～15 秒一句（三個輪流、不洗版），
    只在本機 addMsg 顯示，不送 Supabase。進大廳後才開始計時，
-   離開大廳重置；最小化／切到背景照常說話，通知模式會跳
-   系統通知並累計未讀，方便測試。訊息帶編號，方便核對
-   通知有沒有漏。 */
+   離開大廳重置；最小化／直接切走分頁都照常說話並跳系統
+   通知累計未讀，方便測試。訊息帶編號，方便核對通知有
+   沒有漏。 */
 const BOT_LINES=[
  "叮咚～測試訊息 %n，有跳通知嗎？🔔",
  "我是電腦玩家，這是第 %n 句測試喔 🤖",
@@ -6819,8 +6864,8 @@ setInterval(()=>{
   const c=charById(botOrder[botIdx++%botOrder.length]);
   if(!c) return;
   botCount++;
-  addMsg(c.id,c.name,pick(BOT_LINES).replace("%n",botCount));
-  if(!notifyMode) SFX.recv(); /* 通知模式的音效由通知邏輯處理，不重複 */
+  const bm=addMsg(c.id,c.name,pick(BOT_LINES).replace("%n",botCount));
+  if(!bm._notified) SFX.recv(); /* 已跳通知時音效由通知邏輯處理，不重複 */
   if(Math.random()<.3) wave(c);
 },1000);
 /* ================= UI actions ================= */
@@ -8258,11 +8303,15 @@ Net=(function(){
     messages.push(m);
     if(messages.length>140) messages=messages.slice(-140);
     const div=renderMsg(m);
-    if(live&&m.from!==MY_ID&&!m.sys){ bumpUnread(); SFX.recv(); }
-    /* 線上即時訊息不經 addMsg：最小化通知模式在這裡跳
-       他人聊天／貼圖／狀態通知（m.sys 只在狀態通知時為真，
-       自己的回音 from===MY_ID 不通知） */
-    if(live&&m.from!==MY_ID) noteNotifyActivity(m);
+    /* 線上即時訊息不經 addMsg：在這裡跳他人聊天／貼圖／
+       狀態的系統通知（最小化模式或分頁不在前景時；
+       m.sys 只在狀態通知時為真，自己的回音
+       from===MY_ID 不通知）。通知已處理就不重播音效。 */
+    const notified=(live&&m.from!==MY_ID)
+      ?noteNotifyActivity(m):false;
+    if(live&&m.from!==MY_ID&&!m.sys){
+      bumpUnread(); if(!notified) SFX.recv();
+    }
     return div;
   }
   async function loadHistory(){
