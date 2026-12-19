@@ -1275,7 +1275,7 @@ html.hall-boot #entryOverlay{display:none!important}
    Picture-in-Picture 永遠置頂小視窗（不支援時用一般小彈出
    視窗備援，同樣是搬移節點、不重載、不重登）。原分頁只留
    下面的佔位卡；小視窗文件掛 body.float-mode，走這段精簡
-   樣式：工具列只留浮動（回原頁）與音效，聊天紀錄是可收合
+   樣式：工具列只留最小化（原頁的浮動鈕，浮動中改最小化），聊天紀錄是可收合
    的下方抽屜，輸入列／狀態／貼圖／偽裝都留在底部。 */
 #pipPlaceholder{position:fixed;inset:0;z-index:5;display:none;
   place-items:center;padding:24px;
@@ -1320,7 +1320,7 @@ body.float-mode .chat-head{padding:9px 12px 7px}
 body.float-mode #msgs{padding:10px 6px 12px 11px;margin-right:4px}
 body.float-mode #chatToggle{right:10px;top:52px;bottom:auto;
   min-height:40px;padding:7px 16px;font-size:13.5px}
-/* 子母畫面裡「回原頁」與「聊天」不用綠色：與其他區塊相同的
+/* 子母畫面裡「最小化」與「聊天」不用綠色：與其他區塊相同的
    暖白／米色玻璃底、深棕字與細邊框（原頁的聊天浮動按鈕
    維持原色，未讀紅色徽章不變） */
 body.float-mode #floatBtn,body.float-mode #floatBtn.on,
@@ -6720,17 +6720,19 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
    支援；切分頁、切程式都還在，可拖位置、拉大小。搬移的
    是同一批節點、同一份 JS 狀態與同一條 Supabase 連線，
    所以不重登、不斷線、不重複連線，也不會觸發同身分證
-   重複登入踢人。原分頁留佔位卡；關閉小視窗、按小視窗
-   標題列的回分頁鈕、點佔位卡「回到大廳」或小視窗裡的
-   「回原頁」，都把節點完整搬回原位置。
+   重複登入踢人。原分頁留佔位卡；回原頁只靠關閉小視窗
+   （打叉／標題列的回分頁鈕）或點佔位卡「回到大廳」，
+   都把節點完整搬回原位置；小視窗裡沒有回原頁按鈕。
    不支援子母畫面的瀏覽器改用一般小彈出視窗備援（同樣
    搬移節點，不重載頁面），只是不會永遠置頂；連彈出
    視窗都被擋時才顯示說明，請改用桌面 Chrome/Edge。
    兩種模式共用這套搬移、互斥（同一時間只有一個小視窗）：
    「浮動」小視窗只留場景、人物泡泡、聊天輸入/送出、聊天
-   紀錄開關與未讀、狀態、偽裝與回原頁；「最小化」是純
+   紀錄開關與未讀、狀態、偽裝與最小化；「最小化」是純
    通知條（預設約 360×110）：只剩聊天室(N)／未讀徽章／
    浮動一行，不顯示任何聊天內容（body.minimized-mode）。
+   兩者在同一個小視窗互切：浮動按「最小化」縮成通知條
+   （未讀從 0 累計），通知條按「浮動」放大回浮動大廳。
    造型、背包、個人資料、登出、按鍵教學、縮放、貼圖、
    音效等非必要 UI 隱藏，搬回原分頁後完整恢復。 */
 const FLOAT_W=460, FLOAT_H=640, MINI_W=360, MINI_H=110;
@@ -6738,14 +6740,42 @@ let floatMoved=[], floatChatWasOpen=false, floatOpening=false,
     floatPosTimer=0, floatHelpMode="float";
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
+/* 原頁這顆是「浮動」；進了小視窗改成「最小化」（不再回原頁，
+   回原頁只靠打叉關閉小視窗或原頁佔位卡「回到大廳」），
+   圖示跟著換成 minimize-2，搬回原頁再換回來。 */
 function setFloatBtnLabel(){
   const b=$("#floatBtn"); if(!b) return;
   const on=!!floatWin;
-  const tl=b.querySelector(".tl"); if(tl) tl.textContent=on?"回原頁":"浮動";
+  const tl=b.querySelector(".tl"); if(tl) tl.textContent=on?"最小化":"浮動";
   b.classList.toggle("on",on);
-  b.title=on?"回原頁：把大廳搬回這個分頁"
+  b.title=on?"最小化：縮成只提醒新通知的通知條，關閉小視窗才回原頁"
     :"浮動：搬到永遠置頂的小視窗，切分頁也在";
-  b.setAttribute("aria-label",on?"回原頁":"浮動視窗");
+  b.setAttribute("aria-label",on?"最小化視窗":"浮動視窗");
+  const want=on?"minimize-2":"picture-in-picture-2";
+  const ico=b.querySelector("[data-lucide]");
+  if(!ico||ico.getAttribute("data-lucide")!==want){
+    const i=b.ownerDocument.createElement("i");
+    i.setAttribute("data-lucide",want);
+    if(ico) ico.replaceWith(i);
+    else if(tl) b.insertBefore(i,tl);
+    else b.appendChild(i);
+    refreshIcons();
+  }
+}
+/* 原分頁佔位卡文案跟著目前模式（浮動／最小化）與視窗種類走 */
+function syncPipPlaceholder(){
+  const minimized=floatMode==="minimized";
+  $("#pipTitle").textContent=minimized?"大廳最小化中":"大廳浮動中";
+  $("#pipText").textContent=minimized
+    ?(floatKind==="pip"
+      ?"通知條已搬到永遠置頂的小視窗，有新通知會提醒你，切分頁、切程式都還在，登入與連線沒有中斷。"
+      :"通知條已搬到一般小視窗（這個瀏覽器不支援永遠置頂），有新通知會提醒你，登入與連線沒有中斷。想要置頂請用桌面 Chrome / Edge。")
+    :(floatKind==="pip"
+      ?"大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。"
+      :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。");
+  $("#pipNote").textContent=minimized
+    ?"也可以直接關閉最小化小視窗，大廳會自動搬回這個分頁。"
+    :"也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。";
 }
 function showFloatHelp(text,offerPopup,mode){
   floatHelpMode=mode||"float";
@@ -6829,17 +6859,7 @@ function setupFloatWindow(win,kind,mode){
     if(ONLINE&&entered&&Net) Net.sendPos(false);
   },100);
   /* 原分頁佔位 */
-  $("#pipTitle").textContent=minimized?"大廳最小化中":"大廳浮動中";
-  $("#pipText").textContent=minimized
-    ?(kind==="pip"
-      ?"通知條已搬到永遠置頂的小視窗，有新通知會提醒你，切分頁、切程式都還在，登入與連線沒有中斷。"
-      :"通知條已搬到一般小視窗（這個瀏覽器不支援永遠置頂），有新通知會提醒你，登入與連線沒有中斷。想要置頂請用桌面 Chrome / Edge。")
-    :(kind==="pip"
-      ?"大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。"
-      :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。");
-  $("#pipNote").textContent=minimized
-    ?"也可以直接關閉最小化小視窗，大廳會自動搬回這個分頁。"
-    :"也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。";
+  syncPipPlaceholder();
   $("#pipPlaceholder").classList.add("show");
   setFloatBtnLabel();
   /* 浮動／最小化都預設展開聊天面板（原頁收合也一樣）；
@@ -6859,8 +6879,8 @@ function setupFloatWindow(win,kind,mode){
       ?"已最小化：有新通知會提醒你，點「浮動」放大、關閉就回原頁"
       :"已最小化到小視窗：不會永遠置頂，有新通知會提醒你，點「浮動」放大、關閉就回原頁")
     :(kind==="pip"
-      ?"已浮動：切分頁或切程式都還在，關閉小視窗就回原頁"
-      :"已開小視窗：不會永遠置頂，關閉小視窗就回原頁"));
+      ?"已浮動：點「最小化」縮成通知條，關閉小視窗就回原頁"
+      :"已開小視窗：不會永遠置頂，點「最小化」縮成通知條，關閉就回原頁"));
   SFX.pop();
 }
 function restoreFloat(closeWindow){
@@ -6940,8 +6960,8 @@ function enterPopupFloat(mode){
   }
 }
 function openFloatWindow(mode){
-  /* 浮動與最小化互斥：已開小視窗時不重開（浮動中最小化按鈕
-     已隱藏、最小化中場景工具列也藏起），回大廳後再切換 */
+  /* 已開小視窗時不重開：浮動／最小化在同一個小視窗互切
+     （下方 switchFloatToMinimized／switchMinimizedToFloat） */
   if(floatWin&&!floatWin.closed) return;
   if(!inHall()) return;
   const minimized=mode==="minimized";
@@ -6955,15 +6975,57 @@ function openFloatWindow(mode){
   if(pipSupported()) enterPipFloat(mode);
   else enterPopupFloat(mode);
 }
+/* 原頁按「浮動」開小視窗；浮動中這顆已改名「最小化」，
+   按下在同一個小視窗縮成通知條（不回原頁——回原頁只靠
+   打叉關閉小視窗，或原頁佔位卡「回到大廳」） */
 $("#floatBtn").onclick=()=>{
-  if(floatWin&&!floatWin.closed){ restoreFloat(true); return; }
+  if(floatWin&&!floatWin.closed){
+    if(floatMode==="float") switchFloatToMinimized();
+    return;
+  }
   openFloatWindow("float");
 };
 $("#miniBtn").onclick=()=>openFloatWindow("minimized");
+/* 浮動的「最小化」：不回原頁，直接在同一個小視窗切換
+   最小化模式——掛上 minimized-mode 只剩通知條（聊天室(N)
+   ＋未讀徽章＋浮動，不顯示聊天內容）、視窗縮到約
+   360×110、未讀從 0 開始累計。與通知條「浮動」互切；
+   關閉小視窗（pagehide→restoreFloat）才回原頁。 */
+function switchFloatToMinimized(){
+  if(floatMode!=="float"||!floatWin||floatWin.closed) return;
+  const win=floatWin;
+  floatMode="minimized";
+  /* 收起不適合通知條的面板／偽裝，與直接進最小化一致 */
+  hidePops(); closeOnline(); setStatusOpen(false);
+  setStickerOpen(false); setHelpOpen(false);
+  closeBackpack(); closeStylePanel();
+  ["profileOverlay","leaveOverlay"].forEach(id=>{
+    const o=$("#"+id); if(o) o.classList.remove("show");
+  });
+  const x=$("#excel"); if(x) x.classList.remove("show");
+  for(const k in keysDown) delete keysDown[k];
+  if($("#app").classList.contains("chat-collapsed")) setChatOpen(true);
+  minUnread=0; refreshMinUnread(); clearUnread(); /* 未讀從 0 累計 */
+  try{
+    win.document.body.classList.add("minimized-mode");
+    win.document.body.classList.remove("has-unread");
+    win.document.title="大廳聊天室 · 最小化";
+  }catch(e){}
+  syncPipPlaceholder(); /* 原分頁佔位卡同步改成最小化文案 */
+  setFloatBtnLabel();
+  /* 同一個視窗縮到通知條尺寸（瀏覽器不允許程式調整時
+     維持現有大小，通知條仍置中顯示，使用者可手動縮小） */
+  try{ win.resizeTo(MINI_W,MINI_H); }catch(e){}
+  restartLoop();
+  try{ win.focus(); }catch(e){}
+  const rb=$("#minReturnBtn");
+  if(rb) try{ rb.focus({preventScroll:true}); }catch(e){}
+  SFX.pop();
+}
 /* 最小化通知條的「浮動」：不回原頁，直接在同一個小視窗
    切換浮動模式——拿掉 minimized-mode 顯示大廳＋聊天、
-   視窗放大到浮動尺寸、清除未讀；浮動模式原本的「回原頁」
-   與關閉小視窗回原頁（pagehide→restoreFloat）維持不變 */
+   視窗放大到浮動尺寸、清除未讀；浮動裡的「最小化」可
+   再切回通知條，關閉小視窗才回原頁（pagehide→restoreFloat） */
 function switchMinimizedToFloat(){
   if(floatMode!=="minimized"||!floatWin||floatWin.closed) return;
   const win=floatWin;
@@ -6973,13 +7035,7 @@ function switchMinimizedToFloat(){
     win.document.body.classList.remove("minimized-mode","has-unread");
     win.document.title="大廳聊天室 · 浮動";
   }catch(e){}
-  /* 原分頁佔位卡同步改成浮動文案 */
-  $("#pipTitle").textContent="大廳浮動中";
-  $("#pipText").textContent=floatKind==="pip"
-    ?"大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。"
-    :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。";
-  $("#pipNote").textContent=
-    "也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。";
+  syncPipPlaceholder(); /* 原分頁佔位卡同步改成浮動文案 */
   setFloatBtnLabel();
   if($("#app").classList.contains("chat-collapsed")) setChatOpen(true);
   /* 同一個視窗放大到浮動尺寸（瀏覽器不允許程式調整時
@@ -6995,8 +7051,8 @@ function switchMinimizedToFloat(){
   try{ win.focus(); }catch(e){}
   try{ sceneEl.focus({preventScroll:true}); }catch(e){}
   connToast(floatKind==="pip"
-    ?"已浮動：切分頁或切程式都還在，關閉小視窗就回原頁"
-    :"已浮動到小視窗：不會永遠置頂，關閉小視窗就回原頁");
+    ?"已浮動：點「最小化」縮成通知條，關閉小視窗就回原頁"
+    :"已浮動到小視窗：不會永遠置頂，點「最小化」縮成通知條，關閉就回原頁");
   SFX.pop();
 }
 $("#minReturnBtn").onclick=()=>switchMinimizedToFloat();
