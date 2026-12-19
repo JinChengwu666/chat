@@ -45,7 +45,7 @@ function createPersonalRoomState(ownerUid){
        material:"wood",color:"#c98a4b",
        colors:{blanket:"#8fc7a8",throw:"#f49a4e",pillow:"#fffaf0",pillow2:"#f8c9d4"},
        surfaces:[{name:"床",h:0.78}]},
-      {id:"nightstand",kind:"nightstand",svg:"nightstand",x:-3.92,z:-5.95,w:0.8,d:0.9,
+      {id:"nightstand",kind:"nightstand",svg:"nightstand",x:-3.92,z:-5.95,w:0.9,d:0.9,
        h:0.72,depth:-9.87,rot:0,material:"wood",color:"#d29a58",surfaces:[{name:"床頭櫃",h:0.72}]},
       {id:"dresser",kind:"dresser",svg:"dresser",x:-2.2,z:-6.08,w:2.6,d:1.0,h:1.55,
        depth:-8.28,rot:0,material:"wood",color:"#d8a35f",surfaces:[{name:"梳妝櫃",h:1.55}]},
@@ -65,7 +65,7 @@ function createPersonalRoomState(ownerUid){
       {id:"desk",kind:"desk",svg:"desk",x:2.9,z:-5.9,w:3.2,d:1.2,h:0.92,depth:-3.0,rot:0,
        material:"wood",color:"#d8a35f",
        surfaces:[{name:"書桌",h:0.92}]},
-      {id:"desk-chair",kind:"deskChair",svg:"desk-chair",x:2.9,z:-4.45,w:1.0,d:1.1,
+      {id:"desk-chair",kind:"deskChair",svg:"desk-chair",x:2.9,z:-4.45,w:1.1,d:1.1,
        h:1.05,depth:-1.55,rot:0,material:"fabric",
        colors:{body:"#f29a3e",cushion:"#ffb35c"},
        surfaces:[

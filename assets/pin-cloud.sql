@@ -62,8 +62,12 @@ grant select, update on table public.members to service_role;
 --   update public.members
 --      set pin_hash = extensions.crypt('1234', extensions.gen_salt('bf', 8)),
 --          pin_cipher = null,
---          fail_count = 0, locked_until = null
+--          fail_count = 0, locked_until = null,
+--          daily_lock_count = 0, daily_lock_date = null,
+--          admin_locked = false
 --    where letter = 'K';
+-- （鎖定狀態一併清掉，含管理員鎖定；只解鎖不重設數字
+--   用 select public.unlock_member('K'); 見 login-lock.sql）
 --
 -- 他下次用新數字手動登入成功，pin_cipher 會自動補上。
 -- ============================================================

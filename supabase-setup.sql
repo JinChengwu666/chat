@@ -3,6 +3,9 @@
 -- 用法：Supabase 專案左側「SQL Editor」→ 貼上整份 → 按 Run。
 -- 只需執行一次；重複執行也安全（不會刪掉既有聊天紀錄）。
 -- ============================================================
+-- ⚠️ 資安升級後注意：這份會把 anon 讀寫 messages 的政策加回來。
+-- 平常不要重跑；若因復原而重跑，修好後務必再重跑
+-- security-upgrade.sql 與 security-lock.sql 重新鎖定。
 
 -- 聊天紀錄＋狀態通知都存在這張表
 create table if not exists public.messages (

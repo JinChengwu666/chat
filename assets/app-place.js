@@ -195,18 +195,48 @@ function placeSamePlacement(scope,a,b){
   const ca=placeClean(scope,a), cb=placeClean(scope,b);
   return !!ca&&!!cb&&JSON.stringify(ca)===JSON.stringify(cb);
 }
+/* 舊擺放資料遷移（新家具整套上線時）：舊家具 id 已不存在
+   的，依對照表把位置搬給對應的新家具；對不到的新家具
+   一律補合理預設位置。placeClean 永遠回傳「完整」一份
+   （每件現有家具都有位置），首繪快取／雲端／待補存／
+   本機舊保存都走同一條：首幀就是遷移後或新預設位置，
+   不先顯示預設再跳，雲端校正也是一次到位、不移位。
+   未知 id 直接丟棄，不讓舊資料把新家具拉到怪位置。 */
+const PLACE_ID_ALIASES={
+  "sofa-main":"sofa","loveseat":"sofa-2",
+  "armchair-pair-a":"armchair-a","armchair-pair-b":"armchair-b",
+  "armchair-reading":"armchair-b","reading-chair":"armchair-a",
+  "coffee-main":"coffee-table","coffee-front":"coffee-table-2",
+  "round-table":"side-table","side-table-sofa":"side-table",
+  "record-cabinet":"tv-console","low-shelf":"bookshelf",
+  "desk-chair":"desk-chair","pouf-rose":"pouf","pouf-mint":"pouf-2",
+};
 function placeClean(scope,raw){
   if(!raw||typeof raw!=="object") return null;
-  const ids=Object.keys(PLACE_DEFAULTS[scope]||{});
+  const defaults=PLACE_DEFAULTS[scope]||{};
+  const ids=Object.keys(defaults);
+  if(!ids.length) return null;
   const lim=scope==="hall"?8.6:6.6, out={};
-  ids.forEach(id=>{
-    const v=raw[id]; if(!v||typeof v!=="object") return;
+  const pick=v=>{
+    if(!v||typeof v!=="object") return null;
     const x=parseFloat(v.x), z=parseFloat(v.z);
-    if(!isFinite(x)||!isFinite(z)) return;
-    out[id]={x:clamp(x,-lim,lim),z:clamp(z,-lim,lim),
+    if(!isFinite(x)||!isFinite(z)) return null;
+    return {x:clamp(x,-lim,lim),z:clamp(z,-lim,lim),
       rot:((Math.round(parseFloat(v.rot)||0)%4)+4)%4};
+  };
+  ids.forEach(id=>{
+    let v=pick(raw[id]);
+    if(!v){ /* 舊 id → 新 id，或新資料回滾到舊版 */
+      for(const oldId in PLACE_ID_ALIASES){
+        const newId=PLACE_ID_ALIASES[oldId];
+        if(newId===id&&raw[oldId]){ v=pick(raw[oldId]); break; }
+        if(oldId===id&&raw[newId]){ v=pick(raw[newId]); break; }
+      }
+    }
+    out[id]=v||{x:defaults[id].x,z:defaults[id].z,
+      rot:defaults[id].rot||0};
   });
-  return Object.keys(out).length?out:null;
+  return out;
 }
 function placeCacheGet(scope,ownerUid){
   return scope==="hall"?placeCloudCache.hall
@@ -286,7 +316,8 @@ function placeApplyOwnLastKnown(uidHint){
   let applied=false, newestAt=-1;
   const saved=store.get(PLACE_STORE_KEY,{})||{};
   if(saved.room){
-    placeApplyTo(myRoomState.items,saved.room);
+    placeApplyTo(myRoomState.items,
+      placeClean("room",saved.room)||saved.room);
     applied=true;
   }
   const mem=uid?placeCloudCache.rooms[uid]:null;
@@ -1054,7 +1085,8 @@ function drawPlacementPreview(){
    再以雲端為準覆蓋） */
 function placeApplyOwnLocal(){
   const saved=store.get(PLACE_STORE_KEY,{})||{};
-  placeApplyTo(myRoomState.items,saved.room);
+  placeApplyTo(myRoomState.items,
+    placeClean("room",saved.room)||saved.room);
   const pending=placePendingGet();
   if(pending&&pending.scope==="room")
     placeApplyTo(myRoomState.items,pending.placement);
@@ -1071,8 +1103,10 @@ function placeApplyOwnLocal(){
   if(saved){
     /* 大廳是共用那份：連線模式不套本機舊擺放（下面用
        首繪快取）；離線 demo 才用本機。自己房先套本機。 */
-    if(!ONLINE) placeApplyTo(HALL_ITEMS,saved.hall);
-    placeApplyTo(myRoomState.items,saved.room);
+    if(!ONLINE) placeApplyTo(HALL_ITEMS,
+      placeClean("hall",saved.hall)||saved.hall);
+    placeApplyTo(myRoomState.items,
+      placeClean("room",saved.room)||saved.room);
     applied=true;
   }
   const preview=placePreviewRead();
