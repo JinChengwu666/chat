@@ -1118,7 +1118,7 @@ html.hall-boot #entryOverlay{display:none!important}
 .style-nick .nick-row input:focus{border-color:rgba(239,143,60,.8);background:rgba(255,255,255,.78)}
 .style-nick .dice-btn{width:46px;height:46px;border-radius:14px}
 /* ---------- backpack: coin balance + item slots ----------
-   10 slots per page, 3 pages; empty slots are dashed wells,
+   15 slots per page, 2 pages; empty slots are dashed wells,
    filled slots show the item icon, name and quantity. */
 /* Floating side panel like the chat panel (mirrored to the left),
    not a modal: no backdrop, so the scene stays live behind it —
@@ -1151,7 +1151,18 @@ html.hall-boot #entryOverlay{display:none!important}
   font-weight:900;font-size:17px;color:#8a5a12}
 .coin-pill .coin-ico{font-size:20px;line-height:1}
 .bp-used{margin-left:auto;font-size:12.5px;font-weight:800;color:var(--ink2)}
+/* swipeable pages: both pages sit side by side on a track;
+   drag (mouse) / swipe (touch) slides it, release snaps to a page.
+   Negative margins + padding give slot shadows room inside the
+   overflow clip; touch-action pan-y keeps vertical panel scroll. */
+.bp-viewport{overflow:hidden;margin:-6px -6px -8px;padding:6px 6px 8px;
+  touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.bp-viewport.dragging{cursor:grabbing}
+.bp-track{display:flex;will-change:transform}
+.bp-track.anim{transition:transform .34s cubic-bezier(.3,1.15,.4,1)}
+.bp-page{flex:0 0 100%;min-width:0}
 .bp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+@media (prefers-reduced-motion:reduce){.bp-track.anim{transition:none}}
 .bp-slot{position:relative;aspect-ratio:1;border-radius:18px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:3px;padding:6px 4px;text-align:center}
@@ -1275,11 +1286,12 @@ html.hall-boot #entryOverlay{display:none!important}
         <span class="coin-pill"><span class="coin-ico" aria-hidden="true">🪙</span>金幣 <span id="coinBalance">0</span></span>
         <span class="bp-used" id="backpackUsed">已用 0 / 30 格</span>
       </div>
-      <div class="bp-grid" id="backpackGrid" aria-label="物品格"></div>
+      <div class="bp-viewport" id="backpackViewport" aria-label="物品格，可左右滑動換頁">
+        <div class="bp-track" id="backpackTrack"></div>
+      </div>
       <div class="bp-tabs" id="backpackTabs" role="tablist" aria-label="背包頁籤">
         <button type="button" class="bp-tab sel" data-page="0" role="tab" aria-selected="true">1</button>
         <button type="button" class="bp-tab" data-page="1" role="tab" aria-selected="false">2</button>
-        <button type="button" class="bp-tab" data-page="2" role="tab" aria-selected="false">3</button>
       </div>
     </div>
 
@@ -1505,7 +1517,7 @@ html.hall-boot #entryOverlay{display:none!important}
   </div>
 </div>
 
-<!-- backpack: 金幣餘額 + 物品格（每頁 10 格、共 3 頁） -->
+<!-- backpack: 金幣餘額 + 物品格（每頁 15 格、共 2 頁） -->
 <div class="pop" id="personPop" role="dialog" aria-label="人物選單">
   <h3 id="personName">人物</h3>
   <button class="pbtn" data-pact="follow" id="followBtn"><i data-lucide="footprints"></i><span id="followLabel">跟隨</span></button>
@@ -1926,11 +1938,11 @@ const DEFAULT_LOOK={hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",eyeColor:"#2b1d16"
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
 let myStatus = "online";
-/* 背包：金幣 + 物品 [{id,name,icon,qty}]，每頁 10 格、共 3 頁；
+/* 背包：金幣 + 物品 [{id,name,icon,qty}]，每頁 15 格、共 2 頁；
    存會員資料同步（見 avatarPayload），換裝置登入還在 */
 let myCoins=0;
 let myItems=[];
-const BACKPACK_PAGES=3, BACKPACK_PER_PAGE=10;
+const BACKPACK_PAGES=2, BACKPACK_PER_PAGE=15;
 let entered=false;
 /* 重新整理直達大廳：有存下的登入狀態時，先用快照把大廳
    畫出來（provisionalHall），通行證在背景驗證，成功才
@@ -6471,7 +6483,7 @@ $("#profCopy").onclick=async ()=>{
   SFX.pop();
 };
 
-/* ---- 背包：金幣 + 物品格（每頁 10 格、共 3 頁）----
+/* ---- 背包：金幣 + 物品格（每頁 15 格、共 2 頁）----
    金幣與物品存在會員資料裡一起同步：後端 members 尚無專用
    欄位，先放在 avatar jsonb 的 coins / items（與造型同一個
    物件），沿用 update_my_member 同步、登入時跟著 avatar
@@ -6495,30 +6507,58 @@ function setBackpackData(coins,items){
   myItems=cleanItems(items);
   renderBackpack();
 }
-function renderBackpack(){
-  const bal=$("#coinBalance"); if(!bal) return;
-  bal.textContent=myCoins.toLocaleString("zh-TW");
-  const used=$("#backpackUsed");
-  if(used) used.textContent="已用 "+myItems.length+" / "
-    +(BACKPACK_PAGES*BACKPACK_PER_PAGE)+" 格";
+function syncBackpackTabs(){
   $$("#backpackTabs .bp-tab").forEach((b,i)=>{
     const on=i===backpackPage;
     b.classList.toggle("sel",on);
     b.setAttribute("aria-selected",on?"true":"false");
   });
-  const grid=$("#backpackGrid"); if(!grid) return;
-  let html="";
-  for(let i=0;i<BACKPACK_PER_PAGE;i++){
-    const it=myItems[backpackPage*BACKPACK_PER_PAGE+i];
-    html+=it
-      ?'<div class="bp-slot has" title="'+esc(it.name)+'">'
-        +'<span class="bp-ico" aria-hidden="true">'+esc(it.icon)+'</span>'
-        +'<span class="bp-name">'+esc(it.name)+'</span>'
-        +(it.qty>1?'<span class="bp-qty">×'+it.qty+'</span>':"")
-        +'</div>'
-      :'<div class="bp-slot empty" aria-label="空格"></div>';
+  $$("#backpackTrack .bp-page").forEach((pg,i)=>{
+    pg.setAttribute("aria-hidden",i===backpackPage?"false":"true");
+  });
+}
+/* 換頁：滑軌動畫滑到該頁、頁籤同步；兩頁內容都已在軌道上，
+   不必重繪。renderBackpack 只在資料變動時重建並直接定位。 */
+function goBackpackPage(p){
+  const next=Math.max(0,Math.min(BACKPACK_PAGES-1,p));
+  const changed=next!==backpackPage;
+  backpackPage=next;
+  syncBackpackTabs();
+  const track=$("#backpackTrack");
+  if(track){
+    track.classList.add("anim");
+    track.style.transform="translateX("+(-backpackPage*100)+"%)";
   }
-  grid.innerHTML=html;
+  return changed;
+}
+function renderBackpack(){
+  if(backpackPage<0||backpackPage>=BACKPACK_PAGES) backpackPage=0;
+  const bal=$("#coinBalance"); if(!bal) return;
+  bal.textContent=myCoins.toLocaleString("zh-TW");
+  const used=$("#backpackUsed");
+  if(used) used.textContent="已用 "+myItems.length+" / "
+    +(BACKPACK_PAGES*BACKPACK_PER_PAGE)+" 格";
+  syncBackpackTabs();
+  const track=$("#backpackTrack"); if(!track) return;
+  let html="";
+  for(let pg=0;pg<BACKPACK_PAGES;pg++){
+    html+='<div class="bp-page"><div class="bp-grid">';
+    for(let i=0;i<BACKPACK_PER_PAGE;i++){
+      const it=myItems[pg*BACKPACK_PER_PAGE+i];
+      html+=it
+        ?'<div class="bp-slot has" title="'+esc(it.name)+'">'
+          +'<span class="bp-ico" aria-hidden="true">'+esc(it.icon)+'</span>'
+          +'<span class="bp-name">'+esc(it.name)+'</span>'
+          +(it.qty>1?'<span class="bp-qty">×'+it.qty+'</span>':"")
+          +'</div>'
+        :'<div class="bp-slot empty" aria-label="空格"></div>';
+    }
+    html+="</div></div>";
+  }
+  track.classList.remove("anim");
+  track.innerHTML=html;
+  track.style.transform="translateX("+(-backpackPage*100)+"%)";
+  syncBackpackTabs();
 }
 /* 之後商城用：加金幣／加物品（同 id 疊加數量），改完自動同步 */
 function addCoins(n){
@@ -6550,9 +6590,62 @@ $("#backpackBtn").onclick=()=>{
   SFX.pop();
 };
 $$("#backpackTabs .bp-tab").forEach(b=>b.onclick=()=>{
-  backpackPage=parseInt(b.dataset.page,10)||0;
-  renderBackpack(); SFX.pop();
+  goBackpackPage(parseInt(b.dataset.page,10)||0);
+  SFX.pop();
 });
+/* 左右滑動換頁：滑鼠拖曳＋觸控滑動共用 Pointer Events。
+   橫向鎖定後軌道跟手移動，邊界加阻力；放開時距離夠（或
+   快速輕掃）就換頁，否則彈回原頁。縱向手勢不攔截，
+   面板照常上下捲動（touch-action:pan-y）。 */
+(function(){
+  const vp=$("#backpackViewport"), track=$("#backpackTrack");
+  if(!vp||!track) return;
+  let drag=null;
+  vp.addEventListener("pointerdown",e=>{
+    if(drag||(e.button!==undefined&&e.button>0)) return;
+    drag={id:e.pointerId,x0:e.clientX,y0:e.clientY,dx:0,
+      t0:performance.now(),lock:null};
+    try{ vp.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  vp.addEventListener("pointermove",e=>{
+    if(!drag||e.pointerId!==drag.id) return;
+    const dx=e.clientX-drag.x0, dy=e.clientY-drag.y0;
+    if(!drag.lock){
+      if(Math.hypot(dx,dy)<8) return;
+      drag.lock=Math.abs(dx)>Math.abs(dy)?"x":"y";
+      if(drag.lock==="x"){
+        track.classList.remove("anim");
+        vp.classList.add("dragging");
+      }
+    }
+    if(drag.lock!=="x") return;
+    e.preventDefault();
+    drag.dx=dx;
+    /* 第一頁往右、最後一頁往左：阻力感 */
+    const edge=(backpackPage===0&&dx>0)
+      ||(backpackPage===BACKPACK_PAGES-1&&dx<0);
+    const shown=edge?dx*0.35:dx;
+    track.style.transform="translateX(calc("
+      +(-backpackPage*100)+"% + "+shown+"px))";
+  });
+  function endDrag(e,cancelled){
+    if(!drag||e.pointerId!==drag.id) return;
+    const d=drag; drag=null;
+    vp.classList.remove("dragging");
+    if(d.lock!=="x") return;
+    let target=backpackPage;
+    if(!cancelled){
+      const dt=Math.max(1,performance.now()-d.t0);
+      const far=Math.abs(d.dx)>=Math.min(72,vp.clientWidth*0.2);
+      const flick=Math.abs(d.dx)>=24&&Math.abs(d.dx)/dt>0.45;
+      if(far||flick) target=backpackPage+(d.dx<0?1:-1);
+    }
+    if(goBackpackPage(target)) SFX.pop();
+  }
+  vp.addEventListener("pointerup",e=>endDrag(e,false));
+  vp.addEventListener("pointercancel",e=>endDrag(e,true));
+  vp.addEventListener("dragstart",e=>e.preventDefault());
+})();
 renderBackpack();
 
 /* ================= excel boss key ================= */
