@@ -2,15 +2,19 @@
    高清手繪像素風（2026-12-20 定版）：大廳與個人房同
    一套筆觸的室內場景圖，家具畫在場景圖裡、場景本身
    不更動；程式只負責碰撞、遮擋、光影與日夜。
-   - 地圖底圖：hall-cozy.webp（大廳，同風格生圖）／
-     room-cozy.webp（個人房，使用者指定原圖，
-     位元組原封不動），2000x1120 高清，地板菱形中心
-     在圖面 (1005,755)、半寬 790、半高 360，投影
-     ISO_X=.62／ISO_Y=.283 與菱形對齊，腳底貼地板。
+   - 地圖底圖：hall-cozy.webp（大廳）／room-cozy.webp
+     （個人房），原圖像素原封不動，僅上下擴圖補齊
+     被切的窗頂／牆頂／書櫃頂／屋頂桁架／地板前角，
+     場景外黑底已去背透明融入頁面背景；裁切後
+     大廳 1720x1450、個人房 1720x1350，plateW/H/offY
+     已換算保持原圖位置與縮放不變（fit 仍以
+     app-scene.js 原 plate 尺寸計算，預設視角不變）。
    - 碰撞：每件家具一份隱形碰撞盒（w/d）＋可站高度
      （top，抓人物可放上沙發／桌椅），走路繞開、不穿模。
-   - 遮擋：前景家具另有從原圖切出的遮擋層
-     （occl/*.png，像素與底圖相同、畫面不變），
+   - 遮擋：前景家具另有從原圖逐件貼合輪廓切出的
+     遮擋層（occl/*.png，像素與底圖相同、畫面不變；
+     2026-12-20 重切：舊版橢圓羽毛塊含周邊地板牆面，
+     會蓋掉站在家具旁的人物身體造成破圖），
      依 x+z 深度排序重畫在原位：站在家具後面會被擋住，
      站前面或被抓上家具則畫在前面。
    - 人物：chars2 Q版大頭小身體生圖素材，情緒
@@ -33,7 +37,7 @@
 const PX_MAPS={
   hall:{
     id:"hall",name:"大廳",plate:"assets/pxart/hall-cozy.webp",
-    plateW:26.93,plateH:15.08,offY:-2.62,
+    plateW:23.16,plateH:19.524,offY:-3.36,
     expansions:[
       {id:"east-wing",name:"東側擴充區",locked:true,x:7.8,z:-7.8,
        note:"視人數開放"},
@@ -47,7 +51,7 @@ const PX_MAPS={
   courtyard:{
     id:"courtyard",name:"個人房",
     plate:"assets/pxart/room-cozy.webp",
-    plateW:20.72,plateH:11.6,offY:-2.02,
+    plateW:17.819,plateH:13.986,offY:-2.07,
     expansions:[
       {id:"room-wing",name:"房間擴充區",locked:true,
        x:-5.8,z:-5.8,note:"之後擴充"},
@@ -65,20 +69,20 @@ const PX_MAPS={
    （occl/<occl>.png，occlRect 是它在底圖上的
    比例矩形 [fx,fy,fw,fh]，重畫在原位做前後遮擋）。 */
 const PX_HALL_ITEMS=[
-  {kind:"block",name:"前沙發",x:-7.8,z:2.13,w:2.8,d:4.6,h:1.9,top:0.85,baseY:0,occl:"hall-前沙發",occlRect:[0.197,0.4054,0.1575,0.2295]},
-  {kind:"block",name:"後沙發",x:-7.67,z:-5.34,w:2.8,d:4.6,h:1.9,top:0.85,baseY:0,occl:"hall-後沙發",occlRect:[0.372,0.2714,0.1585,0.2295]},
-  {kind:"block",name:"中央扶手椅",x:-2.93,z:-5.17,w:2.2,d:2.2,h:1.7,top:0.78,baseY:0,occl:"hall-中央扶手椅",occlRect:[0.504,0.4,0.0865,0.1866]},
-  {kind:"block",name:"右扶手椅",x:5.07,z:-5.21,w:2.3,d:2.3,h:1.7,top:0.78,baseY:0,occl:"hall-右扶手椅",occlRect:[0.689,0.55,0.0895,0.1812]},
-  {kind:"block",name:"長桌",x:-0.75,z:5.04,w:6.2,d:2.6,h:1.25,top:0.95,baseY:0,occl:"hall-長桌",occlRect:[0.254,0.6054,0.2295,0.2812]},
+  {kind:"block",name:"前沙發",x:-7.8,z:2.13,w:2.8,d:4.6,h:1.9,top:0.85,baseY:0,occl:"hall-前沙發",occlRect:[0.1477,0.4649,0.1831,0.1773]},
+  {kind:"block",name:"後沙發",x:-7.67,z:-5.34,w:2.8,d:4.6,h:1.9,top:0.85,baseY:0,occl:"hall-後沙發",occlRect:[0.3512,0.3614,0.1843,0.1773]},
+  {kind:"block",name:"中央扶手椅",x:-2.93,z:-5.17,w:2.2,d:2.2,h:1.7,top:0.78,baseY:0,occl:"hall-中央扶手椅",occlRect:[0.5047,0.4607,0.1006,0.1441]},
+  {kind:"block",name:"右扶手椅",x:5.07,z:-5.21,w:2.3,d:2.3,h:1.7,top:0.78,baseY:0,occl:"hall-右扶手椅",occlRect:[0.7198,0.5766,0.1041,0.1400]},
+  {kind:"block",name:"長桌",x:-0.75,z:5.04,w:6.2,d:2.6,h:1.25,top:0.95,baseY:0,occl:"hall-長桌",occlRect:[0.2140,0.6193,0.2669,0.2172]},
   {kind:"block",name:"長桌凳前",x:1.84,z:8.03,w:6.0,d:1.1,h:0.8,top:0.55,baseY:0},
   {kind:"block",name:"長桌凳後",x:-3.44,z:3.3,w:5.4,d:1.0,h:0.8,top:0.55,baseY:0},
-  {kind:"block",name:"左邊桌燈",x:-8.19,z:5.0,w:1.45,d:1.45,h:2.1,top:1.0,baseY:0,occl:"hall-左邊桌燈",occlRect:[0.17,0.5018,0.0585,0.1598]},
-  {kind:"block",name:"中邊桌",x:-5.59,z:-5.23,w:1.35,d:1.35,h:1.15,top:0.85,baseY:0,occl:"hall-中邊桌",occlRect:[0.469,0.3911,0.0505,0.1098]},
-  {kind:"block",name:"鋼琴",x:-1.59,z:-7.61,w:3.6,d:2.2,h:2.5,top:1.15,baseY:0,occl:"hall-鋼琴",occlRect:[0.597,0.2911,0.0915,0.2295]},
-  {kind:"block",name:"大盆栽",x:6.5,z:-8.55,w:1.6,d:1.6,h:3.0,top:0,baseY:0,occl:"hall-大盆栽",occlRect:[0.816,0.4179,0.0685,0.233]},
-  {kind:"block",name:"花盆",x:7.12,z:-4.11,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"hall-花盆",occlRect:[0.735,0.6589,0.0525,0.0973]},
-  {kind:"block",name:"柴籃",x:6.66,z:-6.52,w:1.45,d:1.45,h:0.95,top:0.55,baseY:0,occl:"hall-柴籃",occlRect:[0.778,0.6036,0.0575,0.0991]},
-  {kind:"block",name:"桌邊盆栽",x:-4.84,z:4.22,w:1.55,d:1.55,h:2.0,top:0,baseY:0,occl:"hall-桌邊盆栽",occlRect:[0.259,0.5482,0.0685,0.1384]},
+  {kind:"block",name:"左邊桌燈",x:-8.19,z:5.0,w:1.45,d:1.45,h:2.1,top:1.0,baseY:0,occl:"hall-左邊桌燈",occlRect:[0.1163,0.5393,0.0680,0.1234]},
+  {kind:"block",name:"中邊桌",x:-5.59,z:-5.23,w:1.35,d:1.35,h:1.15,top:0.85,baseY:0,occl:"hall-中邊桌",occlRect:[0.4640,0.4538,0.0587,0.0848]},
+  {kind:"block",name:"鋼琴",x:-1.59,z:-7.61,w:3.6,d:2.2,h:2.5,top:1.15,baseY:0,occl:"hall-鋼琴",occlRect:[0.6128,0.3766,0.1064,0.1773]},
+  {kind:"block",name:"大盆栽",x:6.5,z:-8.55,w:1.6,d:1.6,h:3.0,top:0,baseY:0,occl:"hall-大盆栽",occlRect:[0.8674,0.4745,0.0797,0.1800]},
+  {kind:"block",name:"花盆",x:7.12,z:-4.11,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"hall-花盆",occlRect:[0.7733,0.6607,0.0610,0.0752]},
+  {kind:"block",name:"柴籃",x:6.66,z:-6.52,w:1.45,d:1.45,h:0.95,top:0.55,baseY:0,occl:"hall-柴籃",occlRect:[0.8233,0.6180,0.0669,0.0765]},
+  {kind:"block",name:"桌邊盆栽",x:-4.84,z:4.22,w:1.55,d:1.55,h:2.0,top:0,baseY:0,occl:"hall-桌邊盆栽",occlRect:[0.2198,0.5752,0.0797,0.1069]},
   {kind:"block",name:"書櫃",x:-5.82,z:-8.15,w:3.6,d:1.7,h:4.6,top:0,baseY:0},
   {kind:"block",name:"壁爐",x:1.3,z:-9.88,w:4.4,d:1.9,h:3.6,top:0,baseY:0},
   {kind:"block",name:"爐邊坐墊",x:0.72,z:-6.3,w:2.3,d:1.7,h:0.55,top:0.38,baseY:0},
@@ -86,17 +90,17 @@ const PX_HALL_ITEMS=[
   {kind:"block",name:"右小邊桌",x:3.29,z:-5.68,w:1.25,d:1.25,h:1.1,top:0.8,baseY:0},
 ];
 const PX_ROOM_ITEMS=[
-  {kind:"block",name:"沙發",x:-2.16,z:0.8,w:3.0,d:5.0,h:1.9,top:0.85,baseY:0,occl:"room-沙發",occlRect:[0.307,0.4393,0.2335,0.3295]},
-  {kind:"block",name:"茶几",x:1.06,z:0.22,w:2.4,d:2.4,h:1.05,top:0.82,baseY:0,occl:"room-茶几",occlRect:[0.464,0.5768,0.1305,0.233]},
-  {kind:"block",name:"扶手椅",x:3.59,z:-3.59,w:2.2,d:2.2,h:1.7,top:0.78,baseY:0,occl:"room-扶手椅",occlRect:[0.656,0.5375,0.1045,0.2098]},
-  {kind:"block",name:"邊桌燈",x:-2.5,z:4.52,w:1.5,d:1.5,h:2.2,top:1.0,baseY:0,occl:"room-邊桌燈",occlRect:[0.2575,0.5554,0.075,0.2152]},
-  {kind:"block",name:"小凳",x:-0.76,z:5.34,w:1.15,d:1.15,h:0.8,top:0.62,baseY:0,occl:"room-小凳",occlRect:[0.295,0.725,0.0525,0.1045]},
-  {kind:"block",name:"右邊桌",x:4.7,z:-4.88,w:1.4,d:1.4,h:1.35,top:0.95,baseY:0,occl:"room-右邊桌",occlRect:[0.7565,0.5661,0.0645,0.1527]},
-  {kind:"block",name:"大盆栽",x:3.48,z:-5.93,w:1.5,d:1.5,h:2.9,top:0,baseY:0,occl:"room-大盆栽",occlRect:[0.7465,0.3643,0.076,0.2446]},
-  {kind:"block",name:"花盆",x:5.16,z:-6.37,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"room-花盆",occlRect:[0.821,0.5518,0.0545,0.1062]},
-  {kind:"block",name:"毛線籃",x:5.52,z:-2.59,w:1.5,d:1.5,h:0.85,top:0.55,baseY:0,occl:"room-毛線籃",occlRect:[0.716,0.6857,0.0595,0.1009]},
-  {kind:"block",name:"窗邊大盆栽",x:-6.09,z:-0.4,w:1.6,d:1.6,h:2.4,top:0,baseY:0,occl:"room-窗邊大盆栽",occlRect:[0.2935,0.3554,0.074,0.1688]},
-  {kind:"block",name:"書凳",x:-6.38,z:-2.42,w:1.35,d:1.35,h:1.25,top:0.8,baseY:0,occl:"room-書凳",occlRect:[0.3565,0.3464,0.055,0.1437]},
+  {kind:"block",name:"沙發",x:-2.16,z:0.8,w:3.0,d:5.0,h:1.9,top:0.85,baseY:0,occl:"room-沙發",occlRect:[0.2756,0.4533,0.2715,0.2734]},
+  {kind:"block",name:"茶几",x:1.06,z:0.22,w:2.4,d:2.4,h:1.05,top:0.82,baseY:0,occl:"room-茶几",occlRect:[0.4581,0.5674,0.1517,0.1933]},
+  {kind:"block",name:"扶手椅",x:3.59,z:-3.59,w:2.2,d:2.2,h:1.7,top:0.78,baseY:0,occl:"room-扶手椅",occlRect:[0.6814,0.5348,0.1215,0.1741]},
+  {kind:"block",name:"邊桌燈",x:-2.5,z:4.52,w:1.5,d:1.5,h:2.2,top:1.0,baseY:0,occl:"room-邊桌燈",occlRect:[0.2180,0.5497,0.0872,0.1785]},
+  {kind:"block",name:"小凳",x:-0.76,z:5.34,w:1.15,d:1.15,h:0.8,top:0.62,baseY:0,occl:"room-小凳",occlRect:[0.2616,0.6904,0.0610,0.0867]},
+  {kind:"block",name:"右邊桌",x:4.7,z:-4.88,w:1.4,d:1.4,h:1.35,top:0.95,baseY:0,occl:"room-右邊桌",occlRect:[0.7983,0.5585,0.0750,0.1267]},
+  {kind:"block",name:"大盆栽",x:3.48,z:-5.93,w:1.5,d:1.5,h:2.9,top:0,baseY:0,occl:"room-大盆栽",occlRect:[0.7866,0.3911,0.0884,0.2029]},
+  {kind:"block",name:"花盆",x:5.16,z:-6.37,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"room-花盆",occlRect:[0.8733,0.5467,0.0634,0.0881]},
+  {kind:"block",name:"毛線籃",x:5.52,z:-2.59,w:1.5,d:1.5,h:0.85,top:0.55,baseY:0,occl:"room-毛線籃",occlRect:[0.7512,0.6578,0.0692,0.0837]},
+  {kind:"block",name:"窗邊大盆栽",x:-6.09,z:-0.4,w:1.6,d:1.6,h:2.4,top:0,baseY:0,occl:"room-窗邊大盆栽",occlRect:[0.2599,0.3837,0.0860,0.1400]},
+  {kind:"block",name:"書凳",x:-6.38,z:-2.42,w:1.35,d:1.35,h:1.25,top:0.8,baseY:0,occl:"room-書凳",occlRect:[0.3331,0.3763,0.0640,0.1192]},
   {kind:"block",name:"書櫃",x:-5.85,z:-3.4,w:1.4,d:3.6,h:4.6,top:0,baseY:0},
   {kind:"block",name:"壁爐",x:0.1,z:-5.6,w:4.6,d:1.9,h:3.6,top:0,baseY:0},
   {kind:"block",name:"爐邊坐墊",x:-1.22,z:-3.81,w:2.0,d:1.5,h:0.55,top:0.38,baseY:0},
@@ -121,7 +125,7 @@ function pxTerrainH(x,z,inRoom){
 
 /* ================= 素材載入（bin-data 內嵌） =================
    pxart 圖片不再放二進位圖檔：全部以 base64 文字分批
-   放在 assets/bin-data/pxart-01.txt … pxart-21.txt
+   放在 assets/bin-data/pxart-01.txt … pxart-19.txt
    （每檔 <800KB，推送只需文字檔）。每行格式：
    key \t mime \t 片段序號 \t 片段總數 \t base64 片段，
    key 是原 pxart 相對路徑（如 hall-cozy.webp、
@@ -129,8 +133,8 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s46";
-const PX_BIN_COUNT=21;
+const PX_BIN_VERSION="20261220s47";
+const PX_BIN_COUNT=19;
 const PX_IMG={};
 const PX_BIN_PARTS={};
 const PX_BIN_URL={};
