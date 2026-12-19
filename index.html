@@ -1363,7 +1363,11 @@ body.float-mode .bubble{max-width:150px}
 .composer #chatInput{flex:1;width:100%;padding-right:52px}
 #stickerWrap{position:absolute;right:4px;top:50%;
   transform:translateY(-50%);z-index:2}
-#stickerBtn{width:40px;height:40px;box-shadow:none}
+/* 貼圖按鈕不用圓形框：無邊框、無底色，只留圖示本身 */
+#stickerBtn{width:40px;height:40px;box-shadow:none;background:transparent;
+  border:none;border-radius:0}
+#stickerBtn:hover{background:transparent;color:var(--orange)}
+#stickerWrap.open #stickerBtn{background:transparent;color:var(--orange)}
 body.float-mode .composer #chatInput{padding-right:13px}
 @media (max-width:820px){
   .composer #chatInput{padding-right:48px}
