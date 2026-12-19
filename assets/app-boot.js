@@ -65,3 +65,50 @@
     }
   }catch(e){}
 })();
+/* 自動更新重載不閃：app-update 重載前把場景畫布截圖存
+   sessionStorage，index 解析時同步蓋回場景（#updSnapshot，
+   工具列／聊天／名牌照常在它上層先畫）。這裡首繪前先掛
+   html.upd-restore 深色底（防白閃），等場景素材全部載好
+   且畫布已建、至少保留 0.4 秒後淡出截圖，露出同位置的
+   即時場景；素材卡住最多保留 9 秒就淡出，不擋畫面。
+   截圖只在同分頁 sessionStorage，淡出即清除。 */
+(function(){
+  var KEY="lobby_upd_snapshot";
+  function fresh(){
+    try{
+      var s=JSON.parse(sessionStorage.getItem(KEY)||"null");
+      return !!(s&&s.img&&Date.now()-s.at<60000);
+    }catch(e){ return false; }
+  }
+  if(!fresh()){
+    try{ sessionStorage.removeItem(KEY); }catch(e){}
+    return;
+  }
+  document.documentElement.classList.add("upd-restore");
+  var started=Date.now();
+  function done(){
+    try{ sessionStorage.removeItem(KEY); }catch(e){}
+    document.documentElement.classList.remove("upd-restore");
+    var el=document.getElementById("updSnapshot");
+    if(!el) return;
+    if(window.matchMedia
+      &&matchMedia("(prefers-reduced-motion: reduce)").matches)
+      el.style.transitionDuration="0s";
+    el.style.opacity="0";
+    setTimeout(function(){ el.remove(); },550);
+  }
+  function poll(){
+    var ready=false;
+    try{
+      ready=!!(document.querySelector(".scene-px")
+        &&window.__pixel&&window.__pixel.assetsReady
+        &&window.__pixel.assetsReady());
+    }catch(e){}
+    if((ready&&Date.now()-started>400)
+      ||Date.now()-started>9000){ done(); return; }
+    setTimeout(poll,200);
+  }
+  if(document.readyState==="loading")
+    document.addEventListener("DOMContentLoaded",poll);
+  else poll();
+})();

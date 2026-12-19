@@ -2,11 +2,13 @@
    高清手繪像素風（2026-12-20 定版）：大廳與個人房同
    一套筆觸的室內場景圖，家具畫在場景圖裡、場景本身
    不更動；程式只負責碰撞、遮擋、光影與日夜。
-   - 地圖底圖：hall-cozy.webp（大廳）／room-cozy.webp
-     （個人房），原圖像素原封不動，僅上下擴圖補齊
-     被切的窗頂／牆頂／書櫃頂／屋頂桁架／地板前角，
-     場景外黑底已去背透明融入頁面背景；裁切後
-     大廳 1720x1450、個人房 1720x1350，plateW/H/offY
+   - 地圖底圖：hall-cozy.webp（大廳）／room-bedroom.webp
+     （個人房臥室版：粉色雙人床、衣櫃、梳妝台、書桌，
+     2026-12-20 換上使用者核准的預覽圖），原圖家具
+     不更動，僅上下擴圖補齊被切的窗頂／牆角／書櫃頂
+     植物／地板前角／前景植物，場景外黑底已去背透明
+     融入頁面背景；裁切後大廳 1720x1450、個人房
+     1720x1302，plateW/H/offY
      已換算保持原圖位置與縮放不變。fit 尺寸在
      app-scene.js HALL_ROOM／PERSONAL_ROOM，必須與這裡
      的 plateW/H/offY 同版同步（oyOff=-offY）：舊版 fit
@@ -58,14 +60,14 @@ const PX_MAPS={
   },
   courtyard:{
     id:"courtyard",name:"個人房",
-    plate:"assets/pxart/room-cozy.webp",
-    plateW:17.819,plateH:13.986,offY:-2.07,
+    plate:"assets/pxart/room-bedroom.webp",
+    plateW:17.732,plateH:13.423,offY:-2.072,
     expansions:[
       {id:"room-wing",name:"房間擴充區",locked:true,
        x:-5.8,z:-5.8,note:"之後擴充"},
     ],
-    glows:[[-2.5,1.9,4.52],[0.1,1.4,-4.9],[1.06,1.2,0.22],
-      [4.7,1.3,-4.88],[-5.2,2.6,-2.2],[-5.8,3.0,2.5]],
+    glows:[[-4.98,1.65,4.07],[-6.2,2.7,-1.6],[0.9,1.6,-6.0],
+      [4.7,1.9,-5.9],[-6.3,2.8,2.2],[-6.2,2.2,-3.2]],
   },
 };
 
@@ -98,23 +100,23 @@ const PX_HALL_ITEMS=[
   {kind:"block",name:"右小邊桌",x:3.29,z:-5.68,w:1.25,d:1.25,h:1.1,top:0.8,baseY:0},
 ];
 const PX_ROOM_ITEMS=[
-  {kind:"block",name:"沙發",x:-2.16,z:0.8,w:3.0,d:5.0,h:1.9,top:0.85,baseY:0,occl:"room-沙發",occlRect:[0.2756,0.4533,0.2715,0.2734]},
-  {kind:"block",name:"茶几",x:1.06,z:0.22,w:2.4,d:2.4,h:1.05,top:0.82,baseY:0,occl:"room-茶几",occlRect:[0.4581,0.5674,0.1517,0.1933]},
-  {kind:"block",name:"扶手椅",x:3.59,z:-3.59,w:2.2,d:2.2,h:1.7,top:0.78,baseY:0,occl:"room-扶手椅",occlRect:[0.6814,0.5348,0.1215,0.1741]},
-  {kind:"block",name:"邊桌燈",x:-2.5,z:4.52,w:1.5,d:1.5,h:2.2,top:1.0,baseY:0,occl:"room-邊桌燈",occlRect:[0.2180,0.5497,0.0872,0.1785]},
-  {kind:"block",name:"小凳",x:-0.76,z:5.34,w:1.15,d:1.15,h:0.8,top:0.62,baseY:0,occl:"room-小凳",occlRect:[0.2616,0.6904,0.0610,0.0867]},
-  {kind:"block",name:"右邊桌",x:4.7,z:-4.88,w:1.4,d:1.4,h:1.35,top:0.95,baseY:0,occl:"room-右邊桌",occlRect:[0.7983,0.5585,0.0750,0.1267]},
-  {kind:"block",name:"大盆栽",x:3.48,z:-5.93,w:1.5,d:1.5,h:2.9,top:0,baseY:0,occl:"room-大盆栽",occlRect:[0.7866,0.3911,0.0884,0.2029]},
-  {kind:"block",name:"花盆",x:5.16,z:-6.37,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"room-花盆",occlRect:[0.8733,0.5467,0.0634,0.0881]},
-  {kind:"block",name:"毛線籃",x:5.52,z:-2.59,w:1.5,d:1.5,h:0.85,top:0.55,baseY:0,occl:"room-毛線籃",occlRect:[0.7512,0.6578,0.0692,0.0837]},
-  {kind:"block",name:"窗邊大盆栽",x:-6.09,z:-0.4,w:1.6,d:1.6,h:2.4,top:0,baseY:0,occl:"room-窗邊大盆栽",occlRect:[0.2599,0.3837,0.0860,0.1400]},
-  {kind:"block",name:"書凳",x:-6.38,z:-2.42,w:1.35,d:1.35,h:1.25,top:0.8,baseY:0,occl:"room-書凳",occlRect:[0.3331,0.3763,0.0640,0.1192]},
-  {kind:"block",name:"書櫃",x:-5.85,z:-3.4,w:1.4,d:3.6,h:4.6,top:0,baseY:0},
-  {kind:"block",name:"壁爐",x:0.1,z:-5.6,w:4.6,d:1.9,h:3.6,top:0,baseY:0},
-  {kind:"block",name:"爐邊坐墊",x:-1.22,z:-3.81,w:2.0,d:1.5,h:0.55,top:0.38,baseY:0},
-  {kind:"block",name:"書櫃邊桌",x:-5.32,z:-5.94,w:1.2,d:1.2,h:1.25,top:0.85,baseY:0},
-  {kind:"block",name:"柴籃",x:-3.59,z:-5.32,w:1.3,d:1.3,h:1.0,top:0,baseY:0},
-  {kind:"block",name:"窗邊小盆栽",x:-6.37,z:0.98,w:1.1,d:1.1,h:1.5,top:0,baseY:0},
+  {kind:"block",name:"床",x:-2.6,z:1.2,w:5.2,d:4.2,h:1.6,top:0.8,baseY:0,occl:"room-床",occlRect:[0.1924,0.3902,0.3459,0.3648]},
+  {kind:"block",name:"床頭櫃",x:-4.98,z:4.07,w:1.5,d:1.5,h:2.2,top:1.0,baseY:0,occl:"room-床頭櫃",occlRect:[0.1436,0.4877,0.0797,0.1905]},
+  {kind:"block",name:"窗邊大盆栽",x:-5.64,z:5.64,w:1.6,d:1.6,h:2.4,top:0,baseY:0,occl:"room-窗邊大盆栽",occlRect:[0.0663,0.5476,0.0674,0.1452]},
+  {kind:"block",name:"床邊書凳",x:-6.0,z:-2.35,w:1.2,d:1.2,h:1.25,top:0.8,baseY:0,occl:"room-床邊書凳",occlRect:[0.3349,0.3902,0.0564,0.0899]},
+  {kind:"block",name:"書櫃",x:-5.85,z:-3.8,w:1.5,d:3.4,h:4.6,top:0,baseY:0},
+  {kind:"block",name:"衣櫃",x:-3.2,z:-5.8,w:4.0,d:1.6,h:4.4,top:0,baseY:0},
+  {kind:"block",name:"梳妝台",x:0,z:-5.75,w:3.2,d:1.7,h:1.9,top:1.05,baseY:0},
+  {kind:"block",name:"梳妝凳",x:0.25,z:-4.35,w:1.3,d:1.3,h:0.95,top:0.72,baseY:0,occl:"room-梳妝凳",occlRect:[0.6314,0.4839,0.0721,0.0937]},
+  {kind:"block",name:"書桌",x:3.35,z:-5.7,w:3.6,d:1.8,h:1.9,top:1.05,baseY:0},
+  {kind:"block",name:"書桌椅",x:3.8,z:-3.95,w:1.5,d:1.5,h:1.9,top:0.78,baseY:0,occl:"room-書桌椅",occlRect:[0.736,0.53,0.082,0.1498]},
+  {kind:"block",name:"右大盆栽",x:5.75,z:-5.7,w:1.5,d:1.5,h:2.9,top:0,baseY:0,occl:"room-右大盆栽",occlRect:[0.8738,0.4762,0.0744,0.2089]},
+  {kind:"block",name:"花盆",x:5.95,z:-4.05,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"room-花盆",occlRect:[0.8198,0.6298,0.0756,0.0937]},
+  {kind:"block",name:"毛線籃",x:5.7,z:-2.35,w:1.45,d:1.45,h:0.85,top:0.55,baseY:0,occl:"room-毛線籃",occlRect:[0.7494,0.6782,0.0738,0.0783]},
+  {kind:"block",name:"床尾毛線籃",x:1.05,z:3.1,w:1.35,d:1.35,h:0.85,top:0.55,baseY:0,occl:"room-床尾毛線籃",occlRect:[0.3948,0.6989,0.0727,0.076]},
+  {kind:"block",name:"床邊盆栽",x:-0.2,z:4.7,w:1.4,d:1.4,h:1.6,top:0,baseY:0,occl:"room-床邊盆栽",occlRect:[0.289,0.7058,0.0727,0.1152]},
+  {kind:"block",name:"前景花盆",x:4.1,z:5.8,w:1.1,d:1.1,h:1.1,top:0,baseY:0,occl:"room-前景花盆",occlRect:[0.4122,0.8187,0.0593,0.0837]},
+  {kind:"block",name:"前景盆栽",x:5.8,z:5.0,w:1.5,d:1.5,h:1.7,top:0,baseY:0,occl:"room-前景盆栽",occlRect:[0.4727,0.8379,0.1012,0.1367]},
 ];
 
 /* ================= 地形高度 ================= */
@@ -141,7 +143,7 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s48";
+const PX_BIN_VERSION="20261220s49";
 const PX_BIN_COUNT=19;
 const PX_IMG={};
 const PX_BIN_PARTS={};

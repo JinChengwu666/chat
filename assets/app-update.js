@@ -273,8 +273,29 @@
       },CONFIRM_MS);
     }catch(e){}finally{ checking=false; }
   }
+  /* 重載前保留畫面：截場景畫布（縮到寬 1280 的 JPEG）
+     存 sessionStorage，新頁蓋回原位等素材載好淡出。
+     浮動中（畫布在小視窗、重載回原分頁尺寸不同）、
+     背景分頁、還沒進大廳就不截，靠深色首繪防白閃。 */
+  function captureSnapshot(){
+    try{
+      if(away()||floatOpen()) return;
+      if(typeof inHall!=="function"||!inHall()) return;
+      const cv=appDoc().querySelector(".scene-px");
+      if(!cv||!cv.width||!cv.height) return;
+      const scale=Math.min(1,1280/cv.width);
+      const c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(cv.width*scale));
+      c.height=Math.max(1,Math.round(cv.height*scale));
+      c.getContext("2d").drawImage(cv,0,0,c.width,c.height);
+      sessionStorage.setItem("lobby_upd_snapshot",
+        JSON.stringify({img:c.toDataURL("image/jpeg",0.72),
+          at:Date.now()}));
+    }catch(e){}
+  }
   function doReload(){
     reloading=true;
+    captureSnapshot();
     /* 記下所在房間（個人房／參觀房含位置）：重載後還原，
        不跳回大廳；pagehide 也會再記一次當備援 */
     try{ if(typeof saveRoomScene==="function") saveRoomScene(); }
