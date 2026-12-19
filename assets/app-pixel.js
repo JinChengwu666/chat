@@ -8,7 +8,7 @@
      無兔子玩偶），原圖家具不更動，僅上下擴圖補齊被切
      的窗頂／牆角／書櫃頂植物／地板前角／前景植物，
      場景外黑底已去背透明融入頁面背景；裁切後大廳
-     1720x1450、個人房 1720x1302，plateW/H/offY
+     1720x1450、個人房 s61 正式四景 1800x1446，plateW/H/offY
      s50 新圖 2000x1120 黑底上下被切，與舊底圖同幾何
      （原尺寸對齊偏移 -139,+104，不縮放不壓扁），只換
      中段、保留舊擴圖的窗頂尖塔／牆角／地板前角／前景
@@ -59,6 +59,32 @@
      雪線）、冬景地板前緣／左右側邊／家具頂白斑殘影
      以夏日／夏夜同位置像素還原色調；冬景遮擋層由
      修復後底圖同位置重切。大廳四景不動。
+     s55 單人房冬日／冬夜屋頂牆頂雪整條重畫滿：
+     尖塔雙坡（尖飾本體保留木色）、牆頂左坡→轉角
+     尖點→右坡至右端角、左窗框外緣，雪帶連續不
+     斷、不缺角（植栽葉片保留不覆蓋）；夏日牆頂
+     瓦片與三景地板／側邊經八景全檢查完整不動，
+     大廳四景不動。alpha 輪廓與遮擋層不變。
+     s56 單人房原四景補被切部分（不換新房、室內原圖
+     像素不動）：畫布 1720x1302 擴為 1940x1502（原圖
+     置於 +110,+84），外圈補屋頂瓦面（冬景積雪）、左右
+     外牆面與前方石基＋木甲板，完整三面露出；plate
+     尺寸／offY／窗多邊形／遮擋 occlRect 依擴圖比例
+     同步換算，家具碰撞與人物位置不變。大廳四景不動。
+     四景預覽 assets/room4-preview-s56.jpg。
+     s57 薄牆頂／薄地板邊版經 s59 屋頂色差修復、s60
+     夏日／冬日左右坡木色統一（棕木色、冬日雪層保留）
+     後核准；s61 正式換上個人房四景：夏日／冬日用
+     room-s60-*-day.png、夏夜／冬夜用
+     room-s59-*-night.png（各 1800x1446 透明底），
+     轉 WebP 打包進 bin-data，index 審核層移除。
+     四景室內與 s56 正式底圖同倍率，像素對位為舊圖
+     座標減 (70,12)；plate 改 18.5567x14.9072、
+     offY -2.0722（97px／世界單位、地板中心不變），
+     窗多邊形與 13 件家具 occlRect 依新畫布換算，
+     四態遮擋層由核准圖同位置重切（沿用原輪廓 alpha，
+     RGB 取新底圖）；家具世界座標碰撞／支撐面不變，
+     人物走位與前後遮擋維持原判法。大廳四景不動。
    素材打包：以上圖片全部 base64 內嵌在
    assets/bin-data/pxart-*.txt（每檔 <800KB），
    不再放二進位圖檔，載入方式見「素材載入」段。
@@ -99,8 +125,8 @@ const PX_MAPS={
       "summer-night":"assets/pxart/room-bedroom.webp",
       "winter-day":"assets/pxart/room-winter-day.webp",
       "winter-night":"assets/pxart/room-winter-night.webp"},
-    plateW:17.732,plateH:13.423,offY:-2.072,
-    windows:[[0.088,0.188,0.152,0.196,0.392,0.485]],
+    plateW:18.5567,plateH:14.9072,offY:-2.0722,
+    windows:[[0.1063,0.2191,0.1867,0.2095,0.4027,0.4864]],
     expansions:[
       {id:"room-wing",name:"房間擴充區",locked:true,
        x:-5.8,z:-5.8,note:"之後擴充"},
@@ -156,23 +182,23 @@ const PX_HALL_ITEMS=[
   {kind:"block",name:"右小邊桌",x:3.29,z:-5.68,w:1.25,d:1.25,h:1.1,top:0.8,baseY:0},
 ];
 const PX_ROOM_ITEMS=[
-  {kind:"block",name:"床",x:-2.6,z:1.2,w:5.2,d:4.2,h:1.6,top:0.8,baseY:0,occl:"room-床",occlRect:[0.1924,0.3902,0.3459,0.3648]},
-  {kind:"block",name:"床頭櫃",x:-4.98,z:4.07,w:1.5,d:1.5,h:2.2,top:1.0,baseY:0,occl:"room-床頭櫃",occlRect:[0.1436,0.4877,0.0797,0.1905]},
-  {kind:"block",name:"窗邊大盆栽",x:-5.64,z:5.64,w:1.6,d:1.6,h:2.4,top:0,baseY:0,occl:"room-窗邊大盆栽",occlRect:[0.0663,0.5476,0.0674,0.1452]},
-  {kind:"block",name:"床邊書凳",x:-6.0,z:-2.35,w:1.2,d:1.2,h:1.25,top:0.8,baseY:0,occl:"room-床邊書凳",occlRect:[0.3349,0.3902,0.0564,0.0899]},
+  {kind:"block",name:"床",x:-2.6,z:1.2,w:5.2,d:4.2,h:1.6,top:0.8,baseY:0,occl:"room-床",occlRect:[0.2061,0.4012,0.3306,0.3284]},
+  {kind:"block",name:"床頭櫃",x:-4.98,z:4.07,w:1.5,d:1.5,h:2.2,top:1.0,baseY:0,occl:"room-床頭櫃",occlRect:[0.1594,0.4889,0.0762,0.1715]},
+  {kind:"block",name:"窗邊大盆栽",x:-5.64,z:5.64,w:1.6,d:1.6,h:2.4,top:0,baseY:0,occl:"room-窗邊大盆栽",occlRect:[0.0856,0.5429,0.0645,0.1308]},
+  {kind:"block",name:"床邊書凳",x:-6.0,z:-2.35,w:1.2,d:1.2,h:1.25,top:0.8,baseY:0,occl:"room-床邊書凳",occlRect:[0.3422,0.4012,0.0539,0.0809]},
   {kind:"block",name:"書櫃",x:-5.85,z:-3.8,w:1.5,d:3.4,h:4.6,top:0,baseY:0},
   {kind:"block",name:"衣櫃",x:-3.2,z:-5.8,w:4.0,d:1.6,h:4.4,top:0,baseY:0},
   {kind:"block",name:"梳妝台",x:0,z:-5.75,w:3.2,d:1.7,h:1.9,top:1.05,baseY:0},
-  {kind:"block",name:"梳妝凳",x:0.25,z:-4.35,w:1.3,d:1.3,h:0.95,top:0.72,baseY:0,occl:"room-梳妝凳",occlRect:[0.6314,0.4839,0.0721,0.0937]},
+  {kind:"block",name:"梳妝凳",x:0.25,z:-4.35,w:1.3,d:1.3,h:0.95,top:0.72,baseY:0,occl:"room-梳妝凳",occlRect:[0.6256,0.4855,0.0689,0.0843]},
   {kind:"block",name:"書桌",x:3.35,z:-5.7,w:3.6,d:1.8,h:1.9,top:1.05,baseY:0},
-  {kind:"block",name:"書桌椅",x:3.8,z:-3.95,w:1.5,d:1.5,h:1.9,top:0.78,baseY:0,occl:"room-書桌椅",occlRect:[0.736,0.53,0.082,0.1498]},
-  {kind:"block",name:"右大盆栽",x:5.75,z:-5.7,w:1.5,d:1.5,h:2.9,top:0,baseY:0,occl:"room-右大盆栽",occlRect:[0.8738,0.4762,0.0744,0.2089]},
-  {kind:"block",name:"花盆",x:5.95,z:-4.05,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"room-花盆",occlRect:[0.8198,0.6298,0.0756,0.0937]},
-  {kind:"block",name:"毛線籃",x:5.7,z:-2.35,w:1.45,d:1.45,h:0.85,top:0.55,baseY:0,occl:"room-毛線籃",occlRect:[0.7494,0.6782,0.0738,0.0783]},
-  {kind:"block",name:"床尾毛線籃",x:1.05,z:3.1,w:1.35,d:1.35,h:0.85,top:0.55,baseY:0,occl:"room-床尾毛線籃",occlRect:[0.3948,0.6989,0.0727,0.076]},
-  {kind:"block",name:"床邊盆栽",x:-0.2,z:4.7,w:1.4,d:1.4,h:1.6,top:0,baseY:0,occl:"room-床邊盆栽",occlRect:[0.289,0.7058,0.0727,0.1152]},
-  {kind:"block",name:"前景花盆",x:4.1,z:5.8,w:1.1,d:1.1,h:1.1,top:0,baseY:0,occl:"room-前景花盆",occlRect:[0.4122,0.8187,0.0593,0.0837]},
-  {kind:"block",name:"前景盆栽",x:5.8,z:5.0,w:1.5,d:1.5,h:1.7,top:0,baseY:0,occl:"room-前景盆栽",occlRect:[0.4727,0.8379,0.1012,0.1367]},
+  {kind:"block",name:"書桌椅",x:3.8,z:-3.95,w:1.5,d:1.5,h:1.9,top:0.78,baseY:0,occl:"room-書桌椅",occlRect:[0.7255,0.5271,0.0784,0.1349]},
+  {kind:"block",name:"右大盆栽",x:5.75,z:-5.7,w:1.5,d:1.5,h:2.9,top:0,baseY:0,occl:"room-右大盆栽",occlRect:[0.8572,0.4786,0.0711,0.1881]},
+  {kind:"block",name:"花盆",x:5.95,z:-4.05,w:1.15,d:1.15,h:1.15,top:0,baseY:0,occl:"room-花盆",occlRect:[0.8055,0.6169,0.0722,0.0843]},
+  {kind:"block",name:"毛線籃",x:5.7,z:-2.35,w:1.45,d:1.45,h:0.85,top:0.55,baseY:0,occl:"room-毛線籃",occlRect:[0.7383,0.6604,0.0705,0.0705]},
+  {kind:"block",name:"床尾毛線籃",x:1.05,z:3.1,w:1.35,d:1.35,h:0.85,top:0.55,baseY:0,occl:"room-床尾毛線籃",occlRect:[0.3994,0.6791,0.0695,0.0685]},
+  {kind:"block",name:"床邊盆栽",x:-0.2,z:4.7,w:1.4,d:1.4,h:1.6,top:0,baseY:0,occl:"room-床邊盆栽",occlRect:[0.2983,0.6853,0.0695,0.1038]},
+  {kind:"block",name:"前景花盆",x:4.1,z:5.8,w:1.1,d:1.1,h:1.1,top:0,baseY:0,occl:"room-前景花盆",occlRect:[0.4161,0.7870,0.0567,0.0754]},
+  {kind:"block",name:"前景盆栽",x:5.8,z:5.0,w:1.5,d:1.5,h:1.7,top:0,baseY:0,occl:"room-前景盆栽",occlRect:[0.4739,0.8043,0.0967,0.1231]},
 ];
 
 /* ================= 地形高度 ================= */
@@ -191,7 +217,7 @@ function pxTerrainH(x,z,inRoom){
 
 /* ================= 素材載入（bin-data 內嵌） =================
    pxart 圖片不再放二進位圖檔：全部以 base64 文字分批
-   放在 assets/bin-data/pxart-01.txt … pxart-25.txt
+   放在 assets/bin-data/pxart-01.txt … pxart-24.txt
    （每檔 <800KB，推送只需文字檔）。每行格式：
    key \t mime \t 片段序號 \t 片段總數 \t base64 片段，
    key 是原 pxart 相對路徑（如 hall-cozy.webp、
@@ -199,8 +225,8 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s54";
-const PX_BIN_COUNT=25;
+const PX_BIN_VERSION="20261220s61";
+const PX_BIN_COUNT=24;
 const PX_IMG={};
 const PX_BIN_PARTS={};
 const PX_BIN_URL={};
@@ -428,7 +454,7 @@ function pxDrawSeasonWindow(g,map,plateRect,night){
   if(!plateRect||!map.windows) return;
   const winter=PX.season==="winter";
   const t=reducedMotion?0:Date.now()/1000;
-  const unit=plateRect[2]/1720;
+  const unit=plateRect[2]/(map.id==="courtyard"?1800:1720);
   const base=map.id==="courtyard"?5000:1000;
   map.windows.forEach((win,wi)=>{
     const x0=plateRect[0]+win[0]*plateRect[2];

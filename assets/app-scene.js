@@ -34,9 +34,10 @@ const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
    plateW／plateH／oyOff 與 app-pixel.js PX_MAPS 同步：
    底圖寬高（世界單位）與地板中心相對底圖中心的偏移，
    fit 讓整張場景圖完整入鏡、oy 對齊地板中心。
-   2026-12-20 擴圖後底圖改為大廳 1720x1450、個人房
-   臥室版 1720x1302（上下補齊窗頂／牆角／地板前角、左右裁切、
-   黑底去背），這裡必須用擴圖後的 plate 尺寸算 fit：
+   底圖為大廳 1720x1450、個人房 s61 核准四景
+   1800x1446（薄牆頂／薄地板邊，室內與 s56 同倍率、
+   地板中心與碰撞世界座標不變），這裡必須用現行
+   plate 尺寸算 fit：
    oyOff＝-PX_MAPS.offY（地板中心在底圖中心下方）。
    舊版 fit 仍用擴圖前的寬扁尺寸（26.93x15.08／
    20.72x11.6），算出的 S 太大，實際畫的底圖比可用區
@@ -47,7 +48,7 @@ const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
 const HALL_ROOM={x:8.58,z:8.58,wall:4.6,thick:.68,bg:"#241b14",
   plateW:23.16,plateH:19.524,oyOff:3.36};
 const PERSONAL_ROOM={x:6.6,z:6.6,wall:4.3,thick:.68,bg:"#241b14",
-  plateW:17.732,plateH:13.423,oyOff:2.072};
+  plateW:18.5567,plateH:14.9072,oyOff:2.0722};
 let ROOM=HALL_ROOM;
 /* Character-centre limit for the current scene (pad = clearance from
    the floor edge; .32 is the usual walking limit). */
