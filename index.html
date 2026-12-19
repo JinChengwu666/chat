@@ -1293,7 +1293,7 @@ html.hall-boot #entryOverlay{display:none!important}
    Picture-in-Picture 永遠置頂小視窗（不支援時用一般小彈出
    視窗備援，同樣是搬移節點、不重載、不重登）。原分頁只留
    下面的佔位卡；小視窗文件掛 body.float-mode，走這段精簡
-   樣式：工具列不留最小化／浮動（回原頁靠關閉小視窗），聊天紀錄是可收合
+   樣式：工具列不留通知鈴鐺／浮動（回原頁靠關閉小視窗），聊天紀錄是可收合
    的下方抽屜，輸入列／狀態／貼圖／偽裝都留在底部。 */
 #pipPlaceholder{position:fixed;inset:0;z-index:5;display:none;
   place-items:center;padding:24px;
@@ -1314,7 +1314,7 @@ html.hall-boot #entryOverlay{display:none!important}
   font-size:14.5px;line-height:1.7;margin:0 0 18px}
 /* 通知教學談話視窗：第一次未設定（先說明再請求權限）與
    權限被拒（照步驟去網站設定改允許）共用同一張卡，
-   內容由 JS 切換。關閉視窗不退出最小化，維持標題
+   內容由 JS 切換。關閉視窗鈴鐺維持開啟，維持標題
    未讀＋音效提醒。 */
 #notifyHelpOverlay{z-index:95}
 #notifyHelpOverlay .card{width:min(440px,94vw)}
@@ -1349,14 +1349,27 @@ html.hall-boot #entryOverlay{display:none!important}
   border-radius:14px;padding:10px 14px;margin:0 0 14px}
 #notifyHelpStatus.show{display:block}
 #notifyHelpPrimary:disabled{opacity:.55;cursor:wait}
-/* 最小化＝系統通知模式（不用子母畫面）：聊天面板收起、
-   最小化鈕亮起可再按取消、標題顯示未讀數；通知模式內
-   不提供浮動入口，兩者只能各自從大廳進入。 */
-body.notify-mode #floatBtn{display:none}
-#miniBtn{position:relative}
-#miniBadge{display:none;min-width:20px;height:20px;padding:0 5px;
+/* 通知鈴鐺＝系統通知總開關：工具列只留鈴鐺圖示、無文字；
+   預設開啟長亮（亮橘底＋發光＋實心鈴鐺），按一下關閉
+   變灰暗不亮並記住偏好，關閉時完全不跳系統通知。 */
+#miniBtn{position:relative;width:44px;padding:6px 0;justify-content:center;
+  color:#a08b74;transition:transform .12s,background .15s,color .15s,box-shadow .15s}
+#miniBtn svg.lucide{width:20px;height:20px;opacity:.5;
+  transition:opacity .15s,filter .15s}
+#miniBtn:hover{color:#7a5a3e}
+#miniBtn:hover svg.lucide{opacity:.85}
+#miniBtn.on{background:linear-gradient(160deg,#ffd166,#ff9f2e);color:#fff;
+  border-color:rgba(255,255,255,.92);
+  box-shadow:0 0 0 3px rgba(255,179,92,.45),0 0 18px 4px rgba(255,159,46,.75),
+    inset 0 1px 0 rgba(255,255,255,.85)}
+#miniBtn.on:hover{background:linear-gradient(160deg,#ffd97a,#ffab3d);color:#fff}
+#miniBtn.on svg.lucide{opacity:1;fill:currentColor;
+  filter:drop-shadow(0 0 5px rgba(255,255,255,.95))}
+#miniBadge{display:none;position:absolute;top:-7px;right:-7px;
+  min-width:20px;height:20px;padding:0 5px;
+  border:2px solid #fff;box-shadow:0 3px 8px rgba(224,82,77,.45);
   border-radius:999px;background:#e0524d;color:#fff;font-size:11.5px;
-  font-weight:900;line-height:1;place-items:center}
+  font-weight:900;line-height:1;place-items:center;pointer-events:none}
 #miniBadge.show{display:grid}
 @media (max-width:820px){ body:not(.float-mode) #floatBtn,
   body:not(.float-mode) #miniBtn{display:none} }
@@ -1384,7 +1397,7 @@ body.float-mode .chat-head{padding:9px 12px 7px}
 body.float-mode #msgs{padding:10px 6px 12px 11px;margin-right:4px}
 body.float-mode #chatToggle{right:10px;top:52px;bottom:auto;
   min-height:40px;padding:7px 16px;font-size:13.5px}
-/* 子母畫面裡「最小化」與「聊天」不用綠色：與其他區塊相同的
+/* 子母畫面裡「聊天」不用綠色：與其他區塊相同的
    暖白／米色玻璃底、深棕字與細邊框（原頁的聊天浮動按鈕
    維持原色，未讀紅色徽章不變） */
 body.float-mode #chatToggle{
@@ -1556,7 +1569,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
       <div class="scene-top">
         <span class="chip"><span class="dot conn-dot"></span><span class="chip-title">大廳客廳 · </span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span></span>
         <div class="toolbox">
-          <button class="toolbtn" id="miniBtn" title="最小化：收起聊天，新訊息跳系統通知提醒，點通知回大廳" aria-label="最小化，開啟系統通知提醒" aria-pressed="false"><i data-lucide="bell"></i><span class="tl">最小化</span><span id="miniBadge" role="status" aria-label=""></span></button>
+          <button class="toolbtn on" id="miniBtn" title="通知已開啟（長亮）：收起聊天或切離分頁時，新訊息跳系統通知提醒；再按一次關閉" aria-label="通知已開啟，點按關閉" aria-pressed="true"><i data-lucide="bell"></i><span id="miniBadge" role="status" aria-label=""></span></button>
           <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
@@ -1678,7 +1691,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">浮動</kbd></span>搬到置頂小視窗，切分頁也在</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">最小化</kbd></span>收起聊天，新訊息跳系統通知，點通知回大廳</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">通知</kbd></span>鈴鐺長亮＝開啟（預設），不亮＝關閉完全不跳系統通知；開啟時收起聊天或切離分頁，新訊息跳系統通知</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
@@ -1867,10 +1880,10 @@ body.float-mode .composer #chatInput{padding-right:13px}
   </div>
 </div>
 
-<!-- 通知教學談話視窗：按「最小化」時通知權限第一次未設定
+<!-- 通知教學談話視窗：鈴鐺由關轉開時通知權限第一次未設定
      （先說明、再由按鈕請求）或已被封鎖（照步驟去網站設定
-     改允許）才跳出；已允許直接進最小化、不跳。視窗可關閉
-     （✕／點外面／Esc／下方次要按鈕），關閉後維持最小化的
+     改允許）才跳出；已允許直接開啟、不跳。視窗可關閉
+     （✕／點外面／Esc／下方次要按鈕），關閉後鈴鐺維持開啟的
      標題未讀＋音效提醒，不退出。內容兩種版本由 JS 切換。 -->
 <div class="overlay" id="notifyHelpOverlay" role="dialog" aria-modal="true"
   aria-labelledby="notifyHelpTitle">
@@ -2116,7 +2129,7 @@ async function clearAuthSession(){
    焦點、可見性、視窗尺寸、rAF 都要以它為準（原分頁切走
    後 rAF 與計時器會被節流，浮動視窗的才持續跑）。 */
 let floatWin=null, floatKind=null; /* "pip" | "popup" | null */
-let floatMode=null; /* "float" 浮動大廳 | null；最小化是系統通知模式，不用小視窗 */
+let floatMode=null; /* "float" 浮動大廳 | null；通知鈴鐺是系統通知總開關 */
 const $ = s => document.querySelector(s)
   || (floatWin&&!floatWin.closed ? floatWin.document.querySelector(s) : null);
 const $$ = s => {
@@ -2403,9 +2416,9 @@ me.uid=null; /* 內部識別（不公開顯示） */
 if(!ONLINE) NPC_DEFS.forEach(d=>makeChar(d,false)); /* 真人模式只顯示真人 */
 /* 電腦玩家（本機限定）：3 個明顯是電腦的角色，只存在這台
    電腦的畫面裡——不進 presence、不寫 Supabase、同事看不到。
-   輪流隨機說話（整體約 8～15 秒一句），用來測試最小化
+   輪流隨機說話（整體約 8～15 秒一句），用來測試通知鈴鐺
    系統通知與未讀；說話走 addMsg 本機顯示（泡泡＋聊天
-   紀錄），最小化通知模式時照常觸發系統通知與未讀。 */
+   紀錄），鈴鐺開啟時照常觸發系統通知與未讀。 */
 const BOT_DEFS=[
  {id:"bot1",name:"🤖電腦玩家・阿測",status:"online",localNpc:true,pos:[-1.9,0.9],
   look:{hair:7,hairColor:"#c9d2dc",skin:"#ffe3c9",eyeColor:"#3a6ea8",blush:0,top:4,outfit:"#4fb3a9",bottom:0,bottomColor:"#3a3f4a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
@@ -4543,7 +4556,7 @@ function observeScene(){
     sceneRO.observe(wrap);
   }catch(e){}
 }
-/* 跨文件搬移後的場景復活（進浮動／最小化切浮動／關小視窗
+/* 跨文件搬移後的場景復活（進浮動／關小視窗
    回原頁／開啟失敗搬回都走這裡）：舊 canvas 跟著被銷毀的
    子母文件一起失效——drawScene 照跑、名字標籤照更新，
    但畫布永遠白（按 X 回原頁只剩名字與狀態泡泡就是這個）。
@@ -6286,29 +6299,27 @@ const msgsEl=$("#msgs");
    the badge and replays the pill's bounce; opening the panel (or
    leaving the hall) clears it. */
 let unreadCount=0, unreadBumpTimer=0;
-/* ================= 系統通知（最小化＋切走分頁） =================
-   不用子母畫面。兩種情況他人新訊息／貼圖／狀態都跳
+/* ================= 系統通知（鈴鐺總開關） =================
+   工具列鈴鐺是系統通知總開關：預設開啟、長亮，偏好
+   存在 localStorage（lobby_notify），使用者按一下關閉
+   （灰暗不亮）就記住，之後完全不跳系統通知——包括
+   切離分頁時也不跳，標題未讀也不累計；再按一下重新
+   開啟。開啟時，他人新訊息／貼圖／狀態在兩種情況跳
    系統通知（暱稱＋內容）並在分頁標題累計未讀數：
-   (1) 按「最小化」進通知模式（聊天面板收起、最小化
-   鈕亮起可再按取消），人在前景也通知；
-   (2) 沒按最小化、聊天也沒收起，但大廳分頁不在前景
-   （切到其他分頁、或視窗失去焦點去逛別的網頁）——
-   不必先收起聊天室也收得到通知。人在大廳前景且聊天
-   開著時不跳；回到大廳分頁（分頁變可見／視窗重獲
-   焦點）就清掉標題未讀。點通知聚焦回大廳並開聊天
-   （最小化模式同時退出）。自己的訊息不通知，歷史
-   載入不通知。浮動 PiP 開著時小視窗就在眼前，不另
-   跳系統通知（未讀走浮動視窗標題＋聊天鈕徽章）。
-   通知權限已允許才跳系統通知；未允許不主動打擾，
-   只累計標題未讀＋音效，教學談話視窗維持按「最小
-   化」時才出現：第一次未設定先說明、按按鈕才請求
-   權限；已被封鎖教去網站設定改允許（註明只要設定
-   一次永久可用）。教學視窗可關閉，關閉後模式照常
-   運作；瀏覽器不支援通知同樣退回標題未讀＋音效。
-   通知模式內不提供浮動入口（CSS 藏浮動鈕＋JS 守
-   衛），浮動 PiP 內也沒有最小化鈕——兩者只能各自
-   從大廳進入、回大廳再選。 */
-let notifyMode=false, notifyUnread=0;
+   (1) 人在前景但聊天面板收起；(2) 大廳分頁不在前景
+   （切到其他分頁、或視窗失去焦點），不管聊天開沒開。
+   人在前景且聊天開著看得到，不跳。回到大廳分頁就清
+   標題未讀；點通知聚焦回大廳並開聊天，鈴鐺維持開啟。
+   自己的訊息不通知，歷史載入不通知。浮動 PiP 開著
+   時小視窗就在眼前，不另跳系統通知（未讀走浮動視窗
+   標題＋聊天鈕徽章），鈴鐺與浮動互不影響。
+   通知權限已允許才跳系統通知；未允許只累計標題未讀
+   ＋音效。教學談話視窗在使用者把鈴鐺由關轉開時出現
+   （預設開啟不主動跳出打擾）：第一次未設定先說明、
+   按按鈕才請求權限；已被封鎖教去網站設定改允許。
+   教學視窗可關閉，關閉後鈴鐺維持開啟；瀏覽器不支援
+   通知同樣退回標題未讀＋音效。 */
+let notifyOn=store.get("notify",true)!==false, notifyUnread=0; /* 預設開啟 */
 const BASE_TITLE="大廳聊天室";
 function refreshNotifyUnread(){
   document.title=(notifyUnread>0
@@ -6333,17 +6344,18 @@ function hallAway(){
   if(document.hidden) return true;
   return typeof document.hasFocus==="function"&&!document.hasFocus();
 }
-/* 現在該不該跳通知：不在大廳不跳；分頁不在前景就跳
-   （不管聊天有沒有收起、有沒有按最小化）；人在前景
-   只有最小化模式且聊天收起時跳，聊天開著看得到不跳 */
+/* 現在該不該跳通知：鈴鐺關閉完全不跳（切離分頁也
+   不跳）；不在大廳不跳；鈴鐺開啟時，分頁不在前景就
+   跳（不管聊天有沒有收起），人在前景只有聊天收起
+   時跳，聊天開著看得到不跳 */
 function shouldNotify(){
-  if(!inHall()) return false;
+  if(!notifyOn||!inHall()) return false;
   if(hallAway()) return true; /* 浮動 PiP 開著時 hallAway 為 false */
-  return notifyMode&&$("#app").classList.contains("chat-collapsed");
+  return $("#app").classList.contains("chat-collapsed");
 }
-/* 回到大廳分頁就清標題未讀（最小化模式本身不退出，
-   之後的新訊息照常通知；聊天鈕的未讀徽章維持到開
-   聊天才清，提醒還沒看的訊息） */
+/* 回到大廳分頁就清標題未讀（鈴鐺開關不變，之後的
+   新訊息照常通知；聊天鈕的未讀徽章維持到開聊天才
+   清，提醒還沒看的訊息） */
 document.addEventListener("visibilitychange",()=>{
   if(!document.hidden) clearNotifyUnread();
 });
@@ -6363,7 +6375,7 @@ function notifyParts(m){
   return {title:String(m.name||"大廳成員"),
     body:m.sticker?"[貼圖]":String(m.text||"")};
 }
-/* 他人新訊息且該通知時（最小化模式，或分頁不在前景）：
+/* 他人新訊息且該通知時（鈴鐺開啟，且聊天收起或分頁不在前景）：
    累計未讀＋標題＋系統通知；權限未允許或 Notification
    建構失敗（部分手機瀏覽器需 service worker）就退回
    音效提醒，不中斷模式。回傳是否已處理，呼叫端據此
@@ -6380,12 +6392,9 @@ function noteNotifyActivity(m){
         {body:parts.body,tag:"hall-chat",renotify:true});
       n.onclick=()=>{
         try{ window.focus(); }catch(e){}
-        if(notifyMode) exitNotifyMode(true);
-        else{
-          clearNotifyUnread();
-          setChatOpen(true);
-          if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
-        }
+        clearNotifyUnread();
+        setChatOpen(true);
+        if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
         try{ n.close(); }catch(e){}
       };
       shown=true;
@@ -6396,8 +6405,7 @@ function noteNotifyActivity(m){
 }
 /* 教學談話視窗兩種版本：default＝第一次未設定，先說明
    再由主按鈕請求權限；denied＝已被封鎖，照步驟去網站
-   設定改允許，主按鈕當場再檢查一次（等同回來再按
-   最小化確認，但不退出已開啟的最小化）。 */
+   設定改允許，主按鈕當場再檢查一次（鈴鐺維持開啟）。 */
 let notifyHelpKind="default";
 function showNotifyHelp(kind){
   notifyHelpKind=kind;
@@ -6406,7 +6414,7 @@ function showNotifyHelp(kind){
     ?"通知被瀏覽器擋住了":"第一次開啟系統通知";
   $("#notifyHelpIntro").innerHTML=denied
     ?""
-    :"最小化後，有新訊息會在螢幕角落跳出<b>系統通知</b>，點通知直接回大廳。第一次使用要先讓瀏覽器允許通知：";
+    :"開啟通知後，有新訊息會在螢幕角落跳出<b>系統通知</b>，點通知直接回大廳。第一次使用要先讓瀏覽器允許通知：";
   $("#notifyHelpSteps").innerHTML=(denied?[
       "點瀏覽器<b>網址列左邊的圖示</b>（在網址左邊，長得像滑桿或鎖頭）",
       "點「<b>網站設定</b>」",
@@ -6415,7 +6423,7 @@ function showNotifyHelp(kind){
     ]:[
       "點下方「<b>好，開啟通知</b>」",
       "瀏覽器跳出詢問視窗時，按「<b>允許</b>」",
-      "完成！之後直接按「<b>最小化</b>」就好",
+      "完成！鈴鐺<b>長亮就是開啟</b>，不想收到時按一下關閉就好",
     ]).map(s=>"<li><span>"+s+"</span></li>").join("");
   const primary=$("#notifyHelpPrimary");
   primary.textContent=denied?"設定好了，再試一次":"好，開啟通知";
@@ -6437,13 +6445,13 @@ function notifyHelpStatus(msg){
   card.classList.add("shake");
 }
 async function onNotifyHelpPrimary(){
-  if(!notifyMode){ hideNotifyHelp(); return; }
+  if(!notifyOn){ hideNotifyHelp(); return; }
   if(notifyHelpKind==="denied"){
     /* 已去網站設定改好：當場檢查，允許就關窗慶祝，
-       還沒改好留在視窗裡提醒，不退出最小化 */
+       還沒改好留在視窗裡提醒，鈴鐺維持開啟 */
     if("Notification" in window&&Notification.permission==="granted"){
       hideNotifyHelp();
-      connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次「最小化」取消");
+      connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次通知鈴鐺關閉");
       SFX.pop();
     }else{
       notifyHelpStatus("還沒允許喔：請照上面步驟，把「通知」改成「允許」再試一次。");
@@ -6458,10 +6466,10 @@ async function onNotifyHelpPrimary(){
   try{ perm=await Notification.requestPermission(); }
   catch(e){ perm=("Notification" in window)
     ?Notification.permission:"unsupported"; }
-  if(!notifyMode){ hideNotifyHelp(); return; }
+  if(!notifyOn){ hideNotifyHelp(); return; }
   if(perm==="granted"){
     hideNotifyHelp();
-    connToast("已最小化：新訊息會跳系統通知，點通知回大廳；再按一次「最小化」取消");
+    connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次通知鈴鐺關閉");
     SFX.pop();
   }else if(perm==="denied"){
     /* 在詢問視窗按了封鎖：直接換成被拒教學版 */
@@ -6471,49 +6479,44 @@ async function onNotifyHelpPrimary(){
     notifyHelpStatus("剛剛沒有按到「允許」：再按一次「好，開啟通知」，瀏覽器詢問時選「允許」。");
   }
 }
-function enterNotifyMode(){
-  if(notifyMode||(floatWin&&!floatWin.closed)||!inHall()) return;
+/* 鈴鐺外觀同步：開啟長亮（.on）、關閉灰暗；tooltip／
+   aria 標明目前狀態與按下去會怎樣 */
+function syncNotifyBtn(){
+  const b=$("#miniBtn"); if(!b) return;
+  b.classList.toggle("on",notifyOn);
+  b.setAttribute("aria-pressed",notifyOn?"true":"false");
+  b.title=notifyOn
+    ?"通知已開啟（長亮）：收起聊天或切離分頁時，新訊息跳系統通知提醒；再按一次關閉"
+    :"通知已關閉：不會跳系統通知；按一下開啟";
+  b.setAttribute("aria-label",notifyOn
+    ?"通知已開啟，點按關閉":"通知已關閉，點按開啟");
+}
+syncNotifyBtn(); /* 依記住的偏好（預設開啟）先亮／暗好 */
+/* 切換總開關並記住偏好。由關轉開時才檢查權限：已允許
+   直接生效；第一次未設定／已被封鎖跳教學視窗；不支援
+   退回標題未讀＋音效。關閉時清掉標題未讀與教學視窗，
+   之後完全不跳系統通知。切換不收合／打開聊天面板。 */
+function setNotifyOn(on){
+  notifyOn=on;
+  store.set("notify",on);
+  syncNotifyBtn();
+  if(!on){
+    hideNotifyHelp();
+    clearNotifyUnread();
+    connToast("通知已關閉：不會再跳系統通知，切離分頁也不跳");
+    SFX.pop();
+    return;
+  }
   const perm=("Notification" in window)
     ?Notification.permission:"unsupported";
-  /* 先進最小化（標題未讀＋音效兜底），教學視窗關閉後
-     模式維持不變；權限允許後系統通知自動開始跳 */
-  notifyMode=true; notifyUnread=0;
-  document.body.classList.add("notify-mode");
-  const b=$("#miniBtn");
-  if(b){
-    b.classList.add("on");
-    b.setAttribute("aria-pressed","true");
-    b.title="取消最小化：停止系統通知提醒，回到大廳聊天";
-    b.setAttribute("aria-label","取消最小化");
-  }
-  setChatOpen(false);
-  refreshNotifyUnread();
   if(perm==="granted"){
-    connToast("已最小化：新訊息會跳系統通知，點通知回大廳；再按一次「最小化」取消");
+    connToast("通知已開啟：收起聊天或切離分頁時，新訊息會跳系統通知；再按一次通知鈴鐺關閉");
     SFX.pop();
   }else if(perm==="denied"||perm==="default"){
     showNotifyHelp(perm);
   }else{
-    connToast("已最小化：這個瀏覽器不支援系統通知","warn",5200);
+    connToast("通知已開啟：這個瀏覽器不支援系統通知","warn",5200);
     SFX.pop();
-  }
-}
-function exitNotifyMode(openChat){
-  if(!notifyMode){ clearNotifyUnread(); return; }
-  notifyMode=false; notifyUnread=0;
-  document.body.classList.remove("notify-mode");
-  hideNotifyHelp(); /* 退出最小化（點通知／登出）教學視窗一起關 */
-  const b=$("#miniBtn");
-  if(b){
-    b.classList.remove("on");
-    b.setAttribute("aria-pressed","false");
-    b.title="最小化：收起聊天，新訊息跳系統通知提醒，點通知回大廳";
-    b.setAttribute("aria-label","最小化，開啟系統通知提醒");
-  }
-  refreshNotifyUnread();
-  if(openChat){
-    setChatOpen(true);
-    if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
   }
 }
 function refreshUnreadBadge(){
@@ -6592,7 +6595,7 @@ function addMsg(from,name,text,sys,extra){
   if(!ONLINE) store.set("msgs",messages);
   renderMsg(m);
   /* 系統通知：他人聊天／貼圖與他人狀態通知
-     （sysKind=status、actorId 不是我）在最小化模式或
+     （sysKind=status、actorId 不是我）在鈴鐺開啟且聊天收起或
      分頁不在前景時跳通知＋累計標題未讀；自己的訊息／
      狀態、進出大廳等系統訊息不算。歷史載入走
      renderMsg／renderRow(live=false)，不經這裡、不通知。
@@ -6859,13 +6862,13 @@ setInterval(()=>{
 },26000);
 /* 電腦玩家輪流說話：整體約 8～15 秒一句（三個輪流、不洗版），
    只在本機 addMsg 顯示，不送 Supabase。進大廳後才開始計時，
-   離開大廳重置；最小化／直接切走分頁都照常說話並跳系統
+   離開大廳重置；收起聊天／直接切走分頁都照常說話並跳系統
    通知累計未讀，方便測試。訊息帶編號，方便核對通知有
    沒有漏。 */
 const BOT_LINES=[
  "叮咚～測試訊息 %n，有跳通知嗎？🔔",
  "我是電腦玩家，這是第 %n 句測試喔 🤖",
- "第 %n 句：最小化後看得到我嗎？",
+ "第 %n 句：通知開啟後看得到我嗎？",
  "測試 %n：收到請回大廳看看未讀數",
  "嗶嗶～第 %n 次呼叫，通知測試中 📩",
  "第 %n 句報到！點通知可以回大廳",
@@ -7010,8 +7013,7 @@ function setChatOpen(open){
 }
 $("#chatToggle").onclick=()=>{
   const opening=$("#app").classList.contains("chat-collapsed");
-  if(opening&&notifyMode) exitNotifyMode(false); /* 開聊天＝回大廳，退出通知模式 */
-  setChatOpen(opening); SFX.pop();
+  setChatOpen(opening); SFX.pop(); /* 開聊天不影響鈴鐺開關 */
 };
 $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
 /* 浮動子母畫面：拖曳聊天面板上緣把手調整高度。往上拖面板
@@ -7059,9 +7061,8 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
     setChatHeight(chatEl.offsetHeight+(e.key==="ArrowUp"?16:-16));
   });
 })();
-/* 「浮動」與「最小化」各自從大廳進入、互不相通：
-   浮動 PiP 內沒有最小化鈕（回原頁靠關閉小視窗），
-   最小化通知模式內沒有浮動入口（見上方通知模式）。 */
+/* 「浮動」與通知鈴鐺互不影響：浮動 PiP 內沒有鈴鐺
+   （回原頁靠關閉小視窗），鈴鐺開著也能進浮動。 */
 
 /* ================= 浮動（子母畫面，獨佔 PiP） =================
    像 YouTube 子母畫面：把整個大廳節點（#app＋造型/離開/
@@ -7248,7 +7249,7 @@ const floatSizeEnforcer=createSizeEnforcer("float",FLOAT_W,FLOAT_H);
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
 /* 浮動鈕標籤永遠是「浮動」：進了小視窗由 CSS 藏起
-   （PiP 內沒有最小化鈕，回原頁靠關閉小視窗），搬回
+   （PiP 內沒有通知鈴鐺，回原頁靠關閉小視窗），搬回
    原頁再顯示。這裡只同步 on 狀態。 */
 function setFloatBtnLabel(){
   const b=$("#floatBtn"); if(!b) return;
@@ -7480,7 +7481,6 @@ function openPopupWindow(){
 }
 async function openSmallWindow(forcePopup){
   if(floatOpening||(floatWin&&!floatWin.closed)||!inHall()) return null;
-  if(notifyMode) return null; /* 通知模式內沒有浮動入口 */
   if(innerWidth<=820){
     showFloatHelp("浮動是桌面功能：請用電腦的 Chrome / Edge 開大廳，再按「浮動」，就會變成永遠置頂的小視窗。",
       false);
@@ -7528,8 +7528,7 @@ async function openSmallWindow(forcePopup){
 
 /* ================= 浮動模式 =================
    460×640 大廳＋聊天，只能從大廳進入；PiP 內沒有
-   最小化鈕，回原頁靠關閉小視窗或佔位卡「回到大廳」，
-   回大廳後才能再選最小化（系統通知）。 */
+   通知鈴鐺，回原頁靠關閉小視窗或佔位卡「回到大廳」。 */
 function activateFloatMode(win){
   floatMode="float";
   const doc=win.document;
@@ -7563,23 +7562,21 @@ async function enterFloatWindow(forcePopup){
   if(win) activateFloatMode(win);
 }
 
-/* 按鈕接線：兩者只能各自從大廳進入、互不相通。
-   「浮動」開 PiP（通知模式中藏起＋守衛擋下）；
-   「最小化」切換系統通知模式（浮動中藏起＋守衛擋下，
-   再按一次取消）。 */
+/* 按鈕接線：「浮動」開 PiP；鈴鐺切換系統通知總開關
+   （浮動小視窗內鈴鐺藏起，通知本來就不另跳）。兩者
+   互不影響。 */
 $("#floatBtn").onclick=()=>{
-  if((floatWin&&!floatWin.closed)||notifyMode) return;
+  if(floatWin&&!floatWin.closed) return;
   enterFloatWindow(false);
 };
 $("#miniBtn").onclick=()=>{
   if(floatWin&&!floatWin.closed) return;
-  if(notifyMode){ exitNotifyMode(true); SFX.pop(); }
-  else enterNotifyMode();
+  setNotifyOn(!notifyOn);
 };
 /* 教學視窗主按鈕：第一次請求權限／被拒後再檢查一次。
    ✕ 與「先這樣就好」走 data-close 通用關閉，
    點外面與 Esc 走通用 overlay 關閉——都只關視窗，
-   最小化維持標題未讀＋音效模式。 */
+   鈴鐺維持開啟，標題未讀＋音效照常。 */
 $("#notifyHelpPrimary").onclick=()=>onNotifyHelpPrimary();
 $("#pipReturnBtn").onclick=()=>restoreFloat(true);
 $("#floatHelpClose").onclick=()=>{ hideFloatHelp(); SFX.pop(); };
@@ -7836,7 +7833,7 @@ function leaveToEntry(clear){
     messages=[]; msgsEl.innerHTML=""; myName=""; }
   entered=false;
   clearUnread();
-  exitNotifyMode(false); /* 離開大廳退出通知模式、標題還原 */
+  hideNotifyHelp(); clearNotifyUnread(); /* 離開大廳清標題未讀，鈴鐺偏好保留 */
   provisionalHall=false; provisionalDirty=false;
   savedLoginGen++; /* 背景驗證還在跑也取消，不要登出後又進大廳 */
   autoLoginPending=false;
@@ -8321,7 +8318,7 @@ Net=(function(){
     if(messages.length>140) messages=messages.slice(-140);
     const div=renderMsg(m);
     /* 線上即時訊息不經 addMsg：在這裡跳他人聊天／貼圖／
-       狀態的系統通知（最小化模式或分頁不在前景時；
+       狀態的系統通知（鈴鐺開啟且聊天收起或分頁不在前景時；
        m.sys 只在狀態通知時為真，自己的回音
        from===MY_ID 不通知）。通知已處理就不重播音效。 */
     const notified=(live&&m.from!==MY_ID)
@@ -9234,8 +9231,8 @@ onDocument("pointerdown",()=>ac(),{once:true});
    再確認一次指紋相同才成立（部署傳播中各節點版本不一
    時不誤刷）。有新版不立刻刷：等到安全時機——輸入框沒
    有未送出文字、造型／背包／個人資料／教學等面板與選單
-   都關著、沒在移動／抓人／拖曳／跟隨、浮動 PiP 與最小化
-   通知模式沒開、Excel 偽裝沒開——且閒置滿 5 秒、安全狀態
+   都關著、沒在移動／抓人／拖曳／跟隨、浮動 PiP 沒開、
+   Excel 偽裝沒開（鈴鐺偏好有存，刷完照舊）——且閒置滿 5 秒、安全狀態
    持續 3 秒，才提示並自動重新整理。登入狀態本來就存在
    localStorage／sessionStorage，刷完直接回大廳不用重登；
    造型等資料即時存雲端，不會丟。同一版本只刷一次：
@@ -9271,7 +9268,6 @@ onDocument("pointerdown",()=>ac(),{once:true});
     ()=>{ composing=false; lastActivity=Date.now(); },true);
   function busy(){
     if(floatOpening||(floatWin&&!floatWin.closed)) return true;
-    if(notifyMode) return true; /* 最小化通知中：刷了通知模式就沒了 */
     if(excelOpen()) return true;
     if($(".overlay.show")) return true; /* 造型／個人資料／登入／教學… */
     if($("#backpackOverlay.show,#helpPanel.open,#stickerPanel.open,"
