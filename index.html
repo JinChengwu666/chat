@@ -24,9 +24,14 @@
        app-room.css   個人房按鈕／房內隱藏聊天面板與輸入列
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
        app-f2data.js  人物圖檔 base64 內嵌（char-/act-）
+       bin-data-01.js…15.js
+                      二進位素材 base64（3D 模型／PBR 貼圖／
+                      人物圖，逐檔 <800KB；公開版只推文字檔，
+                      原始 .glb／.webp 已移除、不必推送；
+                      順序不可調換，大檔切段跨檔接續）
        three.min.js   Three.js（真 3D 場景渲染）
        app-scene.js   Three.js 3D 大廳／單人房／隱形碰撞／
-                      人物 sprite 走路幀（char-walk.webp）
+                      人物 sprite（binURL 解碼 bin-data）
        app-actions.js 移動／攻擊／指標／鍵盤
        app-room.js    個人房＋參觀（進出／presence room 值）
        app-chat.js    聊天／通知／貼圖／在線狀態
@@ -39,14 +44,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261219s33"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261219s33">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261219s33">
-<link rel="stylesheet" href="assets/app-style.css?v=20261219s33">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261219s33">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261219s33">
-<link rel="stylesheet" href="assets/app-float.css?v=20261219s33">
-<link rel="stylesheet" href="assets/app-room.css?v=20261219s33">
+<script src="assets/app-boot.js?v=20261219s36"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261219s36">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261219s36">
+<link rel="stylesheet" href="assets/app-style.css?v=20261219s36">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261219s36">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261219s36">
+<link rel="stylesheet" href="assets/app-float.css?v=20261219s36">
+<link rel="stylesheet" href="assets/app-room.css?v=20261219s36">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -430,18 +435,34 @@
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
 <script src="assets/three.min.js"></script>
-<script src="assets/app-core.js?v=20261219s33"></script>
-<script src="assets/app-f2data.js?v=20261219s33"></script>
-<script src="assets/app-scene.js?v=20261219s33"></script>
-<script src="assets/app-actions.js?v=20261219s33"></script>
-<script src="assets/app-room.js?v=20261219s33"></script>
-<script src="assets/app-chat.js?v=20261219s33"></script>
-<script src="assets/app-ui.js?v=20261219s33"></script>
-<script src="assets/app-float.js?v=20261219s33"></script>
-<script src="assets/app-panels.js?v=20261219s33"></script>
-<script src="assets/app-net.js?v=20261219s33"></script>
-<script src="assets/app-auth.js?v=20261219s33"></script>
-<script src="assets/app-init.js?v=20261219s33"></script>
-<script src="assets/app-update.js?v=20261219s33"></script>
+<script src="assets/meshopt-decoder.js"></script>
+<script src="assets/app-core.js?v=20261219s36"></script>
+<script src="assets/app-f2data.js?v=20261219s36"></script>
+<script src="assets/bin-data-01.js?v=20261219s36"></script>
+<script src="assets/bin-data-02.js?v=20261219s36"></script>
+<script src="assets/bin-data-03.js?v=20261219s36"></script>
+<script src="assets/bin-data-04.js?v=20261219s36"></script>
+<script src="assets/bin-data-05.js?v=20261219s36"></script>
+<script src="assets/bin-data-06.js?v=20261219s36"></script>
+<script src="assets/bin-data-07.js?v=20261219s36"></script>
+<script src="assets/bin-data-08.js?v=20261219s36"></script>
+<script src="assets/bin-data-09.js?v=20261219s36"></script>
+<script src="assets/bin-data-10.js?v=20261219s36"></script>
+<script src="assets/bin-data-11.js?v=20261219s36"></script>
+<script src="assets/bin-data-12.js?v=20261219s36"></script>
+<script src="assets/bin-data-13.js?v=20261219s36"></script>
+<script src="assets/bin-data-14.js?v=20261219s36"></script>
+<script src="assets/bin-data-15.js?v=20261219s36"></script>
+<script src="assets/app-scene.js?v=20261219s36"></script>
+<script src="assets/app-actions.js?v=20261219s36"></script>
+<script src="assets/app-room.js?v=20261219s36"></script>
+<script src="assets/app-chat.js?v=20261219s36"></script>
+<script src="assets/app-ui.js?v=20261219s36"></script>
+<script src="assets/app-float.js?v=20261219s36"></script>
+<script src="assets/app-panels.js?v=20261219s36"></script>
+<script src="assets/app-net.js?v=20261219s36"></script>
+<script src="assets/app-auth.js?v=20261219s36"></script>
+<script src="assets/app-init.js?v=20261219s36"></script>
+<script src="assets/app-update.js?v=20261219s36"></script>
 </body>
 </html>

@@ -1,0 +1,22 @@
+聊聊基地 3D 場景資源來源（全部免費 CC0 授權，可商用、免署名）
+
+來源：Poly Haven（https://polyhaven.com）CC0 資產庫
+模型（assets/models/*.glb，經 gltfpack meshopt 壓縮、貼圖轉 WebP）：
+  sofa_02, mid_century_lounge_chair, modern_arm_chair_01,
+  chinese_tea_table, chinese_cabinet, wooden_bookshelf_worn,
+  book_encyclopedia_set_01, modern_wooden_cabinet, wooden_stool_01,
+  side_table_01, potted_plant_02, potted_plant_04, wall_clock,
+  modern_ceiling_lamp_01, hanging_picture_frame_02, vintage_day_bed,
+  vintage_cabinet_01, drawer_cabinet, dining_chair_02,
+  industrial_pipe_lamp, ceramic_vase_01
+PBR 貼圖（assets/tex/*.webp，diffuse / normal / roughness）：
+  wood_floor, beige_wall_001, dark_paneled_wood, dark_wood,
+  quatrefoil_jacquard_fabric, dirty_carpet, brown_leather,
+  fabric_pattern_05, marble_01
+壓縮工具：gltfpack（meshoptimizer，MIT 授權）
+渲染：Three.js（MIT 授權）
+PBR 貼圖（開放空間追加）：wood_floor_deck, leafy_grass,
+  forest_leaves_02, japanese_stone_wall, bamboo_wall_02, gravel_floor
+解碼器：meshopt_decoder（meshoptimizer，MIT 授權）assets/meshopt-decoder.js
+人物表情／動作圖：以原人物圖為參考生成（assets/char-expr.webp、
+  assets/char-gesture.webp）

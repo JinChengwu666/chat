@@ -8,6 +8,11 @@ function setExpression(c,expr,ms){
   /* matching head-side effects, throttled per character */
   if(FX_FOR[expr]&&c.fxCool<=0){ spawnFx(c,expr); c.fxCool=.55; }
 }
+/* 肢體動作（拍手／鞠躬／跳舞…，圖在 app-scene 的
+   char-gesture.webp）：貼圖、待機小動作共用入口 */
+function setGesture(c,name,ms){
+  c.gesture=name; c.gestureT=(ms||1800)/1000;
+}
 /* Walk to a floor destination. A target on or inside furniture is
    normalised to the nearest clean floor spot beside it — characters
    never climb, step or hop onto an object to get there. If the character
@@ -933,6 +938,23 @@ function stepWorld(dt){
       c.fx=c.fx.filter(p=>p.t<p.dur);
     }
     if(c.exprT>0){ c.exprT-=dt; if(c.exprT<=0) setExpression(c,"normal"); }
+    /* 待機肢體小動作：站著沒事時伸懶腰／盤腿坐／跳舞／攤手… */
+    if(c.gestureT>0) c.gestureT-=dt;
+    const idleStill=!moving&&!c.grabbed&&!c.thrownBy&&!c.flyingThrow
+      &&!c.hop&&!c.falling&&!c.atkKind&&c.waveT<=0&&c.fightT<=0
+      &&c.talkT<=0&&(!c.expr||c.expr==="normal")&&c.pos.y<.05;
+    if(idleStill&&c.gestureT<=0){
+      c.idleT=(c.idleT===undefined?rand(3,9):c.idleT)-dt;
+      if(c.idleT<=0){
+        c.idleT=rand(7,15);
+        const pool=reducedMotion?["sit","bow","shrug"]
+          :["stretch","sit","dance","clap","shrug","bow","cheer"];
+        const gname=pool[Math.floor(Math.random()*pool.length)];
+        setGesture(c,gname,gname==="sit"?3600:gname==="dance"?2600:1900);
+        if(gname==="dance") spawnFx(c,"happy");
+        if(gname==="sit"&&Math.random()<.5) spawnFx(c,"sleepy");
+      }
+    }else if(moving) c.idleT=rand(4,9);
   });
   separateChars();
 }

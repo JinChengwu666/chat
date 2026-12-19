@@ -26,7 +26,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 #main{position:absolute;inset:0}
 /* ---------- scene (full-bleed) ---------- */
 #sceneWrap{position:absolute;inset:0;overflow:hidden;
-  background:radial-gradient(110% 100% at 50% 18%,#f7f4ea,#e9f0ec 62%,#dde7df)}
+  background:radial-gradient(110% 100% at 50% 18%,#2b2620,#211d18 62%,#171410)}
 #scene{position:absolute;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #scene.panning,#scene.grabbing-char{cursor:grabbing}
 /* Three.js 3D 畫布：指標事件落在 #scene 本體 */
