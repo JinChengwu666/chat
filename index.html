@@ -1847,7 +1847,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
 
 <!-- excel -->
 <div id="excel" aria-hidden="true">
-  <div class="xl-title"><span class="xl-ico">X</span><span>2026年度預算彙總表.xlsx - Excel</span><span class="sp"></span><span>— ▢ ✕</span></div>
+  <div class="xl-title"><span class="xl-ico">X</span><span>2026_Q4_部門預算彙總.xlsx - Excel</span><span class="sp"></span><span>— ▢ ✕</span></div>
   <div class="xl-ribbon"><span>檔案</span><b>常用</b><span>插入</span><span>版面配置</span><span>公式</span><span>資料</span><span>校閱</span><span>檢視</span></div>
   <div class="xl-formula"><span class="cellref" id="xlRef">B3</span><span class="fx">fx</span><span class="fval" id="xlFormula">=SUM(B3:B12)</span></div>
   <div class="xl-grid" id="xlGrid"></div>
@@ -6295,8 +6295,11 @@ let unreadCount=0, unreadBumpTimer=0;
    系統通知（暱稱＋內容）並在分頁標題累計未讀數：
    (1) 人在前景但聊天面板收起；(2) 大廳分頁不在前景
    （切到其他分頁、或視窗失去焦點），不管聊天開沒開。
-   人在前景且聊天開著看得到，不跳。回到大廳分頁就清
-   標題未讀；點通知聚焦回大廳並開聊天，鈴鐺維持開啟。
+   人在前景且聊天開著看得到，不跳。切到其他分頁或
+   視窗失焦時，分頁標題與圖示先偽裝成 Excel 試算表
+   （偽裝優先：期間新訊息不把標題改成未讀，系統通知
+   照常）；回到大廳分頁恢復原標題與圖示並清標題未讀。
+   點通知聚焦回大廳並開聊天，鈴鐺維持開啟。
    自己的訊息不通知，歷史載入不通知。浮動 PiP 開著
    時小視窗就在眼前，不另跳系統通知（未讀走浮動視窗
    標題＋聊天鈕徽章），鈴鐺與浮動互不影響。
@@ -6308,9 +6311,41 @@ let unreadCount=0, unreadBumpTimer=0;
    通知同樣退回標題未讀＋音效。 */
 let notifyOn=store.get("notify",true)!==false, notifyUnread=0; /* 預設開啟 */
 const BASE_TITLE="大廳聊天室";
+/* 分頁標題偽裝：切到其他分頁（hidden）或視窗失焦
+   （blur，例如點到別的視窗／程式）時，標題換成預算
+   試算表檔名、favicon 換綠色試算表圖示，從分頁列看
+   就像開著一份 Excel；回到大廳分頁（visible／focus）
+   恢復原標題與原圖示。Excel 偽裝畫面開著時同樣套用。
+   偽裝期間新訊息只累計未讀數、不改標題（偽裝優先，
+   見 syncTabTitle），系統通知照常跳；回來時未讀照舊
+   清掉。原圖示就是 head 裡那個空的 data:, 連結。 */
+const DISGUISE_TITLE="2026_Q4_部門預算彙總.xlsx - Excel";
+const DISGUISE_ICON="data:image/svg+xml,"+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+  +'<rect width="64" height="64" rx="10" fill="#217346"/>'
+  +'<rect x="13" y="13" width="38" height="38" rx="3" fill="#eaf6ee"/>'
+  +'<path d="M25.7 13v38M38.3 13v38M13 25.7h38M13 38.3h38"'
+  +' stroke="#217346" stroke-width="3"/></svg>');
+const iconLink=document.querySelector('link[rel="icon"]');
+const ORIG_ICON=iconLink?iconLink.getAttribute("href"):"data:,";
+let tabDisguised=false;
+function syncTabTitle(){
+  const disguised=tabDisguised||excelOpen();
+  document.title=disguised?DISGUISE_TITLE
+    :(notifyUnread>0
+      ?"("+(notifyUnread>99?"99+":notifyUnread)+") ":"")+BASE_TITLE;
+  if(iconLink){
+    const href=disguised?DISGUISE_ICON:ORIG_ICON;
+    if(iconLink.getAttribute("href")!==href)
+      iconLink.setAttribute("href",href);
+  }
+}
+function setTabDisguise(on){
+  tabDisguised=!!on;
+  syncTabTitle();
+}
 function refreshNotifyUnread(){
-  document.title=(notifyUnread>0
-    ?"("+(notifyUnread>99?"99+":notifyUnread)+") ":"")+BASE_TITLE;
+  syncTabTitle(); /* 偽裝中標題維持 Excel，不露未讀 */
   const b=$("#miniBadge");
   if(b){
     b.textContent=notifyUnread>99?"99+":String(notifyUnread||"");
@@ -6340,13 +6375,22 @@ function shouldNotify(){
   if(hallAway()) return true; /* 浮動 PiP 開著時 hallAway 為 false */
   return $("#app").classList.contains("chat-collapsed");
 }
-/* 回到大廳分頁就清標題未讀（鈴鐺開關不變，之後的
+/* 切離大廳分頁／視窗失焦就偽裝標題與圖示；回到大廳
+   分頁恢復原樣並清標題未讀（鈴鐺開關不變，之後的
    新訊息照常通知；聊天鈕的未讀徽章維持到開聊天才
-   清，提醒還沒看的訊息） */
+   清，提醒還沒看的訊息）。先清未讀再解除偽裝，標題
+   不會閃一下未讀數。 */
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden) clearNotifyUnread();
+  if(document.hidden) setTabDisguise(true);
+  else{ clearNotifyUnread(); setTabDisguise(false); }
 });
-window.addEventListener("focus",clearNotifyUnread);
+window.addEventListener("blur",()=>setTabDisguise(true));
+window.addEventListener("focus",()=>{
+  clearNotifyUnread(); setTabDisguise(false);
+});
+/* 在背景分頁開啟／還原時一開始就偽裝，不等第一次切換 */
+setTabDisguise(document.hidden
+  ||(typeof document.hasFocus==="function"&&!document.hasFocus()));
 /* 通知內容：聊天「暱稱／內容」、貼圖「暱稱／[貼圖]」、
    狀態通知整句；進出大廳等一般系統訊息回 null 不通知 */
 function notifyParts(m){
@@ -8084,6 +8128,7 @@ function toggleExcel(on){
   const x=$("#excel");
   x.classList.toggle("show",on);
   x.setAttribute("aria-hidden",on?"false":"true");
+  syncTabTitle(); /* 偽裝畫面開著時分頁標題／圖示也一起偽裝 */
   if(on){
     /* 記住進偽裝前的焦點（打字中／場景），Esc 返回時還原 */
     const a=appDoc().activeElement;
