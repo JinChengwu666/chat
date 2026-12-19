@@ -1286,7 +1286,8 @@ html.hall-boot #entryOverlay{display:none!important}
    Google 新分頁（白底、字樣、搜尋框，標題同步顯示
    「新分頁」見 syncTabTitle）；搜尋框下只有一顆「返回大廳」
    按鈕，點了把大廳搬回這個分頁，搜尋框是真的、照常可用。小視窗文件掛 body.float-mode，走這段
-   精簡樣式：工具列不留通知鈴鐺／浮動（回原頁靠關閉小視窗），
+   精簡樣式：工具列不留通知鈴鐺／浮動，右上角只留一顆
+   「返回大廳」（點了搬回原分頁，關閉小視窗也可以），
    聊天紀錄是可收合的下方抽屜，輸入列／狀態／貼圖／偽裝都
    留在底部。 */
 #pipPlaceholder{position:fixed;inset:0;z-index:5;display:none;
@@ -1406,6 +1407,10 @@ body.float-mode #miniBtn,body.float-mode #floatBtn,body.float-mode #styleBtn,
 body.float-mode #backpackBtn,body.float-mode #profileBtn,
 body.float-mode #leaveBtn{display:none}
 body.float-mode #cornerTools{display:none}
+/* 返回大廳只在浮動小視窗右上角出現（工具列其餘按鈕都藏起，
+   它是唯一一顆，靠 toolbox 的 margin-left:auto 貼右）；原頁不顯示 */
+#pipBackBtn{display:none}
+body.float-mode #pipBackBtn{display:inline-flex}
 body.float-mode .toolbtn{min-height:36px;padding:5px 11px;font-size:12.5px}
 body.float-mode .toolbtn .tl{display:inline}
 body.float-mode #chat{left:8px;right:8px;top:auto;width:auto;
@@ -1612,6 +1617,9 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
+          <!-- 浮動小視窗專用：右上角返回大廳，點了把大廳搬回原分頁
+               並關閉小視窗；原頁不顯示（CSS 只在 body.float-mode 顯示） -->
+          <button class="toolbtn" id="pipBackBtn" title="返回大廳：把大廳搬回原分頁" aria-label="返回大廳"><i data-lucide="house"></i><span class="tl">返回大廳</span></button>
           <nav id="cornerTools" aria-label="音效與離開">
             <button class="cbtn on" id="soundBtn" title="音效開關" aria-label="音效開關"><i data-lucide="volume-2"></i><span class="tl">音效</span></button>
             <button class="cbtn" id="profileBtn" title="個人資料" aria-label="個人資料"><i data-lucide="id-card"></i><span class="tl">個人資料</span></button>
@@ -7163,7 +7171,7 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
   });
 })();
 /* 「浮動」與通知鈴鐺互不影響：浮動 PiP 內沒有鈴鐺
-   （回原頁靠關閉小視窗），鈴鐺開著也能進浮動。 */
+   （回原頁靠右上角「返回大廳」或關閉小視窗），鈴鐺開著也能進浮動。 */
 
 /* ================= 浮動（子母畫面，獨佔 PiP） =================
    像 YouTube 子母畫面：把整個大廳節點（#app＋造型/離開/
@@ -7172,8 +7180,8 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
    支援；切分頁、切程式都還在。搬移的是同一批節點、
    同一份 JS 狀態與同一條 Supabase 連線，所以不重登、
    不斷線、不重複連線，也不會觸發同身分證重複登入踢人。
-   原分頁留 Google 新分頁偽裝；回原頁只靠關閉小視窗（打叉／
-   標題列的回分頁鈕）或點新分頁搜尋框下的「返回大廳」按鈕。不支援子母畫面
+   原分頁留 Google 新分頁偽裝；回原頁靠小視窗右上角「返回大廳」、
+   關閉小視窗（打叉／標題列的回分頁鈕）或點新分頁搜尋框下的「返回大廳」按鈕。不支援子母畫面
    的瀏覽器改用一般小彈出視窗備援（同樣搬移節點），
    只是不會永遠置頂；連彈出視窗都被擋時才顯示說明。
    浮動 460×640：場景＋聊天完整顯示，可自由拉大小
@@ -7350,7 +7358,7 @@ const floatSizeEnforcer=createSizeEnforcer("float",FLOAT_W,FLOAT_H);
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
 /* 浮動鈕標籤永遠是「浮動」：進了小視窗由 CSS 藏起
-   （PiP 內沒有通知鈴鐺，回原頁靠關閉小視窗），搬回
+   （PiP 內沒有通知鈴鐺，回原頁靠右上角「返回大廳」），搬回
    原頁再顯示。這裡只同步 on 狀態。 */
 function setFloatBtnLabel(){
   const b=$("#floatBtn"); if(!b) return;
@@ -7538,7 +7546,7 @@ function setupFloatWindow(win,kind){
   watchFloatWindow(win); /* 空白小視窗看門狗，絕不留空白 */
   try{ win.focus(); }catch(e){}
 }
-/* 關閉小視窗／點新分頁「返回大廳」按鈕：節點完整搬回原分頁、
+/* 關閉小視窗／點小視窗右上角或新分頁的「返回大廳」按鈕：節點完整搬回原分頁、
    清狀態、場景復活。 */
 function restoreFloat(closeWindow){
   if(!floatWin) return;
@@ -7627,7 +7635,8 @@ async function openSmallWindow(forcePopup){
 
 /* ================= 浮動模式 =================
    460×640 大廳＋聊天，只能從大廳進入；PiP 內沒有
-   通知鈴鐺，回原頁靠關閉小視窗或新分頁「返回大廳」按鈕。 */
+   通知鈴鐺，回原頁靠右上角「返回大廳」、關閉小視窗
+   或新分頁偽裝的「返回大廳」按鈕。 */
 function activateFloatMode(win){
   floatMode="float";
   const doc=win.document;
@@ -7652,7 +7661,7 @@ function activateFloatMode(win){
   try{ win.focus(); }catch(e){}
   try{ sceneEl.focus({preventScroll:true}); }catch(e){}
   connToast(floatKind==="pip"
-    ?"已浮動：關閉小視窗就回原頁"
+    ?"已浮動：按右上「返回大廳」或關閉小視窗就回原頁"
     :"已開小視窗：不會永遠置頂，關閉就回原頁");
   SFX.pop();
 }
@@ -7678,6 +7687,9 @@ $("#miniBtn").onclick=()=>{
    鈴鐺維持開啟，標題未讀＋音效照常。 */
 $("#notifyHelpPrimary").onclick=()=>onNotifyHelpPrimary();
 $("#pipReturnBtn").onclick=()=>restoreFloat(true);
+/* 浮動小視窗右上角「返回大廳」：與新分頁偽裝的返回鈕同一條路，
+   大廳搬回原分頁並關閉小視窗（不重登、不斷線） */
+$("#pipBackBtn").onclick=()=>restoreFloat(true);
 $("#floatHelpClose").onclick=()=>{ hideFloatHelp(); SFX.pop(); };
 $("#floatPopupBtn").onclick=()=>{
   hideFloatHelp();
