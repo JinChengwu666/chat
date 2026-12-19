@@ -16,6 +16,7 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `assets/security-lock.sql` | 資安升級第 2 段 SQL（測試成功後才貼，鎖定 anon） |
 | `assets/member-auth.ts` | 後端函數 member-auth（貼到 Supabase Edge Functions） |
 | `assets/coins-security.sql` | 金幣／物品後端驗證（專用欄位＋錢包 RPC＋帳本，貼到 SQL Editor） |
+| `assets/redeem-codes.sql` | 兌換序號（一次性序號表＋產生／兌換 RPC，貼到 SQL Editor） |
 | `assets/messages-cleanup.sql` | 聊天訊息自動清理（保留 30 天、上限 5000 則、每日排程，貼到 SQL Editor） |
 | `assets/pin-cloud.sql` | 4 個數字加密存雲端的加欄位 SQL（貼到 Supabase SQL Editor） |
 | `README.md` | 本說明 |
@@ -208,7 +209,7 @@ const CONFIG = {
 | `assets/app-chat.js` | 聊天／通知／貼圖／在線狀態 |
 | `assets/app-ui.js` | UI 動作／連線燈／聊天面板開合 |
 | `assets/app-float.js` | 浮動子母畫面 |
-| `assets/app-panels.js` | 造型／離開／個人資料／背包／Excel 偽裝 |
+| `assets/app-panels.js` | 造型／離開／個人資料／兌換序號／背包／Excel 偽裝 |
 | `assets/app-net.js` | Supabase 即時連線 |
 | `assets/app-auth.js` | 身分證登入／申請／入口 |
 | `assets/app-init.js` | 初始化 |
@@ -253,6 +254,69 @@ select public.grant_item('K',
 之後開商城：購買必須做成後端單一交易 RPC（驗餘額→
 扣款→發貨同一交易），不要讓前端分兩步拼，更不要把
 `grant_coins` / `grant_item` 開放給前端角色。
+
+## 兌換序號（個人資料兌換，一次性）
+
+管理員在後端產生一組序號（綁金幣＋物品），同事在
+「個人資料」輸入兌換，獎勵直接進背包。發獎勵、
+補償、把舊帳號背包搬給新帳號都用它。序號文字可
+自訂任意文字（含中文），不給就由系統隨機產生；
+兌換不分大小寫、空白與連字號可省略。兩種模式
+產生時選：`once` 一次性（全站只能領一次）、
+`per_member` 每人一次（每張身分證各領一次，活動
+發放用）。資料庫只存雜湊不存明碼，兌換失敗
+1 小時 10 次會暫停，防亂猜；好記的自訂序號容易
+被猜，私人用途用隨機產生或指定只有某人能兌換。
+
+啟用步驟（順序不要顛倒）：
+
+1. **先確認金幣 SQL 已跑過**（上一節的
+   `coins-security.sql`），再到 SQL Editor 貼上
+   `assets/redeem-codes.sql` 整份 → **Run**。
+   可重複執行，不刪序號與兌換紀錄。
+2. **再推送新版前端**。先推也沒關係，兌換區會顯示
+   「尚未啟用」，補跑 SQL 後立刻可用。
+3. **驗證**：產生一組測試序號（下例），登入後到
+   「個人資料」兌換，確認金幣／物品進背包；同一組
+   再兌換一次應顯示「已經兌換過了」（per_member
+   換另一個帳號還能領）。
+
+管理員產生序號（SQL Editor 執行，回傳的 `code`
+只出現這一次，抄下來給對方；弄丟只能作廢重發）：
+
+```sql
+-- 自訂中文序號，每人各領一次，7 天內有效（活動用）
+select public.create_redeem_code(
+  p_code => '聖誕快樂', p_mode => 'per_member',
+  p_coins => 500, p_note => '聖誕活動', p_expires_days => 7);
+-- 自訂序號，一次性（p_mode 不給就是 once）
+select public.create_redeem_code(
+  p_code => 'welcome2026', p_coins => 300, p_note => '新人禮');
+-- 隨機序號（不給 p_code），金幣＋物品，
+-- 指定只有 M 能兌換、永不過期
+select public.create_redeem_code(
+  p_coins => 1200,
+  p_items => '[{"id":"hat-red","name":"紅帽子","icon":"🎩","qty":1}]'::jsonb,
+  p_note => '補償', p_for_letter => 'M');
+```
+
+把 G 的背包搬給新帳號 M（忘記 4 個數字、已創
+新帳號時）：先查
+`select letter, nickname, coins, items from public.members where letter = 'G';`
+把查到的 `coins` / `items` 填進 `create_redeem_code`
+並指定 `p_for_letter => 'M'`，序號給她兌換；她確認
+成功後再清空 G，避免同一份資產兩邊都有：
+`update public.members set coins = 0, items = '[]'::jsonb where letter = 'G';`
+（序號只搬金幣與物品，暱稱／造型不含在內。）
+
+查看序號狀態與已領人數（看不到明碼）：
+`select c.id, c.mode, c.coins, c.note, c.for_letter, c.expires_at, c.used_by, count(r.letter) as claimed from public.redeem_codes c left join public.redeem_redemptions r on r.code_id = c.id group by c.id order by c.id desc;`
+作廢序號（停止再領，已領到的人不受影響）：
+`delete from public.redeem_codes where id = 123;`
+（換成序號 id）。兌換入帳也寫進 `wallet_ledger`
+（kind 為 `redeem_coins` / `redeem_item`）。
+不要把 `create_redeem_code` 開放給前端角色——
+前端能產生序號就等於能自己印金幣。
 
 ## 聊天訊息自動清理（保留 30 天、上限 5000 則）
 

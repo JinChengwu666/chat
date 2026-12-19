@@ -110,3 +110,38 @@ html.hall-boot #entryOverlay{display:none!important}
 .prof-nick-cancel:active{transform:scale(.92)}
 .prof-nick-cancel svg.lucide{width:17px;height:17px}
 .prof-nick-hint{font-size:12px;font-weight:700;opacity:.92;margin-top:7px;line-height:1.5}
+/* 個人資料卡：兌換序號（一次性，後端驗證入帳） */
+.redeem-box{margin-top:16px;background:rgba(255,255,255,.55);
+  border:1px solid rgba(255,255,255,.85);border-radius:20px;
+  padding:14px 16px 12px}
+.redeem-box label{display:flex;align-items:center;gap:7px;
+  font-weight:900;font-size:14px;margin-bottom:9px;color:var(--ink)}
+.redeem-box label svg.lucide{width:17px;height:17px;color:var(--orange-d)}
+.redeem-row{display:flex;gap:8px}
+#redeemInput{flex:1;min-width:0;height:48px;border:2.5px solid var(--line);
+  border-radius:14px;padding:0 14px;background:#fff;color:var(--ink);
+  font-size:16px;font-weight:800;outline:none}
+#redeemInput:focus{border-color:var(--orange)}
+#redeemInput::placeholder{color:#c4a582;font-weight:700;font-size:14px}
+#redeemInput:disabled{opacity:.6}
+#redeemBtn{flex:none;height:48px;padding:0 18px;border-radius:14px;
+  background:linear-gradient(180deg,#ffa04d,var(--orange));color:#fff;
+  font-weight:900;font-size:15px;display:inline-flex;align-items:center;
+  gap:6px;box-shadow:0 4px 0 var(--orange-d);
+  transition:transform .1s,opacity .15s}
+#redeemBtn svg.lucide{width:17px;height:17px}
+#redeemBtn:active:not(:disabled){transform:translateY(3px);
+  box-shadow:0 1px 0 var(--orange-d)}
+#redeemBtn:disabled{opacity:.55;cursor:wait}
+.redeem-hint{font-size:12px;color:var(--ink2);font-weight:700;
+  margin-top:8px;line-height:1.5}
+.redeem-status{display:none;margin-top:10px;border-radius:12px;
+  padding:9px 12px;font-size:13.5px;font-weight:800;line-height:1.55}
+.redeem-status.show{display:block}
+.redeem-status.ok{background:#e4f3dc;color:#3d6b2a}
+.redeem-status.err{background:#ffe1d6;color:#a03d1c}
+.redeem-status.info{background:rgba(255,240,205,.9);color:#8a5a10}
+@media (max-width:520px){
+  #redeemBtn{padding:0 13px}
+  #redeemInput{padding:0 12px}
+}

@@ -260,6 +260,7 @@ function leaveToEntry(clear){
   myLook={...DEFAULT_LOOK}; me.look=myLook; rebuildLook(me);
   myStatus="online"; me.status=myStatus; refreshStatusBtn();
   backpackPage=0; setBackpackData(0,[]); /* 背包不留給下一個人看 */
+  resetRedeemUI(); /* 還沒兌換的序號也不留給下一個人 */
   renderOnline(); refreshLabels();
   $("#entryOverlay").classList.add("show");
   endHallBoot(); /* 背景驗證期間登出也要露出登入口 */
@@ -312,6 +313,7 @@ $("#profileBtn").onclick=()=>{
   if(nickInp) delete nickInp.dataset.dirty; /* 未儲存的修改不保留 */
   $("#profNickEditor").hidden=true; $("#profNickBtn").hidden=false;
   $("#profNickHint").textContent=PROF_NICK_HINT;
+  resetRedeemUI(); /* 序號輸入與結果不留到下次打開 */
   renderProfile();
   $("#profileOverlay").classList.add("show"); SFX.pop();
   fetchMyPinFromCloud(); /* 數字還沒取回就向雲端拿（本人限定） */
@@ -426,6 +428,97 @@ function consumeItem(itemId,qty){
     {p_item_id:String(itemId||"").slice(0,40),
      p_qty:parseInt(qty,10)||0});
 }
+/* ---- 兌換序號（個人資料卡）----
+   序號由管理員在後端產生（assets/redeem-codes.sql 的
+   create_redeem_code），可自訂任意文字（含中文）或
+   系統隨機產生，綁金幣＋物品；分「一次性」（全站
+   只能領一次）與「每人一次」（每張身分證各領一次）
+   兩種，管理員產生時選。這裡只把輸入原樣送給
+   redeem_code RPC，後端正規化（不分大小寫、忽略
+   空白與連字號）後以通行證認人、鎖列驗證、入帳，
+   回傳新餘額與這次拿到的東西；後端另有失敗次數
+   上限防猜。 */
+let redeemPending=false;
+function setRedeemStatus(msg,kind){
+  const el=$("#redeemStatus"); if(!el) return;
+  el.textContent=msg||"";
+  el.className="redeem-status"+(msg?" show "+(kind||"info"):"");
+}
+function resetRedeemUI(){
+  if(redeemPending) return;
+  const inp=$("#redeemInput");
+  if(inp){ inp.value=""; inp.disabled=false; }
+  const btn=$("#redeemBtn"), lbl=$("#redeemBtnLabel");
+  if(btn) btn.disabled=false;
+  if(lbl) lbl.textContent="兌換";
+  setRedeemStatus("");
+}
+(function(){
+  const form=$("#redeemForm"), inp=$("#redeemInput");
+  if(!form||!inp) return;
+  inp.addEventListener("input",()=>{
+    const st=$("#redeemStatus");
+    if(st&&st.classList.contains("err")) setRedeemStatus("");
+  });
+  form.addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(redeemPending) return;
+    /* 原樣送出，大小寫與空白由後端正規化；這裡只擋全空白 */
+    const code=inp.value;
+    if(!code.replace(/\s+/g,"")){
+      setRedeemStatus("請先輸入序號。","err");
+      SFX.err(); inp.focus();
+      return;
+    }
+    redeemPending=true;
+    const btn=$("#redeemBtn"), lbl=$("#redeemBtnLabel");
+    inp.disabled=true; if(btn) btn.disabled=true;
+    if(lbl) lbl.textContent="兌換中…";
+    setRedeemStatus("兌換中…","info");
+    const letter=myIdentity.letter;
+    const r=await walletRpc("redeem_code",{p_code:code});
+    redeemPending=false;
+    inp.disabled=false; if(btn) btn.disabled=false;
+    if(lbl) lbl.textContent="兌換";
+    /* 兌換期間已登出／換人：結果不要套到下一個人身上 */
+    if(myIdentity.kind!=="member"||myIdentity.letter!==letter){
+      resetRedeemUI(); return;
+    }
+    if(r&&r.ok){
+      updateSavedProfile(); /* 本機快照的金幣／物品跟著更新 */
+      inp.value="";
+      const parts=[];
+      const gc=parseInt(r.granted_coins,10)||0;
+      if(gc>0) parts.push("🪙 金幣 +"+gc.toLocaleString("zh-TW"));
+      cleanItems(r.granted_items).forEach(it=>{
+        parts.push(it.icon+" "+it.name+(it.qty>1?" ×"+it.qty:""));
+      });
+      setRedeemStatus("兌換成功！"+(parts.length?parts.join("、")+"，":"")
+        +"已放進背包（目前金幣 "+myCoins.toLocaleString("zh-TW")+"）。","ok");
+      SFX.wave(); confettiBurst(45);
+      return;
+    }
+    const err=(r&&r.error)||"server_error";
+    const msgs={
+      invalid_code:"這組序號不正確，請對照管理員給的序號再試一次。",
+      already_used:"這組序號已經兌換過了，不能再用第二次。",
+      expired:"這組序號已經過期了，請找管理員換一組新的。",
+      backpack_full:"背包格子不夠，這組序號先保留著（還沒用掉）；"
+        +"清出空格後再兌換一次。",
+      overflow:"金幣已達上限，這組序號先保留著（還沒用掉），"
+        +"請找管理員處理。",
+      rate_limited:"兌換失敗太多次，先休息一下，約 "
+        +(parseInt(r&&r.retry_minutes,10)||60)+" 分鐘後再試。",
+      not_approved:"登入狀態已失效，請重新登入後再兌換。",
+      not_enabled:"兌換功能尚未啟用，請聯絡管理員處理。",
+    };
+    setRedeemStatus(msgs[err]
+      ||"連不上伺服器，請稍後再試；若序號顯示已兌換，獎勵已在背包裡。",
+      "err");
+    SFX.err();
+    if(err==="invalid_code"){ inp.focus(); inp.select(); }
+  });
+})();
 function closeBackpack(){
   const p=$("#backpackOverlay");
   p.classList.remove("show");
