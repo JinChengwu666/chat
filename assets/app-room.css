@@ -1,0 +1,42 @@
+/* 聊聊基地 — app-room.css（個人房第一版，載入順序見 index.html）
+   只管個人房按鈕與「在個人房時隱藏大廳聊天面板／輸入列」；
+   場景本身是 Canvas 繪製（app-room.js），不靠 CSS。 */
+
+/* 大廳工具列的「個人房」按鈕：比一般工具鈕醒目一點，
+   暖玫瑰漸層＋白字；在個人房時同一顆變「返回大廳」。 */
+#roomBtn{position:relative;background:linear-gradient(160deg,#f2a0a8,#e2607a);
+  color:#fff;border:1.5px solid rgba(255,255,255,.92);font-weight:900;
+  box-shadow:0 8px 20px rgba(194,74,99,.38),inset 0 1px 0 rgba(255,255,255,.85)}
+#roomBtn:hover{background:linear-gradient(160deg,#f7b3ba,#e8738a)}
+#roomBtn:active{transform:scale(.94)}
+#roomBtn .tl{display:inline}
+#roomBadge{display:none;position:absolute;top:-8px;right:-8px;
+  min-width:21px;height:21px;padding:0 5px;border-radius:999px;
+  background:#e0524d;border:2px solid #fff;color:#fff;
+  font-size:11px;font-weight:900;line-height:1;place-items:center;
+  pointer-events:none;box-shadow:0 3px 8px rgba(224,82,77,.45)}
+#roomBadge.show{display:grid}
+
+/* 在個人房：大廳聊天面板、聊天浮動鈕與底部輸入列先隱藏
+   （聊天連線與通知照常，未讀數顯示在「返回大廳」按鈕上）。
+   造型／背包／個人資料／通知鈴鐺／音效／離開都留在工具列，
+   Esc 偽裝照常；回大廳時聊天面板恢復進房前的開合狀態。 */
+#app.personal-room #chat,
+#app.personal-room #chatToggle,
+#app.personal-room #composer{display:none!important}
+/* 手機搖桿在個人房照常可用（聊天收合規則不該把它藏掉） */
+@media (max-width:820px){
+  #app.personal-room #joystick.on{display:block!important}
+  #roomBtn{padding:6px 11px}
+}
+/* 浮動 PiP 在個人房：只顯示個人房場景＋返回大廳，
+   不顯示大廳聊天／輸入列；回原頁路徑不變（關小視窗
+   或原分頁「返回」）。 */
+body.float-mode #app.personal-room #chat,
+body.float-mode #app.personal-room #chatToggle,
+body.float-mode #app.personal-room #composer{display:none!important}
+body.float-mode #roomBtn{display:inline-flex}
+/* 在線名單的「個人房」標示 */
+#online .room-tag{display:inline-block;margin-left:5px;padding:1px 7px;
+  border-radius:999px;background:#fbe3e8;color:#b23a52;
+  font-size:10.5px;font-weight:900;vertical-align:1px}

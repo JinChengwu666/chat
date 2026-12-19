@@ -234,6 +234,7 @@ $$(".overlay").forEach(o=>o.addEventListener("pointerdown",e=>{
 /* leave */
 $("#leaveBtn").onclick=()=>{ $("#leaveOverlay").classList.add("show"); SFX.pop(); };
 function leaveToEntry(clear){
+  resetPersonalRoom(); /* 登出／被踢：先回大廳狀態再離開 */
   $("#profileOverlay").classList.remove("show");
   $("#leaveOverlay").classList.remove("show");
   closeBackpack();

@@ -114,6 +114,9 @@ function hallAway(){
    時跳，聊天開著看得到不跳 */
 function shouldNotify(){
   if(!notifyOn||!inHall()) return false;
+  /* 在個人房看不到大廳聊天：比照聊天收起，照常跳通知
+     （浮動 PiP 在個人房也一樣，房內沒有聊天面板） */
+  if(inPersonalRoom()) return true;
   if(hallAway()) return true; /* 浮動 PiP 開著時 hallAway 為 false */
   return $("#app").classList.contains("chat-collapsed");
 }
@@ -166,6 +169,7 @@ function noteNotifyActivity(m){
       n.onclick=()=>{
         try{ window.focus(); }catch(e){}
         clearNotifyUnread();
+        if(inPersonalRoom()) exitPersonalRoom(); /* 先回大廳再開聊天 */
         setChatOpen(true);
         if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
         try{ n.close(); }catch(e){}
@@ -300,15 +304,21 @@ function refreshUnreadBadge(){
   const label=unreadCount>0
     ?"重新開啟聊天室，有 "+unreadCount+" 則未讀訊息":"重新開啟聊天室";
   t.setAttribute("aria-label",label); t.title=label;
-  /* 浮動小視窗標題同步未讀數，聊天收合時也看得到 */
+  /* 浮動小視窗標題同步未讀數，聊天收合時也看得到；
+     在個人房標題改個人房 */
   if(floatWin&&!floatWin.closed){
     try{ floatWin.document.title=(unreadCount>0
       ?"("+(unreadCount>99?"99+":unreadCount)+") ":"")
-      +"聊聊基地 · 浮動"; }catch(e){}
+      +(inPersonalRoom()?"聊聊基地 · 個人房":"聊聊基地 · 浮動");
+    }catch(e){}
   }
+  if(typeof syncRoomBadge==="function") syncRoomBadge();
 }
 function bumpUnread(){
-  if(!$("#app").classList.contains("chat-collapsed")) return;
+  /* 在個人房看不到大廳聊天：未讀照常累計，
+     顯示在「返回大廳」按鈕上（syncRoomBadge） */
+  if(!inPersonalRoom()
+     &&!$("#app").classList.contains("chat-collapsed")) return;
   unreadCount++;
   refreshUnreadBadge();
   const t=$("#chatToggle");
@@ -379,7 +389,9 @@ function addMsg(from,name,text,sys,extra){
     m._notified=noteNotifyActivity(m);
   if(from!=="me"&&from!==MY_ID&&!sys) bumpUnread();
   const c=charById(from);
-  if(c&&!sys){
+  /* 在個人房的人、或我正在個人房時，大廳泡泡不顯示
+     （聊天紀錄與通知照常） */
+  if(c&&!sys&&!c.inRoom&&!(inPersonalRoom()&&!c.isMe)){
     const stk=m.sticker?stickerById(m.sticker):null;
     if(stk) showSticker(c,stk);
     else showBubble(c,text);
@@ -397,12 +409,15 @@ function renderOnline(){
     /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
        （🍵📝🪑🔕，工作中為彩色鍵盤） */
     const glyph=statusGlyphHTML(key);
-    return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+'">'+
+    const inRoom=c.isMe?inPersonalRoom():!!c.inRoom;
+    return '<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+(inRoom?"，在個人房":"")+'">'+
     '<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"+
-    esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
+    esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small>"+
+    (inRoom?'<small class="room-tag">個人房</small>':"")+"</button>";
   }).join("");
   refreshIcons();
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
+    if(inPersonalRoom()){ closeOnline(); SFX.pop(); return; }
     const inp=$("#chatInput");
     inp.value=("@"+b.dataset.mention+" "+inp.value).slice(0,120);
     closeOnline(); inp.focus(); SFX.pop();
@@ -631,7 +646,8 @@ function setMyStatus(key){
    knocked / threw them. Only idle life remains — blinking, breathing,
    expressions and the occasional chat line below. */
 setInterval(()=>{
-  if(ONLINE||!entered||appDoc().hidden||Math.random()<.45) return;
+  if(ONLINE||!entered||inPersonalRoom()||appDoc().hidden
+     ||Math.random()<.45) return;
   const [id,text]=pick(AMBIENT); const c=charById(id);
   setTimeout(()=>{ const am=addMsg(id,c.name,text);
     if(!am._notified) SFX.recv(); },rand(1100,1900));

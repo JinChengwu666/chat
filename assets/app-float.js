@@ -250,7 +250,8 @@ function ensureHallBack(savedChatWasOpen){
   if(savedChatWasOpen!=null){
     try{
       const chatNowOpen=!$("#app").classList.contains("chat-collapsed");
-      if(chatNowOpen!==savedChatWasOpen) setChatOpen(savedChatWasOpen);
+      if(!inPersonalRoom()&&chatNowOpen!==savedChatWasOpen)
+        setChatOpen(savedChatWasOpen);
     }catch(e){}
   }
   try{ reviveScene(true); }catch(e){}
@@ -385,7 +386,10 @@ function restoreFloat(closeWindow){
   /* 回原頁恢復進小視窗前的聊天開合狀態（小視窗中手動
      收合／預設展開都不影響原頁） */
   const chatNowOpen=!$("#app").classList.contains("chat-collapsed");
-  if(chatNowOpen!==floatChatWasOpen) setChatOpen(floatChatWasOpen);
+  /* 還在個人房就不動聊天開合（房內無聊天面板，
+     回大廳時 exitPersonalRoom 處理） */
+  if(!inPersonalRoom()&&chatNowOpen!==floatChatWasOpen)
+    setChatOpen(floatChatWasOpen);
   /* 回原頁場景復活：換全新 canvas、強制依原頁尺寸/DPR
      重設畫布並同步重繪、重啟主迴圈、重新 fit 視角——
      不再只剩名字與狀態泡泡、場景全白。版面還在沉澱時
@@ -475,8 +479,10 @@ function activateFloatMode(win){
   syncPipPlaceholder();
   $("#pipPlaceholder").classList.add("show");
   setFloatBtnLabel();
-  /* 聊天面板確保展開，大廳 fit 到面板上方可用區 */
-  if($("#app").classList.contains("chat-collapsed")) setChatOpen(true);
+  /* 聊天面板確保展開，大廳 fit 到面板上方可用區
+     （在個人房不展開：小視窗顯示個人房、無大廳聊天） */
+  if(!inPersonalRoom()
+     &&$("#app").classList.contains("chat-collapsed")) setChatOpen(true);
   /* 強制 460×640（inner）：舊版 Chrome 還原上次矮尺寸
      時在這裡校正，rAF/100/300/600/1200ms 重試到達標 */
   floatSizeEnforcer.force(win);

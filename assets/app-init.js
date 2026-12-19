@@ -26,6 +26,9 @@ if(provisionalHall){ initScene(); refreshLabels(); updateLabels(); }
 else setTimeout(()=>{ initScene(); refreshLabels(); },40);
 /* small handle for manual verification of pan / zoom / support behaviour */
 window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSurface,walkTo,
+  inPersonalRoom,enterPersonalRoom,exitPersonalRoom,
+  get roomMode(){ return roomMode; },
+  serializePersonalRoomState,presenceRoomValue,
   tryAttack,nearestTarget,projectiles,get atkChase(){return atkChase;},setMyStatus,
   startFollow,cancelFollow,get followTarget(){return followTarget;},
   applyStatusChange,notifyStatusChange,

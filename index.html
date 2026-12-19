@@ -21,9 +21,11 @@
        app-auth.css   身分證入口／個人資料卡
        app-panels.css 背包／偽裝鍵
        app-float.css  浮動子母畫面／通知教學／鈴鐺
+       app-room.css   個人房按鈕／房內隱藏聊天面板與輸入列
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
        app-scene.js   場景繪製／人物／標籤／表情
        app-actions.js 移動／攻擊／指標／鍵盤
+       app-room.js    個人房（房間狀態／場景／進出／presence room 值）
        app-chat.js    聊天／通知／貼圖／在線狀態
        app-ui.js      UI 動作／連線燈／聊天面板開合
        app-float.js   浮動子母畫面
@@ -34,13 +36,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261219s3"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261219s3">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261219s3">
-<link rel="stylesheet" href="assets/app-style.css?v=20261219s3">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261219s3">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261219s3">
-<link rel="stylesheet" href="assets/app-float.css?v=20261219s3">
+<script src="assets/app-boot.js?v=20261219s4"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261219s4">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261219s4">
+<link rel="stylesheet" href="assets/app-style.css?v=20261219s4">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261219s4">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261219s4">
+<link rel="stylesheet" href="assets/app-float.css?v=20261219s4">
+<link rel="stylesheet" href="assets/app-room.css?v=20261219s4">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -84,6 +87,7 @@
           <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
+          <button class="toolbtn" id="roomBtn" title="去我的個人房休息一下" aria-label="個人房"><i data-lucide="bed-double"></i><span class="tl">個人房</span><span id="roomBadge" role="status" aria-label=""></span></button>
           <nav id="cornerTools" aria-label="音效與離開">
             <button class="cbtn on" id="soundBtn" title="音效開關" aria-label="音效開關"><i data-lucide="volume-2"></i><span class="tl">音效</span></button>
             <button class="cbtn" id="profileBtn" title="個人資料" aria-label="個人資料"><i data-lucide="id-card"></i><span class="tl">個人資料</span></button>
@@ -193,6 +197,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">浮動</kbd></span>搬到置頂小視窗，切分頁也在</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">個人房</kbd></span>上方「個人房」回自己房間休息，大廳聊天與通知照常；房內按「返回大廳」回來</div>
           <div class="help-row"><span class="keys"><kbd class="wide">通知</kbd></span>鈴鐺長亮＝開啟（預設），不亮＝關閉完全不跳系統通知；開啟時收起聊天或切離分頁，新訊息跳系統通知</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
         </div>
@@ -426,16 +431,17 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261219s3"></script>
-<script src="assets/app-scene.js?v=20261219s3"></script>
-<script src="assets/app-actions.js?v=20261219s3"></script>
-<script src="assets/app-chat.js?v=20261219s3"></script>
-<script src="assets/app-ui.js?v=20261219s3"></script>
-<script src="assets/app-float.js?v=20261219s3"></script>
-<script src="assets/app-panels.js?v=20261219s3"></script>
-<script src="assets/app-net.js?v=20261219s3"></script>
-<script src="assets/app-auth.js?v=20261219s3"></script>
-<script src="assets/app-init.js?v=20261219s3"></script>
-<script src="assets/app-update.js?v=20261219s3"></script>
+<script src="assets/app-core.js?v=20261219s4"></script>
+<script src="assets/app-scene.js?v=20261219s4"></script>
+<script src="assets/app-actions.js?v=20261219s4"></script>
+<script src="assets/app-room.js?v=20261219s4"></script>
+<script src="assets/app-chat.js?v=20261219s4"></script>
+<script src="assets/app-ui.js?v=20261219s4"></script>
+<script src="assets/app-float.js?v=20261219s4"></script>
+<script src="assets/app-panels.js?v=20261219s4"></script>
+<script src="assets/app-net.js?v=20261219s4"></script>
+<script src="assets/app-auth.js?v=20261219s4"></script>
+<script src="assets/app-init.js?v=20261219s4"></script>
+<script src="assets/app-update.js?v=20261219s4"></script>
 </body>
 </html>

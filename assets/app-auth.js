@@ -566,6 +566,7 @@ function showProvisionalHall(saved){
 }
 /* 背景驗證失敗／逾時：這時才回登入口並提示 */
 function returnToEntry(msg){
+  resetPersonalRoom(); /* 背景驗證失敗：房間狀態一併回大廳 */
   provisionalHall=false; provisionalDirty=false;
   closeStylePanel(); closeBackpack();
   $$(".overlay.show").forEach(o=>{

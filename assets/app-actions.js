@@ -3,7 +3,8 @@
 /* ================= animation & actions ================= */
 function setExpression(c,expr,ms){
   c.expr=expr; c.exprT=(ms||1600)/1000;
-  if(c.isMe&&ONLINE&&Net&&expr!=="normal") Net.sendExpr(expr,ms);
+  if(c.isMe&&ONLINE&&Net&&expr!=="normal"&&!inPersonalRoom())
+    Net.sendExpr(expr,ms);
   /* matching head-side effects, throttled per character */
   if(FX_FOR[expr]&&c.fxCool<=0){ spawnFx(c,expr); c.fxCool=.55; }
 }
@@ -64,7 +65,7 @@ function followGoalFor(t){
   return nearestFloorSpot(t.pos.x+dx*FOLLOW_DIST,t.pos.z+dz*FOLLOW_DIST);
 }
 function startFollow(c){
-  if(!c||c.isMe) return;
+  if(!c||c.isMe||inPersonalRoom()||c.inRoom) return;
   followTarget=c; followRepath=0;
   showBubble(me,"跟著"+c.name+"走～",1500);
   updateFollow(0);
@@ -181,7 +182,7 @@ function jump(c,inPlace){
   if(c.grabbed||c.hop||c.falling||c.thrownBy) return;
   if(c.isMe&&(c.atkT>0||atkChase)) return;
   burstFx(c,"takeoff");
-  if(c.isMe&&ONLINE&&Net) Net.sendJump();
+  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendJump();
   const sup=supportAt(c.pos.x,c.pos.z);
   const onPlaced=onPlacedSurface(c);
   SFX.boing(); if(c.fightT<=0) setExpression(c,"happy",900);
@@ -235,7 +236,7 @@ function squash(c){
 }
 function wave(c){
   c.waveT=1.6; setExpression(c,"happy",1600); burstFx(c,"wave");
-  if(c.isMe&&ONLINE&&Net) Net.sendWave();
+  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendWave();
 }
 function fightPair(a,b){
   [a,b].forEach((c,i)=>{ c.fightT=1.5; setExpression(c,"fight",1500); burstFx(c,"fight");
@@ -267,9 +268,10 @@ let atkChase=null;    /* {kind,target,t,repath} running up to a far target */
 let victimThrow=null; /* online: a real person is swinging ME (V throw) */
 let chasePathing=false;
 function nearestTarget(){
+  if(inPersonalRoom()) return null; /* 個人房裡沒有攻擊目標 */
   let best=null,bd=Infinity;
   for(const c of chars){
-    if(c.isMe||c.grabbed||c.thrownBy||c.flyingThrow) continue;
+    if(c.isMe||c.inRoom||c.grabbed||c.thrownBy||c.flyingThrow) continue;
     const d=Math.hypot(c.pos.x-me.pos.x,c.pos.z-me.pos.z);
     if(d<bd){ bd=d; best=c; }
   }
@@ -326,6 +328,9 @@ function cancelAttack(){
    afar). The right-click menu passes a forced target instead: I walk
    right up beside that exact person first — poop included — then act. */
 function tryAttack(kind,forced){
+  if(inPersonalRoom()){ /* 個人房裡先休息，不打架 */
+    showBubble(me,"個人房裡先休息一下",1300); return false; }
+  if(forced&&forced.inRoom) return false;
   cancelFollow(false); /* attacking ends following */
   if(!inHall()||excelOpen()||$(".overlay.show")) return false;
   if(me.grabbed||me.hop||me.falling||me.atkT>0||atkChase||me.atkCool>0) return false;
@@ -935,6 +940,7 @@ function stepWorld(dt){
 function separateChars(){
   for(let i=0;i<chars.length;i++) for(let j=i+1;j<chars.length;j++){
     const a=chars[i], b=chars[j];
+    if(!charVisibleInScene(a)||!charVisibleInScene(b)) continue;
     if(a.grabbed||b.grabbed||a.hop||b.hop||a.thrownBy||b.thrownBy
        ||a.flyingThrow||b.flyingThrow) continue;
     if(Math.abs(a.pos.y-b.pos.y)>.85) continue;
@@ -1005,7 +1011,8 @@ function pickChar(e){
   if(!sceneOK) return null;
   const r=sceneEl.getBoundingClientRect();
   const px=e.clientX-r.left, py=e.clientY-r.top;
-  const sorted=chars.slice().sort((a,b)=>(b.pos.x+b.pos.z)-(a.pos.x+a.pos.z));
+  const sorted=chars.filter(charVisibleInScene)
+    .sort((a,b)=>(b.pos.x+b.pos.z)-(a.pos.x+a.pos.z));
   for(const c of sorted){
     const q=P(c.pos.x,c.pos.y+.95,c.pos.z);
     const dx=(px-q[0])/(.62*S), dy=(py-q[1])/(1.05*S);

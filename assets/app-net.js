@@ -2,7 +2,10 @@
 "use strict";
 /* ================= Supabase realtime (online mode) =================
    Only runs when CONFIG.supabase.url + anonKey are filled in.
-   - Presence: who is online, with nickname / status / look.
+   - Presence: who is online, with nickname / status / look,
+     plus room ("hall" or "room:<ownerUid>"): in a personal
+     room you stay online and chat keeps flowing, but your
+     character is hidden from the hall (see app-room.js).
    - Broadcast: position + facing (10x/s), chat bubbles, stickers,
      expressions, emoji, wave/jump, Z/X/C/V attacks, grab/drop and
      the follow target. The victim of an attack/grab settles the
@@ -25,11 +28,24 @@ Net=(function(){
   const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
   function cleanLook(l){ return normalizeLook(l); }
   const senderOf=p=>p?chars.find(x=>x.id===p.from&&x.remote):null;
-  /* presence 不帶英文與數字：只用不公開的 uid 內部識別 */
-  function presencePayload(){ return {id:MY_ID,name:me.name,
-    status:myStatus,look:myLook,x:me.pos.x,z:me.pos.z,
-    uid:myIdentity.kind==="member"?myIdentity.uid:null,
-    session:SESSION_ID,loginAt:myIdentity.loginAt||0}; }
+  /* 大廳視覺／互動廣播只在雙方都在大廳時處理：
+     我在個人房、或對方在個人房，一律忽略（聊天與 kick 不在此列） */
+  const senderVisible=p=>{
+    const c=senderOf(p);
+    return (c&&!c.inRoom&&!inPersonalRoom())?c:null;
+  };
+  /* presence 不帶英文與數字：只用不公開的 uid 內部識別。
+     room 用通用值：大廳 "hall"、個人房 "room:<ownerUid>"
+     （之後開放參觀時訪客的 room 指向房主 uid）。
+     在個人房時 x/z 報大廳保存位置，角色由 room 值隱藏。 */
+  function presencePayload(){
+    const xy=presenceXY();
+    return {id:MY_ID,name:me.name,
+      status:myStatus,look:myLook,x:xy.x,z:xy.z,
+      room:presenceRoomValue(),
+      uid:myIdentity.kind==="member"?myIdentity.uid:null,
+      session:SESSION_ID,loginAt:myIdentity.loginAt||0};
+  }
   function send(event,payload){
     if(!channel||!subscribed) return;
     try{ channel.send({type:"broadcast",event,
@@ -45,7 +61,10 @@ Net=(function(){
     /* 所有人都要有身分證：沒有 uid 的連線（舊版入口）不進大廳 */
     if(!p.uid||typeof p.uid!=="string"||p.uid.length<8) return null;
     const name=String(p.name||"大廳成員").slice(0,12)||"大廳成員";
+    const roomValue=(typeof p.room==="string"&&p.room)?p.room:"hall";
+    const inRoom=roomValue.indexOf("room:")===0;
     let c=chars.find(x=>x.id===p.id);
+    const wasInRoom=c?!!c.inRoom:false;
     if(!c){
       const sx=clampNum(p.x,-6,6,rand(-3,3));
       const sz=clampNum(p.z,-6,6,rand(0,3));
@@ -54,12 +73,18 @@ Net=(function(){
       c.remote=true; c.netPos={x:sx,y:0,z:sz};
       c.netFace={x:0,y:1}; c.netMoving=false; c.followId=null;
       makeLabel(c,chars.length);
-      if(!firstSync) addMsg("sys","","✨ "+name+" 進來大廳了",true);
+      /* 第一次看到就在個人房：不假裝他剛進大廳 */
+      if(!firstSync&&!inRoom)
+        addMsg("sys","","✨ "+name+" 進來大廳了",true);
     }else{
       c.name=name; c.look=cleanLook(p.look);
       c.status=normStatus(p.status); /* 通知文字走 messages 表 */
     }
     c.uid=p.uid;
+    c.roomValue=roomValue;
+    c.roomOwner=inRoom?roomValue.slice(5):null;
+    c.inRoom=inRoom;
+    if(inRoom&&!wasInRoom) onRemoteRoomChange(c);
     return c;
   }
   function syncPresence(){
@@ -87,7 +112,9 @@ Net=(function(){
         victimThrow=null; me.grabbed=false; me.thrownBy=null;
         dropChar(me,false);
       }
-      if(!firstSync) addMsg("sys","","👋 "+c.name+" 離開大廳了",true);
+      if(!firstSync) addMsg("sys","",c.inRoom
+        ?"👋 "+c.name+" 離開了"
+        :"👋 "+c.name+" 離開大廳了",true);
       removeChar(c);
     });
     firstSync=false;
@@ -110,7 +137,7 @@ Net=(function(){
     dropChar(me,true);
   }
   function onPos(p){
-    const c=senderOf(p); if(!c) return;
+    const c=senderVisible(p); if(!c) return;
     c.netPos={x:clampNum(p.x,-6.35,6.35,c.pos.x),
       y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-6.35,6.35,c.pos.z)};
     c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
@@ -127,7 +154,7 @@ Net=(function(){
   }
   function onGrab(p){
     if(!p||p.targetId!==MY_ID) return;
-    const a=senderOf(p);
+    const a=senderVisible(p);
     if(p.phase==="start"&&a&&!victimThrow&&!me.grabbedByRemote)
       startGrabbedBy(a);
     else if(p.phase==="drop"){
@@ -139,7 +166,7 @@ Net=(function(){
     }
   }
   function onAttack(p){
-    const a=senderOf(p); if(!a||!p) return;
+    const a=senderVisible(p); if(!a||!p) return;
     const t=p.targetId===MY_ID?me:chars.find(x=>x.id===p.targetId);
     if(!t) return;
     faceToward(a,t); setExpression(a,"fight",900);
@@ -151,26 +178,26 @@ Net=(function(){
       startVictimThrow(a);
   }
   function onBubble(p){
-    const c=senderOf(p); if(!c||!p) return;
+    const c=senderVisible(p); if(!c||!p) return;
     showBubble(c,String(p.text||"").slice(0,120),
       clampNum(p.ms,600,8000,4200),
       EXPRS.indexOf(p.mood)>=0?p.mood:null);
   }
   function onSticker(p){
-    const c=senderOf(p); if(!c||!p) return;
+    const c=senderVisible(p); if(!c||!p) return;
     const def=stickerById(p.sticker);
     if(def) showSticker(c,def);
   }
   function onExpr(p){
-    const c=senderOf(p); if(!c||!p) return;
+    const c=senderVisible(p); if(!c||!p) return;
     if(EXPRS.indexOf(p.expr)>=0)
       setExpression(c,p.expr,clampNum(p.ms,300,4000,1600));
   }
   function onEmoji(p){
-    const c=senderOf(p); if(!c||!p) return;
+    const c=senderVisible(p); if(!c||!p) return;
     floatEmoji(c,String(p.emo||"").slice(0,4));
   }
-  function onWave(p){ const c=senderOf(p); if(c) wave(c); }
+  function onWave(p){ const c=senderVisible(p); if(c) wave(c); }
   /* 後登入者廣播 kick：同身分證的先前登入者收到就下線（只帶不公開 uid） */
   function onKick(p){
     if(!p||!entered||myIdentity.kind!=="member") return;
@@ -182,7 +209,7 @@ Net=(function(){
       kickedOut();
   }
   function onJump(p){
-    const c=senderOf(p); if(!c) return;
+    const c=senderVisible(p); if(!c) return;
     setExpression(c,"happy",900); burstFx(c,"takeoff");
   }
   /* ---------- messages table ---------- */
@@ -265,6 +292,9 @@ Net=(function(){
   }
   /* ---------- position broadcast (10x/s + heartbeat) ---------- */
   function sendPos(force){
+    /* 在個人房不廣播位置（房內座標不進大廳）；
+       回大廳後 exitPersonalRoom 會 force 同步一次 */
+    if(inPersonalRoom()) return;
     if(!channel||!subscribed||!entered) return;
     const held=(sceneDrag&&sceneDrag.mode==="grab"&&sceneDrag.char
       &&sceneDrag.char.remote)?sceneDrag.char:null;
@@ -282,6 +312,7 @@ Net=(function(){
     send("pos",payload);
   }
   function sendExpr(expr,ms){
+    if(inPersonalRoom()) return;
     const now=Date.now();
     if(expr===lastExpr&&now-lastExprAt<600) return;
     lastExpr=expr; lastExprAt=now;
@@ -339,7 +370,7 @@ Net=(function(){
               loginAt:myIdentity.loginAt||0});
           loadHistory();
           sendPos(true);
-          if(entered&&!greeted){ greeted=true;
+          if(entered&&!greeted&&!inPersonalRoom()){ greeted=true;
             wave(me); showBubble(me,"我來啦 👋",2600); }
         }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
           subscribed=false; firstSync=true;
@@ -373,16 +404,20 @@ Net=(function(){
        凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
        免得空名單誤判）。 */
     resyncPresence:()=>{ if(channel&&subscribed) syncPresence(); },
-    sendBubble:(text,mood,ms)=>send("bubble",
-      {text:String(text).slice(0,120),mood:mood||null,ms:ms||4200}),
-    sendSticker:id=>send("sticker",{sticker:id}),
-    sendEmoji:emo=>send("emoji",{emo:String(emo).slice(0,4)}),
-    sendWave:()=>send("wave",{}),
-    sendJump:()=>send("jump",{}),
-    sendAttack:(kind,target)=>send("attack",
-      {kind,targetId:target.id}),
-    sendGrab:(c,phase)=>send("grab",
-      {targetId:c.id,phase,x:c.pos.x,z:c.pos.z})};
+    /* 大廳視覺／互動廣播在個人房一律不送（聊天與 kick 照常） */
+    sendBubble:(text,mood,ms)=>{ if(!inPersonalRoom())
+      send("bubble",{text:String(text).slice(0,120),
+        mood:mood||null,ms:ms||4200}); },
+    sendSticker:id=>{ if(!inPersonalRoom())
+      send("sticker",{sticker:id}); },
+    sendEmoji:emo=>{ if(!inPersonalRoom())
+      send("emoji",{emo:String(emo).slice(0,4)}); },
+    sendWave:()=>{ if(!inPersonalRoom()) send("wave",{}); },
+    sendJump:()=>{ if(!inPersonalRoom()) send("jump",{}); },
+    sendAttack:(kind,target)=>{ if(!inPersonalRoom())
+      send("attack",{kind,targetId:target.id}); },
+    sendGrab:(c,phase)=>{ if(!inPersonalRoom())
+      send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z}); }};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
    背景期間 presence sync 本來就照常更新數字，這裡只是

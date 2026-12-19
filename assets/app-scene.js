@@ -1896,11 +1896,16 @@ function drawScene(){
   const dpr=Math.min(((canvas&&canvas.ownerDocument.defaultView)
     ||window).devicePixelRatio||1,2);
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  drawBackground();
-  drawWalls();
-  drawPlatformAndFloor();
+  /* 個人房：換臥室／書房的背景、牆面與地板（app-room.js），
+     家具清單已由 applySceneSet 整組換過；人物只畫看得見的
+     （我在個人房只畫自己，大廳不畫在個人房的人） */
+  if(inPersonalRoom()){
+    drawRoomBackground(); drawRoomWalls(); drawRoomFloor();
+  }else{
+    drawBackground(); drawWalls(); drawPlatformAndFloor();
+  }
   const items=FURNITURE.map(f=>({d:f.d,f:f.f}));
-  chars.forEach(c=>{
+  chars.filter(charVisibleInScene).forEach(c=>{
     const sup=supportAt(c.pos.x,c.pos.z);
     const d=(sup.h>0&&c.pos.y>=sup.h-.05)?Math.max(c.pos.x+c.pos.z,sup.depth)+.03
                                          :c.pos.x+c.pos.z+.02;
@@ -1990,7 +1995,12 @@ function computeView(){
   const availLeft=margin;
   const availTop=m.topBottom+Math.round(margin*.75);
   let availRight, availBottom;
-  if(mobile){
+  if(inPersonalRoom()){
+    /* 個人房沒有聊天面板與輸入列：可用區用滿（只扣工具列），
+       預設完整入鏡（不放大裁切，整間房都看得到） */
+    availRight=viewW-margin;
+    availBottom=viewH-margin;
+  }else if(mobile){
     /* 聊天面板是下方抽屜：可用區在它上方（收合時只扣輸入列）。
        chatOpen 動畫中逐步增減，預設 fit 會跟著平滑長大／縮小。 */
     availRight=viewW-margin;
@@ -2004,12 +2014,15 @@ function computeView(){
   const availH=Math.max(120,availBottom-availTop);
   const ROOM_W=span*1.732;                 /* 菱形寬（世界單位換算） */
   const ROOM_H=span+ROOM.wall+ROOM.thick;  /* 牆尖到平台底 */
-  const fitS=Math.min(availW/ROOM_W,(availH/ROOM_H)*1.38);
+  const fitS=inPersonalRoom()
+    ? Math.min(availW/ROOM_W,availH/ROOM_H)
+    : Math.min(availW/ROOM_W,(availH/ROOM_H)*1.38);
   const centerX=(availLeft+availRight)/2;
   const roomH=ROOM_H*fitS;
   const roomTop=roomH<=availH
     ? availTop+(availH-roomH)/2
-    : availTop-(roomH-availH)*.65; /* 裁切多放上方空牆尖角 */
+    : availTop-(roomH-availH)*(inPersonalRoom()?.5:.65);
+    /* 大廳裁切多放上方空牆尖角；個人房置中 */
   const centerY=roomTop+roomH/2;
   const fitOy=centerY+fitS*(ROOM.wall-ROOM.thick)/2;
   /* 手動縮放／平移後：可用區變了也保持絕對大小與位置，
@@ -2352,7 +2365,7 @@ function showBubble(c,text,ms,mood){
   c.talkT=Math.max(c.talkT,clamp(.7+String(text).length*.09,.8,3.2));
   if(m&&!STRONG_EXPR.includes(c.expr)) setExpression(c,m,Math.min(ms||2200,2600));
   else if(m&&m===c.expr) spawnFx(c,m);
-  if(c.isMe&&ONLINE&&Net) Net.sendBubble(text,m,ms);
+  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendBubble(text,m,ms);
 }
 function floatEmoji(c,emo){
   if(!sceneOK) return;
@@ -2360,7 +2373,7 @@ function floatEmoji(c,emo){
   const el=document.createElement("div"); el.className="float-emo"; el.textContent=emo;
   el.style.left=p.x+"px"; el.style.top=p.y+"px";
   wrap.appendChild(el); setTimeout(()=>el.remove(),1700);
-  if(c.isMe&&ONLINE&&Net) Net.sendEmoji(emo);
+  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendEmoji(emo);
 }
 /* original big-expression animated stickers (no visible text; the
    label only names them for screen readers), each with its own tint,
@@ -2391,7 +2404,7 @@ function showSticker(c,def){
   setExpression(c,def.mood,2400);
   spawnFx(c,def.mood);
   if(def.id==="wave") wave(c);
-  if(c.isMe&&ONLINE&&Net) Net.sendSticker(def.id);
+  if(c.isMe&&ONLINE&&Net&&!inPersonalRoom()) Net.sendSticker(def.id);
 }
 function project(pos,yOff){
   if(!sceneOK) return null;
@@ -2410,7 +2423,12 @@ function updateLabels(){
      slide under someone else's bubble is moved clear of it, and bubbles
      that would cover each other stack upward instead. */
   const bhBase=2.16*CHAR_SCALE*S+7;
-  const items=chars.map(c=>{
+  /* 看不見的人（我在個人房時的大家、在個人房的人）標籤藏起來 */
+  chars.forEach(c=>{
+    if(!charVisibleInScene(c)&&c.labelEl)
+      c.labelEl.style.display="none";
+  });
+  const items=chars.filter(charVisibleInScene).map(c=>{
     const q=P(c.pos.x,c.pos.y,c.pos.z);
     const w=(c.nmEl?c.nmEl.offsetWidth:44)||44;
     const h=(c.nmEl?c.nmEl.offsetHeight:34)||34;
