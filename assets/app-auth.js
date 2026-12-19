@@ -358,7 +358,7 @@ function drawRegLetter(except){
   $("#regLetter").textContent=regLetter||"—";
   $("#regLetterTxt").textContent=regLetter||"—";
   $("#regRemain").textContent=regAvailable.length
-    ? "還剩 "+regAvailable.length+" 個英文可申請，申請完成才鎖定"
+    ? "還剩餘隨機英文可申請，申請完成才鎖定"
     : "26 張身分證已經全部發完了";
   $("#regRedraw").disabled=regAvailable.length<2;
   $("#regBtn").disabled=!regLetter;
