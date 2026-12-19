@@ -109,7 +109,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .toolbtn.on{background:#1d6a63}
 /* zoom controls: vertical stack of round buttons tucked into the
    bottom-left corner (+ over −, no percentage; double-click the
-   scene resets to 100%). The composer is centred and at most
+   scene resets to the default fit). The composer is centred and at most
    700px wide, so the corner stays clear of it; the stack's
    bottom edge lines up with the composer's. On phones the
    bottom-left belongs to the joystick and the full-width
@@ -1347,7 +1347,10 @@ body.float-mode .composer #statusBtn{height:46px;padding:0 12px;font-size:12px}
    狀態文字；點開狀態選單時每個選項仍有文字可看（title／
    aria-label 也保留目前狀態名） */
 body.float-mode #statusBtn .status-label{display:none}
-body.float-mode .composer #sendBtn{height:46px;padding:0 13px;font-size:14px}
+/* 浮動裡送出只留紙飛機圖示、拿掉「送出」兩字，按鈕縮成
+   圖示寬度；原頁維持圖示＋文字（aria-label 兩邊都有） */
+body.float-mode .composer #sendBtn{height:46px;padding:0 16px;font-size:14px}
+body.float-mode .composer #sendBtn .send-label{display:none}
 body.float-mode #bossBtn{width:50px;height:50px}
 body.float-mode #bossBtn svg{width:30px;height:30px}
 body.float-mode #zoomStack{display:none}
@@ -1378,6 +1381,27 @@ body.float-mode .bubble{max-width:150px}
   body.float-mode #app.chat-collapsed #chat{transform:translateX(calc(100% + 22px))}
   body.float-mode .composer{width:min(620px,calc(100% - 98px));
     transform:translateX(calc(-50% - 33px))}
+}
+
+/* 浮動子母畫面（窄視窗）：聊天面板上緣拖曳把手，上下拖動
+   調整面板高度（--float-chat-h 由拖曳 JS 設定，含上下限），
+   上方大廳即時重新 fit 到剩餘空間。主頁／手機／寬浮動
+   （右側面板）不顯示把手，版面維持原樣。 */
+#chatResizeHandle{display:none}
+@media (max-width:820px){
+  body.float-mode #chat{height:var(--float-chat-h,min(46dvh,350px));
+    min-height:160px;max-height:calc(100dvh - 250px)}
+  body.float-mode #chatResizeHandle{display:block;position:absolute;
+    top:0;left:50%;transform:translateX(-50%);z-index:5;
+    width:96px;height:22px;cursor:ns-resize;touch-action:none;
+    border-radius:0 0 14px 14px}
+  body.float-mode #chatResizeHandle::after{content:"";position:absolute;
+    left:50%;top:7px;transform:translateX(-50%);
+    width:46px;height:5px;border-radius:999px;background:#d8c3a5}
+  body.float-mode #chatResizeHandle:hover::after,
+  body.float-mode #chatResizeHandle:focus-visible::after{background:#c2a273}
+  body.float-mode #chatResizeHandle:focus-visible{outline:2px solid #ffb35c;outline-offset:-2px}
+  body.float-mode .chat-head{padding-top:16px}
 }
 
 /* ---------- 貼圖按鈕收進輸入橢圓內右端 ----------
@@ -1443,12 +1467,16 @@ body.float-mode .composer #chatInput{padding-right:13px}
       <div id="connToast" role="status" aria-live="polite"></div>
       <div id="joystick" aria-label="觸控搖桿"></div>
       <div id="zoomStack" aria-label="場景縮放">
-        <button class="toolbtn" id="zoomIn" aria-label="放大場景" title="放大（雙擊場景重設 100%）"><i data-lucide="plus"></i></button>
-        <button class="toolbtn" id="zoomOut" aria-label="縮小場景" title="縮小（雙擊場景重設 100%）"><i data-lucide="minus"></i></button>
+        <button class="toolbtn" id="zoomIn" aria-label="放大場景" title="放大（雙擊場景回到預設大小）"><i data-lucide="plus"></i></button>
+        <button class="toolbtn" id="zoomOut" aria-label="縮小場景" title="縮小（雙擊場景回到預設大小）"><i data-lucide="minus"></i></button>
       </div>
     </section>
 
     <aside id="chat" aria-label="聊天面板">
+      <!-- 浮動子母畫面專用：拖曳上緣把手調整聊天面板高度，
+           上方大廳即時重新 fit 到剩餘空間 -->
+      <div id="chatResizeHandle" role="separator" aria-orientation="horizontal"
+        aria-label="拖曳調整聊天室高度" title="拖曳調整聊天室高度" tabindex="0"></div>
       <div class="chat-head">
         <div class="row">
           <h2><i data-lucide="messages-square"></i>聊天室</h2>
@@ -1508,7 +1536,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
           <button type="button" id="stickerBtn" aria-haspopup="true" aria-expanded="false" title="貼圖" aria-label="貼圖"><i data-lucide="sticker"></i></button>
         </div>
       </div>
-      <button type="submit" id="sendBtn"><i data-lucide="send-horizontal"></i>送出</button>
+      <button type="submit" id="sendBtn" aria-label="送出" title="送出"><i data-lucide="send-horizontal"></i><span class="send-label">送出</span></button>
       <button type="button" id="bossBtn" title="偽裝（Esc 往返）" aria-label="偽裝">
         <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
           <defs>
@@ -2252,6 +2280,12 @@ const charById=id=>chars.find(c=>c.id===id);
    shoes) — no 3D clay look. World coords: x right-down, z left-down. */
 const wrap=$("#sceneWrap"), sceneEl=$("#scene"), labelsEl=$("#labels");
 let canvas=null, ctx=null, sceneOK=false, zoom=1;
+/* false = 預設 fit：大廳自動填滿可用區（見 computeView），視窗
+   resize、聊天面板收合／開啟都維持 fit；使用者手動縮放（+/−、
+   滾輪、捏合）或拖曳平移後改 true，之後可用區變化只補償
+   zoom/pan 保持絕對大小與位置，不強制拉回預設。雙擊場景
+   （resetView）回到預設 fit 並清掉手動狀態。 */
+let viewManual=false;
 let chatOpen=1; /* 1 = chat panel open, 0 = collapsed (animated) */
 let S=40, ox=0, oy=0, viewW=800, viewH=600;
 const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
@@ -4189,11 +4223,18 @@ function drawScene(){
 }
 function computeView(){
   viewW=wrap.clientWidth||800; viewH=wrap.clientHeight||600;
-  // Full-bleed: canvas is the whole viewport. The square room is fitted as
-  // large as possible into the area the floating chat panel does not cover
-  // (right side on desktop, bottom sheet on mobile), so furniture and
-  // characters are never cropped or hidden behind the composer. Collapsing
-  // chat animates chatOpen to 0 and the hall grows to the full screen.
+  /* 預設 fit：大廳填滿「可用區」——扣除頂部工具列、底部輸入列，
+     以及聊天面板（桌面／寬浮動在右側、手機／窄浮動在下方，
+     含子母畫面預設展開的聊天面板上方區域），四周只留約
+     16–24px 小邊距，不要大留白。房間是等角菱形，嚴格 fit
+     （整間塞進可用區）在寬螢幕會被高度卡住、左右很空，所以
+     預設再放大到嚴格 fit 的 1.38 倍（但不超過寬度 fit，左右
+     邊角不被裁）：多出來的高度主要裁掉上方空牆的尖角
+     （65%），其餘往下沉到輸入列／聊天面板後方，書櫃、窗戶、
+     沙發與人物都還看得到——就是使用者手動縮放到的合適比例。
+     zoom=1 即這個預設比例；手動縮放／平移後 viewManual=true，
+     可用區變化（resize、聊天收合）時補償 zoom/pan 保持絕對
+     大小位置，不拉回預設；未手動時則自動重新 fit。 */
   const span=ROOM.x+ROOM.z;
   const mobile=appWin().innerWidth<=820; /* 浮動時以小視窗寬度為準，與 CSS 媒體查詢一致 */
   /* Measure the real overlays (the shell may add --bottom-padding for its
@@ -4201,26 +4242,58 @@ function computeView(){
      a few times a second and whenever the layout changes. */
   if(!computeView._m||++computeView._n>180){
     computeView._n=0;
-    computeView._m={chatW:$("#chat").offsetWidth,chatH:$("#chat").offsetHeight};
+    const wr=wrap.getBoundingClientRect();
+    const chatEl=$("#chat"), compEl=$("#composer"), topEl=$(".scene-top");
+    const cr=compEl?compEl.getBoundingClientRect():null;
+    const tr=topEl?topEl.getBoundingClientRect():null;
+    computeView._m={
+      chatW:chatEl?chatEl.offsetWidth:340,
+      chatH:chatEl?chatEl.offsetHeight:340,
+      composerTop:cr?cr.top-wr.top:viewH-80,
+      topBottom:tr?tr.bottom-wr.top:50
+    };
   }
   const m=computeView._m;
-  let availW=viewW, availH=viewH, centerY=viewH/2;
-  /* the floating composer always occupies the bottom strip, open chat or
-     not, so the room is fitted above it and characters stay visible */
-  const composerReserve=mobile?76:92;
+  const margin=clamp(Math.round(Math.min(viewW,viewH)*.032),16,24);
+  const availLeft=margin;
+  const availTop=m.topBottom+Math.round(margin*.75);
+  let availRight, availBottom;
   if(mobile){
-    const panelReserve=m.chatH+16; /* bottom chat sheet, above the composer */
-    const topReserve=54; /* toolbox row */
-    availH=viewH-panelReserve*chatOpen-topReserve-composerReserve;
-    centerY=topReserve+availH/2;
+    /* 聊天面板是下方抽屜：可用區在它上方（收合時只扣輸入列）。
+       chatOpen 動畫中逐步增減，預設 fit 會跟著平滑長大／縮小。 */
+    availRight=viewW-margin;
+    availBottom=m.composerTop-margin-(m.chatH+margin)*chatOpen;
   }else{
-    availW=viewW-(m.chatW+28)*chatOpen;
-    availH=viewH-24-composerReserve;
-    centerY=(viewH-composerReserve)/2;
+    /* 聊天面板在右側：可用區是它左邊那塊（收合時用滿寬）。 */
+    availRight=viewW-margin-(m.chatW+16)*chatOpen;
+    availBottom=m.composerTop-margin;
   }
-  S=Math.min(availW/(span*1.732+0.14),availH/(span+ROOM.wall+ROOM.thick+0.14))*zoom;
-  const centerX=availW/2+(mobile?0:44); /* clear of the left side toolbar */
-  viewBase={ox:centerX,oy:centerY+S*(ROOM.wall-ROOM.thick)/2,S,cx:centerX,cy:centerY};
+  const availW=Math.max(120,availRight-availLeft);
+  const availH=Math.max(120,availBottom-availTop);
+  const ROOM_W=span*1.732;                 /* 菱形寬（世界單位換算） */
+  const ROOM_H=span+ROOM.wall+ROOM.thick;  /* 牆尖到平台底 */
+  const fitS=Math.min(availW/ROOM_W,(availH/ROOM_H)*1.38);
+  const centerX=(availLeft+availRight)/2;
+  const roomH=ROOM_H*fitS;
+  const roomTop=roomH<=availH
+    ? availTop+(availH-roomH)/2
+    : availTop-(roomH-availH)*.65; /* 裁切多放上方空牆尖角 */
+  const centerY=roomTop+roomH/2;
+  const fitOy=centerY+fitS*(ROOM.wall-ROOM.thick)/2;
+  /* 手動縮放／平移後：可用區變了也保持絕對大小與位置，
+     只換算 zoom/pan 的基準，不強制拉回預設 fit。 */
+  const prevFit=computeView._fit;
+  if(viewManual&&prevFit
+     &&(Math.abs(prevFit.S-fitS)>.001
+        ||Math.abs(prevFit.ox-centerX)>.01
+        ||Math.abs(prevFit.oy-fitOy)>.01)){
+    zoom=zoom*prevFit.S/fitS;
+    pan.x+=prevFit.ox-centerX;
+    pan.y+=prevFit.oy-fitOy;
+  }
+  computeView._fit={S:fitS,ox:centerX,oy:fitOy};
+  S=fitS*zoom;
+  viewBase={ox:centerX,oy:fitOy,S,cx:centerX,cy:centerY};
   /* keep a good chunk of the room on screen; while dragging allow a little
      overshoot, which springs back on release */
   const extra=((sceneDrag&&sceneDrag.mode==="pan")||pinchState)?84:0;
@@ -4261,10 +4334,14 @@ function animateView(toZoom,toPanX,toPanY,dur){
     if(p<1) _viewAnim=appWin().requestAnimationFrame(step);
   })();
 }
-function resetView(){ animateView(1,0,0,440); }
-/* Zoom keeping the world point under (px,py) fixed on screen. */
+/* 雙擊／進浮動／縮小視窗：回到預設 fit（zoom=1、pan=0），
+   之後 resize 與聊天收合都自動維持 fit。 */
+function resetView(){ viewManual=false; animateView(1,0,0,440); }
+/* Zoom keeping the world point under (px,py) fixed on screen.
+   預設 fit 已比嚴格 fit 大，下限放寬到 .55 才能縮小看到整間房。 */
 function setZoomAt(newZoom,px,py){
-  newZoom=clamp(newZoom,.9,2.5);
+  newZoom=clamp(newZoom,.55,2.5);
+  viewManual=true;
   if(Math.abs(newZoom-zoom)<.0001) return;
   appWin().cancelAnimationFrame(_viewAnim);
   const oldS=S,oldOx=ox,oldOy=oy;
@@ -5712,6 +5789,7 @@ sceneEl.addEventListener("pointerdown",e=>{
   if(activePointers.size===2&&sceneDrag&&sceneDrag.mode!=="grab"){
     /* second finger: switch from tap/pan to pinch zoom + two-finger pan */
     const pts=[...activePointers.values()];
+    viewManual=true; /* 捏合縮放／雙指平移：之後不強制拉回預設 */
     pinchState={
       d0:Math.max(24,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),
       mx0:(pts[0].x+pts[1].x)/2, my0:(pts[0].y+pts[1].y)/2,
@@ -5761,6 +5839,7 @@ sceneEl.addEventListener("pointermove",e=>{
       startGrab(d.char);
     }else{
       d.mode="pan";
+      viewManual=true; /* 拖曳平移：之後不強制拉回預設 */
       sceneEl.classList.add("panning");
       appWin().cancelAnimationFrame(_viewAnim);
     }
@@ -6433,6 +6512,51 @@ $("#chatToggle").onclick=()=>{
   setChatOpen($("#app").classList.contains("chat-collapsed")); SFX.pop();
 };
 $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
+/* 浮動子母畫面：拖曳聊天面板上緣把手調整高度。往上拖面板
+   變高、往下拖變矮，夾在合理上下限內（至少留上方大廳與
+   工具列的空間）；每次移動即時清量測快取並 computeView，
+   大廳重新 fit 到面板上方剩餘空間。把手只在浮動窄視窗
+   顯示（CSS 控制），拖曳不碰輸入列與收合按鈕；鍵盤
+   上下鍵也能微調。高度存在 --float-chat-h，拉寬成右側
+   面板或回原頁都不受影響，回到窄浮動時維持調整後高度。 */
+(function(){
+  const handle=$("#chatResizeHandle"), chatEl=$("#chat");
+  if(!handle||!chatEl) return;
+  const MIN_H=170;
+  const maxH=()=>Math.max(MIN_H,(wrap.clientHeight||640)-266);
+  /* 266 = 面板底部到輸入列約 76 + 上方大廳至少約 190 */
+  function setChatHeight(h){
+    const nearBottom=msgsEl
+      &&msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight<60;
+    chatEl.style.setProperty("--float-chat-h",
+      Math.round(clamp(h,MIN_H,maxH()))+"px");
+    computeView._m=null; /* 面板高度變了，立刻重新量測 fit */
+    computeView();
+    if(nearBottom) msgsEl.scrollTop=msgsEl.scrollHeight;
+  }
+  let drag=null;
+  handle.addEventListener("pointerdown",e=>{
+    if(e.button!==0&&e.pointerType==="mouse") return;
+    e.preventDefault(); e.stopPropagation();
+    drag={id:e.pointerId,startY:e.clientY,startH:chatEl.offsetHeight};
+    try{ handle.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  handle.addEventListener("pointermove",e=>{
+    if(!drag||e.pointerId!==drag.id) return;
+    e.preventDefault();
+    setChatHeight(drag.startH+(drag.startY-e.clientY));
+  });
+  const end=e=>{
+    if(drag&&e.pointerId===drag.id) drag=null;
+  };
+  handle.addEventListener("pointerup",end);
+  handle.addEventListener("pointercancel",end);
+  handle.addEventListener("keydown",e=>{
+    if(e.key!=="ArrowUp"&&e.key!=="ArrowDown") return;
+    e.preventDefault(); e.stopPropagation();
+    setChatHeight(chatEl.offsetHeight+(e.key==="ArrowUp"?16:-16));
+  });
+})();
 $("#miniBtn").onclick=()=>{
   if(floatWin) return; /* 浮動中不切縮小，搬回原頁後再用 */
   const app=$("#app"); app.classList.toggle("mini");
@@ -6503,8 +6627,9 @@ function setupFloatWindow(win,kind){
     sc.onload=()=>refreshIcons();
     doc.head.appendChild(sc);
   }catch(e){}
-  /* 收起不適合小視窗的面板，聊天紀錄先收合讓場景完整露出
-     （未讀徽章會提示，點「聊天」隨時打開） */
+  /* 收起不適合小視窗的面板；聊天面板在浮動時預設展開
+     （下方抽屜，上方大廳自動 fit 到面板上方的可用區），
+     使用者仍可手動收合，回原頁時恢復原頁的開合狀態 */
   hidePops(); closeOnline(); setStatusOpen(false);
   setStickerOpen(false); setHelpOpen(false);
   closeBackpack(); closeStylePanel();
@@ -6556,7 +6681,9 @@ function setupFloatWindow(win,kind){
     :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。";
   $("#pipPlaceholder").classList.add("show");
   setFloatBtnLabel();
-  if(floatChatWasOpen) setChatOpen(false);
+  /* 浮動預設展開聊天面板（原頁收合也一樣），大廳 fit 到
+     面板上方可用區；resetView 回到預設比例不留太空 */
+  if(!floatChatWasOpen) setChatOpen(true);
   restartLoop();
   resizeScene(); resetView();
   win.setTimeout(()=>{ resizeScene(); },90);
@@ -6583,8 +6710,10 @@ function restoreFloat(closeWindow){
   for(const k in keysDown) delete keysDown[k];
   $("#pipPlaceholder").classList.remove("show");
   setFloatBtnLabel();
-  if(floatChatWasOpen&&$("#app").classList.contains("chat-collapsed"))
-    setChatOpen(true);
+  /* 回原頁恢復進浮動前的聊天開合狀態（浮動中手動收合／
+     預設展開都不影響原頁）；預設 fit 時大廳自動重新 fit */
+  const chatNowOpen=!$("#app").classList.contains("chat-collapsed");
+  if(chatNowOpen!==floatChatWasOpen) setChatOpen(floatChatWasOpen);
   restartLoop();
   resizeScene();
   setTimeout(()=>resizeScene(),70);
@@ -6740,7 +6869,8 @@ function openStylePanel(){
      top of the panel instead, so no pan is needed.) */
   setFacing(me,0,1);
   if(appWin().innerWidth>820&&sceneOK){
-    if(!styleSavedView) styleSavedView={zoom:zoom,panX:pan.x,panY:pan.y};
+    if(!styleSavedView) styleSavedView={zoom:zoom,panX:pan.x,panY:pan.y,manual:viewManual};
+    viewManual=true; /* 面板開著時的平移不被 resize 拉回，關閉時還原 */
     appWin().requestAnimationFrame(()=>{
       if(!ov.classList.contains("show")) return;
       const card=ov.querySelector(".style-card"); if(!card) return;
@@ -6764,6 +6894,7 @@ function closeStylePanel(){
   appWin().cancelAnimationFrame(stylePreviewRAF); stylePreviewRAF=0;
   if(styleSavedView){
     const v=styleSavedView; styleSavedView=null;
+    viewManual=!!v.manual; /* 原本是預設 fit 就回到自動 fit */
     animateView(v.zoom,v.panX,v.panY,460);
   }
 }
