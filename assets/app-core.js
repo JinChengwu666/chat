@@ -333,7 +333,7 @@ function refreshSoundBtn(){
    top／bottom／bottomColor／shoe／shoeColor）缺值時用
    normalizeLook 的預設，正好等於舊版外觀。 */
 const HAIR_STYLES=["俐落短髮","柔順長髮","雙丸子頭","蓬蓬捲髮","棒球帽",
-  "高馬尾","雙馬尾","刺蝟頭","中分長髮","齊肩鮑伯"];
+  "高馬尾","雙馬尾","刺蝟頭","中分長髮","齊肩鮑伯","單丸子頭"];
 const HAIR_COLORS=["#4a2f22","#1f1b18","#8a5a2b","#d9a441","#e2725b","#f2a0a8",
   "#7a6fd0","#4f9db8","#6b3f26","#c9d2dc","#4f9d6a","#3a5f9e"];
 const SKINS=["#ffe3c9","#ffd3ac","#f0b98a","#c98a5e","#96613f"];
@@ -435,7 +435,7 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-3.9,0.9], look:{hair:2,hairColor:"#e2725b",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:1,outfit:"#f0a8bc",bottom:5,bottomColor:"#c9bce8",shoe:1,shoeColor:"#fdfaf2",acc:2}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-3.9,0.9], look:{hair:10,hairColor:"#6b3f26",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:3,outfit:"#f7ecd4",bottom:3,bottomColor:"#7d9db8",shoe:1,shoeColor:"#fdfaf2",acc:0}},
  {id:"npc2",name:"阿哲",status:"online",pos:[1.9,-1.5],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#8fc7dd",bottom:3,bottomColor:"#5a6b8a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
  {id:"npc3",name:"咪咪",status:"online",pos:[2.2,3.9], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#c9bce8",bottom:2,bottomColor:"#8a7fd6",shoe:4,shoeColor:"#3a3f4a",acc:5}},
  {id:"npc4",name:"老陳",status:"working",  pos:[-5.4,-5.3],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#a8d8b8",bottom:0,bottomColor:"#8a6a4f",shoe:4,shoeColor:"#8a5a2b",acc:1}},
@@ -443,8 +443,8 @@ const NPC_DEFS=[
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
 ["nick","look","status"].forEach(k=>store.del(k));
-const DEFAULT_LOOK={hair:1,hairColor:"#6b3f26",skin:"#ffd3ac",eyeColor:"#2b1d16",
-  blush:1,top:0,outfit:"#eec25e",bottom:0,bottomColor:"#5a6b8a",
+const DEFAULT_LOOK={hair:10,hairColor:"#6b3f26",skin:"#ffd3ac",eyeColor:"#2b1d16",
+  blush:1,top:3,outfit:"#f7ecd4",bottom:3,bottomColor:"#7d9db8",
   shoe:0,shoeColor:"#fdfaf2",acc:0};
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
