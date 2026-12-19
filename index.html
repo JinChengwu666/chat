@@ -5312,10 +5312,14 @@ const msgsEl=$("#msgs");
 function avatarColor(c){ return c.look.outfit; }
 function renderMsg(m){
   const div=document.createElement("div");
-  if(m.sys&&m.sysKind==="status"&&STATUS_DEFS[m.status]){
+  if(m.sys&&m.sysKind==="status"&&m.status&&STATUS_DEFS[normStatus(m.status)]){
     const time=new Date(m.t).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
+    /* 狀態通知一律顯示暱稱（含自己、當下與歷史紀錄）：
+       用暱稱＋狀態重組文字，舊紀錄裡的「你切換為」也一併正規化 */
+    const d=STATUS_DEFS[normStatus(m.status)];
+    const text=m.name?m.name+"切換為「"+d.emoji+" "+d.label+"」":m.text;
     div.className="msg sys status-sys";
-    div.innerHTML='<div class="txt">'+esc(m.text)+' <time>· '+time+"</time></div>";
+    div.innerHTML='<div class="txt">'+esc(text)+' <time>· '+time+"</time></div>";
   }
   else if(m.sys){ div.className="msg sys"; div.innerHTML='<div class="txt">'+esc(m.text)+"</div>"; }
   else{
@@ -5542,13 +5546,15 @@ function setStatusOpen(open){
   $("#statusBtn").setAttribute("aria-expanded",open?"true":"false");
 }
 /* Status-change system notice: centred grey text in the chat log
-   (「你切換為「💼 工作中」」), not a chat bubble. One shared path for my own
-   switch, other characters, and a future Supabase presence update
+   (「暱稱切換為「💼 工作中」」), not a chat bubble. Everyone — including
+   myself — is shown by nickname, never 「你」, so the live notice matches
+   the history record. One shared path for my own switch, other
+   characters, and a future Supabase presence update
    (BackendAdapter.onStatusChange). */
 function notifyStatusChange(c,key,extra){
   if(!c||!STATUS_DEFS[key]) return null;
   const d=STATUS_DEFS[key];
-  const m=addMsg("sys",c.name,(c.isMe?"你":c.name)+"切換為「"+d.emoji+" "+d.label+"」",true,
+  const m=addMsg("sys",c.name,c.name+"切換為「"+d.emoji+" "+d.label+"」",true,
     Object.assign({sysKind:"status",status:key,actorId:c.id},extra||{}));
   if($("#app").classList.contains("chat-collapsed"))
     $("#chatToggle").classList.add("unread");
@@ -6362,10 +6368,8 @@ Net=(function(){
   }
   /* ---------- messages table ---------- */
   function rowToMsg(r){
-    const mine=r.client_id===MY_ID;
-    let text=String(r.text||"").slice(0,200);
-    if(r.kind==="status"&&mine&&r.name&&text.indexOf(r.name)===0)
-      text="你"+text.slice(r.name.length);
+    /* 狀態通知歷史紀錄也一律顯示暱稱，不把自己的換成「你」 */
+    const text=String(r.text||"").slice(0,200);
     return {from:r.client_id,
       name:String(r.name||"大廳成員").slice(0,12),text,
       t:r.created_at?new Date(r.created_at).getTime():Date.now(),
