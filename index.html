@@ -41,7 +41,7 @@
    瀏覽器不一定把 F5／Ctrl+R 綁成重新整理，按了會毫無反應。
    這段放在最前面、用捕獲階段註冊：不論在登入口、大廳、Excel
    偽裝畫面，或焦點在輸入框打字時，都能正常重新整理；
-   其他按鍵（Z/X/C/V、方向鍵、空白、反引號、Esc 與一般打字）
+   其他按鍵（Z/X/C/V、方向鍵、空白、Esc 與一般打字）
    完全不碰，行為維持原樣。 */
 (function(){
   var reloading=false;
@@ -829,7 +829,7 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 #stickerBtn svg.lucide{width:22px;height:22px}
 #stickerWrap.open #stickerBtn{background:#ffe9c9}
 /* 偽裝：送出按鈕旁的漂浮圓形按鈕，綠色試算表格線圖示；
-   點擊進 Excel 偽裝（反引號／Esc／右下 100% 退出，功能不變） */
+   點擊或按 Esc 進 Excel 偽裝，再按 Esc（或右下 100%）返回 */
 #bossBtn{width:48px;height:48px;flex:none;border-radius:50%;
   display:grid;place-items:center;color:#fff;
   background:linear-gradient(160deg,#2e9e5b,#217346);
@@ -1299,11 +1299,11 @@ html.hall-boot #entryOverlay{display:none!important}
         <button type="button" id="stickerBtn" aria-haspopup="true" aria-expanded="false" title="貼圖" aria-label="貼圖"><i data-lucide="sticker"></i></button>
       </div>
       <button type="submit" id="sendBtn"><i data-lucide="send-horizontal"></i>送出</button>
-      <button type="button" id="bossBtn" title="偽裝（Excel 試算表）" aria-label="偽裝">
+      <button type="button" id="bossBtn" title="偽裝（Esc 往返）" aria-label="偽裝">
         <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-          <rect x="4" y="5" width="20" height="18" rx="3" fill="#ffffff" stroke="#217346" stroke-width="1.6"/>
-          <path d="M4 8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v3H4z" fill="#217346"/>
-          <path d="M10.7 11v12M17.3 11v12M4 17h20" stroke="#217346" stroke-width="1.8"/>
+          <rect x="4" y="5" width="20" height="18" rx="3" fill="#ffffff" stroke="#6fbf8a" stroke-width="1.6"/>
+          <path d="M4 8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v3H4z" fill="#8fd0a0"/>
+          <path d="M10.7 11v12M17.3 11v12M4 17h20" stroke="#7cc793" stroke-width="1.8"/>
         </svg>
       </button>
       <div id="stickerPanel" role="menu" aria-label="選擇貼圖">
@@ -1327,7 +1327,7 @@ html.hall-boot #entryOverlay{display:none!important}
           <div class="help-row"><span class="keys"><kbd>V</kbd></span>抓起來甩</div>
           <div class="help-row"><span class="keys"><kbd class="wide">滾輪</kbd></span>縮放</div>
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
-          <div class="help-row"><span class="keys"><kbd>`</kbd><kbd class="wide">Esc</kbd></span>偽裝（Esc 返回）</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
@@ -5586,14 +5586,27 @@ function meInputVector(){
   return {x:sx,y:sy};
 }
 document.addEventListener("keydown",e=>{
+  /* 偽裝只用 Esc 往返：偽裝中按 Esc 回大廳；大廳按 Esc 進偽裝，
+     但有面板／選單開著時先關面板，下一次 Esc 才切偽裝。
+     長按重複與輸入法組字中的 Esc 不觸發。 */
   if($("#excel").classList.contains("show")){
-    if(e.key==="Escape"||e.key==="`"){ e.preventDefault(); toggleExcel(false); }
+    if(e.key==="Escape"&&!e.repeat){ e.preventDefault(); toggleExcel(false); }
     return;
   }
-  if(e.key==="`"&&!isTyping()){ e.preventDefault(); toggleExcel(true); return; }
-  if(e.key==="Escape"){ hidePops(); closeOnline(); setStatusOpen(false);
-    setStickerOpen(false); setHelpOpen(false); closeStylePanel(); closeBackpack();
-    $$(".overlay.show").forEach(o=>{ if(o.id!=="entryOverlay") o.classList.remove("show"); });
+  if(e.key==="Escape"){
+    if(e.repeat||e.isComposing) return;
+    const panelOpen=!!document.querySelector(
+        ".pop.show,#onlineWrap.open,#statusWrap.open,#stickerPanel.open,"
+        +"#helpPanel.open,#backpackOverlay.show")
+      ||$$(".overlay.show").some(o=>o.id!=="entryOverlay");
+    if(panelOpen){
+      e.preventDefault();
+      hidePops(); closeOnline(); setStatusOpen(false);
+      setStickerOpen(false); setHelpOpen(false); closeStylePanel(); closeBackpack();
+      $$(".overlay.show").forEach(o=>{ if(o.id!=="entryOverlay") o.classList.remove("show"); });
+    }else if(inHall()){
+      e.preventDefault(); toggleExcel(true);
+    }
     return; }
   if(isTyping()||!inHall()) return;
   if(ARROW_KEYS.includes(e.key)){
@@ -5764,7 +5777,7 @@ function npcReply(userText){
     let text=mentioned?pick(MENTION_REPLIES):pick(REPLIES);
     if(/你好|嗨|哈囉|hi/i.test(userText)) text=pick(["嗨嗨！歡迎來大廳 👋","哈囉～坐啊坐啊","你好你好！"]);
     else if(/造型|衣服|髮型/.test(userText)) text="造型在上方「我的造型」可以換喔，我這套好看嗎？";
-    else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在輸入框右邊外面那顆白色半透明圓鈕，按它就變 Excel 🤫";
+    else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在輸入框右邊外面那顆白色半透明圓鈕，按它或按 Esc 就變 Excel，再按 Esc 回來 🤫";
     else if(userText.includes("？")||userText.includes("?")) text=pick(["嗯…我覺得可以欸","好問題，我想想","當然好啊！","我投贊成票 🙋"]);
     addMsg(c.id,c.name,text); SFX.recv();
     if(Math.random()<.4) wave(c);
@@ -6557,11 +6570,20 @@ function buildExcel(){
     html+="<tr><th>"+(i+1)+"</th>"+"<td></td>".repeat(8)+"</tr>";
   $("#xlGrid").innerHTML=html+"</table>";
 }
+let excelReturnFocus=null;
 function toggleExcel(on){
   const x=$("#excel");
   x.classList.toggle("show",on);
   x.setAttribute("aria-hidden",on?"false":"true");
-  if(on){ if(window.confetti&&confetti.reset) confetti.reset(); $("#xlExit").focus(); }
+  if(on){
+    /* 記住進偽裝前的焦點（打字中／場景），Esc 返回時還原 */
+    const a=document.activeElement;
+    excelReturnFocus=(a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)
+      ||a.isContentEditable||a.id==="scene"))?a:null;
+    if(window.confetti&&confetti.reset) confetti.reset(); $("#xlExit").focus();
+  }else if(excelReturnFocus&&document.contains(excelReturnFocus)){
+    excelReturnFocus.focus(); excelReturnFocus=null;
+  }
 }
 $("#bossBtn").onclick=()=>toggleExcel(true);
 $("#xlExit").onclick=()=>toggleExcel(false);
