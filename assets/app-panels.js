@@ -56,15 +56,13 @@ function drawStylePreview(now){
   previewChar.look=myLook;
   previewChar.bob=reducedMotion?0:Math.sin(now/480)*.014;
   const u=Math.min(w*.58,(h-54)/2.32); /* character unit, px */
-  const savedCtx=ctx, savedS=S, savedOx=ox, savedOy=oy,
-        savedTilt=viewTilt;
-  ctx=pctx; S=u/CHAR_SCALE; viewTilt=1; /* 造型預覽固定預設視角 */
+  const savedCtx=ctx, savedS=S, savedOx=ox, savedOy=oy;
+  ctx=pctx; S=u/CHAR_SCALE;
   const feetY=h-28;
   ox=w/2-(previewChar.pos.x-previewChar.pos.z)*0.866*S;
   oy=feetY-(previewChar.pos.x+previewChar.pos.z)*0.5*S;
   try{ drawChar(previewChar); }
-  finally{ ctx=savedCtx; S=savedS; ox=savedOx; oy=savedOy;
-    viewTilt=savedTilt; }
+  finally{ ctx=savedCtx; S=savedS; ox=savedOx; oy=savedOy; }
 }
 function stylePreviewLoop(){
   if(!$("#styleOverlay").classList.contains("show")){ stylePreviewRAF=0; return; }

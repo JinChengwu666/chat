@@ -833,16 +833,12 @@ function openPlaceMenu(item,x,y){
       :"・大廳共用（大家都能擺）");
   placePop($("#placePop"),x,y);
 }
-/* ---------- 場景指標：右鍵選單／右鍵拖曳高低視角／左鍵拖放 ----------
+/* ---------- 場景指標：右鍵選單／左鍵拖放 ----------
    用 capture 攔在 app-actions.js 的處理器之前。
-   右鍵點按（沒拖曳）開選單：點人物開人物選單、點家具／
-   地板開擺放選單（擺放模式中不開）。右鍵按住上下拖曳
-   調擬真高低視角（viewTilt，見 app-scene.js）：往上拖
-   視角變高、往下拖視角變低，鬆開保留、雙擊重置。
-   contextmenu 在不同平台觸發時機不同（按下或放開），
-   按下時先擱著選單、放開確認沒拖曳才開，不衝突。 */
-let tiltDrag=null, tiltPendingMenu=null, tiltSuppressUntil=0;
-let tiltHintShown=false;
+   右鍵只開選單：點人物開人物選單、點家具／地板開擺放
+   選單（擺放模式中不開）；不給玩家調整高低視角，固定
+   預設視角（viewTilt=1，見 app-scene.js），右鍵拖曳
+   不會改變畫面角度。 */
 function openRightMenu(x,y){
   if(placeMode) return;
   const fake={clientX:x,clientY:y};
@@ -857,20 +853,12 @@ function openRightMenu(x,y){
 sceneEl.addEventListener("contextmenu",e=>{
   if(!inHall()) return;
   e.preventDefault(); e.stopPropagation();
-  if(tiltDrag){ tiltPendingMenu={x:e.clientX,y:e.clientY}; return; }
-  if(Date.now()<tiltSuppressUntil) return;  /* 剛拖完視角 */
   openRightMenu(e.clientX,e.clientY);
 },true);
 sceneEl.addEventListener("pointerdown",e=>{
   if(!inHall()) return;
-  /* 右鍵按住：準備拖曳調高低視角（點按放開仍開選單） */
-  if(e.button===2){
-    tiltDrag={id:e.pointerId,startY:e.clientY,
-      startTilt:viewTilt,moved:false};
-    tiltPendingMenu=null;
-    try{ sceneEl.setPointerCapture(e.pointerId); }catch(err){}
-    return;
-  }
+  /* 右鍵只開選單（contextmenu 處理），不拖曳、不調視角 */
+  if(e.button===2) return;
   /* 手機長按代替右鍵開擺放選單（擺放模式中長按不轉向） */
   if(e.pointerType==="touch"&&e.button===0&&!placeMode){
     const sx=e.clientX, sy=e.clientY;
@@ -902,24 +890,6 @@ sceneEl.addEventListener("pointerdown",e=>{
   try{ sceneEl.setPointerCapture(e.pointerId); }catch(err){}
 },true);
 sceneEl.addEventListener("pointermove",e=>{
-  if(tiltDrag&&e.pointerId===tiltDrag.id){
-    e.preventDefault(); e.stopPropagation();
-    const dy=e.clientY-tiltDrag.startY;
-    if(Math.abs(dy)>6){
-      if(!tiltDrag.moved){
-        tiltDrag.moved=true;
-        hidePops();
-        sceneEl.style.cursor="ns-resize";
-        tiltHintShown=true;
-      }
-      /* 往上拖視角變高（地板拉高）、往下拖視角變低 */
-      viewTilt=clamp(tiltDrag.startTilt-dy/550,
-        VIEW_TILT_MIN,VIEW_TILT_MAX);
-      viewManual=true;
-      computeView();
-    }
-    return;
-  }
   if(placeLongPress&&e.pointerType==="touch") clearTimeout(placeLongPress);
   if(!placeMode) return;
   if(placeDrag&&e.pointerId===placeDrag.id){
@@ -951,20 +921,6 @@ sceneEl.addEventListener("pointermove",e=>{
   }
 },true);
 function placePointerEnd(e){
-  if(tiltDrag&&e.pointerId===tiltDrag.id){
-    e.preventDefault(); e.stopPropagation();
-    const moved=tiltDrag.moved;
-    tiltDrag=null;
-    sceneEl.style.cursor="";
-    if(moved){
-      tiltSuppressUntil=Date.now()+450;
-      tiltPendingMenu=null;
-    }else if(tiltPendingMenu){
-      const m=tiltPendingMenu; tiltPendingMenu=null;
-      openRightMenu(m.x,m.y);
-    }
-    return;
-  }
   clearTimeout(placeLongPress); placeLongPress=null;
   if(!placeMode) return;
   if(placeDrag&&e.pointerId===placeDrag.id){

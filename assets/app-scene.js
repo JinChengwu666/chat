@@ -21,19 +21,14 @@ let canvas=null, ctx=null, sceneOK=false, zoom=1;
    zoom/pan 保持絕對大小與位置，不強制拉回預設。雙擊場景
    （resetView）回到預設 fit 並清掉手動狀態。 */
 let viewManual=false;
-/* 擬真高低視角（右鍵按住上下拖曳，app-place.js）：2.5D
-   sprite 無法真 3D 旋轉，改調整投影——viewTilt 是地板
-   垂直縮放（>1 視角高、地板菱形拉高；<1 視角低、地板
-   壓扁）。三軸必須一起動才是真俯仰角變化：地板軸向量
-   (tiltAxisX, .5*viewTilt) 維持單位長（只壓垂直、水平
-   不縮會把牆面矩形剪切成平行四邊形，牆看起來斜的），
-   牆高／人物／家具高度依 sqrt(2-viewTilt^2) 反向縮放；
-   viewTilt=1 時回到原本的 .866/.5/1。範圍保守 0.8–1.2；
-   鬆開保留、雙擊 resetView 回 1。所有場景繪製都走
-   P()／wallL／wallR，自動跟隨；逆運算在 app-actions.js
-   的 floorPoint／screenToWorld 用同一組函數。 */
-let viewTilt=1;
-const VIEW_TILT_MIN=.8, VIEW_TILT_MAX=1.2;
+/* 固定標準等角視角（30°）：不給玩家調整高低視角，擺設
+   才不會看起來歪掉。viewTilt 恆為 1，地板兩軸為
+   (.866,.5)／(-.866,.5)（與水平夾 30°、高度倍率 1），
+   與家具素材本身的繪製角度一致，家具底邊正好貼齊
+   等角格線。右鍵只開選單（app-place.js）。所有場景繪製都走
+   P()／wallL／wallR；逆運算在 app-actions.js 的
+   floorPoint／screenToWorld 用同一組函數。 */
+const viewTilt=1;
 const tiltAxisX=()=>Math.sqrt(Math.max(.25,1-.25*viewTilt*viewTilt));
 const tiltHeightScale=()=>Math.sqrt(Math.max(.2,2-viewTilt*viewTilt));
 let chatOpen=1; /* 1 = chat panel open, 0 = collapsed (animated) */
@@ -1917,7 +1912,7 @@ function drawFurnitureSVG(item){
   if(!img||!img.complete||!img.naturalWidth) return false;
   const sc=(item.scale||1)*S;
   const [px,py]=P(item.x,0,item.z);
-  /* 高低視角：家具圖高度跟牆高同向緩和縮放，錨點不離地 */
+  /* 家具圖高度跟牆高同向緩和縮放，錨點不離地（固定視角下倍率為 1） */
   const hs=1+(tiltHeightScale()-1)*.55;
   ctx.save();
   ctx.translate(px,py);
@@ -3183,7 +3178,7 @@ function computeView(){
   const availH=Math.max(120,availBottom-availTop);
   /* 菱形寬（含牆厚往外擴的 WALL_THICK，見 drawWallShell） */
   const ROOM_W=(span+WALL_THICK)*2*tiltAxisX();
-  /* 牆尖到平台底（高低視角：地板與牆高反向縮放） */
+  /* 牆尖到平台底 */
   const ROOM_H=span*viewTilt+WALL_THICK*viewTilt
     +(ROOM.wall+ROOM.thick)*tiltHeightScale();
   const fitS=Math.min(availW/ROOM_W,availH/ROOM_H);
@@ -3242,18 +3237,16 @@ function clampPanValues(px,py,extra){
   return {x:px,y:py};
 }
 let _viewAnim=null;
-function animateView(toZoom,toPanX,toPanY,dur,toTilt){
+function animateView(toZoom,toPanX,toPanY,dur){
   appWin().cancelAnimationFrame(_viewAnim);
-  if(toTilt===undefined) toTilt=viewTilt;
   if(reducedMotion){ zoom=toZoom; pan.x=toPanX; pan.y=toPanY;
-    viewTilt=toTilt; computeView(); return; }
-  const z0=zoom,x0=pan.x,y0=pan.y,ti0=viewTilt,
+    computeView(); return; }
+  const z0=zoom,x0=pan.x,y0=pan.y,
     t0=performance.now(),ms=dur||420;
   (function step(){
     const t=performance.now(); /* rAF 時間戳跨視窗原點不同，一律用 performance.now */
     const p=clamp((t-t0)/ms,0,1), e=1-Math.pow(1-p,3);
     zoom=z0+(toZoom-z0)*e; pan.x=x0+(toPanX-x0)*e; pan.y=y0+(toPanY-y0)*e;
-    viewTilt=ti0+(toTilt-ti0)*e;
     /* view-only change: never resizeScene() here — resetting the canvas
        bitmap clears it, and the cleared frame paints before the loop's
        next draw, which is the scene flashing away and back */
@@ -3264,7 +3257,7 @@ function animateView(toZoom,toPanX,toPanY,dur,toTilt){
 /* 雙擊／進浮動／縮小視窗：回到預設 fit（zoom=1、pan=0），
    之後 resize 與聊天收合都自動維持 fit。 */
 function resetView(){ viewManual=false;
-  animateView(1,0,0,440,1); }
+  animateView(1,0,0,440); }
 /* Zoom keeping the world point under (px,py) fixed on screen.
    預設 zoom=1 是完整入鏡；可縮到 .55 看更多周邊，也可放大到
    3.25（大廳完整入鏡時人物較小，放大後能回到接近個人房的

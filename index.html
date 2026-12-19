@@ -28,7 +28,7 @@
        app-room.js    個人房＋參觀（房間狀態／場景／進出／presence room 值）
        app-chat.js    聊天／通知／貼圖／在線狀態
        app-ui.js      UI 動作／連線燈／聊天面板開合
-       app-place.js   家具擺放（大廳全員共用＋個人房房主，拖曳即時廣播帶暱稱標示；右鍵拖曳高低視角）
+       app-place.js   家具擺放（大廳全員共用＋個人房房主，拖曳即時廣播帶暱稱標示；右鍵只開選單、固定預設視角）
        app-float.js   浮動子母畫面
        app-panels.js  造型／離開／個人資料／兌換序號／背包／Excel 偽裝
        app-net.js     Supabase 即時連線
@@ -37,14 +37,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261219s26"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261219s26">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261219s26">
-<link rel="stylesheet" href="assets/app-style.css?v=20261219s26">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261219s26">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261219s26">
-<link rel="stylesheet" href="assets/app-float.css?v=20261219s26">
-<link rel="stylesheet" href="assets/app-room.css?v=20261219s26">
+<script src="assets/app-boot.js?v=20261219s27"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261219s27">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261219s27">
+<link rel="stylesheet" href="assets/app-style.css?v=20261219s27">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261219s27">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261219s27">
+<link rel="stylesheet" href="assets/app-float.css?v=20261219s27">
+<link rel="stylesheet" href="assets/app-room.css?v=20261219s27">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -199,7 +199,6 @@
           <div class="help-row"><span class="keys"><kbd class="wide">點地板</kbd></span>點地板走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">抓人物</kbd></span>放上桌椅</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵</kbd></span>右鍵點人物開選單</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">右鍵拖曳</kbd></span>按住上下調高低視角</div>
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
           <div class="help-row"><span class="keys"><kbd>Z</kbd></span>巴頭</div>
@@ -207,7 +206,7 @@
           <div class="help-row"><span class="keys"><kbd>C</kbd></span>丟大便</div>
           <div class="help-row"><span class="keys"><kbd>V</kbd></span>抓起來甩</div>
           <div class="help-row"><span class="keys"><kbd class="wide">滾輪</kbd></span>縮放</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置視角</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置置中</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">浮動</kbd></span>搬到置頂小視窗，切分頁也在</div>
           <div class="help-row"><span class="keys"><kbd class="wide">個人房</kbd></span>上方「個人房」回自己房間休息，大廳聊天與通知照常；房內按「返回大廳」回來</div>
@@ -450,19 +449,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261219s26"></script>
-<script src="assets/app-furniture-img.js?v=20261219s26"></script>
-<script src="assets/app-scene.js?v=20261219s26"></script>
-<script src="assets/app-actions.js?v=20261219s26"></script>
-<script src="assets/app-room.js?v=20261219s26"></script>
-<script src="assets/app-chat.js?v=20261219s26"></script>
-<script src="assets/app-ui.js?v=20261219s26"></script>
-<script src="assets/app-place.js?v=20261219s26"></script>
-<script src="assets/app-float.js?v=20261219s26"></script>
-<script src="assets/app-panels.js?v=20261219s26"></script>
-<script src="assets/app-net.js?v=20261219s26"></script>
-<script src="assets/app-auth.js?v=20261219s26"></script>
-<script src="assets/app-init.js?v=20261219s26"></script>
-<script src="assets/app-update.js?v=20261219s26"></script>
+<script src="assets/app-core.js?v=20261219s27"></script>
+<script src="assets/app-furniture-img.js?v=20261219s27"></script>
+<script src="assets/app-scene.js?v=20261219s27"></script>
+<script src="assets/app-actions.js?v=20261219s27"></script>
+<script src="assets/app-room.js?v=20261219s27"></script>
+<script src="assets/app-chat.js?v=20261219s27"></script>
+<script src="assets/app-ui.js?v=20261219s27"></script>
+<script src="assets/app-place.js?v=20261219s27"></script>
+<script src="assets/app-float.js?v=20261219s27"></script>
+<script src="assets/app-panels.js?v=20261219s27"></script>
+<script src="assets/app-net.js?v=20261219s27"></script>
+<script src="assets/app-auth.js?v=20261219s27"></script>
+<script src="assets/app-init.js?v=20261219s27"></script>
+<script src="assets/app-update.js?v=20261219s27"></script>
 </body>
 </html>

@@ -1023,7 +1023,7 @@ function pickChar(e){
 function floorPoint(e,y){
   if(!sceneOK) return null;
   const r=sceneEl.getBoundingClientRect();
-  /* 高低視角投影的逆運算（與 app-scene.js P() 對應） */
+  /* 固定預設視角投影的逆運算（與 app-scene.js P() 對應） */
   const px=e.clientX-r.left,
     py=e.clientY-r.top+(y||0)*S*tiltHeightScale();
   const a=(px-ox)/(tiltAxisX()*S), b=(py-oy)/(0.5*S*viewTilt);
