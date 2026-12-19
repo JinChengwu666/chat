@@ -28,7 +28,7 @@
        app-float.css  浮動子母畫面／通知教學／鈴鐺
        app-room.css   個人房按鈕／房內隱藏聊天面板與輸入列
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
-       app-pixel.js   高清手繪像素（大廳／個人房場景圖／碰撞遮擋／Q版人物／夏日夏夜冬日冬夜依系統時間同步＋季節預覽按鈕）
+       app-pixel.js   高清手繪像素（大廳／個人房場景圖／碰撞遮擋／Q版人物／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
        bin-data/pxart-*.txt  場景／遮擋／人物圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
        app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／人物／隱形碰撞）
        app-actions.js 移動／攻擊／指標／鍵盤
@@ -43,14 +43,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s61"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s61">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s61">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s61">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s61">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s61">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s61">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s61">
+<script src="assets/app-boot.js?v=20261220s62"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s62">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s62">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s62">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s62">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s62">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s62">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s62">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -96,7 +96,6 @@
           <button class="toolbtn" id="styleBtn" title="我的造型" aria-label="我的造型"><i data-lucide="palette"></i><span class="tl">我的造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
           <button class="toolbtn" id="roomBtn" title="去我的個人房休息一下" aria-label="個人房"><i data-lucide="house"></i><span class="tl">個人房</span><span id="roomBadge" role="status" aria-label=""></span></button>
-          <button class="toolbtn" id="seasonBtn" title="季節變化：點按預覽夏日／夏夜／冬日／冬夜，再點一次回到依系統時間自動同步（只改自己畫面，其他玩家不受影響）" aria-label="季節變化預覽" aria-pressed="false"><span class="season-ico" data-state="summer-day"><i data-lucide="sun"></i></span><span class="season-ico" data-state="summer-night" hidden><i data-lucide="moon-star"></i></span><span class="season-ico" data-state="winter-day" hidden><i data-lucide="snowflake"></i></span><span class="season-ico" data-state="winter-night" hidden><i data-lucide="cloud-snow"></i></span><span class="tl" id="seasonLabel">夏日・自動</span></button>
           <nav id="cornerTools" aria-label="音效與離開">
             <button class="cbtn on" id="soundBtn" title="音效開關" aria-label="音效開關"><i data-lucide="volume-2"></i><span class="tl">音效</span></button>
             <button class="cbtn" id="profileBtn" title="個人資料" aria-label="個人資料"><i data-lucide="id-card"></i><span class="tl">個人資料</span></button>
@@ -435,18 +434,18 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s61"></script>
-<script src="assets/app-pixel.js?v=20261220s61"></script>
-<script src="assets/app-scene.js?v=20261220s61"></script>
-<script src="assets/app-actions.js?v=20261220s61"></script>
-<script src="assets/app-room.js?v=20261220s61"></script>
-<script src="assets/app-chat.js?v=20261220s61"></script>
-<script src="assets/app-ui.js?v=20261220s61"></script>
-<script src="assets/app-float.js?v=20261220s61"></script>
-<script src="assets/app-panels.js?v=20261220s61"></script>
-<script src="assets/app-net.js?v=20261220s61"></script>
-<script src="assets/app-auth.js?v=20261220s61"></script>
-<script src="assets/app-init.js?v=20261220s61"></script>
-<script src="assets/app-update.js?v=20261220s61"></script>
+<script src="assets/app-core.js?v=20261220s62"></script>
+<script src="assets/app-pixel.js?v=20261220s62"></script>
+<script src="assets/app-scene.js?v=20261220s62"></script>
+<script src="assets/app-actions.js?v=20261220s62"></script>
+<script src="assets/app-room.js?v=20261220s62"></script>
+<script src="assets/app-chat.js?v=20261220s62"></script>
+<script src="assets/app-ui.js?v=20261220s62"></script>
+<script src="assets/app-float.js?v=20261220s62"></script>
+<script src="assets/app-panels.js?v=20261220s62"></script>
+<script src="assets/app-net.js?v=20261220s62"></script>
+<script src="assets/app-auth.js?v=20261220s62"></script>
+<script src="assets/app-init.js?v=20261220s62"></script>
+<script src="assets/app-update.js?v=20261220s62"></script>
 </body>
 </html>

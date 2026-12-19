@@ -32,8 +32,8 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 /* 高清像素畫布：指標事件落在 #scene 本體；像素邊緣銳利不糊 */
 .scene-px{position:absolute;inset:0;display:block;
   pointer-events:none;image-rendering:pixelated}
-/* 日夜＋季節依系統時間全員同步（app-pixel.js）；
-   季節變化按鈕可手動預覽四種狀態（只改自己畫面） */
+/* 日夜＋季節依系統時間全員同步（app-pixel.js），
+   無手動切換按鈕 */
 .scene-top{position:absolute;top:max(12px,env(safe-area-inset-top,0px));left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none;z-index:5}
 .chip{pointer-events:auto;display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.8);color:var(--ink);
   border:1.5px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 14px;font-weight:900;font-size:14px;
@@ -46,12 +46,6 @@ svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}
 .toolbtn:hover{background:#fdf0da;transform:translateY(-1px)}
 .toolbtn:active{transform:translateY(2px)}
 .toolbtn.on{background:#1d6a63}
-/* 季節變化按鈕：狀態標籤在窄畫面也保留（同個人房鈕），
-   預覽中整顆變深綠＋白字，四種狀態圖示只顯示目前一種 */
-#seasonBtn .tl{display:inline;white-space:nowrap}
-#seasonBtn.on{color:#fff}
-#seasonBtn .season-ico{display:inline-flex}
-#seasonBtn .season-ico[hidden]{display:none}
 /* zoom controls: vertical stack of round buttons tucked into the
    bottom-left corner (+ over −, no percentage; double-click the
    scene resets to the default fit). The composer is centred and at most

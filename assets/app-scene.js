@@ -473,8 +473,8 @@ function P(x,y,z){ return [ox+(x-z)*ISO_X*S,
 /* ============================================================
    高清像素渲染層（2026-12-20 改版，見 app-pixel.js）
    大廳／單人房／人物全部程序像素繪製，夏日／夏夜／
-   冬日／冬夜依系統時間同步（日夜 10 分鐘、夏冬
-   1 小時交替，季節按鈕可手動預覽，見 app-pixel.js）。
+   冬日／冬夜依系統時間同步（四景每 10 分鐘輪換
+   一景，無手動切換，見 app-pixel.js）。
    碰撞／尋路／支撐面與聊天排版不變。
    renderer／threeScene 保留為 null，給舊把手相容。 */
 let renderer=null, threeScene=null, camera=null;

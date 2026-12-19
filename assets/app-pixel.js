@@ -43,12 +43,12 @@
      場景圖（大廳與個人房各四張，布置與碰撞遮擋幾何
      全同，只換窗外景、落雪與燈光：冬日關燈、壁爐
      不燃；夏夜為原底圖）。依系統時間自動切換、全員
-     同步：日夜每 10 分鐘交替（:00–:09 白天、
-     :10–:19 夜晚、依此類推），夏冬每 1 小時交替
-     （偶數時夏、奇數時冬），切換 2.8 秒交叉淡入。
-     場景外深色背景＋漂浮粒子不變。工具列有「季節
-     變化」按鈕可手動預覽四種狀態（只改自己畫面，
-     其他玩家不受影響），再點一次回到自動同步。
+     同步（s62 改制）：四景每 10 分鐘輪換一景，依序
+     夏日→夏夜→冬日→冬夜→夏日……（以當日 00:00
+     起算每 10 分鐘一格、格號 mod 4 對應順序，於
+     :00／:10／:20… 整點切換），切換 2.8 秒交叉淡入。
+     場景外深色背景＋漂浮粒子不變。無手動切換
+     按鈕，玩家不能改自己畫面，只依系統時間同步。
      s53 八態邊緣清理：六張變體圖 alpha 還原夏夜輪廓
      （去冬夜雪堆上方白殘影）、外圈石邊還原深色
      （去淺灰框、冬景地板雪線）、單人房 y=104 接縫
@@ -225,7 +225,7 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s61";
+const PX_BIN_VERSION="20261220s62";
 const PX_BIN_COUNT=24;
 const PX_IMG={};
 const PX_BIN_PARTS={};
@@ -359,57 +359,33 @@ function pxCharDataURL(look,view){
   return cv.toDataURL();
 }
 
-/* ============ 日夜＋季節（s52，依系統時間全員同步） ============
-   日夜每 10 分鐘交替：:00–:09 白天、:10–:19 夜晚、
-   :20–:29 白天……（分鐘十位數偶白奇夜）。
-   季節只有夏、冬，每 1 小時交替：偶數時（0、2、4…
-   時）夏、奇數時冬。大家看同一時鐘，同一時間看到
-   同一狀態；切換時新舊場景圖 2.8 秒交叉淡入。
-   工具列「季節變化」按鈕可手動預覽四種狀態（只改
-   自己畫面、其他玩家不受影響），依序點夏日→夏夜
-   →冬日→冬夜→回到自動同步。
+/* ============ 日夜＋季節（s52；s62 改制，依系統時間
+   全員同步）四景每 10 分鐘輪換一景，依序夏日→
+   夏夜→冬日→冬夜→夏日……：以當日 00:00 起算，
+   每 10 分鐘一格（00:00 夏日、00:10 夏夜、00:20
+   冬日、00:30 冬夜、00:40 回夏日），格號 mod 4
+   對應 PX_STATE_ORDER。大家看同一時鐘，同一時間
+   看到同一狀態；切換時新舊場景圖 2.8 秒交叉淡入。
+   無手動切換按鈕，玩家不能改自己畫面。
    場景圖本身已畫好窗外景／落雪／燈光（冬日關燈），
    程式不再疊色調濾鏡；只保留窗外動態粒子（夏夜
    螢光／冬日窗外飄雪＋窗霜）、夜晚燈火光暈，與場
    景外深色背景＋漂浮粒子（不隨狀態改變）。 */
 const PX={canvas:null,ctx:null,dpr:1,night:0,
   stars:[],motes:[],season:"summer",
-  state:null,fromState:null,fade:1,preview:null,
-  btnLabel:""};
+  state:null,fromState:null,fade:1};
 function pxAutoStateId(date){
-  const season=date.getHours()%2===0?"summer":"winter";
-  const night=Math.floor(date.getMinutes()/10)%2===1;
-  return season+(night?"-night":"-day");
+  const slot=Math.floor(
+    (date.getHours()*60+date.getMinutes())/10)
+    %PX_STATE_ORDER.length;
+  return PX_STATE_ORDER[slot];
 }
 function pxTargetStateId(){
-  return PX.preview||pxAutoStateId(new Date());
+  return pxAutoStateId(new Date());
 }
 function pxStatePlatesReady(id){
   return pxImgReady(pxLoadImg(PX_MAPS.hall.plates[id]))
     &&pxImgReady(pxLoadImg(PX_MAPS.courtyard.plates[id]));
-}
-function pxRefreshSeasonBtn(){
-  const btn=document.getElementById("seasonBtn");
-  if(!btn) return;
-  const target=pxTargetStateId();
-  const label=PX_STATES[target].label
-    +(PX.preview?"預覽":"・自動");
-  if(label===PX.btnLabel) return;
-  PX.btnLabel=label;
-  const lab=document.getElementById("seasonLabel");
-  if(lab) lab.textContent=label;
-  btn.classList.toggle("on",!!PX.preview);
-  btn.setAttribute("aria-pressed",PX.preview?"true":"false");
-  btn.querySelectorAll(".season-ico").forEach(el=>{
-    el.hidden=el.getAttribute("data-state")!==target;
-  });
-}
-function pxCyclePreview(){
-  const order=[null].concat(PX_STATE_ORDER);
-  const i=order.indexOf(PX.preview);
-  PX.preview=order[(i+1)%order.length];
-  try{ SFX.pop(); }catch(e){}
-  pxRefreshSeasonBtn();
 }
 function pxUpdateState(dt){
   const target=pxTargetStateId();
@@ -417,7 +393,6 @@ function pxUpdateState(dt){
     PX.state=PX.fromState=target; PX.fade=1;
     PX.night=PX_STATES[target].night;
     PX.season=PX_STATES[target].season;
-    pxRefreshSeasonBtn();
     return;
   }
   /* 新狀態底圖還沒載好就先維持舊圖，載好才淡入，
@@ -432,7 +407,6 @@ function pxUpdateState(dt){
   const from=PX_STATES[PX.fromState],to=PX_STATES[PX.state];
   PX.night=from.night+(to.night-from.night)*e;
   PX.season=p<0.5?from.season:to.season;
-  pxRefreshSeasonBtn();
 }
 function pxSeed(n){
   const x=Math.sin(n*127.1+311.7)*43758.5453;
@@ -858,14 +832,6 @@ function buildPixel(){
     return false;
   }
   pxPreload();
-  /* 季節變化按鈕：手動預覽四種狀態（只改自己畫面），
-     再點一次回到依系統時間自動同步 */
-  const seasonBtn=document.getElementById("seasonBtn");
-  if(seasonBtn&&!seasonBtn._pxBound){
-    seasonBtn._pxBound=true;
-    seasonBtn.addEventListener("click",pxCyclePreview);
-  }
-  pxRefreshSeasonBtn();
   pixelResize();
   return true;
 }
@@ -873,10 +839,8 @@ window.__pixel={
   get night(){ return PX.night; },
   get season(){ return PX.season; },
   get state(){ return PX.state; },
-  get preview(){ return PX.preview; },
   autoState:()=>pxAutoStateId(new Date()),
   autoStateAt:d=>pxAutoStateId(d),
-  cyclePreview:pxCyclePreview,
   charDataURL:pxCharDataURL,
   maps:PX_MAPS,
   terrainH:pxTerrainH,
