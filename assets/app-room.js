@@ -839,12 +839,15 @@ function enterPersonalRoom(opts){
   const uid=myIdentity.uid||myRoomState.ownerUid||null;
   if(myRoomState.ownerUid!==uid){
     myRoomState=createPersonalRoomState(uid);
-    /* 套回自己本機／雲端那份擺放（換裝置／換身分證都正確） */
-    if(typeof placeApplyOwnLocal==="function") placeApplyOwnLocal();
-    if(typeof placeApplyOwnCached==="function") placeApplyOwnCached();
-    roomScene=buildRoomScene(myRoomState);
     roomSaved=null;
   }
+  /* 進房首繪先套上次已知擺放快取（跟大廳一樣），
+     不管房間剛重建、早就建好、或 uid 還在背景驗證
+     （用房間紀錄的 uid 認快取）：畫出個人房之前套完，
+     不得先畫預設狀態再跳成擺好的樣子。 */
+  if(typeof placeApplyOwnLastKnown==="function")
+    placeApplyOwnLastKnown(uid);
+  roomScene=buildRoomScene(myRoomState);
   roomMode="room";
   visitRoomState=null; visitScene=null; visitOwnerName="";
   applySceneSet(roomScene);
@@ -921,6 +924,12 @@ function restoreRoomSceneAfterLogin(){
          &&myRoomState.ownerUid!==myIdentity.uid){
         myRoomState.ownerUid=myIdentity.uid;
       }
+      /* 首繪還原時 uid 還沒到、可能還沒套到自己快取：
+         登入一完成立刻套上次擺放，不等雲端讀回才跳 */
+      if(typeof placeApplyOwnLastKnown==="function"
+         &&placeApplyOwnLastKnown(myIdentity.uid)
+         &&typeof placeRebuild==="function")
+        placeRebuild();
       saveRoomScene();
     }else enterPersonalRoom({restore:true,pos:v.pos});
   }else if(v.mode==="visit"){

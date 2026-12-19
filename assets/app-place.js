@@ -131,7 +131,7 @@ function placePendingClear(scope,at){
 const PLACE_PREVIEW_KEY="place_preview_v1";
 function placePreviewRead(){
   const raw=store.get(PLACE_PREVIEW_KEY,null);
-  const out={hall:null,rooms:{}};
+  const out={hall:null,rooms:{},own:null};
   if(!raw||typeof raw!=="object") return out;
   const cleanEntry=(scope,e)=>{
     if(!e||typeof e!=="object") return null;
@@ -145,7 +145,21 @@ function placePreviewRead(){
       const e=cleanEntry("room",raw.rooms[uid]);
       if(e) out.rooms[uid]=e;
     });
+  /* own：這台上次登入的自己是誰（uid＋身分證英文），
+     開機 uid 還沒驗證回來時靠它認出自己那份快取，
+     個人房首繪跟大廳一樣直接套、不先閃預設 */
+  if(raw.own&&typeof raw.own.uid==="string"&&raw.own.uid
+     &&/^[A-Z]$/.test(raw.own.letter||""))
+    out.own={uid:raw.own.uid,letter:raw.own.letter};
   return out;
+}
+function placeRememberOwn(uid,letter){
+  if(!uid||!/^[A-Z]$/.test(letter||"")) return;
+  const all=placePreviewRead();
+  if(all.own&&all.own.uid===uid&&all.own.letter===letter)
+    return;
+  all.own={uid,letter};
+  store.set(PLACE_PREVIEW_KEY,all);
 }
 function placePreviewSet(scope,ownerUid,placement,at,force){
   if(scope==="room"&&!ownerUid) return;
@@ -157,7 +171,12 @@ function placePreviewSet(scope,ownerUid,placement,at,force){
   if(prev&&!force&&prev.at>when) return;
   const entry={placement:cleaned,at:when};
   if(scope==="hall") all.hall=entry;
-  else all.rooms[ownerUid]=entry;
+  else{
+    all.rooms[ownerUid]=entry;
+    if(myIdentity.uid&&ownerUid===myIdentity.uid
+       &&/^[A-Z]$/.test(myIdentity.letter||""))
+      all.own={uid:ownerUid,letter:myIdentity.letter};
+  }
   store.set(PLACE_PREVIEW_KEY,all);
 }
 function placePreviewClear(scope,ownerUid){
@@ -239,7 +258,13 @@ function placeApplyCloud(scope,ownerUid,raw,at){
 }
 /* 參觀：把房主的雲端擺放套到他的房間狀態 */
 function placeCachedRoomPlacement(ownerUid){
-  const e=placeCloudCache.rooms[ownerUid];
+  let e=placeCloudCache.rooms[ownerUid];
+  if(!e&&ownerUid){
+    /* 記憶體沒有就讀本機首繪快取（進房首繪先套上次
+       已知擺放，不先畫預設再等雲端換過來） */
+    e=placePreviewRead().rooms[ownerUid]||null;
+    if(e) placeCloudCache.rooms[ownerUid]=e;
+  }
   return e?JSON.parse(JSON.stringify(e.placement)):null;
 }
 function placeApplyRoomPlacementTo(state,ownerUid){
@@ -247,10 +272,53 @@ function placeApplyRoomPlacementTo(state,ownerUid){
   if(placement&&state) placeApplyTo(state.items,placement);
   return !!placement;
 }
-/* 換身分證登入重建個人房後，套回自己那份雲端擺放 */
+/* 進個人房／登入還原前，套回自己上次已知擺放（首繪
+   快取，跟大廳一樣）：本機舊保存 → 記憶體已知（雲端／
+   廣播／即時拖曳）→ 本機首繪快取（比記憶體新才套，
+   不蓋掉剛收到的即時擺放）→ 待補存（不比已知舊才套）。
+   不管房間狀態是剛重建、owner 還沒驗證回來（uidHint
+   用房間紀錄的 uid）、還是早就建好，都在畫出個人房
+   之前套完，不得先畫預設再跳成擺好的樣子；雲端讀到
+   後仍以雲端為準校正。回傳是否有套到任何一份。 */
+function placeApplyOwnLastKnown(uidHint){
+  const uid=uidHint||myIdentity.uid
+    ||myRoomState.ownerUid||null;
+  let applied=false, newestAt=-1;
+  const saved=store.get(PLACE_STORE_KEY,{})||{};
+  if(saved.room){
+    placeApplyTo(myRoomState.items,saved.room);
+    applied=true;
+  }
+  const mem=uid?placeCloudCache.rooms[uid]:null;
+  if(mem){
+    placeApplyTo(myRoomState.items,mem.placement);
+    applied=true;
+    newestAt=Math.max(newestAt,mem.at||0);
+  }
+  const prev=uid?placePreviewRead().rooms[uid]:null;
+  if(prev){
+    newestAt=Math.max(newestAt,prev.at||0);
+    if(!mem||(prev.at||0)>(mem.at||0)){
+      placeApplyTo(myRoomState.items,prev.placement);
+      applied=true;
+      placeCloudCache.rooms[uid]=prev;
+    }
+  }
+  const pending=placePendingGet();
+  if(pending&&pending.scope==="room"
+     &&(!pending.uid||!uid||pending.uid===uid)
+     &&pending.at>=newestAt){
+    placeApplyTo(myRoomState.items,pending.placement);
+    applied=true;
+    if(uid) placeCloudCache.rooms[uid]=
+      {placement:pending.placement,at:pending.at};
+  }
+  if(uid&&myIdentity.uid===uid)
+    placeRememberOwn(uid,myIdentity.letter);
+  return applied;
+}
 function placeApplyOwnCached(){
-  const e=myIdentity.uid&&placeCloudCache.rooms[myIdentity.uid];
-  if(e) placeApplyTo(myRoomState.items,e.placement);
+  placeApplyOwnLastKnown(myIdentity.uid);
 }
 function placeCloudMissing(e){
   return !!e&&(e.code==="42P01"||e.code==="PGRST205"
@@ -1058,17 +1126,36 @@ function placeApplyOwnLocal(){
     applied=true;
   }
   /* 每間個人房快取先進記憶體：參觀／進自己房時直接套，
-     不等雲端；重新整理前就在自己房時，首繪就套自己那份 */
+     不等雲端。自己那份跟大廳一樣開機就套進個人房狀態
+     （不管重新整理前在大廳還是個人房）：uid 還沒驗證
+     回來，先用房間紀錄／上次登入留下的 own 對身分證
+     英文認人，對不上不套別人的房；之後進個人房首繪
+     就是上次擺好的樣子，不先閃預設再跳。 */
   Object.keys(preview.rooms).forEach(uid=>{
     placeCloudCache.rooms[uid]=preview.rooms[uid];
   });
   const sceneRec=typeof readRoomScene==="function"
     ?readRoomScene():null;
-  if(sceneRec&&sceneRec.mode==="room"&&sceneRec.uid
-     &&preview.rooms[sceneRec.uid]){
-    placeApplyTo(myRoomState.items,
-      preview.rooms[sceneRec.uid].placement);
-    applied=true;
+  const savedLogin=typeof readSavedLogin==="function"
+    ?readSavedLogin():null;
+  const savedLetter=savedLogin&&savedLogin.letter;
+  let ownUid=null;
+  if(sceneRec&&sceneRec.uid&&sceneRec.letter&&savedLetter
+     &&sceneRec.letter===savedLetter)
+    ownUid=sceneRec.uid;
+  else if(preview.own&&savedLetter
+     &&preview.own.letter===savedLetter)
+    ownUid=preview.own.uid;
+  else if(sceneRec&&sceneRec.mode==="room"&&sceneRec.uid
+     &&!(sceneRec.letter&&savedLetter))
+    ownUid=sceneRec.uid; /* 舊紀錄無英文可對：刷新前就在自己房 */
+  if(ownUid){
+    if(!myRoomState.ownerUid) myRoomState.ownerUid=ownUid;
+    if(preview.rooms[ownUid]){
+      placeApplyTo(myRoomState.items,
+        preview.rooms[ownUid].placement);
+      applied=true;
+    }
   }
   /* 待補存（上次按確定沒寫進雲端）：首繪就套上，重新
      整理不閃回原狀；但快取已有更新的一份（別人後來
@@ -1080,13 +1167,14 @@ function placeApplyOwnLocal(){
     placeCloudCache.hall={placement:pending.placement,
       at:pending.at};
     applied=true;
-  }else if(pending&&pending.scope==="room"){
-    const prevRoom=pending.uid
-      ?preview.rooms[pending.uid]:null;
+  }else if(pending&&pending.scope==="room"
+     &&(!pending.uid||!ownUid||pending.uid===ownUid)){
+    const pUid=pending.uid||ownUid;
+    const prevRoom=pUid?preview.rooms[pUid]:null;
     if(!prevRoom||pending.at>=prevRoom.at){
       placeApplyTo(myRoomState.items,pending.placement);
-      if(pending.uid)
-        placeCloudCache.rooms[pending.uid]={
+      if(pUid)
+        placeCloudCache.rooms[pUid]={
           placement:pending.placement,at:pending.at};
       applied=true;
     }
