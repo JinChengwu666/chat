@@ -1865,10 +1865,10 @@ body.float-mode .composer #chatInput{padding-right:13px}
     <ol class="notify-steps" id="notifyHelpSteps"></ol>
     <p class="notify-once">只要設定一次，永久可用
       <small>設定好之後，重新整理、重新登入、換身分登入都不用再設定；只有換電腦或換瀏覽器時，才需要再設定一次。</small></p>
-    <p class="notify-fallback">還沒設定好也沒關係：最小化已經開啟，先用分頁標題的未讀數＋音效提醒你。關閉這個視窗，就會繼續用這個方式。</p>
+    <p class="notify-fallback">還沒設定好也沒關係：最小化已經開啟，關閉這個視窗就會繼續。</p>
     <p id="notifyHelpStatus" role="alert"></p>
     <button type="button" class="bigbtn" id="notifyHelpPrimary"></button>
-    <button type="button" class="ghostbtn" data-close="notifyHelpOverlay">先用標題未讀＋音效就好</button>
+    <button type="button" class="ghostbtn" data-close="notifyHelpOverlay">先這樣就好</button>
   </div>
 </div>
 
@@ -2384,6 +2384,20 @@ function makeChar(def,isMe){
 const me = makeChar({id:"me",name:myName||"我",status:myStatus,pos:[-0.4,3.5],look:myLook},true);
 me.uid=null; /* 內部識別（不公開顯示） */
 if(!ONLINE) NPC_DEFS.forEach(d=>makeChar(d,false)); /* 真人模式只顯示真人 */
+/* 電腦玩家（本機限定）：3 個明顯是電腦的角色，只存在這台
+   電腦的畫面裡——不進 presence、不寫 Supabase、同事看不到。
+   輪流隨機說話（整體約 8～15 秒一句），用來測試最小化
+   系統通知與未讀；說話走 addMsg 本機顯示（泡泡＋聊天
+   紀錄），最小化通知模式時照常觸發系統通知與未讀。 */
+const BOT_DEFS=[
+ {id:"bot1",name:"🤖電腦玩家・阿測",status:"online",localNpc:true,pos:[-1.9,0.9],
+  look:{hair:7,hairColor:"#c9d2dc",skin:"#ffe3c9",eyeColor:"#3a6ea8",blush:0,top:4,outfit:"#4fb3a9",bottom:0,bottomColor:"#3a3f4a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
+ {id:"bot2",name:"🤖電腦玩家・小訊",status:"online",localNpc:true,pos:[1.7,-0.4],
+  look:{hair:9,hairColor:"#4f9db8",skin:"#ffd3ac",eyeColor:"#3a6ea8",blush:0,top:0,outfit:"#3a3f4a",bottom:4,bottomColor:"#33415e",shoe:0,shoeColor:"#e8b84b",acc:1}},
+ {id:"bot3",name:"🤖電腦玩家・叮咚",status:"online",localNpc:true,pos:[3.5,1.5],
+  look:{hair:4,hairColor:"#4f9d6a",skin:"#f0b98a",eyeColor:"#3f7d4e",blush:0,top:1,outfit:"#e8b84b",bottom:1,bottomColor:"#3a3f4a",shoe:1,shoeColor:"#3a3f4a",acc:4}},
+];
+BOT_DEFS.forEach(d=>makeChar(d,false));
 const charById=id=>chars.find(c=>c.id===id);
 
 /* ================= flat-vector isometric scene (Canvas 2D) =================
@@ -5280,7 +5294,8 @@ function startAttack(kind,target,whiff){
   me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
   faceToward(me,target);
   setExpression(me,"fight",Math.round(ATK[kind].dur*1000));
-  if(ONLINE&&Net&&!whiff) Net.sendAttack(kind,target);
+  /* 電腦玩家是本機限定：打它不廣播，同事那邊不會收到 */
+  if(ONLINE&&Net&&!whiff&&!target.localNpc) Net.sendAttack(kind,target);
   if(whiff){ showBubble(me,"搆不到啦！",1200); SFX.whoosh(); return; }
   if(kind==="slap"){ SFX.whoosh(); showBubble(me,"巴！",750); }
   else if(kind==="kick"){ SFX.whoosh(); showBubble(me,"踹！",750); }
@@ -6419,7 +6434,7 @@ function enterNotifyMode(){
   }else if(perm==="denied"||perm==="default"){
     showNotifyHelp(perm);
   }else{
-    connToast("這個瀏覽器不支援系統通知：改用標題未讀＋音效提醒","warn",5200);
+    connToast("已最小化：這個瀏覽器不支援系統通知","warn",5200);
     SFX.pop();
   }
 }
@@ -6780,6 +6795,34 @@ setInterval(()=>{
   const [id,text]=pick(AMBIENT); const c=charById(id);
   setTimeout(()=>{ addMsg(id,c.name,text); SFX.recv(); },rand(1100,1900));
 },26000);
+/* 電腦玩家輪流說話：整體約 8～15 秒一句（三個輪流、不洗版），
+   只在本機 addMsg 顯示，不送 Supabase。進大廳後才開始計時，
+   離開大廳重置；最小化／切到背景照常說話，通知模式會跳
+   系統通知並累計未讀，方便測試。訊息帶編號，方便核對
+   通知有沒有漏。 */
+const BOT_LINES=[
+ "叮咚～測試訊息 %n，有跳通知嗎？🔔",
+ "我是電腦玩家，這是第 %n 句測試喔 🤖",
+ "第 %n 句：最小化後看得到我嗎？",
+ "測試 %n：收到請回大廳看看未讀數",
+ "嗶嗶～第 %n 次呼叫，通知測試中 📩",
+ "第 %n 句報到！點通知可以回大廳",
+];
+let botOrder=BOT_DEFS.map(d=>d.id).sort(()=>Math.random()-.5);
+let botIdx=0, botCount=0, botNextAt=0;
+setInterval(()=>{
+  if(!inHall()){ botNextAt=0; return; }
+  const now=Date.now();
+  if(!botNextAt){ botNextAt=now+rand(8000,15000); return; }
+  if(now<botNextAt) return;
+  botNextAt=now+rand(8000,15000);
+  const c=charById(botOrder[botIdx++%botOrder.length]);
+  if(!c) return;
+  botCount++;
+  addMsg(c.id,c.name,pick(BOT_LINES).replace("%n",botCount));
+  if(!notifyMode) SFX.recv(); /* 通知模式的音效由通知邏輯處理，不重複 */
+  if(Math.random()<.3) wave(c);
+},1000);
 /* ================= UI actions ================= */
 function hidePops(){ $$(".pop").forEach(p=>p.classList.remove("show")); }
 function placePop(pop,x,y){
@@ -7472,7 +7515,7 @@ $("#miniBtn").onclick=()=>{
   else enterNotifyMode();
 };
 /* 教學視窗主按鈕：第一次請求權限／被拒後再檢查一次。
-   ✕ 與「先用標題未讀＋音效就好」走 data-close 通用關閉，
+   ✕ 與「先這樣就好」走 data-close 通用關閉，
    點外面與 Esc 走通用 overlay 關閉——都只關視窗，
    最小化維持標題未讀＋音效模式。 */
 $("#notifyHelpPrimary").onclick=()=>onNotifyHelpPrimary();
@@ -8277,7 +8320,9 @@ Net=(function(){
       z:+me.pos.z.toFixed(3),
       fx:+me.faceX.toFixed(2),fy:+me.faceY.toFixed(2),
       moving:!!me.moving,
-      followId:followTarget?followTarget.id:null,
+      /* 跟隨電腦玩家只在本機，followId 不送出 */
+      followId:(followTarget&&!followTarget.localNpc)
+        ?followTarget.id:null,
       grab:held?{id:held.id,x:+held.pos.x.toFixed(3),
         y:+held.pos.y.toFixed(3),z:+held.pos.z.toFixed(3)}:null};
     const key=JSON.stringify(payload), now=Date.now();
