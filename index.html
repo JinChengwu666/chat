@@ -1590,7 +1590,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
         aria-label="拖曳調整聊天室高度" title="拖曳調整聊天室高度" tabindex="0"></div>
       <div class="chat-head">
         <div class="row">
-          <h2><i data-lucide="messages-square"></i><span>聊天室</span></h2>
+          <h2><i data-lucide="messages-square"></i><span id="chatTitle">聊天室(1)</span></h2>
           <div class="head-actions">
           <button id="chatCollapse" aria-label="收合聊天面板"><i data-lucide="panel-right-close"></i></button>
           </div>
@@ -6600,6 +6600,11 @@ function addMsg(from,name,text,sys,extra){
   return m;
 }
 function renderOnline(){
+  /* 人數先更新、再畫名單：presence sync 是事件驅動（不靠計時器、
+     不看 document.hidden），切到背景分頁或閒置時有人進出，
+     左上角與「聊天室(N)」標題立刻跟著變，不等畫面其他部分。 */
+  $("#onlineCount").textContent=chars.length;
+  $("#chatTitle").textContent="聊天室("+chars.length+")";
   $("#online").innerHTML=chars.map(c=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
     /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
@@ -6610,7 +6615,6 @@ function renderOnline(){
     esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small></button>";
   }).join("");
   refreshIcons();
-  $("#onlineCount").textContent=chars.length;
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
     const inp=$("#chatInput");
     inp.value=("@"+b.dataset.mention+" "+inp.value).slice(0,120);
@@ -8463,6 +8467,10 @@ Net=(function(){
     renderOnline(); refreshLabels();
   }
   return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
+    /* 回到分頁時主動重同步一次 presence：背景期間若被瀏覽器
+       凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
+       免得空名單誤判）。 */
+    resyncPresence:()=>{ if(channel&&subscribed) syncPresence(); },
     sendBubble:(text,mood,ms)=>send("bubble",
       {text:String(text).slice(0,120),mood:mood||null,ms:ms||4200}),
     sendSticker:id=>send("sticker",{sticker:id}),
@@ -8474,6 +8482,14 @@ Net=(function(){
     sendGrab:(c,phase)=>send("grab",
       {targetId:c.id,phase,x:c.pos.x,z:c.pos.z})};
 })();
+/* 切回分頁／視窗取得焦點／從快取還原時校正人數：
+   背景期間 presence sync 本來就照常更新數字，這裡只是
+   補上瀏覽器凍結分頁時可能漏掉的那一次。 */
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&Net) Net.resyncPresence();
+});
+window.addEventListener("focus",()=>{ if(Net) Net.resyncPresence(); });
+window.addEventListener("pageshow",()=>{ if(Net) Net.resyncPresence(); });
 
 /* ================= 聊聊身分證 + entry =================
    入口兩個方式：身分證登入 / 申請身分證，所有人都要有身分證。
