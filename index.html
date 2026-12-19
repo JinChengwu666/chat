@@ -9224,7 +9224,7 @@ window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSur
 onDocument("pointerdown",()=>ac(),{once:true});
 
 /* ================= 新版自動更新 =================
-   每約 60 秒對自己這頁發一次 HEAD 輕量檢查（只拿標頭、
+   每約 30 秒對自己這頁發一次 HEAD 輕量檢查（只拿標頭、
    不下載整頁、不碰 Supabase；HEAD 拿不到版本標頭時退回
    GET 只讀標頭、立刻取消內文）：比對 ETag／Last-Modified／
    Content-Length 與載入時版本，不同就是有新版。請求帶
@@ -9238,8 +9238,8 @@ onDocument("pointerdown",()=>ac(),{once:true});
    有新版不立刻刷：等到安全時機——輸入框沒有未送出
    文字、造型／背包／個人資料／教學等面板與選單都
    關著、Excel 偽裝沒開、沒在移動／抓人／拖曳／跟隨
-   ——且閒置滿 5 秒、安全狀態持續 3 秒，才提示並自動
-   重新整理。鈴鐺通知開著不擋更新（偏好有存，刷完
+   ——且閒置滿 3 秒、安全狀態持續 0.5 秒，提示 0.5 秒後
+   自動重新整理。鈴鐺通知開著不擋更新（偏好有存，刷完
    照舊）；浮動小視窗開著也不永久擋：改成閒置滿 60 秒
    才刷（刷完小視窗會關、大廳回原分頁，再按浮動即可），
    浮動視窗裡的操作一樣算活動、不會誤判閒置。
@@ -9259,11 +9259,12 @@ onDocument("pointerdown",()=>ac(),{once:true});
    就算 CDN 還沒同步、刷完仍是舊版，也不會迴圈重刷；
    但若 10 分鐘後伺服器版本仍比手上這頁新（證明上次
    沒刷到新版），允許再試，同一版最多 3 次。檢查失敗
-   （離線、標頭缺失）就安靜跳過，下分鐘再試，絕不因
+   （離線、標頭缺失）就安靜跳過，下次檢查再試，絕不因
    檢查出錯而誤刷。 */
 (function(){
   if(!/^https?:$/.test(location.protocol)) return;
-  const CHECK_MS=60000, IDLE_MS=5000, FLOAT_IDLE_MS=60000, SAFE_MS=3000;
+  const CHECK_MS=30000, IDLE_MS=3000, FLOAT_IDLE_MS=60000, SAFE_MS=500;
+  const CONFIRM_MS=1000, TOAST_MS=500;
   const FETCH_TIMEOUT_MS=10000, RETRY_AFTER_MS=600000, MAX_ATTEMPTS=3;
   let baseETag=null, baseLen=null;
   const baseLM=Date.parse(document.lastModified||"")||0;
@@ -9414,7 +9415,7 @@ onDocument("pointerdown",()=>ac(),{once:true});
           }
         }catch(e){}
         candidateSig=null;
-      },4000);
+      },CONFIRM_MS);
     }catch(e){}finally{ checking=false; }
   }
   function doReload(){
@@ -9456,11 +9457,13 @@ onDocument("pointerdown",()=>ac(),{once:true});
         safeSince=0; toastShown=false; return;
       }
       doReload();
-    },1500);
+    },TOAST_MS);
   }
   setTimeout(check,4000);
   setInterval(check,CHECK_MS);
-  setInterval(tick,2000);
+  /* 判定間隔要夠密，閒置 3 秒＋安全 0.5 秒才不會被
+     計時器粒度拖長（背景被節流時靠時間戳判定）。 */
+  setInterval(tick,250);
   document.addEventListener("visibilitychange",()=>{
     composing=false;
     if(document.hidden) return;
