@@ -1282,23 +1282,62 @@ html.hall-boot #entryOverlay{display:none!important}
 /* ---------- 浮動（子母畫面）：原分頁佔位＋小視窗精簡版面 ----------
    「浮動」把整個大廳（#app 與各面板／偽裝畫面）搬進 Document
    Picture-in-Picture 永遠置頂小視窗（不支援時用一般小彈出
-   視窗備援，同樣是搬移節點、不重載、不重登）。原分頁只留
-   下面的佔位卡；小視窗文件掛 body.float-mode，走這段精簡
-   樣式：工具列不留通知鈴鐺／浮動（回原頁靠關閉小視窗），聊天紀錄是可收合
-   的下方抽屜，輸入列／狀態／貼圖／偽裝都留在底部。 */
+   視窗備援，同樣是搬移節點、不重載、不重登）。原分頁偽裝成
+   Google 新分頁（白底、字樣、搜尋框、捷徑列，標題同步顯示
+   「新分頁」見 syncTabTitle）；捷徑列正中間的「大廳」捷徑
+   就是返回按鈕，點了把大廳搬回這個分頁，其餘捷徑與搜尋框
+   都是真的、照常可用。小視窗文件掛 body.float-mode，走這段
+   精簡樣式：工具列不留通知鈴鐺／浮動（回原頁靠關閉小視窗），
+   聊天紀錄是可收合的下方抽屜，輸入列／狀態／貼圖／偽裝都
+   留在底部。 */
 #pipPlaceholder{position:fixed;inset:0;z-index:5;display:none;
-  place-items:center;padding:24px;
-  background:radial-gradient(120% 90% at 50% 0%,#f7f4ea,#e9f0ec 55%,#dde7df)}
-#pipPlaceholder.show{display:grid}
-.pip-card{width:min(420px,94vw);text-align:center;color:var(--ink);
-  background:rgba(255,253,247,.94);border:1px solid var(--line);
-  border-radius:30px;padding:34px 30px 28px;
-  box-shadow:0 18px 44px rgba(90,70,40,.14)}
-.pip-card .pip-ico{font-size:46px;line-height:1.15}
-.pip-card h1{margin:10px 0 8px;font-size:26px;font-weight:900;letter-spacing:1px}
-.pip-card p{margin:0 0 20px;color:var(--ink2);font-weight:700;
-  font-size:14.5px;line-height:1.7}
-.pip-card .pip-note{margin:14px 0 0;font-size:12.5px;color:var(--ink2)}
+  background:#fff;color:#202124;overflow:auto;
+  font-family:Arial,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
+#pipPlaceholder.show{display:block}
+.ntp-top{position:absolute;top:0;right:0;display:flex;align-items:center;
+  gap:6px;padding:12px 16px;font-size:13px}
+.ntp-top a{color:#202124;text-decoration:none;padding:6px 4px}
+.ntp-top a:hover{text-decoration:underline}
+.ntp-apps{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
+.ntp-apps:hover{background:#f0f4f9}
+.ntp-apps svg{width:20px;height:20px;fill:#444746}
+.ntp-avatar{width:32px;height:32px;border-radius:50%;background:#1a73e8;
+  display:grid;place-items:center;margin-left:4px}
+.ntp-avatar svg{width:20px;height:20px;fill:#fff}
+.ntp-main{display:flex;flex-direction:column;align-items:center;
+  padding:17vh 16px 48px}
+.ntp-logo{margin:0 0 28px;font-size:92px;line-height:1;font-weight:500;
+  letter-spacing:-4px;user-select:none;-webkit-user-select:none}
+.ntp-logo .b{color:#4285f4}.ntp-logo .r{color:#ea4335}
+.ntp-logo .y{color:#fbbc05}.ntp-logo .g{color:#34a853}
+.ntp-search{display:flex;align-items:center;gap:12px;
+  width:min(584px,92vw);height:48px;padding:0 16px;
+  border:1px solid #dfe1e5;border-radius:24px;background:#fff}
+.ntp-search:hover,.ntp-search:focus-within{
+  box-shadow:0 1px 6px rgba(32,33,36,.28);border-color:transparent}
+.ntp-search svg{flex:none}
+.ntp-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;
+  font-size:16px;color:#202124;padding:0}
+.ntp-search input::placeholder{color:#202124;opacity:.55}
+.ntp-shortcuts{display:flex;justify-content:center;gap:4px;
+  margin-top:26px;width:min(560px,97vw)}
+.ntp-tile{flex:0 1 96px;min-width:60px;padding:14px 4px 10px;
+  display:flex;flex-direction:column;align-items:center;gap:9px;
+  border-radius:8px;text-decoration:none;color:#202124;background:transparent}
+.ntp-tile:hover{background:#f8f9fa}
+.ntp-tile:focus-visible{outline:2px solid #1a73e8;outline-offset:-2px}
+.ntp-tile .ntp-circle{width:48px;height:48px;border-radius:50%;
+  background:#f1f3f4;display:grid;place-items:center;
+  font-size:20px;font-weight:700;line-height:1}
+.ntp-tile .ntp-label{font-size:13px;line-height:1.3;max-width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:560px){
+  .ntp-main{padding-top:14vh}
+  .ntp-logo{font-size:64px;letter-spacing:-3px;margin-bottom:22px}
+  .ntp-tile{padding:10px 2px 8px;gap:7px}
+  .ntp-tile .ntp-circle{width:44px;height:44px}
+  .ntp-tile .ntp-label{font-size:12px}
+}
 #floatHelpOverlay{z-index:95}
 #floatHelpOverlay .card h2{margin:0 0 10px;font-size:22px;font-weight:900}
 #floatHelpOverlay .card p{color:var(--ink2);font-weight:700;
@@ -1539,16 +1578,47 @@ body.float-mode .composer #chatInput{padding-right:13px}
 </style>
 </head>
 <body>
-<!-- 浮動中原分頁的佔位：大廳本體已搬到置頂小視窗，
-     登入與連線都沒有中斷；點「回到大廳」或關閉小視窗
-     就整組搬回來，不重登、不斷線。 -->
-<div id="pipPlaceholder" aria-live="polite">
-  <div class="pip-card">
-    <div class="pip-ico" aria-hidden="true">🛋️</div>
-    <h1 id="pipTitle">大廳浮動中</h1>
-    <p id="pipText">大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。</p>
-    <button type="button" class="bigbtn" id="pipReturnBtn">回到大廳</button>
-    <p class="pip-note" id="pipNote">也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。</p>
+<!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
+     搬到置頂小視窗，登入與連線都沒有中斷；點捷徑列正中間
+     的「大廳」捷徑（或直接關閉小視窗）就整組搬回來，
+     不重登、不斷線。搜尋框與其餘捷徑都是真的、照常可用。 -->
+<div id="pipPlaceholder" aria-label="新分頁">
+  <div class="ntp-top">
+    <a href="https://mail.google.com/" target="_blank" rel="noopener">Gmail</a>
+    <a href="https://www.google.com/imghp" target="_blank" rel="noopener">圖片</a>
+    <span class="ntp-apps" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></span>
+    <span class="ntp-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-3.3 0-10 1.7-10 5v3h20v-3c0-3.3-6.7-5-10-5Z"/></svg></span>
+  </div>
+  <div class="ntp-main">
+    <h1 class="ntp-logo" aria-label="Google"><span class="b">G</span><span class="r">o</span><span class="y">o</span><span class="b">g</span><span class="g">l</span><span class="r">e</span></h1>
+    <form class="ntp-search" action="https://www.google.com/search" method="get" target="_blank" rel="noopener">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="#9aa0a6" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5Zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14Z"/></svg>
+      <input type="text" name="q" placeholder="在 Google 中搜尋或輸入網址" autocomplete="off" aria-label="搜尋">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285f4" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z"/><path fill="#34a853" d="M11 18.92h2V22h-2z"/><path fill="#fbbc05" d="M7.05 16.87c-.66-.77-1.05-1.76-1.05-2.87H4c0 3.41 2.72 6.2 6.12 6.45v-2.01c-1.21-.15-2.28-.74-3.07-1.57Z"/><path fill="#ea4335" d="M20 14h-2c0 1.11-.39 2.1-1.05 2.87-.79.83-1.86 1.42-3.07 1.57v2.01C17.28 20.2 20 17.41 20 14Z"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285f4" d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/><path fill="#ea4335" d="M3 8V5a2 2 0 0 1 2-2h3v2H5v3H3Z"/><path fill="#fbbc05" d="M21 8V5a2 2 0 0 0-2-2h-3v2h3v3h2Z"/><path fill="#34a853" d="M3 16v3a2 2 0 0 0 2 2h3v-2H5v-3H3Z"/><path fill="#4285f4" d="M21 16v3a2 2 0 0 1-2 2h-3v-2h3v-3h2Z"/></svg>
+    </form>
+    <div class="ntp-shortcuts">
+      <a class="ntp-tile" href="https://mail.google.com/" target="_blank" rel="noopener">
+        <span class="ntp-circle" style="color:#ea4335">M</span>
+        <span class="ntp-label">Gmail</span>
+      </a>
+      <a class="ntp-tile" href="https://www.youtube.com/" target="_blank" rel="noopener">
+        <span class="ntp-circle"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" fill="#ff0000"/><path d="M10 9.5v5l4.5-2.5Z" fill="#fff"/></svg></span>
+        <span class="ntp-label">YouTube</span>
+      </a>
+      <button type="button" class="ntp-tile" id="pipReturnBtn" aria-label="回到大廳">
+        <span class="ntp-circle"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f29900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span>
+        <span class="ntp-label">大廳</span>
+      </button>
+      <a class="ntp-tile" href="https://maps.google.com/" target="_blank" rel="noopener">
+        <span class="ntp-circle"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Z" fill="#ea4335"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg></span>
+        <span class="ntp-label">地圖</span>
+      </a>
+      <a class="ntp-tile" href="https://news.google.com/" target="_blank" rel="noopener">
+        <span class="ntp-circle" style="color:#4285f4">N</span>
+        <span class="ntp-label">新聞</span>
+      </a>
+    </div>
   </div>
 </div>
 <div id="app">
@@ -1559,7 +1629,7 @@ body.float-mode .composer #chatInput{padding-right:13px}
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
         <div id="onlineWrap">
-          <button type="button" class="chip" id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單"><span class="dot conn-dot"></span><span class="chip-title">聊聊基地 · </span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span><i data-lucide="chevron-down"></i></button>
+          <button type="button" class="chip" id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單"><span class="dot conn-dot"></span><span class="chip-title">聊聊基地-大廳・</span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span><i data-lucide="chevron-down"></i></button>
           <div id="onlinePanel" role="menu" aria-label="在線名單">
             <div class="online-title">在線人物</div>
             <div id="online"></div>
@@ -6196,6 +6266,12 @@ function meInputVector(){
   return {x:sx,y:sy};
 }
 onDocument("keydown",e=>{
+  /* 浮動中原分頁是 Google 新分頁偽裝：在那邊打字搜尋／按 Esc
+     都不該觸發大廳的攻擊、移動或 Excel 偽裝（那些只認小視窗
+     文件裡的按鍵）；重新整理快捷鍵是另一支處理器，不受影響 */
+  if(floatWin&&!floatWin.closed
+     &&((e.target&&e.target.ownerDocument)||document)===document)
+    return;
   /* 偽裝只用 Esc 往返：偽裝中按 Esc 回大廳；大廳按 Esc 進偽裝，
      但有面板／選單開著時先關面板，下一次 Esc 才切偽裝。
      長按重複與輸入法組字中的 Esc 不觸發。 */
@@ -6322,8 +6398,19 @@ const BASE_TITLE="聊聊基地";
    偽裝期間新訊息只累計未讀數、不改標題（偽裝優先，
    見 syncTabTitle），系統通知照常跳；回來時未讀照舊
    清掉。原圖示是 head 裡內嵌的聊字徽章 PNG
-   （base64 data URI，透明底、無矩形框），回來時恢復它。 */
+   （base64 data URI，透明底、無矩形框），回來時恢復它。
+   例外：浮動中原分頁是 Google 新分頁偽裝，標題顯示
+   「新分頁」、圖示換瀏覽器彩色圓圈，優先於 Excel 偽裝
+   與未讀數（切走／失焦也不變）；大廳搬回原頁才恢復。 */
 const DISGUISE_TITLE="2026_Q4_部門預算彙總.xlsx - Excel";
+const NEWTAB_TITLE="新分頁";
+const NEWTAB_ICON="data:image/svg+xml,"+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+  +'<path d="M32 4a28 28 0 0 1 24.2 14H32Z" fill="#ea4335"/>'
+  +'<path d="M56.2 18A28 28 0 0 1 32 60L20 39.2Z" fill="#fbbc05"/>'
+  +'<path d="M32 60A28 28 0 0 1 7.8 18L20 39.2Z" fill="#34a853"/>'
+  +'<circle cx="32" cy="32" r="13" fill="#fff"/>'
+  +'<circle cx="32" cy="32" r="10.5" fill="#4285f4"/></svg>');
 const DISGUISE_ICON="data:image/svg+xml,"+encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
   +'<rect width="64" height="64" rx="10" fill="#217346"/>'
@@ -6334,12 +6421,19 @@ const iconLink=document.querySelector('link[rel="icon"]');
 const ORIG_ICON=iconLink?iconLink.getAttribute("href"):"";
 let tabDisguised=false;
 function syncTabTitle(){
+  /* 浮動中原分頁＝Google 新分頁偽裝：標題「新分頁」優先於
+     Excel 偽裝與未讀數，切走／失焦／聚焦都維持不變 */
+  const ph=document.getElementById("pipPlaceholder");
+  const floating=!!((floatWin&&!floatWin.closed)
+    ||(ph&&ph.classList.contains("show")));
   const disguised=tabDisguised||excelOpen();
-  document.title=disguised?DISGUISE_TITLE
+  document.title=floating?NEWTAB_TITLE
+    :disguised?DISGUISE_TITLE
     :(notifyUnread>0
       ?"("+(notifyUnread>99?"99+":notifyUnread)+") ":"")+BASE_TITLE;
   if(iconLink){
-    const href=disguised?DISGUISE_ICON:ORIG_ICON;
+    const href=floating?NEWTAB_ICON
+      :disguised?DISGUISE_ICON:ORIG_ICON;
     if(href&&iconLink.getAttribute("href")!==href)
       iconLink.setAttribute("href",href);
   }
@@ -7106,8 +7200,8 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
    支援；切分頁、切程式都還在。搬移的是同一批節點、
    同一份 JS 狀態與同一條 Supabase 連線，所以不重登、
    不斷線、不重複連線，也不會觸發同身分證重複登入踢人。
-   原分頁留佔位卡；回原頁只靠關閉小視窗（打叉／標題列
-   的回分頁鈕）或點佔位卡「回到大廳」。不支援子母畫面
+   原分頁留 Google 新分頁偽裝；回原頁只靠關閉小視窗（打叉／
+   標題列的回分頁鈕）或點新分頁捷徑列正中間的「大廳」捷徑。不支援子母畫面
    的瀏覽器改用一般小彈出視窗備援（同樣搬移節點），
    只是不會永遠置頂；連彈出視窗都被擋時才顯示說明。
    浮動 460×640：場景＋聊天完整顯示，可自由拉大小
@@ -7290,14 +7384,11 @@ function setFloatBtnLabel(){
   const b=$("#floatBtn"); if(!b) return;
   b.classList.toggle("on",!!floatWin);
 }
-/* 原分頁佔位卡文案跟著視窗種類走 */
+/* 原分頁佔位是 Google 新分頁偽裝（靜態版面、無文案要換）；
+   這裡只同步標題／圖示成「新分頁」。呼叫時 floatWin 已設定，
+   syncTabTitle 會優先套用新分頁偽裝。 */
 function syncPipPlaceholder(){
-  $("#pipTitle").textContent="大廳浮動中";
-  $("#pipText").textContent=floatKind==="pip"
-    ?"大廳已搬到永遠置頂的小視窗，切分頁、切程式都還在，登入與連線沒有中斷。"
-    :"大廳已搬到一般小視窗（這個瀏覽器不支援永遠置頂），登入與連線沒有中斷。想要置頂浮動請用桌面 Chrome / Edge。";
-  $("#pipNote").textContent=
-    "也可以直接關閉浮動小視窗，大廳會自動搬回這個分頁。";
+  syncTabTitle();
 }
 function showFloatHelp(text,offerPopup){
   $("#floatHelpText").textContent=text;
@@ -7320,7 +7411,7 @@ function syncFloatTheme(doc){
   }catch(e){}
 }
 /* 狀態清理集中一處：回原頁／開啟失敗都走這裡。取消尺寸
-   強制器（含全部計時器）、停位置廣播、清模式、收佔位卡、
+   強制器（含全部計時器）、停位置廣播、清模式、收新分頁偽裝、
    還原浮動鈕狀態。不搬 DOM（呼叫端先搬回）。 */
 function cleanupFloatState(){
   floatSizeEnforcer.cancel();
@@ -7333,6 +7424,7 @@ function cleanupFloatState(){
   floatWin=null; floatKind=null;
   for(const k in keysDown) delete keysDown[k];
   const ph=$("#pipPlaceholder"); if(ph) ph.classList.remove("show");
+  syncTabTitle(); /* 大廳回原頁：標題／圖示離開「新分頁」偽裝 */
   try{ setFloatBtnLabel(); }catch(e){}
 }
 /* 大廳節點完整搬回原分頁（不論節點現在在哪個文件，
@@ -7361,7 +7453,7 @@ function ensureHallBack(savedChatWasOpen){
 /* 空白小視窗看門狗：setup 後檢查大廳真的在小視窗文件裡。
    若競態把大廳搬回原頁、卻留著開著的空白小視窗，就把
    空白視窗關掉（大廳已在原頁），或完整搬回並關閉；
-   使用者自己關閉／按佔位卡回大廳時視窗已關，不受影響；
+   使用者自己關閉／按「大廳」捷徑回大廳時視窗已關，不受影響；
    開窗中（floatOpening）DOM 暫時在原頁，也不誤判。 */
 function watchFloatWindow(win){
   [800,2600].forEach(delay=>{
@@ -7474,7 +7566,7 @@ function setupFloatWindow(win,kind){
   watchFloatWindow(win); /* 空白小視窗看門狗，絕不留空白 */
   try{ win.focus(); }catch(e){}
 }
-/* 關閉小視窗／佔位卡「回到大廳」：節點完整搬回原分頁、
+/* 關閉小視窗／點新分頁「大廳」捷徑：節點完整搬回原分頁、
    清狀態、場景復活。 */
 function restoreFloat(closeWindow){
   if(!floatWin) return;
@@ -7563,7 +7655,7 @@ async function openSmallWindow(forcePopup){
 
 /* ================= 浮動模式 =================
    460×640 大廳＋聊天，只能從大廳進入；PiP 內沒有
-   通知鈴鐺，回原頁靠關閉小視窗或佔位卡「回到大廳」。 */
+   通知鈴鐺，回原頁靠關閉小視窗或新分頁「大廳」捷徑。 */
 function activateFloatMode(win){
   floatMode="float";
   const doc=win.document;
