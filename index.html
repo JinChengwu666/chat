@@ -1117,9 +1117,6 @@ html.hall-boot #entryOverlay{display:none!important}
   .remember-row small{flex-basis:100%;padding-left:29px}
 }
 /* 個人資料身分證卡 */
-.prof-actions{display:flex;gap:8px;margin-top:16px}
-.prof-actions .ghostbtn{flex:1;margin-top:0}
-.prof-actions .ghostbtn:disabled{opacity:.45;cursor:not-allowed}
 #profNickRow{display:flex;align-items:center;gap:8px}
 #profNickRow .badge-letter{background:rgba(255,255,255,.92);color:#d96f1e;
   min-width:22px;height:22px;font-size:13px;border-radius:7px}
@@ -1140,13 +1137,38 @@ html.hall-boot #entryOverlay{display:none!important}
 .badge-letter{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;
   border-radius:6px;background:linear-gradient(160deg,#ffb35c,#ef8f3c);color:#fff;
   font-size:11px;font-weight:900;line-height:1;flex:none}
-/* 造型面板裡的暱稱欄 */
-.style-nick{margin-top:16px}
-.style-nick .nick-row input{height:46px;border:1px solid rgba(255,255,255,.85);border-radius:14px;
-  padding:0 14px;background:rgba(255,255,255,.55);font-size:15px;font-weight:700;outline:none;
-  box-shadow:inset 0 2px 6px rgba(90,50,15,.07),inset 0 1px 0 rgba(255,255,255,.9)}
-.style-nick .nick-row input:focus{border-color:rgba(239,143,60,.8);background:rgba(255,255,255,.78)}
-.style-nick .dice-btn{width:46px;height:46px;border-radius:14px}
+/* 個人資料卡：名字旁鉛筆點按就地改暱稱 */
+#profNickBtn{display:inline-flex;align-items:center;gap:7px;color:inherit;
+  font:inherit;padding:3px 8px;margin:-3px -8px;border-radius:11px;
+  transition:background .15s,transform .12s}
+#profNickBtn:hover{background:rgba(255,255,255,.22)}
+#profNickBtn:active{transform:scale(.96)}
+#profNickBtn:focus-visible{outline-color:#fff}
+#profNickBtn svg.lucide{width:15px;height:15px;opacity:.92;flex:none}
+#profNickBtn[hidden]{display:none}
+#profNickEditor{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+#profNickEditor[hidden]{display:none}
+#profNickEditor input{flex:1;min-width:0;height:38px;border:1.5px solid rgba(255,255,255,.9);
+  border-radius:11px;padding:0 11px;background:rgba(255,255,255,.94);color:var(--ink);
+  font-size:15px;font-weight:800;outline:none}
+#profNickEditor input:focus{border-color:#fff;background:#fff}
+#profNickEditor .dice-btn{width:38px;height:38px;flex:none;border-radius:11px;
+  background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.55);color:#fff;
+  box-shadow:none}
+#profNickEditor .dice-btn:hover{background:rgba(255,255,255,.42)}
+#profNickEditor .dice-btn svg.lucide{width:19px;height:19px}
+.prof-nick-save{height:38px;flex:none;padding:0 15px;border-radius:11px;
+  background:#fff;color:#d96f1e;font-weight:900;font-size:14px;
+  box-shadow:0 4px 12px rgba(120,50,0,.25);transition:transform .12s,opacity .15s}
+.prof-nick-save:active:not(:disabled){transform:scale(.94)}
+.prof-nick-save:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.prof-nick-cancel{width:38px;height:38px;flex:none;border-radius:11px;display:grid;
+  place-items:center;background:rgba(255,255,255,.28);
+  border:1px solid rgba(255,255,255,.55);color:#fff;transition:background .15s,transform .12s}
+.prof-nick-cancel:hover{background:rgba(255,255,255,.42)}
+.prof-nick-cancel:active{transform:scale(.92)}
+.prof-nick-cancel svg.lucide{width:17px;height:17px}
+.prof-nick-hint{font-size:12px;font-weight:700;opacity:.92;margin-top:7px;line-height:1.5}
 /* ---------- backpack: coin balance + item slots ----------
    15 slots per page, 2 pages; empty slots are dashed wells,
    filled slots show the item icon, name and quantity. */
@@ -1484,15 +1506,7 @@ html.hall-boot #entryOverlay{display:none!important}
       <section class="style-options-col" aria-label="造型選項">
         <div class="modal-head"><h2><i data-lucide="palette"></i>我的造型</h2>
           <button class="xbtn" data-close="styleOverlay" aria-label="關閉"><i data-lucide="x"></i></button></div>
-        <p class="sub" style="margin-bottom:0">邊選邊看人物，改哪一項就立刻換上，造型會自動保存。</p>
-        <div class="field style-nick">
-          <label for="styleNick">暱稱（最多 12 字）</label>
-          <div class="nick-row">
-            <input id="styleNick" maxlength="12" placeholder="例如：小葵" autocomplete="off">
-            <button type="button" class="dice-btn" id="styleNickDice" aria-label="隨機換個暱稱"><i data-lucide="dices"></i></button>
-          </div>
-          <div class="hint" id="styleNickHint">暱稱、造型與狀態會存回你的身分證（資料庫），換電腦登入就回來</div>
-        </div>
+        <p class="sub" style="margin-bottom:0">邊選邊看人物，改哪一項就立刻換上，造型會自動保存。<br>暱稱請到「個人資料」修改。</p>
         <div id="styleOpts"></div>
         <button class="ghostbtn" id="randomLook"><i data-lucide="dices"></i>隨機搭配</button>
         <button class="bigbtn" data-close="styleOverlay" style="margin-top:10px"><i data-lucide="check"></i>完成</button>
@@ -1527,7 +1541,7 @@ html.hall-boot #entryOverlay{display:none!important}
   </div>
 </div>
 
-<!-- profile: 自己的身分證卡（數字預設遮住） -->
+<!-- profile: 自己的身分證卡（整組英數直接顯示） -->
 <div class="overlay" id="profileOverlay" role="dialog" aria-modal="true" aria-label="個人資料">
   <div class="card">
     <div class="modal-head"><h2><i data-lucide="id-card"></i>個人資料</h2>
@@ -1535,14 +1549,10 @@ html.hall-boot #entryOverlay{display:none!important}
     <div class="id-card">
       <div class="idc-title">聊聊身分證</div>
       <div class="idc-no" id="profNo">K••••</div>
-      <div class="idc-nick" id="profNickRow"><span class="badge-letter" id="profBadge">K</span><span id="profNick">小葵</span></div>
+      <div class="idc-nick" id="profNickRow"><span class="badge-letter" id="profBadge">K</span><button type="button" id="profNickBtn" aria-label="修改暱稱" title="修改暱稱"><span id="profNick">小葵</span><i data-lucide="pencil"></i></button><span id="profNickEditor" hidden><input id="profNickInput" maxlength="12" placeholder="例如：小葵" autocomplete="off" aria-label="暱稱（最多 12 字）"><button type="button" class="dice-btn" id="profNickDice" aria-label="隨機換個暱稱"><i data-lucide="dices"></i></button><button type="button" class="prof-nick-save" id="profNickSave" disabled>儲存</button><button type="button" class="prof-nick-cancel" id="profNickCancel" aria-label="取消修改"><i data-lucide="x"></i></button></span></div>
       <div class="idc-sub">英文與數字都只有你自己看得到，大廳裡只顯示暱稱。</div>
+      <div class="prof-nick-hint" id="profNickHint">點名字旁的鉛筆可以修改暱稱</div>
     </div>
-    <div class="prof-actions">
-      <button class="ghostbtn" id="profEye"><i data-lucide="eye"></i><span id="profEyeLabel">顯示數字</span></button>
-      <button class="ghostbtn" id="profCopy"><i data-lucide="copy"></i><span id="profCopyLabel">複製身分證</span></button>
-    </div>
-    <p class="id-warn" id="profWarn">🔒 這組就是你的登入密碼，不要分享給任何人，別人拿到就能冒充你進大廳。</p>
     <button class="ghostbtn" data-close="profileOverlay">關閉</button>
   </div>
 </div>
@@ -6294,11 +6304,6 @@ function stylePreviewLoop(now){
 }
 function openStylePanel(){
   buildStylePanel();
-  const nickEl=$("#styleNick"); if(nickEl) nickEl.value=me.name||"";
-  const hintEl=$("#styleNickHint");
-  if(hintEl) hintEl.textContent=myIdentity.kind==="member"
-    ? "暱稱、造型與狀態會存回你的身分證，換電腦登入就回來"
-    : "暱稱、造型與狀態會存回你的身分證（資料庫），換電腦登入就回來";
   updatePreviewSummary();
   setPreviewView("front",true);
   previewChar.expr="normal"; previewExprT=0;
@@ -6452,7 +6457,6 @@ $$(".overlay").forEach(o=>o.addEventListener("pointerdown",e=>{
 /* leave */
 $("#leaveBtn").onclick=()=>{ $("#leaveOverlay").classList.add("show"); SFX.pop(); };
 function leaveToEntry(clear){
-  profShown=false;
   $("#profileOverlay").classList.remove("show");
   $("#leaveOverlay").classList.remove("show");
   closeBackpack();
@@ -6504,44 +6508,33 @@ function sessionExpired(){
 }
 $("#logoutBtn").onclick=()=>leave(false);
 
-/* ---- 個人資料：自己的身分證卡，數字預設遮住 ---- */
-let profShown=false;
+/* ---- 個人資料：自己的身分證卡，整組英數直接顯示 ---- */
+const PROF_NICK_HINT="點名字旁的鉛筆可以修改暱稱";
+const PROF_NICK_EDIT_HINT="Enter 或按「儲存」確認，Esc 取消；儲存後大廳立刻顯示新暱稱，並存回身分證（資料庫）";
+function updateProfNickSave(){
+  const inp=$("#profNickInput"), btn=$("#profNickSave");
+  if(!inp||!btn) return;
+  const name=inp.value.trim().slice(0,12);
+  btn.disabled=!name||name===me.name;
+}
 function renderProfile(){
   const letter=myIdentity.letter||"?", pin=myIdentity.pin;
-  $("#profNo").textContent=letter+(pin&&profShown?pin:"••••");
+  $("#profNo").textContent=letter+(pin?pin:"••••"); /* 自動登入本機無數字才遮罩 */
   $("#profBadge").textContent=letter;
   $("#profNick").textContent=me.name;
-  $("#profEyeLabel").textContent=profShown?"遮住數字":"顯示數字";
-  $("#profEye").disabled=!pin;
-  $("#profCopy").disabled=!pin;
-  $("#profCopyLabel").textContent="複製身分證";
-  $("#profWarn").textContent=pin
-    ?"🔒 這組就是你的登入密碼，不要分享給任何人，別人拿到就能冒充你進大廳。"
-    :"🔒 你是自動登入進來的，4 個數字沒有存在這台電腦上，所以這裡看不到；登出後重新打身分證登入就能查看。";
+  const nickInp=$("#profNickInput");
+  if(nickInp&&nickInp.dataset.dirty!=="1") nickInp.value=me.name||"";
+  updateProfNickSave();
 }
 $("#profileBtn").onclick=()=>{
   if(!inHall()||myIdentity.kind!=="member") return;
-  profShown=false; /* 每次打開都先遮住，避免旁人看到 */
+  const nickInp=$("#profNickInput");
+  if(nickInp) delete nickInp.dataset.dirty; /* 未儲存的修改不保留 */
+  $("#profNickEditor").hidden=true; $("#profNickBtn").hidden=false;
+  $("#profNickHint").textContent=PROF_NICK_HINT;
   renderProfile();
   $("#profileOverlay").classList.add("show"); SFX.pop();
 };
-$("#profEye").onclick=()=>{ profShown=!profShown; renderProfile(); SFX.pop(); };
-$("#profCopy").onclick=async ()=>{
-  if(!myIdentity.letter||!myIdentity.pin) return;
-  const text=myIdentity.letter+myIdentity.pin;
-  let ok=false;
-  try{ await navigator.clipboard.writeText(text); ok=true; }
-  catch(e){
-    try{ const ta=document.createElement("textarea");
-      ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
-      document.body.appendChild(ta); ta.select();
-      ok=document.execCommand("copy"); ta.remove();
-    }catch(_){}
-  }
-  $("#profCopyLabel").textContent=ok?"已複製 ✓":"複製失敗，請手動抄";
-  SFX.pop();
-};
-
 /* ---- 背包：金幣 + 物品格（每頁 15 格、共 2 頁）----
    金幣與物品存在會員資料裡一起同步：後端 members 尚無專用
    欄位，先放在 avatar jsonb 的 coins / items（與造型同一個
@@ -7562,29 +7555,66 @@ $("#idCardOk").onclick=()=>{
   enterLobby(p.nickname,{identity:p});
   syncMemberProfile(); /* 目前造型/狀態立刻綁上新身分證 */
 };
-/* ---- 造型面板改暱稱（身分證登入者同步存回）---- */
-function commitStyleNick(){
-  const inp=$("#styleNick"); if(!inp) return;
+/* ---- 個人資料改暱稱：名字旁鉛筆就地編輯，儲存後大廳立刻
+   更新，身分證登入者同步存回資料庫 ---- */
+function startProfNickEdit(){
+  const inp=$("#profNickInput"); if(!inp) return;
+  inp.value=me.name||""; delete inp.dataset.dirty;
+  $("#profNickBtn").hidden=true; $("#profNickEditor").hidden=false;
+  $("#profNickHint").textContent=PROF_NICK_EDIT_HINT;
+  updateProfNickSave(); SFX.pop();
+  inp.focus(); inp.select();
+}
+function endProfNickEdit(hint,refocus){
+  const inp=$("#profNickInput");
+  if(inp){ inp.value=me.name||""; delete inp.dataset.dirty; }
+  $("#profNickEditor").hidden=true; $("#profNickBtn").hidden=false;
+  $("#profNickHint").textContent=hint||PROF_NICK_HINT;
+  updateProfNickSave();
+  if(refocus) $("#profNickBtn").focus();
+}
+function commitProfileNick(){
+  const inp=$("#profNickInput"); if(!inp) return;
   const name=inp.value.trim().slice(0,12);
-  if(!name){ inp.value=me.name; return; }
-  if(name===me.name) return;
+  if(!name){
+    $("#profNickHint").textContent="暱稱不能空白，輸入新暱稱或按 Esc 取消";
+    inp.focus(); return;
+  }
+  if(name===me.name){ endProfNickEdit(PROF_NICK_HINT,true); return; }
   me.name=name; myName=name;
-  renderOnline(); refreshLabels(); updatePreviewSummary();
+  renderOnline(); refreshLabels(); updatePreviewSummary(); renderProfile();
   if(ONLINE&&Net) Net.trackPresence();
   syncMemberProfile();
+  endProfNickEdit("已儲存 ✓ 新暱稱已在大廳顯示，並會存回你的身分證（資料庫）",true);
   SFX.pop(); showBubble(me,"我是"+name+" 👋",1600);
 }
 (function(){
-  const inp=$("#styleNick"), dice=$("#styleNickDice");
-  if(inp){
-    inp.addEventListener("change",commitStyleNick);
-    inp.addEventListener("keydown",e=>{
-      if(e.key==="Enter"){ e.preventDefault(); commitStyleNick();
-        inp.blur(); }
-    });
-  }
-  if(dice&&inp) dice.onclick=()=>{
-    inp.value=randomName(inp.value.trim()); commitStyleNick(); };
+  const inp=$("#profNickInput"), dice=$("#profNickDice"),
+    save=$("#profNickSave"), cancel=$("#profNickCancel"),
+    editBtn=$("#profNickBtn");
+  if(!inp) return;
+  if(editBtn) editBtn.onclick=startProfNickEdit;
+  inp.addEventListener("input",()=>{
+    inp.dataset.dirty="1";
+    $("#profNickHint").textContent=PROF_NICK_EDIT_HINT;
+    updateProfNickSave();
+  });
+  inp.addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&!e.isComposing){
+      e.preventDefault(); e.stopPropagation(); commitProfileNick();
+    }else if(e.key==="Escape"){
+      /* 只取消編輯，不要連個人資料卡一起關掉 */
+      e.preventDefault(); e.stopPropagation();
+      endProfNickEdit(PROF_NICK_HINT,true); SFX.pop();
+    }
+  });
+  if(save) save.onclick=commitProfileNick;
+  if(cancel) cancel.onclick=()=>{ endProfNickEdit(PROF_NICK_HINT,true); SFX.pop(); };
+  if(dice) dice.onclick=()=>{
+    inp.value=randomName(inp.value.trim());
+    inp.dataset.dirty="1";
+    $("#profNickHint").textContent=PROF_NICK_EDIT_HINT;
+    updateProfNickSave(); SFX.pop(); inp.focus(); inp.select(); };
 })();
 
 /* ---- 重新整理直達大廳：快照先畫，通行證背景驗證 ----
@@ -7705,11 +7735,7 @@ async function trySavedLogin(saved){
     if(!dirty){
       applyMemberProfile(profile);
       /* 造型面板正開著就跟著後端資料重畫選項 */
-      if($("#styleOverlay").classList.contains("show")){
-        buildStylePanel();
-        const nickEl=$("#styleNick");
-        if(nickEl&&profile.nickname) nickEl.value=profile.nickname;
-      }
+      if($("#styleOverlay").classList.contains("show")) buildStylePanel();
     }
     const nick=dirty?me.name
       :String(profile.nickname||saved.nickname||"大廳成員").slice(0,12);
@@ -7718,6 +7744,8 @@ async function trySavedLogin(saved){
       loginAt:saved.loginAt||Date.now()}});
     provisionalDirty=false;
     if(entered){
+      /* 個人資料卡正開著就跟著最新暱稱刷新（未儲存的編輯不蓋掉） */
+      if($("#profileOverlay").classList.contains("show")) renderProfile();
       updateSavedProfile(); /* 快照同步成最新資料 */
       if(dirty) syncMemberProfile(); /* 期間改的存回身分證 */
     }
