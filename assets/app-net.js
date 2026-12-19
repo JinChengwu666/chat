@@ -64,8 +64,21 @@ Net=(function(){
       uid:myIdentity.kind==="member"?myIdentity.uid:null,
       session:SESSION_ID,loginAt:myIdentity.loginAt||0};
   }
+  /* 個人房隱私：房內沒有其他人時，泡泡／貼圖／表情／
+     emoji／揮手／跳躍／抓人／位置一律不送上共用頻道，
+     獨處的內容不外流；有人同房（參觀）才送，房間本來
+     就開放所有成員參觀、無上鎖。擺放廣播照常（家具
+     是參觀者本來就看得到的公開擺設）。 */
+  const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
+    expr:1,wave:1,jump:1,grab:1};
+  function othersInMyRoom(){
+    const mine=presenceRoomValue();
+    return chars.some(c=>c.remote&&c.roomValue===mine);
+  }
   function send(event,payload){
     if(!channel||!subscribed) return;
+    if(ROOM_PRIVATE_EVENTS[event]&&inPersonalRoom()
+      &&!othersInMyRoom()) return;
     try{ channel.send({type:"broadcast",event,
       payload:Object.assign({from:MY_ID},payload||{})}); }catch(e){}
   }
