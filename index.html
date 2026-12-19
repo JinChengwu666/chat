@@ -62,6 +62,23 @@
   },true);
 })();
 </script>
+<script>
+/* 新版自動更新刷進來時網址會帶 ?_upd=<版本指紋>（繞過瀏覽器
+   快取、確保拿到新版 HTML）。先記下指紋供主程式防迴圈
+   （同一版只刷一次），再把參數從網址列清掉，其他參數與
+   #hash 原樣保留。 */
+(function(){
+  try{
+    var u=new URL(location.href);
+    var v=u.searchParams.get("_upd");
+    if(v){
+      window.__updAttempted=v;
+      u.searchParams.delete("_upd");
+      history.replaceState(null,"",u.pathname+u.search+u.hash);
+    }
+  }catch(e){}
+})();
+</script>
 <style>
 :root{
   color-scheme:light;
@@ -9209,6 +9226,150 @@ window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSur
   get zoom(){return zoom;},get S(){return S;},get ox(){return ox;},get oy(){return oy;},
   project:(x,y,z)=>P(x,y,z),SURFACES};
 onDocument("pointerdown",()=>ac(),{once:true});
+
+/* ================= 新版自動更新 =================
+   每約 60 秒對自己這頁發一次 HEAD 輕量檢查（只拿標頭、
+   不下載整頁、不碰 Supabase）：比對 ETag／Last-Modified／
+   Content-Length 與載入時版本，不同就是有新版。先隔幾秒
+   再確認一次指紋相同才成立（部署傳播中各節點版本不一
+   時不誤刷）。有新版不立刻刷：等到安全時機——輸入框沒
+   有未送出文字、造型／背包／個人資料／教學等面板與選單
+   都關著、沒在移動／抓人／拖曳／跟隨、浮動 PiP 與最小化
+   通知模式沒開、Excel 偽裝沒開——且閒置滿 5 秒、安全狀態
+   持續 3 秒，才提示並自動重新整理。登入狀態本來就存在
+   localStorage／sessionStorage，刷完直接回大廳不用重登；
+   造型等資料即時存雲端，不會丟。同一版本只刷一次：
+   指紋記在 sessionStorage 與網址 ?_upd= 參數（見 <head>），
+   就算 CDN 還沒同步、刷完仍是舊版，也不會迴圈重刷，
+   等下一版再更新。檢查失敗（離線、標頭缺失）就安靜
+   跳過，下分鐘再試，絕不因檢查出錯而誤刷。 */
+(function(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  const CHECK_MS=60000, IDLE_MS=5000, SAFE_MS=3000;
+  let baseETag=null, baseLen=null;
+  const baseLM=Date.parse(document.lastModified||"")||0;
+  let pendingSig=null, candidateSig=null, safeSince=0;
+  let reloading=false, toastShown=false, checking=false, lastCheck=0;
+  let lastActivity=Date.now(), composing=false;
+  const attempted=new Set();
+  if(window.__updAttempted) attempted.add(window.__updAttempted);
+  try{
+    const s=sessionStorage.getItem("lobby_autoupd_done");
+    if(s) attempted.add(s);
+  }catch(e){}
+  const hash=str=>{
+    let h=5381;
+    for(let i=0;i<str.length;i++) h=((h<<5)+h+str.charCodeAt(i))>>>0;
+    return h.toString(36);
+  };
+  ["pointerdown","keydown","wheel","touchstart","input"]
+    .forEach(t=>document.addEventListener(t,
+      ()=>{ lastActivity=Date.now(); },{capture:true,passive:true}));
+  document.addEventListener("compositionstart",
+    ()=>{ composing=true; lastActivity=Date.now(); },true);
+  document.addEventListener("compositionend",
+    ()=>{ composing=false; lastActivity=Date.now(); },true);
+  function busy(){
+    if(floatOpening||(floatWin&&!floatWin.closed)) return true;
+    if(notifyMode) return true; /* 最小化通知中：刷了通知模式就沒了 */
+    if(excelOpen()) return true;
+    if($(".overlay.show")) return true; /* 造型／個人資料／登入／教學… */
+    if($("#backpackOverlay.show,#helpPanel.open,#stickerPanel.open,"
+      +".pop.show,#onlineWrap.open,#statusWrap.open")) return true;
+    const ci=$("#chatInput");
+    if(ci&&ci.value) return true; /* 打到一半未送出 */
+    if(composing) return true;
+    if(sceneDrag||pinchState||activePointers.size>0) return true;
+    if(Object.keys(keysDown).length) return true;
+    if(joyVec&&Math.hypot(joyVec.x,joyVec.y)>.12) return true;
+    if(atkChase||victimThrow||followTarget) return true;
+    if(me&&(me.moving||me.state==="walk"||me.grabbed||me.thrownBy
+      ||me.hop||me.falling||me.atkT>0)) return true;
+    if(chars.some(c=>c.thrownBy===me)) return true; /* 正在甩人 */
+    return false;
+  }
+  async function fetchSig(){
+    const url=new URL(location.href);
+    url.hash="";
+    url.searchParams.delete("_upd");
+    url.searchParams.set("_updchk",Date.now().toString(36));
+    const r=await fetch(url.href,
+      {method:"HEAD",cache:"no-store",credentials:"same-origin"});
+    if(!r.ok) return null;
+    const et=r.headers.get("etag")||"";
+    const lm=r.headers.get("last-modified")||"";
+    const len=r.headers.get("content-length")||"";
+    if(!et&&!lm) return null; /* 沒有版本標記就不猜 */
+    return {et,lm,len,sig:hash(et+"|"+lm+"|"+len)};
+  }
+  function isChanged(v){
+    const lmMs=Date.parse(v.lm)||0;
+    if(baseLM&&lmMs>baseLM+1000) return true;
+    if(baseETag!==null&&v.et&&v.et!==baseETag) return true;
+    if(baseLen&&v.len&&v.len!==baseLen) return true;
+    return false;
+  }
+  async function check(){
+    if(checking||pendingSig||candidateSig||reloading) return;
+    checking=true; lastCheck=Date.now();
+    try{
+      const v=await fetchSig();
+      if(!v) return;
+      if(baseETag===null){ baseETag=v.et; baseLen=v.len; }
+      if(!isChanged(v)) return;
+      if(attempted.has(v.sig)) return; /* 這版刷過了，不迴圈 */
+      candidateSig=v.sig;
+      setTimeout(async()=>{
+        try{
+          const v2=await fetchSig();
+          if(v2&&v2.sig===candidateSig&&isChanged(v2)
+            &&!attempted.has(v2.sig)){
+            pendingSig=v2.sig; safeSince=0; toastShown=false;
+          }
+        }catch(e){}
+        candidateSig=null;
+      },4000);
+    }catch(e){}finally{ checking=false; }
+  }
+  function doReload(){
+    reloading=true;
+    try{ sessionStorage.setItem("lobby_autoupd_done",pendingSig); }
+    catch(e){}
+    const url=new URL(location.href);
+    url.searchParams.set("_upd",pendingSig); /* 繞過快取拿新版 */
+    location.replace(url.href);
+  }
+  function tick(){
+    if(!pendingSig||reloading) return;
+    const now=Date.now();
+    if(busy()||now-lastActivity<IDLE_MS){
+      safeSince=0; toastShown=false; return;
+    }
+    if(!safeSince){ safeSince=now; return; }
+    if(now-safeSince<SAFE_MS||toastShown) return;
+    toastShown=true;
+    try{ connToast("有新版本，正在自動更新…","",4000); }catch(e){}
+    setTimeout(()=>{
+      if(reloading||!pendingSig) return;
+      /* 提示期間有任何操作就取消這次，等下一個安全時機 */
+      if(busy()||Date.now()-lastActivity<IDLE_MS){
+        safeSince=0; toastShown=false; return;
+      }
+      doReload();
+    },1500);
+  }
+  setTimeout(check,8000);
+  setInterval(check,CHECK_MS);
+  setInterval(tick,2000);
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden) return;
+    lastActivity=Date.now(); /* 回到分頁先給幾秒，不馬上刷 */
+    if(Date.now()-lastCheck>CHECK_MS) check();
+  });
+  window.addEventListener("online",()=>{
+    if(Date.now()-lastCheck>CHECK_MS) check();
+  });
+})();
 
 </script>
 </body>
