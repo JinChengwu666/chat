@@ -259,8 +259,7 @@ function placeCloudMissing(e){
 function placeWarnCloudOff(){
   if(placeCloudWarned) return;
   placeCloudWarned=true;
-  connToast("擺放雲端同步尚未啟用：管理員需在 Supabase 貼 "
-    +"placement-hall.sql，目前擺放只存這台裝置","warn",6500);
+  connToast("保存失敗：雲端同步尚未啟用","warn",5200);
 }
 /* 登入後讀全部擺放（大廳 1 份＋每人個人房各 1 份，最多
    27 列小資料；頻道連上與進大廳各觸發一次，同時只跑一份，
@@ -362,8 +361,8 @@ function loadCloudPlacements(client){
     }
     placeCloudReady=false;
     if(placeCloudMissing(lastErr)) placeWarnCloudOff();
-    else connToast("擺放雲端讀取失敗（"+placeErrText(lastErr)
-      +"），先顯示這台保留的擺放，稍後自動重試","warn",6500);
+    else connToast("擺放讀取失敗（"+placeErrText(lastErr)+"）",
+      "warn",5200);
     /* 待補存先套上，讀不到雲端也不恢復原狀 */
     const pending=placePendingGet();
     if(pending) placeApplyCloud(pending.scope,
@@ -420,14 +419,14 @@ async function saveCloudPlacement(placement,migrating,scope,opts){
   const uid=myIdentity.uid;
   if(!ONLINE) return false;
   if(!uid||!authSession){
-    if(!migrating) connToast("擺放先保留在這台，登入連上後"
-      +"自動保存到雲端","warn",5200);
+    if(!migrating) connToast("保存失敗：尚未連上，稍後自動重試",
+      "warn",5200);
     return false;
   }
   const client=await getSbClient();
   if(!client){
-    if(!migrating) connToast("擺放先保留在這台，連上後自動"
-      +"保存到雲端","warn",5200);
+    if(!migrating) connToast("保存失敗：尚未連上，稍後自動重試",
+      "warn",5200);
     return false;
   }
   const row=scope==="hall"
@@ -462,23 +461,13 @@ async function saveCloudPlacement(placement,migrating,scope,opts){
     if(Net&&Net.sendPlacement)
       Net.sendPlacement({scope,
         ownerUid:scope==="hall"?null:uid,placement,at});
-    if(!migrating)
-      connToast(opts.retry
-        ?(scope==="hall"
-          ?"上次的大廳擺放已補存到雲端，大家即時看到同一份"
-          :"上次的擺放已補存到雲端，參觀的人即時看到同一份")
-        :(scope==="hall"
-          ?"大廳擺放已保存到雲端，大家即時看到同一份"
-          :"擺放已保存到雲端，參觀的人即時看到同一份"));
+    if(!migrating) connToast("保存完畢");
     return true;
   }catch(e){
     if(placeCloudMissing(e)){ placeCloudReady=false;
       placeWarnCloudOff(); }
     else if(!migrating) connToast(
-      (scope==="hall"?"大廳":"個人房")+"雲端保存失敗（"
-      +placeErrText(e)+"）：這台先保留、重新整理會自動重試，"
-      +"大家還看不到這份；一直失敗請管理員確認 "
-      +"placement-hall.sql 已在 Supabase 跑完","warn",8000);
+      "保存失敗（"+placeErrText(e)+"）","warn",5200);
     return false;
   }finally{ placeSaving--; }
 }
@@ -635,8 +624,6 @@ function enterPlaceMode(item){
   if(placeMode||!inHall()) return;
   /* 參觀中不能動主人的家具（只有房主能擺自己的房） */
   if(isVisitingRoom()){
-    connToast("參觀中不能動主人的家具；主人擺放時你會即時看到",
-      "warn",4200);
     SFX.pop();
     return;
   }
@@ -648,9 +635,6 @@ function enterPlaceMode(item){
   placeSnapshot=placeSnapshotOf(placeAllItems());
   $("#placeBar").hidden=false;
   sceneEl.classList.add("placing");
-  connToast(inOwnRoom()
-    ?"擺放模式：左鍵拖曳床，參觀的人即時看到，好了按「確定」"
-    :"擺放模式：大廳大家都能擺，拖曳時大家即時看到，好了按「確定」");
   SFX.pop();
   /* 即時標示：大家看到我正在擺哪件；心跳維持標示 */
   placeBroadcastCurrent("hold");
@@ -684,10 +668,10 @@ function exitPlaceMode(save){
     if(ONLINE){
       /* 先寫待補存再送雲端（saveCloudPlacement 內）：按完
          立刻重新整理也不丟，失敗保留擺放自動重試，不還原 */
-      connToast("擺放保存中…");
+      connToast("擺放保存中......");
       saveCloudPlacement(placement,false,scope);
     }else{
-      connToast("擺放已保存（只存在這台裝置）");
+      connToast("保存完畢");
     }
   }else{
     /* 取消只還原自己動過的，不蓋掉別人同時的擺放 */
@@ -719,7 +703,7 @@ function rotatePlaceItem(item,dir){
     sendPlaceLive("rotate",item,item.x,item.z,rot);
     SFX.pop();
   }else{
-    connToast("轉過去會撞到旁邊的家具，先挪開一點再轉","warn");
+    connToast("轉不過去：會撞到家具","warn");
     SFX.pop();
   }
 }
@@ -735,7 +719,6 @@ $("#placeReset").onclick=()=>{
     sendPlaceLive("reset",it,it.x,it.z,it.rot||0);
   });
   placeBroadcastCurrent("hold");
-  connToast("已還原預設位置，按「確定」保存");
   SFX.pop();
 };
 /* ---------- 選中家具旁的浮動按鈕（左轉／右轉／確定） ----------
@@ -859,10 +842,7 @@ sceneEl.addEventListener("pointermove",e=>{
         tiltDrag.moved=true;
         hidePops();
         sceneEl.style.cursor="ns-resize";
-        if(!tiltHintShown){
-          tiltHintShown=true;
-          connToast("高低視角：右鍵上下拖曳調整，鬆開保留，雙擊重置");
-        }
+        tiltHintShown=true;
       }
       /* 往上拖視角變高（地板拉高）、往下拖視角變低 */
       viewTilt=clamp(tiltDrag.startTilt-dy/550,
@@ -930,7 +910,7 @@ function placePointerEnd(e){
           d.cand.rot);
         SFX.pop();
       }else{
-        connToast("這裡放不下：撞到其他家具或牆","warn");
+        connToast("這裡放不下","warn");
         SFX.pop();
         placeBroadcastCurrent("hold");
       }

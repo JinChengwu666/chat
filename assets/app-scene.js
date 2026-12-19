@@ -24,12 +24,18 @@ let viewManual=false;
 /* 擬真高低視角（右鍵按住上下拖曳，app-place.js）：2.5D
    sprite 無法真 3D 旋轉，改調整投影——viewTilt 是地板
    垂直縮放（>1 視角高、地板菱形拉高；<1 視角低、地板
-   壓扁），牆高／人物／家具高度反向縮放（2-viewTilt 的
-   緩和版），範圍保守 0.8–1.2 不變形怪；鬆開保留、
-   雙擊 resetView 回 1。所有場景繪製都走 P()，自動跟隨。 */
+   壓扁）。三軸必須一起動才是真俯仰角變化：地板軸向量
+   (tiltAxisX, .5*viewTilt) 維持單位長（只壓垂直、水平
+   不縮會把牆面矩形剪切成平行四邊形，牆看起來斜的），
+   牆高／人物／家具高度依 sqrt(2-viewTilt^2) 反向縮放；
+   viewTilt=1 時回到原本的 .866/.5/1。範圍保守 0.8–1.2；
+   鬆開保留、雙擊 resetView 回 1。所有場景繪製都走
+   P()／wallL／wallR，自動跟隨；逆運算在 app-actions.js
+   的 floorPoint／screenToWorld 用同一組函數。 */
 let viewTilt=1;
 const VIEW_TILT_MIN=.8, VIEW_TILT_MAX=1.2;
-const tiltHeightScale=()=>2-viewTilt;
+const tiltAxisX=()=>Math.sqrt(Math.max(.25,1-.25*viewTilt*viewTilt));
+const tiltHeightScale=()=>Math.sqrt(Math.max(.2,2-viewTilt*viewTilt));
 let chatOpen=1; /* 1 = chat panel open, 0 = collapsed (animated) */
 let S=40, ox=0, oy=0, viewW=800, viewH=600;
 const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
@@ -540,7 +546,7 @@ function shade(hex,f){
         b=clamp(Math.round((n&255)*f),0,255);
   return "rgb("+r+","+g+","+b+")";
 }
-function P(x,y,z){ return [ox+(x-z)*0.866*S,
+function P(x,y,z){ return [ox+(x-z)*tiltAxisX()*S,
   oy+(x+z)*0.5*S*viewTilt-(y||0)*S*tiltHeightScale()]; }
 function poly(pts,fill){ ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
   ctx.closePath(); ctx.fillStyle=fill; ctx.fill(); }
@@ -718,11 +724,11 @@ function localPoint(cx,cz,rot,u,v,y){
    Left wall faces +x (u = z-z0), right wall faces +z (u = x-x0). */
 function wallL(x,z0,y0,fn){
   const o=P(x,y0,z0);
-  ctx.save(); ctx.transform(-0.866*S,0.5*S*viewTilt,0,-S*tiltHeightScale(),o[0],o[1]); fn(); ctx.restore();
+  ctx.save(); ctx.transform(-tiltAxisX()*S,0.5*S*viewTilt,0,-S*tiltHeightScale(),o[0],o[1]); fn(); ctx.restore();
 }
 function wallR(z,x0,y0,fn){
   const o=P(x0,y0,z);
-  ctx.save(); ctx.transform(0.866*S,0.5*S*viewTilt,0,-S*tiltHeightScale(),o[0],o[1]); fn(); ctx.restore();
+  ctx.save(); ctx.transform(tiltAxisX()*S,0.5*S*viewTilt,0,-S*tiltHeightScale(),o[0],o[1]); fn(); ctx.restore();
 }
 function wrect(u,v,w,h,fill,r){ ctx.beginPath();
   if(r) ctx.roundRect(u,v,w,h,r); else ctx.rect(u,v,w,h);
@@ -761,15 +767,80 @@ function drawBackground(){
     ctx.fillStyle=lg; ctx.fillRect(0,0,viewW,viewH);
   });
 }
-function drawWalls(){
-  const {x:X,z:Z,wall:H}=ROOM;
-  /* 左牆受窗光較亮、右牆稍深，兩面都有由上而下的暖漸層 */
+/* ---------- 牆體（厚度＋可更換牆面） ----------
+   牆不是薄片：左牆佔 x[-X-WALL_THICK,-X]、右牆佔
+   z[-Z-WALL_THICK,-Z]（轉角方塊歸左牆），牆頂有厚度
+   頂面、兩端有切面，平台底座同步往外擴一圈托住牆
+   （drawPlatformAndFloor／drawRoomFloor）。大廳與個人
+   房共用 drawWallShell，各自只疊光影、線板與裝飾。
+   之後商城換牆面／壁紙：往 WALL_STYLES 加一筆樣式
+   （內牆漸層、牆頂、切面、踢腳板顏色；pattern 可選，
+   在牆面座標 (u 沿牆 0..牆長, v 高度 0..牆高) 裡畫
+   壁紙圖案，side="left"|"right"，已 clip 好），再呼叫
+   setWallStyle(id) 即可，厚度結構不動。 */
+const WALL_THICK=.34;
+const WALL_STYLES={
+  cream:{name:"奶油暖牆",
+    leftTop:"#fbeed3",leftBottom:"#f3dfba",
+    rightTop:"#f6e3c2",rightBottom:"#ecd3a9",
+    capLeft:"#fff4dc",capRight:"#f8e8c8",
+    endLeft:"#e6cb9c",endRight:"#dcc08d",
+    skirtLeft:"#c08a4a",skirtRight:"#a9763e",
+    edge:"rgba(82,52,30,.5)",pattern:null},
+};
+let wallStyleId="cream";
+function currentWallStyle(){
+  return WALL_STYLES[wallStyleId]||WALL_STYLES.cream;
+}
+function setWallStyle(id){
+  if(!WALL_STYLES[id]) return false;
+  wallStyleId=id; return true;
+}
+/* overlay：在內牆面畫完、踢腳板之前疊場景專屬光影 */
+function drawWallShell(overlay){
+  const {x:X,z:Z,wall:H}=ROOM, W=WALL_THICK, st=currentWallStyle();
+  /* 牆頂厚度面（受光最亮）＋牆端切面（稍深，讀得出厚度） */
+  poly([P(-X,H,-Z),P(X,H,-Z),P(X,H,-Z-W),P(-X,H,-Z-W)],st.capRight);
+  poly([P(-X,H,-Z-W),P(-X,H,Z),P(-X-W,H,Z),P(-X-W,H,-Z-W)],st.capLeft);
+  const eg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
+  eg.addColorStop(0,st.endLeft); eg.addColorStop(1,st.endRight);
+  poly([P(-X,0,Z),P(-X-W,0,Z),P(-X-W,H,Z),P(-X,H,Z)],eg);
+  poly([P(X,0,-Z),P(X,0,-Z-W),P(X,H,-Z-W),P(X,H,-Z)],eg);
+  /* 內牆面：左牆受窗光較亮、右牆稍深，由上而下暖漸層 */
   const lg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
-  lg.addColorStop(0,"#fbeed3"); lg.addColorStop(1,"#f3dfba");
+  lg.addColorStop(0,st.leftTop); lg.addColorStop(1,st.leftBottom);
   poly([P(-X,0,-Z),P(-X,0,Z),P(-X,H,Z),P(-X,H,-Z)],lg);
   const rg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
-  rg.addColorStop(0,"#f6e3c2"); rg.addColorStop(1,"#ecd3a9");
+  rg.addColorStop(0,st.rightTop); rg.addColorStop(1,st.rightBottom);
   poly([P(-X,0,-Z),P(X,0,-Z),P(X,H,-Z),P(-X,H,-Z)],rg);
+  /* 壁紙圖案接口（商城牆面用）：牆面座標、已 clip */
+  if(st.pattern){
+    wallL(-X,Z,0,()=>{ ctx.save();
+      ctx.beginPath(); ctx.rect(0,0,2*Z,H); ctx.clip();
+      st.pattern("left",2*Z,H); ctx.restore(); });
+    wallR(-Z,-X,0,()=>{ ctx.save();
+      ctx.beginPath(); ctx.rect(0,0,2*X,H); ctx.clip();
+      st.pattern("right",2*X,H); ctx.restore(); });
+  }
+  if(overlay) overlay();
+  /* 木踢腳板＋牆頂／切面深棕描邊（細線收邊） */
+  poly([P(-X,0,-Z),P(-X,0,Z),P(-X,.24,Z),P(-X,.24,-Z)],st.skirtLeft);
+  poly([P(-X,0,-Z),P(X,0,-Z),P(X,.24,-Z),P(-X,.24,-Z)],st.skirtRight);
+  seg(...P(-X,.24,Z),...P(-X,.24,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.45)");
+  seg(...P(-X,.24,-Z),...P(X,.24,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.45)");
+  seg(...P(-X,H,Z),...P(-X,H,-Z),Math.max(1.4,S*.035),st.edge);
+  seg(...P(-X,H,-Z),...P(X,H,-Z),Math.max(1.4,S*.035),st.edge);
+  seg(...P(-X-W,H,Z),...P(-X-W,H,-Z-W),Math.max(1.4,S*.035),st.edge);
+  seg(...P(-X-W,H,-Z-W),...P(X,H,-Z-W),Math.max(1.4,S*.035),st.edge);
+  seg(...P(-X,H,Z),...P(-X-W,H,Z),Math.max(1.4,S*.035),st.edge);
+  seg(...P(X,H,-Z),...P(X,H,-Z-W),Math.max(1.4,S*.035),st.edge);
+  seg(...P(-X-W,H,Z),...P(-X-W,0,Z),Math.max(1.2,S*.03),"rgba(82,52,30,.4)");
+  seg(...P(X,H,-Z-W),...P(X,0,-Z-W),Math.max(1.2,S*.03),"rgba(82,52,30,.4)");
+  seg(...P(-X,H,-Z),...P(-X,0,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.35)");
+}
+function drawWalls(){
+  const {x:X,z:Z,wall:H}=ROOM;
+  drawWallShell(()=>{
   /* 牆角柔和陰影＋窗光在左牆的斜灑 */
   const [cx0,cy0]=P(-X,H,-Z),[cx1,cy1]=P(-X,0,-Z);
   const cg=ctx.createLinearGradient(cx0,cy0,cx0+S*2.6,cy0);
@@ -783,14 +854,7 @@ function drawWalls(){
   const g=ctx.createRadialGradient(lx,ly,10,lx,ly,S*7);
   g.addColorStop(0,"rgba(255,205,130,.20)"); g.addColorStop(1,"rgba(255,205,130,0)");
   ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  /* 木踢腳板＋牆頂深棕描邊（參考圖的細線收邊） */
-  poly([P(-X,0,-Z),P(-X,0,Z),P(-X,.24,Z),P(-X,.24,-Z)],"#c08a4a");
-  poly([P(-X,0,-Z),P(X,0,-Z),P(X,.24,-Z),P(-X,.24,-Z)],"#a9763e");
-  seg(...P(-X,.24,Z),...P(-X,.24,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.45)");
-  seg(...P(-X,.24,-Z),...P(X,.24,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.45)");
-  seg(...P(-X,H,Z),...P(-X,H,-Z),Math.max(1.4,S*.035),"rgba(82,52,30,.5)");
-  seg(...P(-X,H,-Z),...P(X,H,-Z),Math.max(1.4,S*.035),"rgba(82,52,30,.5)");
-  seg(...P(-X,H,-Z),...P(-X,0,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.35)");
+  });
   /* 牆面線板框（暖米牆細節層次）＋踢腳板高光 */
   const panel=(wall,z0,x0,w)=>{
     wall(z0,x0,.52,()=>{
@@ -1339,23 +1403,25 @@ function drawPlatformAndFloor(){
   /* 厚平台：蜂蜜木側面＋深棕收邊，參考圖的模型底座感 */
   const pl=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
   pl.addColorStop(0,"#c98a4b"); pl.addColorStop(1,"#a9763e");
-  poly([P(-X,0,Z),P(X,0,Z),P(X,-T,Z),P(-X,-T,Z)],pl);
+  poly([P(-X-WALL_THICK,0,Z),P(X,0,Z),P(X,-T,Z),P(-X-WALL_THICK,-T,Z)],pl);
   const pr=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
   pr.addColorStop(0,"#b57f42"); pr.addColorStop(1,"#8f5f2e");
-  poly([P(X,0,-Z),P(X,0,Z),P(X,-T,Z),P(X,-T,-Z)],pr);
+  poly([P(X,0,-Z-WALL_THICK),P(X,0,Z),P(X,-T,Z),P(X,-T,-Z-WALL_THICK)],pr);
   /* 平台側面木紋橫線 */
   [.35,.68].forEach(t=>{
-    seg(...P(-X,-T*t,Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.35)");
-    seg(...P(X,-T*t,-Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.4)");
+    seg(...P(-X-WALL_THICK,-T*t,Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.35)");
+    seg(...P(X,-T*t,-Z-WALL_THICK),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.4)");
   });
-  seg(...P(-X,0,Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,-Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(-X,-T,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
-  seg(...P(X,-T,-Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
+  seg(...P(-X-WALL_THICK,0,Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
+  seg(...P(X,0,-Z-WALL_THICK),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
+  seg(...P(-X-WALL_THICK,-T,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
+  seg(...P(X,-T,-Z-WALL_THICK),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
+  seg(...P(-X-WALL_THICK,0,Z),...P(-X-WALL_THICK,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
+  seg(...P(X,0,-Z-WALL_THICK),...P(X,-T,-Z-WALL_THICK),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
   seg(...P(X,0,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
   /* 平台奶油收邊（參考圖底座白邊）＋側面木紋 */
-  poly([P(-X,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X,-.13,Z)],"#f7ecd4");
-  poly([P(X,-.02,-Z),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z)],"#eedcba");
+  poly([P(-X-WALL_THICK,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X-WALL_THICK,-.13,Z)],"#f7ecd4");
+  poly([P(X,-.02,-Z-WALL_THICK),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z-WALL_THICK)],"#eedcba");
   _seed=888;
   for(let i=0;i<14;i++){
     const x=-X+srand()*2*X, y=-.2-srand()*(T-.28);
@@ -3115,17 +3181,18 @@ function computeView(){
   }
   const availW=Math.max(120,availRight-availLeft);
   const availH=Math.max(120,availBottom-availTop);
-  const ROOM_W=span*1.732;                 /* 菱形寬（世界單位換算） */
+  /* 菱形寬（含牆厚往外擴的 WALL_THICK，見 drawWallShell） */
+  const ROOM_W=(span+WALL_THICK)*2*tiltAxisX();
   /* 牆尖到平台底（高低視角：地板與牆高反向縮放） */
-  const ROOM_H=span*viewTilt
+  const ROOM_H=span*viewTilt+WALL_THICK*viewTilt
     +(ROOM.wall+ROOM.thick)*tiltHeightScale();
   const fitS=Math.min(availW/ROOM_W,availH/ROOM_H);
   const centerX=(availLeft+availRight)/2;
   const roomH=ROOM_H*fitS;
   const roomTop=availTop+(availH-roomH)/2;
   const centerY=roomTop+roomH/2;
-  const fitOy=centerY
-    +fitS*(ROOM.wall-ROOM.thick)*tiltHeightScale()/2;
+  const fitOy=centerY+fitS*(WALL_THICK*viewTilt
+    +(ROOM.wall-ROOM.thick)*tiltHeightScale())/2;
   /* 手動縮放／平移後：可用區變了也保持絕對大小與位置，
      只換算 zoom/pan 的基準，不強制拉回預設 fit。 */
   const prevFit=computeView._fit;
@@ -3154,10 +3221,10 @@ function clampPanValues(px,py,extra){
      halfW sideways, topExtent up to the wall corner, bottomExtent
      down to the platform's front corner */
   const S0=viewBase.S, span=ROOM.x+ROOM.z;
-  const halfW=span*.866*S0;
-  const roomH=(span*viewTilt
+  const halfW=(span+WALL_THICK)*tiltAxisX()*S0;
+  const roomH=(span*viewTilt+WALL_THICK*viewTilt
     +(ROOM.wall+ROOM.thick)*tiltHeightScale())*S0;
-  const topExtent=(span/2*viewTilt
+  const topExtent=((span/2+WALL_THICK)*viewTilt
     +ROOM.wall*tiltHeightScale())*S0;
   const bottomExtent=(span/2*viewTilt
     +ROOM.thick*tiltHeightScale())*S0;

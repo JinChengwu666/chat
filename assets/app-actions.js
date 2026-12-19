@@ -170,7 +170,7 @@ function landChar(c,impact){
 }
 /* screen direction -> world direction (iso) */
 function screenToWorld(sx,sy){
-  const a=sx/0.866, b=sy/0.5;
+  const a=sx/tiltAxisX(), b=sy/(0.5*viewTilt);
   return {x:(a+b)/2, z:(b-a)/2};
 }
 /* Jumping and fighting never land on furniture: a forward hop picks the
@@ -281,7 +281,7 @@ function nearestTarget(){
    for attack poses, return the world distance */
 function faceToward(c,t,instant){
   const dx=t.pos.x-c.pos.x, dz=t.pos.z-c.pos.z;
-  const sx=(dx-dz)*0.866, sy=(dx+dz)*0.5, m=Math.hypot(sx,sy)||1;
+  const sx=(dx-dz)*tiltAxisX(), sy=(dx+dz)*0.5*viewTilt, m=Math.hypot(sx,sy)||1;
   c.atkDirX=sx/m; c.atkDirY=sy/m;
   if(instant){
     const sector=Math.round(Math.atan2(sy/m,sx/m)/(Math.PI/4));
@@ -519,7 +519,7 @@ function updateAttacks(dt){
       me.pos.y=a.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
       me.grabSpeed=16+sp*16;
       const dx=me.pos.x-a.pos.x, dz=me.pos.z-a.pos.z;
-      const sx=(dx-dz)*0.866, sy=(dx+dz)*0.5, m=Math.hypot(sx,sy)||1;
+      const sx=(dx-dz)*tiltAxisX(), sy=(dx+dz)*0.5*viewTilt, m=Math.hypot(sx,sy)||1;
       me.thrownDirX=-sx/m; setFacing(me,sx/m,sy/m);
     }else{
       victimThrow=null; me.thrownBy=null; me.grabbed=false;
@@ -580,7 +580,7 @@ function updateAttacks(dt){
         faceToward(me,t,true);
         /* target faces outward, body stretched by centrifugal force */
         const dx=t.pos.x-me.pos.x, dz=t.pos.z-me.pos.z;
-        const sx=(dx-dz)*0.866, sy=(dx+dz)*0.5, m=Math.hypot(sx,sy)||1;
+        const sx=(dx-dz)*tiltAxisX(), sy=(dx+dz)*0.5*viewTilt, m=Math.hypot(sx,sy)||1;
         t.thrownDirX=-sx/m;
         setFacing(t,sx/m,sy/m);
         if(Math.random()<.75) spawnParticle(t,"speed",
@@ -815,7 +815,7 @@ function stepWorld(dt){
        reversing; click-to-walk and simulated characters face their actual
        movement direction. */
     const mdx=c.pos.x-prevX, mdz=c.pos.z-prevZ;
-    const msx=(mdx-mdz)*0.866, msy=(mdx+mdz)*0.5, mlen=Math.hypot(msx,msy);
+    const msx=(mdx-mdz)*tiltAxisX(), msy=(mdx+mdz)*0.5*viewTilt, mlen=Math.hypot(msx,msy);
     if(c.isMe&&c.atkT>0){ /* heading locked onto the attack target */ }
     else if(c.isMe&&input) setFacing(c,input.x,input.y);
     else if(mlen>.0008) setFacing(c,msx/mlen,msy/mlen);
@@ -844,7 +844,7 @@ function stepWorld(dt){
        :(moving?c.faceX*.015:(reducedMotion?0:Math.sin(elapsed*1.6+c.phase)*.02));
     if(c.thrownBy){ /* stretched outward by centrifugal force */
       const dx=c.pos.x-c.thrownBy.pos.x, dz=c.pos.z-c.thrownBy.pos.z;
-      c.tilt=clamp((dx-dz)*0.866*.85,-1.0,1.0);
+      c.tilt=clamp((dx-dz)*tiltAxisX()*.85,-1.0,1.0);
       c.bob=0;
     }else if(c.hurtT>0&&!c.hop){ /* head-shaking recoil */
       c.tilt+=Math.sin(elapsed*36+c.phase)*.16*Math.min(1,c.hurtT*2);
@@ -1026,7 +1026,7 @@ function floorPoint(e,y){
   /* 高低視角投影的逆運算（與 app-scene.js P() 對應） */
   const px=e.clientX-r.left,
     py=e.clientY-r.top+(y||0)*S*tiltHeightScale();
-  const a=(px-ox)/(0.866*S), b=(py-oy)/(0.5*S*viewTilt);
+  const a=(px-ox)/(tiltAxisX()*S), b=(py-oy)/(0.5*S*viewTilt);
   return {x:(a+b)/2, z:(b-a)/2};
 }
 /* Which furniture surface (if any) is under this screen point? Test each

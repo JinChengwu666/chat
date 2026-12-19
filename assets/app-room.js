@@ -245,24 +245,14 @@ function drawRoomBackground(){
 }
 function drawRoomWalls(){
   const {x:X,z:Z,wall:H}=ROOM;
-  const lg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
-  lg.addColorStop(0,"#fbeed3"); lg.addColorStop(1,"#f3dfba");
-  poly([P(-X,0,-Z),P(-X,0,Z),P(-X,H,Z),P(-X,H,-Z)],lg);
-  const rg=ctx.createLinearGradient(0,P(0,H,0)[1],0,P(0,0,0)[1]);
-  rg.addColorStop(0,"#f6e3c2"); rg.addColorStop(1,"#ecd3a9");
-  poly([P(-X,0,-Z),P(X,0,-Z),P(X,H,-Z),P(-X,H,-Z)],rg);
-  const [lx,ly]=P(-1.2,3.2,-2.4);
-  const g=ctx.createRadialGradient(lx,ly,10,lx,ly,S*7);
-  g.addColorStop(0,"rgba(255,205,150,.22)");
-  g.addColorStop(1,"rgba(255,205,150,0)");
-  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
-  poly([P(-X,0,-Z),P(-X,0,Z),P(-X,.24,Z),P(-X,.24,-Z)],"#c08a4a");
-  poly([P(-X,0,-Z),P(X,0,-Z),P(X,.24,-Z),P(-X,.24,-Z)],"#a9763e");
-  seg(...P(-X,.24,Z),...P(-X,.24,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.45)");
-  seg(...P(-X,.24,-Z),...P(X,.24,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.45)");
-  seg(...P(-X,H,Z),...P(-X,H,-Z),Math.max(1.4,S*.035),"rgba(82,52,30,.5)");
-  seg(...P(-X,H,-Z),...P(X,H,-Z),Math.max(1.4,S*.035),"rgba(82,52,30,.5)");
-  seg(...P(-X,H,-Z),...P(-X,0,-Z),Math.max(1.2,S*.03),"rgba(82,52,30,.35)");
+  /* 牆體（厚度＋可換牆面）與大廳共用 drawWallShell */
+  drawWallShell(()=>{
+    const [lx,ly]=P(-1.2,3.2,-2.4);
+    const g=ctx.createRadialGradient(lx,ly,10,lx,ly,S*7);
+    g.addColorStop(0,"rgba(255,205,150,.22)");
+    g.addColorStop(1,"rgba(255,205,150,0)");
+    ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
+  });
   /* 牆面線板框＋踢腳板高光（與大廳同語言） */
   const panel=(wall,z0,x0,w)=>{
     wall(z0,x0,.52,()=>{
@@ -408,22 +398,24 @@ function drawRoomFloor(){
   const {x:X,z:Z,thick:T}=ROOM;
   const pl=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
   pl.addColorStop(0,"#c98a4b"); pl.addColorStop(1,"#a9763e");
-  poly([P(-X,0,Z),P(X,0,Z),P(X,-T,Z),P(-X,-T,Z)],pl);
+  poly([P(-X-WALL_THICK,0,Z),P(X,0,Z),P(X,-T,Z),P(-X-WALL_THICK,-T,Z)],pl);
   const pr=ctx.createLinearGradient(0,P(0,0,0)[1],0,P(0,-T,0)[1]);
   pr.addColorStop(0,"#b57f42"); pr.addColorStop(1,"#8f5f2e");
-  poly([P(X,0,-Z),P(X,0,Z),P(X,-T,Z),P(X,-T,-Z)],pr);
+  poly([P(X,0,-Z-WALL_THICK),P(X,0,Z),P(X,-T,Z),P(X,-T,-Z-WALL_THICK)],pr);
   [.35,.68].forEach(t=>{
-    seg(...P(-X,-T*t,Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.35)");
-    seg(...P(X,-T*t,-Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.4)");
+    seg(...P(-X-WALL_THICK,-T*t,Z),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.35)");
+    seg(...P(X,-T*t,-Z-WALL_THICK),...P(X,-T*t,Z),Math.max(1,S*.022),"rgba(110,69,37,.4)");
   });
-  seg(...P(-X,0,Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(X,0,-Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
-  seg(...P(-X,-T,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
-  seg(...P(X,-T,-Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
+  seg(...P(-X-WALL_THICK,0,Z),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
+  seg(...P(X,0,-Z-WALL_THICK),...P(X,0,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
+  seg(...P(-X-WALL_THICK,-T,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
+  seg(...P(X,-T,-Z-WALL_THICK),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.6)");
+  seg(...P(-X-WALL_THICK,0,Z),...P(-X-WALL_THICK,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
+  seg(...P(X,0,-Z-WALL_THICK),...P(X,-T,-Z-WALL_THICK),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
   seg(...P(X,0,Z),...P(X,-T,Z),Math.max(1.4,S*.035),"rgba(82,52,30,.55)");
   /* 平台奶油收邊＋側面木紋 */
-  poly([P(-X,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X,-.13,Z)],"#f7ecd4");
-  poly([P(X,-.02,-Z),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z)],"#eedcba");
+  poly([P(-X-WALL_THICK,-.02,Z),P(X,-.02,Z),P(X,-.13,Z),P(-X-WALL_THICK,-.13,Z)],"#f7ecd4");
+  poly([P(X,-.02,-Z-WALL_THICK),P(X,-.02,Z),P(X,-.13,Z),P(X,-.13,-Z-WALL_THICK)],"#eedcba");
   _seed=999;
   for(let i=0;i<11;i++){
     const x=-X+srand()*2*X, y=-.2-srand()*(T-.28);
