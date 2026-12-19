@@ -6895,6 +6895,47 @@ function scheduleMiniSizeLock(win,delay){
     },delay==null?30:delay);
   }catch(e){ miniLockTimer=0; miniSnapping=false; }
 }
+/* 浮動最小尺寸保護：浮動必須完整顯示大廳＋聊天，視窗
+   不能被壓到只剩輸入列。切浮動時 resizeTo(460,640) 若
+   被瀏覽器忽略、或子母畫面還原上次最小化的矮尺寸，
+   高度會停在通知條大小（大廳／聊天全被擠掉）；所以
+   浮動模式下只要寬或高 <320，resize 一發生就立即
+   resizeTo(460,640) 彈回，並排 120ms 後補檢查重試，
+   瀏覽器當下不接受（拖曳中／還原尺寸中）也會再彈回，
+   不放棄。切最小化／回原頁解除，兩把鎖互斥、不同時
+   作用；320 以上可自由拉大小。 */
+let floatGuardTimer=0, floatGuardWin=null, floatSnapping=false;
+function cancelFloatSizeGuard(){
+  if(floatGuardTimer&&floatGuardWin){
+    try{ floatGuardWin.clearTimeout(floatGuardTimer); }catch(e){}
+  }
+  floatGuardTimer=0; floatGuardWin=null; floatSnapping=false;
+}
+function floatTooSmall(win){
+  return (win.innerWidth||0)<320||(win.innerHeight||0)<320;
+}
+function enforceFloatSize(win){
+  if(floatMode!=="float"||!win||win.closed||win!==floatWin) return;
+  if(!floatTooSmall(win)) return; /* 尺寸夠大，完整顯示 */
+  if(floatSnapping) return; /* 自己 resizeTo 同步引發的 resize，不重入 */
+  floatSnapping=true;
+  try{ win.resizeTo(FLOAT_W,FLOAT_H); }catch(e){}
+  floatSnapping=false; /* 立即解除：下一個 resize 事件照樣馬上彈回 */
+  scheduleFloatSizeGuard(win,120); /* 補檢查：沒被接受就再彈回 */
+}
+function scheduleFloatSizeGuard(win,delay){
+  if(floatMode!=="float"||!win||win.closed) return;
+  if(floatGuardTimer&&floatGuardWin){
+    try{ floatGuardWin.clearTimeout(floatGuardTimer); }catch(e){}
+  }
+  floatGuardWin=win;
+  try{
+    floatGuardTimer=win.setTimeout(()=>{
+      floatGuardTimer=0; floatSnapping=false;
+      enforceFloatSize(win);
+    },delay==null?120:delay);
+  }catch(e){ floatGuardTimer=0; floatSnapping=false; }
+}
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
 /* 原頁這顆是「浮動」；進了小視窗改成「最小化」（不再回原頁，
@@ -7023,8 +7064,11 @@ function setupFloatWindow(win,kind,mode){
   },true);
   win.addEventListener("resize",()=>{
     /* 最小化尺寸鎖：resize 一發生就立即彈回 360×132，
-       不等停手，拖曳中也拉不動（浮動模式直接放行） */
+       不等停手，拖曳中也拉不動；浮動最小尺寸保護：
+       寬或高 <320 立即彈回 460×640，完整顯示大廳＋聊天
+       （兩把鎖依模式互斥，只有一把會作用） */
     enforceMiniSize(win);
+    enforceFloatSize(win);
     resizeScene();
   });
   win.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
@@ -7053,7 +7097,15 @@ function setupFloatWindow(win,kind,mode){
     scheduleMiniSizeLock(win,80);
   }
   restartLoop();
-  if(!minimized){ resizeScene(); resetView(); }
+  if(!minimized){
+    /* 直接進浮動也守最小尺寸：子母畫面可能還原上次
+       最小化的矮尺寸而忽略 requestWindow 的 460×640，
+       太小就彈回 460×640 並排補檢查重試，確保大廳＋
+       聊天完整顯示（尺寸夠大則不動使用者上次的大小） */
+    enforceFloatSize(win);
+    scheduleFloatSizeGuard(win,90);
+    resizeScene(); resetView();
+  }
   if(!minimized) win.setTimeout(()=>resizeScene(),90);
   try{ win.focus(); }catch(e){}
   if(!minimized){
@@ -7071,6 +7123,7 @@ function setupFloatWindow(win,kind,mode){
 function restoreFloat(closeWindow){
   if(!floatWin) return;
   cancelMiniSizeLock(); /* 回原頁解除最小化尺寸鎖 */
+  cancelFloatSizeGuard(); /* 回原頁解除浮動最小尺寸保護 */
   const win=floatWin;
   const wasMinimized=floatMode==="minimized";
   const msgsScroll=msgsEl?msgsEl.scrollTop:0;
@@ -7180,6 +7233,7 @@ $("#miniBtn").onclick=()=>openFloatWindow("minimized");
 function switchFloatToMinimized(){
   if(floatMode!=="float"||!floatWin||floatWin.closed) return;
   const win=floatWin;
+  cancelFloatSizeGuard(); /* 切最小化先解除浮動最小尺寸保護，免得跟通知條尺寸鎖打架 */
   floatMode="minimized";
   /* 收起不適合通知條的面板／偽裝，與直接進最小化一致 */
   hidePops(); closeOnline(); setStatusOpen(false);
@@ -7220,7 +7274,7 @@ function switchFloatToMinimized(){
 function switchMinimizedToFloat(){
   if(floatMode!=="minimized"||!floatWin||floatWin.closed) return;
   const win=floatWin;
-  cancelMiniSizeLock(); /* 切浮動解除固定尺寸，可自由拉大小 */
+  cancelMiniSizeLock(); /* 切浮動先解除最小化尺寸鎖（清排程與旗標），再放大，免得被鎖彈回通知條高度 */
   floatMode="float";
   minUnread=0; refreshMinUnread(); /* 切換浮動清除未讀 */
   try{
@@ -7231,13 +7285,18 @@ function switchMinimizedToFloat(){
   syncPipPlaceholder(); /* 原分頁佔位卡同步改成浮動文案 */
   setFloatBtnLabel();
   if($("#app").classList.contains("chat-collapsed")) setChatOpen(true);
-  /* 同一個視窗放大到浮動尺寸（瀏覽器不允許程式調整時
-     維持現有大小，使用者仍可手動拉大） */
+  /* 同一個視窗放大到浮動尺寸 460×640（最小化鎖已在
+     上面先解除，不會被彈回通知條高度）；若瀏覽器當下
+     忽略 resizeTo、高度仍停在通知條大小，浮動最小
+     尺寸保護會在補檢查時再彈回 460×640，確保大廳＋
+     聊天完整顯示，不會只剩輸入列 */
   try{ win.resizeTo(FLOAT_W,FLOAT_H); }catch(e){}
+  scheduleFloatSizeGuard(win,60);
   restartLoop();
   resizeScene(); resetView();
   if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
   win.setTimeout(()=>{
+    enforceFloatSize(win); /* 放大沒被接受就再彈回 460×640 */
     resizeScene();
     if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
   },90);
