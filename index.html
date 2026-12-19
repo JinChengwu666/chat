@@ -1096,7 +1096,7 @@ html.hall-boot #entryOverlay{display:none!important}
 .dice-btn:hover{background:#fdf0da}
 .dice-btn:active{transform:scale(.9) rotate(-8deg)}
 .dice-btn svg.lucide{width:22px;height:22px}
-#idInput{text-transform:uppercase;letter-spacing:6px;font-size:22px;font-weight:900;text-align:center}
+#idInput{ime-mode:disabled;text-transform:uppercase;letter-spacing:6px;font-size:22px;font-weight:900;text-align:center}
 .pin-input{letter-spacing:10px;font-size:22px!important;font-weight:900;text-align:center}
 .letter-box{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.55);
   border:1px solid rgba(255,255,255,.85);border-radius:20px;padding:14px 16px;margin-bottom:14px}
@@ -1753,8 +1753,8 @@ body.float-mode .composer #chatInput{padding-right:13px}
         <div class="field">
           <label for="idInput">聊聊身分證</label>
           <input id="idInput" maxlength="5" placeholder="A1234" autocomplete="off"
-            autocapitalize="characters" spellcheck="false">
-          <div class="hint">1 個大寫英文＋4 個數字，範例：A1234</div>
+            autocapitalize="characters" autocorrect="off" spellcheck="false" lang="en">
+          <div class="hint">只能輸入英文與數字：1 個大寫英文＋4 個數字，範例：A1234</div>
         </div>
         <label class="remember-row" for="rememberMe">
           <input type="checkbox" id="rememberMe">記住我
@@ -8911,15 +8911,49 @@ function wireDice(btnId,inputId){
     SFX.pop(); inp.focus(); };
 }
 wireDice("#regNickDice","#regNickInput");
-/* ---- 身分證登入：只打一組 ---- */
-$("#idInput").addEventListener("input",e=>{
-  const el=e.target, up=el.value.toUpperCase();
-  if(el.value!==up){
-    const s=el.selectionStart, en=el.selectionEnd;
-    el.value=up;
-    try{ el.setSelectionRange(s,en); }catch(_){}
+/* ---- 身分證登入：只打一組，強制英數（不能中打）----
+   CSS ime-mode:disabled 只在 Firefox／舊 IE 直接切英打，
+   Chrome 不理它，所以 JS 再攔三層：beforeinput 擋非英數插入、
+   input 即時清掉漏進來的非英數（含中文組字）並轉大寫、
+   compositionend 後再清一次。貼上／拖放先清乾淨再塞，避免
+   中文佔掉 maxlength 把後面的英數擠掉。全形英數先轉半形。 */
+(function(){
+  const el=$("#idInput"); if(!el) return;
+  const clean=v=>(v||"")
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
+    .toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,5);
+  function sanitize(){
+    const raw=el.value, cleaned=clean(raw);
+    if(raw===cleaned) return;
+    const caret=el.selectionStart==null?cleaned.length
+      :clean(raw.slice(0,el.selectionStart)).length;
+    el.value=cleaned;
+    try{ el.setSelectionRange(caret,caret); }catch(_){}
   }
-});
+  el.addEventListener("beforeinput",e=>{
+    if(e.data&&/[^A-Za-z0-9Ａ-Ｚａ-ｚ０-９]/.test(e.data)) e.preventDefault();
+  });
+  el.addEventListener("compositionupdate",sanitize);
+  el.addEventListener("compositionend",()=>setTimeout(sanitize,0));
+  el.addEventListener("input",sanitize);
+  function insertCleaned(text){
+    const s=el.selectionStart==null?el.value.length:el.selectionStart;
+    const en=el.selectionEnd==null?s:el.selectionEnd;
+    const before=clean(el.value.slice(0,s)), ins=clean(text),
+          after=clean(el.value.slice(en));
+    el.value=(before+ins+after).slice(0,5);
+    const caret=Math.min(before.length+ins.length,el.value.length);
+    try{ el.focus(); el.setSelectionRange(caret,caret); }catch(_){}
+  }
+  el.addEventListener("paste",e=>{
+    const t=e.clipboardData&&e.clipboardData.getData("text");
+    if(t==null) return; e.preventDefault(); insertCleaned(t);
+  });
+  el.addEventListener("drop",e=>{
+    const t=e.dataTransfer&&e.dataTransfer.getData("text");
+    if(!t) return; e.preventDefault(); insertCleaned(t);
+  });
+})();
 $("#loginPanel").addEventListener("submit",async e=>{
   e.preventDefault();
   if(autoLoginPending) return; /* 自動登入中，先不要手動送出 */
