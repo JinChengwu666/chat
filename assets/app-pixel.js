@@ -49,6 +49,10 @@
      場景外深色背景＋漂浮粒子不變。工具列有「季節
      變化」按鈕可手動預覽四種狀態（只改自己畫面，
      其他玩家不受影響），再點一次回到自動同步。
+     s53 八態邊緣清理：六張變體圖 alpha 還原夏夜輪廓
+     （去冬夜雪堆上方白殘影）、外圈石邊還原深色
+     （去淺灰框、冬景地板雪線）、單人房 y=104 接縫
+     與尖塔黑楔修復、大廳冬日桁架開口還原深色陰影。
    素材打包：以上圖片全部 base64 內嵌在
    assets/bin-data/pxart-*.txt（每檔 <800KB），
    不再放二進位圖檔，載入方式見「素材載入」段。
@@ -189,7 +193,7 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s52";
+const PX_BIN_VERSION="20261220s53";
 const PX_BIN_COUNT=25;
 const PX_IMG={};
 const PX_BIN_PARTS={};
