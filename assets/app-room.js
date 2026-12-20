@@ -410,61 +410,83 @@ async function callSetRoomLocked(target,guestUids){
     throw e;
   }
 }
-/* 房主請離訪客（s150）：先走後端 kick_room_guest 把他
-   移出名單並換 epoch（留下的人換新頻道、他改版客戶端
-   也加入不了），成功才廣播通知他回大廳；後端還沒跑
-   room-kick.sql 時廣播通知誠實訪客，並明講未啟用。
-   其他錯誤不假裝請離成功。 */
-async function kickRoomGuest(c){
+/* 房主請離訪客（s150，s156 優化延遲）：點下先即時
+   廣播 roomkick 到目前房頻道，被請離者立刻回大廳並
+   看到提示，不等後端；kick_room_guest 改背景確認，
+   成功後把他移出名單並換 epoch，再用新 epoch 廣播
+   一次給留下的人換新頻道（被請離者若漏收第一則，
+   第二則也會送他回大廳；已回大廳的人不在房頻道，
+   不會重複收到）。後端失敗只提示房主，不把已回
+   大廳的人拉回房間；上鎖擋新進的規則不變。後端
+   還沒跑 room-kick.sql 時明講未啟用，不假裝安全。 */
+function kickRoomGuest(c){
   if(!canKickGuest(c)||roomKickBusy) return;
   roomKickBusy=true;
+  const targetUid=c.uid;
+  const ownerUid=myIdentity.uid;
   const name=c.name||"訪客";
-  const remaining=visitorUidsInMyRoom(c.uid);
-  const announce=(epoch,secure,alreadySent)=>{
-    if(ONLINE&&Net&&entered){
-      if(!alreadySent&&typeof Net.sendRoomKick==="function")
-        Net.sendRoomKick(c.uid,epoch);
+  const remaining=visitorUidsInMyRoom(targetUid);
+  const broadcast=epoch=>{
+    if(ONLINE&&Net&&entered
+       &&typeof Net.sendRoomKick==="function")
+      Net.sendRoomKick(targetUid,epoch);
+  };
+  /* 第一則先送目前（舊 epoch）房頻道，房內的人都在
+     那裡，被請離者不用等 RPC 就回大廳；不走大廳頻道，
+     房外的人不知道誰被請離。 */
+  broadcast(myRoomEpoch);
+  SFX.pop();
+  showBubble(me,"請"+name+"先回大廳休息 👋",2200);
+  if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth
+     ||typeof rpc!=="function"){
+    connToast("已先請離"+name+"回大廳；"
+      +"後端尚未啟用 room-kick.sql，改版客戶端可能仍"
+      +"聽得到房內活動，請管理員跑該檔","warn",6200);
+    roomKickBusy=false;
+    return;
+  }
+  connToast("已請離"+name+"回大廳",null,3200);
+  /* RPC 背景確認，不阻塞畫面；busy 保留到確認完成，
+     避免同時請離第二人讓 admitted 名單互相覆蓋。 */
+  let request;
+  try{
+    request=rpc("kick_room_guest",
+      {p_guest_uid:targetUid,p_guest_uids:remaining},true);
+  }catch(e){ request=Promise.reject(e); }
+  Promise.resolve(request).then(r=>{
+    if(!r||!r.ok) throw new Error((r&&r.error)||"kick failed");
+    const stillInOwnRoom=entered&&inOwnRoom()
+      &&myIdentity.uid===ownerUid;
+    /* 確認廣播先送目前房頻道再換 epoch：留下的人收到
+       新 epoch 換頻道繼續同步，被請離者加入不了。房主
+       已離房就不送，避免 roomkick 漏進大廳頻道，留下
+       的人靠 watchdog 對帳換頻道。 */
+    if(stillInOwnRoom) broadcast(r.room_epoch);
+    noteRoomEpoch(ownerUid,r.room_epoch);
+    if(ONLINE&&Net
+       &&typeof Net.noteSecureVersion2==="function")
+      Net.noteSecureVersion2();
+    if(stillInOwnRoom&&ONLINE&&Net){
       Net.trackPresence();
       if(typeof Net.syncRoomChannel==="function")
         Net.syncRoomChannel();
     }
-    SFX.pop();
-    showBubble(me,"請"+name+"先回大廳休息 👋",2200);
-    connToast(secure
-      ?"已請離"+name+(myRoomLocked
-        ?"；上鎖期間他不能再進來，解鎖後可以參觀"
-        :"；他暫時不能再進來，上鎖再解鎖後可以參觀")
-      :"已請離"+name+"；後端尚未啟用 room-kick.sql，"
-        +"改版客戶端可能仍聽得到房內活動，請管理員跑該檔",
-      secure?null:"warn",secure?4200:6200);
-  };
-  try{
-    if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth
-       ||typeof rpc!=="function"){
-      announce(myRoomEpoch,false); return;
-    }
-    const r=await rpc("kick_room_guest",
-      {p_guest_uid:c.uid,p_guest_uids:remaining},true);
-    if(!r||!r.ok) throw new Error((r&&r.error)||"kick failed");
-    if(ONLINE&&Net&&typeof Net.noteSecureVersion2==="function")
-      Net.noteSecureVersion2();
-    /* 請離通知先走目前（舊 epoch）房頻道送給房內的人，
-       被請離者才收得到；之後換新 epoch 頻道，留下的人
-       繼續同步、他加入不了。通知不走大廳頻道，房外的
-       人不知道誰被請離。 */
-    if(ONLINE&&Net&&entered
-       &&typeof Net.sendRoomKick==="function")
-      Net.sendRoomKick(c.uid,r.room_epoch);
-    noteRoomEpoch(myIdentity.uid,r.room_epoch);
-    announce(r.room_epoch,true,true);
-  }catch(e){
+  }).catch(e=>{
+    /* 後端失敗：人已回大廳，不還原；只警告房主後端
+       沒登記成功。已登出／換帳號就不跳提示給別人。 */
+    if(myIdentity.uid!==ownerUid) return;
     if(typeof rpcNotEnabled==="function"&&rpcNotEnabled(e))
-      announce(myRoomEpoch,false);
-    else{
-      connToast("請離沒成功，請稍後再試一次","warn",4200);
-      SFX.err();
-    }
-  }finally{ roomKickBusy=false; }
+      connToast("已先請離"+name+"回大廳；"
+        +"後端尚未啟用 room-kick.sql，改版客戶端可能仍"
+        +"聽得到房內活動，請管理員跑該檔","warn",6200);
+    else
+      connToast("已先請離"+name+"回大廳，但後端確認失敗；"
+        +(myRoomLocked
+          ?"房間上鎖仍會擋新的訪客進來"
+          :"房間未上鎖，他可能還能再參觀，再進來時請再請離一次"),
+        "warn",6200);
+    SFX.err();
+  }).finally(()=>{ roomKickBusy=false; });
 }
 /* 訪客主動離開參觀房：通知後端移除 admitted 登記，
    上鎖後不能再走回來（kicked 登記後端會保留）。
