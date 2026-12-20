@@ -19,6 +19,17 @@ function placePop(pop,x,y){
 onDocument("pointerdown",e=>{
   if(!e.target.closest(".pop")) hidePops();
 });
+/* s150 全站鎖右鍵：瀏覽器原生右鍵選單（上一頁、重新
+   載入、另存新檔、檢查等）一律不出現，空白處、面板、
+   輸入框都一樣。掛在 document 冒泡階段只 preventDefault、
+   不 stopPropagation：場景右鍵（人物選單含跟隨／請離、
+   NPC 抓獲／賭博、盆栽澆水、留言簿）與背包道具右鍵
+   等遊戲自訂處理器先照常跑完開選單，之後才擋下原生
+   選單，兩者不會同時跳出。onDocument 會同步掛到浮動
+   子母畫面文件，浮動時一樣鎖。 */
+onDocument("contextmenu",e=>{
+  e.preventDefault();
+});
 function openPersonPop(c,x,y){
   selectedChar=c;
   const isNpc=!!c.npcSlime;
@@ -39,6 +50,15 @@ function openPersonPop(c,x,y){
     $("#followLabel").textContent=
       followTarget===c?"跟隨中（點選取消）":"跟隨";
   }
+  /* s150 請離：只有房主在自己房間右鍵同房訪客才顯示，
+     不能請離自己／NPC／不在房裡的人（app-room 判定） */
+  const kb=$("#kickGuestBtn");
+  if(kb){
+    const showKick=typeof canKickGuest==="function"
+      &&canKickGuest(c);
+    kb.hidden=!showKick;
+    kb.style.display=showKick?"":"none";
+  }
   const ag=$("#atkGrid");
   if(ag) ag.style.display=(c.isMe||isNpc)?"none":"";
   placePop($("#personPop"),x,y);
@@ -48,6 +68,9 @@ $$("#personPop [data-pact]").forEach(b=>b.onclick=()=>{
   const act=b.dataset.pact;
   if(act==="npc-interact"){
     if(typeof npcInteract==="function") npcInteract(c);
+  }
+  else if(act==="kick-guest"){
+    if(typeof kickRoomGuest==="function") kickRoomGuest(c);
   }
   else if(act.indexOf("atk-")===0){ tryAttack(act.slice(4),c); }
   else if(act==="follow"){

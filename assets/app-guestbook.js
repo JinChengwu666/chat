@@ -313,7 +313,6 @@ if(typeof document!=="undefined"){
   });
   const input=$("#guestbookInput");
   if(input) input.addEventListener("input",guestbookSyncForm);
-  if(keepScroll) list.scrollTop=keepScroll;
   const more=$("#guestbookMore");
   if(more) more.onclick=()=>guestbookLoad(true);
   const list=$("#guestbookList");

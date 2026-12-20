@@ -1,45 +1,105 @@
 -- ============================================================
--- 聊聊基地：單人房上鎖（s135，s141 加 room_epoch）
+-- 聊聊基地：單人房上鎖留人＋請離（s135，s141 加
+-- room_epoch，s150 上鎖留人／房主請離）
 -- 用法：Supabase 專案左側「SQL Editor」→ New query →
 --       貼上整份 → 按 Run。可重複執行，不刪會員／聊天
 --       紀錄，既有上鎖狀態不會被清掉。
 --
--- ⚠️ 需要使用者親手跑這份 SQL，上鎖狀態才會存進後端
---    （重整／重登／換裝置都在）。跑之前前端優雅降級：
---    狀態存玩家本機＋presence 即時同步照常擋參觀，
---    補跑這份後，玩家下次登入會自動把本機狀態推上後端，
---    不必再推一次前端。
+-- 本檔只含上鎖／請離 RPC 與訪客名單表，與
+-- assets/room-kick.sql 同一套定義（s150 同步），重跑
+-- 不會把邏輯蓋回舊版。房頻道授權政策在
+-- room-channel-security.sql／room-kick.sql；要讓請離
+-- 對改版客戶端也有效，請跑 room-kick.sql 整份。
 --
--- 做什麼：
--- 1. members 新增 room_locked（個人房是否上鎖，預設 false）。
---    前端不能直接讀寫 members 表，只能走下面 RPC。
--- 2. set_my_room_locked(鎖不鎖)：房主上鎖／解鎖自己的房。
---    身分只認通行證 auth.uid()，前端指定不了別人，
---    別人改不了你的鎖。
--- 3. get_my_room_locked()：登入後拿回自己的上鎖狀態。
--- 4. get_room_locked(房主uid)：參觀前／進房後核對房主的
---    鎖定狀態（只回鎖不鎖，不回任何個人資料）。
---    三支都只開放已核准會員（authenticated＋approved）。
--- 5. get_my_member 回傳加上 room_locked（自動登入時
---    上鎖狀態跟著會員資料一起回來；其餘欄位與
---    coins-security.sql 版相同）。
+-- 規則重點（詳見 room-kick.sql 檔頭）：
+-- 1. 房主上鎖：房內訪客登記 admitted 留下繼續互動，
+--    只阻止新訪客進入；解鎖清掉 kicked 登記。
+-- 2. 房主請離（kick_room_guest）：被請離者登記 kicked
+--    並換 epoch，解鎖前不能再進；留下的人不受影響。
+-- 3. 訪客主動離開（leave_room_visit）移除 admitted，
+--    上鎖後不能再走回來；重新整理不算離開。
+-- 4. 身分只認通行證 auth.uid()，別人改不了你的鎖、
+--    請離不了你房間的人；RPC 不回任何人的身分證英文。
 -- ============================================================
 
 -- ------------------------------------------------------------
--- 1. 上鎖欄位
+-- 1. 房內訪客名單：admitted＝上鎖前已在房內、可留下；
+--    kicked＝被房主請離、解鎖前不能再進。只存身分證
+--    英文（內部識別），前端碰不到表本身，只能走 RPC，
+--    RPC 只回狀態與 epoch，不回任何人的英文。
 -- ------------------------------------------------------------
 alter table public.members
   add column if not exists room_locked boolean not null default false,
   add column if not exists room_epoch bigint not null default 0;
 
--- members 本表維持不開放前端直接讀寫（重申一次，防舊 SQL 重跑）
+create table if not exists public.room_guests (
+  owner_letter char(1) not null check (owner_letter ~ '^[A-Z]$'),
+  guest_letter char(1) not null check (guest_letter ~ '^[A-Z]$'),
+  state text not null check (state in ('admitted', 'kicked')),
+  updated_at timestamptz not null default now(),
+  primary key (owner_letter, guest_letter),
+  check (owner_letter <> guest_letter)
+);
+alter table public.room_guests enable row level security;
+revoke all on table public.room_guests from anon, authenticated;
+grant select, insert, update, delete on table public.room_guests
+  to service_role;
+
 revoke all on table public.members from anon, authenticated;
 grant select, update on table public.members to service_role;
 
 -- ------------------------------------------------------------
--- 2. set_my_room_locked：上鎖／解鎖自己的個人房
+-- 2. 內部：把房主送來的在房訪客 uid 清單登記為 admitted。
+--    只登記已核准會員、排除房主本人、排除已被請離的人
+--    （被請離者就算改版客戶端還站在房裡，presence 還在，
+--    上鎖登記也不會把他放回名單）。
 -- ------------------------------------------------------------
-create or replace function public.set_my_room_locked(p_locked boolean)
+create or replace function public.room_seed_guests(
+  p_owner_letter char(1),
+  p_guest_uids uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_guest_uids is null then return; end if;
+  insert into public.room_guests (owner_letter, guest_letter, state)
+  select p_owner_letter, m.letter, 'admitted'
+    from public.members m
+   where m.auth_uid = any (p_guest_uids)
+     and m.approved
+     and m.letter <> p_owner_letter
+     and not exists (
+       select 1 from public.room_guests g
+        where g.owner_letter = p_owner_letter
+          and g.guest_letter = m.letter
+          and g.state = 'kicked')
+  on conflict (owner_letter, guest_letter)
+  do update set state = 'admitted', updated_at = now();
+end;
+$$;
+revoke execute on function public.room_seed_guests(char(1), uuid[])
+  from public, anon, authenticated;
+grant execute on function public.room_seed_guests(char(1), uuid[])
+  to service_role;
+
+-- ------------------------------------------------------------
+-- 4. 上鎖／解鎖自己的個人房（新簽名多 p_guest_uids：
+--    上鎖當下在房訪客清單。舊前端只送 p_locked，靠
+--    預設值 null 照常運作；舊簽名先 drop，避免一參數
+--    呼叫變成 ambiguous）。
+--    上鎖：epoch +1 換頻道，清單上的人登記 admitted
+--    留下繼續同步；不在清單上的舊 admitted 登記清掉
+--    （事先偷偷把自己登記進來的人也一併清掉）。
+--    清單為 null（登入補推本機狀態等非在房情境）時
+--    不動名單。解鎖：清掉 kicked 登記，被請離者可
+--    再參觀；epoch 不換，新訪客加入同一頻道。
+-- ------------------------------------------------------------
+drop function if exists public.set_my_room_locked(boolean);
+create or replace function public.set_my_room_locked(
+  p_locked boolean,
+  p_guest_uids uuid[] default null)
 returns jsonb
 language plpgsql
 security definer
@@ -53,14 +113,32 @@ begin
     return jsonb_build_object('ok', false, 'error', 'invalid');
   end if;
 
-  select letter into v_letter from public.members
-   where auth_uid = auth.uid() and approved;
+  select letter into v_letter
+    from public.members
+   where auth_uid = auth.uid() and approved
+   for update;
   if v_letter is null then
     return jsonb_build_object('ok', false, 'error', 'not_approved');
   end if;
 
-  -- s141：上鎖（false→true）時 epoch +1，房頻道 topic
-  -- 跟著換，上鎖前已加入舊頻道的訪客收不到新事件
+  if p_locked then
+    if p_guest_uids is not null then
+      -- 不在目前在房清單上的 admitted 登記清掉
+      delete from public.room_guests g
+       where g.owner_letter = v_letter
+         and g.state = 'admitted'
+         and not exists (
+           select 1 from public.members m
+            where m.letter = g.guest_letter
+              and m.auth_uid = any (p_guest_uids));
+      perform public.room_seed_guests(v_letter, p_guest_uids);
+    end if;
+  else
+    -- 解鎖：被請離者恢復可參觀
+    delete from public.room_guests
+     where owner_letter = v_letter and state = 'kicked';
+  end if;
+
   update public.members
      set room_epoch = room_epoch
            + case when p_locked and not room_locked then 1 else 0 end,
@@ -71,14 +149,112 @@ begin
     'ok', true, 'room_locked', p_locked, 'room_epoch', v_epoch);
 end;
 $$;
-
-revoke execute on function public.set_my_room_locked(boolean)
+revoke execute on function public.set_my_room_locked(boolean, uuid[])
   from public, anon;
-grant execute on function public.set_my_room_locked(boolean)
+grant execute on function public.set_my_room_locked(boolean, uuid[])
   to authenticated;
 
 -- ------------------------------------------------------------
--- 3. get_my_room_locked：拿回自己的上鎖狀態
+-- 5. 請離訪客：只有房主本人能請離自己房間的人（身分
+--    只認 auth.uid()，前端指定不了別人的房間）。
+--    被請離者登記 kicked、epoch +1 換頻道，留下的人
+--    （p_guest_uids 清單）登記 admitted 換新頻道繼續；
+--    被請離者改版客戶端也加入不了新頻道。
+-- ------------------------------------------------------------
+create or replace function public.kick_room_guest(
+  p_guest_uid uuid,
+  p_guest_uids uuid[] default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_letter char(1);
+  v_locked boolean;
+  v_guest char(1);
+  v_epoch bigint;
+begin
+  select letter, room_locked into v_letter, v_locked
+    from public.members
+   where auth_uid = auth.uid() and approved
+   for update;
+  if v_letter is null then
+    return jsonb_build_object('ok', false, 'error', 'not_approved');
+  end if;
+  if p_guest_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  select letter into v_guest from public.members
+   where auth_uid = p_guest_uid and approved;
+  if v_guest is null or v_guest = v_letter then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+
+  insert into public.room_guests (owner_letter, guest_letter, state)
+  values (v_letter, v_guest, 'kicked')
+  on conflict (owner_letter, guest_letter)
+  do update set state = 'kicked', updated_at = now();
+
+  -- 留下的人登記 admitted（seed 會排除 kicked，含剛被請離者）
+  perform public.room_seed_guests(v_letter, p_guest_uids);
+
+  update public.members
+     set room_epoch = room_epoch + 1
+   where letter = v_letter
+  returning room_epoch into v_epoch;
+  return jsonb_build_object(
+    'ok', true, 'room_locked', v_locked, 'room_epoch', v_epoch);
+end;
+$$;
+revoke execute on function public.kick_room_guest(uuid, uuid[])
+  from public, anon;
+grant execute on function public.kick_room_guest(uuid, uuid[])
+  to authenticated;
+
+-- ------------------------------------------------------------
+-- 6. 訪客主動離開參觀房：移除自己的 admitted 登記，
+--    上鎖後不能再走回來。kicked 登記保留（被請離者
+--    回大廳後仍擋到解鎖為止）。重新整理不呼叫這支，
+--    admitted 還在、留在原房間。
+-- ------------------------------------------------------------
+create or replace function public.leave_room_visit(p_owner_uid uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me char(1);
+  v_owner char(1);
+begin
+  select letter into v_me from public.members
+   where auth_uid = auth.uid() and approved;
+  if v_me is null then
+    return jsonb_build_object('ok', false, 'error', 'not_approved');
+  end if;
+  select letter into v_owner from public.members
+   where auth_uid = p_owner_uid and approved;
+  if v_owner is null then
+    return jsonb_build_object('ok', true);
+  end if;
+  delete from public.room_guests
+   where owner_letter = v_owner
+     and guest_letter = v_me
+     and state = 'admitted';
+  return jsonb_build_object('ok', true);
+end;
+$$;
+revoke execute on function public.leave_room_visit(uuid)
+  from public, anon;
+grant execute on function public.leave_room_visit(uuid)
+  to authenticated;
+
+-- ------------------------------------------------------------
+-- 7. 查詢：自己的鎖定狀態／某間房我能不能進。
+--    get_room_locked 多回 allowed 與 access
+--    （owner／admitted／open／locked／kicked），前端
+--    進房與頻道被拒時靠它決定留下或回大廳。
 -- ------------------------------------------------------------
 create or replace function public.get_my_room_locked()
 returns jsonb
@@ -101,17 +277,11 @@ begin
     'ok', true, 'room_locked', v_locked, 'room_epoch', v_epoch);
 end;
 $$;
-
 revoke execute on function public.get_my_room_locked()
   from public, anon;
 grant execute on function public.get_my_room_locked()
   to authenticated;
 
--- ------------------------------------------------------------
--- 4. get_room_locked：核對某位房主的房間鎖不鎖
---    呼叫者必須是已核准會員；只回鎖定狀態，
---    查無此人回 room_locked=false（前端靠 presence 擋）。
--- ------------------------------------------------------------
 create or replace function public.get_room_locked(p_owner_uid uuid)
 returns jsonb
 language plpgsql
@@ -120,37 +290,56 @@ security definer
 set search_path = public
 as $$
 declare
+  v_me char(1);
+  v_owner char(1);
   v_locked boolean;
   v_epoch bigint;
+  v_state text;
+  v_access text;
 begin
-  if not exists (select 1 from public.members
-                  where auth_uid = auth.uid() and approved) then
+  select letter into v_me from public.members
+   where auth_uid = auth.uid() and approved;
+  if v_me is null then
     return jsonb_build_object('ok', false, 'error', 'not_approved');
   end if;
   if p_owner_uid is null then
     return jsonb_build_object('ok', false, 'error', 'invalid');
   end if;
 
-  select room_locked, room_epoch into v_locked, v_epoch
+  select letter, room_locked, room_epoch
+    into v_owner, v_locked, v_epoch
     from public.members
    where auth_uid = p_owner_uid and approved;
+  if v_owner is null then
+    return jsonb_build_object(
+      'ok', true, 'room_locked', false, 'room_epoch', 0,
+      'allowed', true, 'access', 'open');
+  end if;
+
+  select state into v_state from public.room_guests
+   where owner_letter = v_owner and guest_letter = v_me;
+
+  v_access := case
+    when v_me = v_owner then 'owner'
+    when v_state = 'kicked' then 'kicked'
+    when v_locked and v_state is distinct from 'admitted'
+      then 'locked'
+    when v_locked then 'admitted'
+    else 'open'
+  end;
   return jsonb_build_object(
     'ok', true,
-    'room_locked', coalesce(v_locked, false),
-    'room_epoch', coalesce(v_epoch, 0));
+    'room_locked', v_locked,
+    'room_epoch', v_epoch,
+    'allowed', v_access in ('owner', 'admitted', 'open'),
+    'access', v_access);
 end;
 $$;
-
 revoke execute on function public.get_room_locked(uuid)
   from public, anon;
 grant execute on function public.get_room_locked(uuid)
   to authenticated;
 
--- ------------------------------------------------------------
--- 5. get_my_member：回傳加上 room_locked
---    （與 coins-security.sql 版相同，只多 room_locked；
---     owned_slimes 走 get_my_wallet，不在這裡）
--- ------------------------------------------------------------
 create or replace function public.get_my_member()
 returns jsonb
 language plpgsql
@@ -175,8 +364,8 @@ begin
     'server_time', extract(epoch from now()));
 end;
 $$;
-
 revoke execute on function public.get_my_member()
   from public, anon;
 grant execute on function public.get_my_member()
   to authenticated;
+

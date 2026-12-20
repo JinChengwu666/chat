@@ -19,17 +19,22 @@
    - 參觀：presence room 指向房主 uid 的人同房可見，位置
      廣播帶 room 值、只在同場景之間處理（大廳／自己房／
      參觀房互不干擾）。
-   - 上鎖（s135）：presence 帶 roomLocked，別人參觀鈕即時
-     變鎖定；房主上鎖另廣播 roomlock，在房訪客收到就溫和
-     請回大廳並提示（app-room leaveLockedVisitRoom）。
-   - 私有房頻道（s141 資安大改）：房內事件改走每房一個
-     私有頻道 room:<房主uid>:<epoch>，後端 RLS 政策只
-     放行房主與未上鎖房的已核准會員，上鎖 epoch+1 換
-     topic，舊訂閱即時失效；大廳事件／presence／聊天／
-     kick／roomlock 維持 lobby-room。SQL
-     （assets/room-channel-security.sql）未跑時探測不到
-     ready 函數，提示未啟用並暫走舊共用頻道不白屏，
-     跑完重連自動啟用。詳見該 SQL 檔頭與殘餘邊界。
+   - 上鎖留人＋請離（s150）：presence 帶 roomLocked，
+     別人參觀鈕即時變鎖定；房主上鎖另廣播 roomlock，
+     在房訪客留下繼續互動、只擋新訪客。房主請離廣播
+     roomkick，只有被請離者回大廳並看到提示，其他人
+     留在房間換新頻道繼續同步。
+   - 私有房頻道（s141 資安大改、s150 名單授權）：房內
+     事件改走每房一個私有頻道 room:<房主uid>:<epoch>，
+     後端 RLS 政策放行房主、未上鎖房的已核准會員，
+     以及上鎖前已在房內的 admitted 訪客；上鎖／請離
+     epoch+1 換 topic，不在名單上的人即時失效；大廳
+     事件／presence／聊天／kick／roomlock／roomkick
+     維持 lobby-room。room-kick.sql 未跑時 ready 回
+     version 1（上鎖釘住舊頻道不中斷房內同步、請離
+     只靠廣播）或探測不到（房內活動暫停同步、不外流
+     共用頻道），提示未啟用不白屏，跑完重連自動
+     啟用 version 2。詳見該 SQL 檔頭與殘餘邊界。
    Connection lamp: yellow connecting, green connected, yellow
    reconnecting/interrupted, red failed — driven by channel status.
    斷線自動重連（s106 預覽）：頻道錯誤／逾時／被關閉時以
@@ -43,26 +48,26 @@ function roomChannelTopic(ownerUid,epoch){
      ||epoch<0) return null;
   return "room:"+ownerUid+":"+Math.floor(epoch);
 }
-/* 事件路由：kick／roomlock 是全域通知走大廳；大廳場景
-   走大廳；個人房場景在資安啟用時走房頻道、未啟用
-   （SQL 未跑）暫走舊共用頻道。 */
+/* 事件路由：kick／roomlock／roomkick 是全域通知走大廳；
+   大廳場景走大廳；個人房場景只走私有房頻道。資安
+   未啟用（SQL 未跑）或探測中一律排隊暫停同步，房內
+   活動不外流到共用頻道，改版客戶端也偷聽不到。 */
 function roomEventRoute(event,sceneValue,secure){
-  if(event==="kick"||event==="roomlock") return "lobby";
+  if(event==="kick"||event==="roomlock"||event==="roomkick")
+    return "lobby";
   if(!sceneValue||sceneValue==="hall") return "lobby";
-  /* secure 三態：true 房頻道、false SQL 未跑暫走舊
-     共用頻道、null 探測中先排隊不外流 */
   if(secure===true) return "room";
-  if(secure===false) return "lobby";
   return "queue";
 }
 /* 接收守門：資安啟用時，房內事件只認房頻道來的
    （舊版／改版客戶端從共用頻道塞進來的房內事件
    一律丟棄）；大廳事件只認大廳頻道。 */
 function roomEventAccept(via,sceneValue,secure,myScene){
-  if(!secure) return true;
-  /* 看我目前場景守門，不只看 payload：不帶 room 欄位
-     ＋偽造 presence room 的 lobby 注入，在個人房一律
-     丟棄（kick／roomlock 不走這道門） */
+  /* 看我目前場景守門，不只看 payload：個人房只認私有
+     房頻道來的事件，共用頻道塞進來的房內事件（舊版／
+     改版客戶端、資安未啟用期間）一律丟棄；不帶 room
+     欄位＋偽造 presence room 的 lobby 注入也丟棄
+     （kick／roomlock／roomkick 不走這道門） */
   if(myScene&&myScene!=="hall"){
     if(via!=="room") return false;
     return !sceneValue||sceneValue===myScene;
@@ -98,8 +103,13 @@ Net=(function(){
   let lastPosSent=0, lastSentKey="", lastExpr="", lastExprAt=0;
   let insertWarned=false, greeted=false;
   /* s141 房頻道狀態：secureMode null 未探測／true 資安
-     啟用／false SQL 未跑暫走舊路徑 */
+     啟用／false SQL 未跑房內同步暫停。secureVersion：
+     1＝s141 舊授權（上鎖換 epoch 且訪客進不了新頻道，
+     上鎖時釘住舊頻道留人）、2＝s150 名單授權（上鎖／
+     請離換新頻道，留下的人照常同步）。 */
   let secureMode=null, secureProbe=null, secureWarned=false;
+  let secureVersion=0, secureProbeAt=0;
+  let pinnedRoomOwner=null, pinnedRoomEpoch=null;
   let roomChannel=null, roomTopic=null, roomSubscribed=false;
   let roomSyncToken=0, roomRetryTimer=null, roomRetryCount=0;
   let roomChannelState=null; /* joining／subscribed／errored */
@@ -153,8 +163,9 @@ Net=(function(){
   /* 個人房隱私：房內沒有其他人時，泡泡／貼圖／表情／
      emoji／揮手／跳躍／抓人／攻擊／位置一律不送上共用
      頻道，獨處的內容不外流；有人同房（參觀）才送，房間
-     本來就開放所有成員參觀；上鎖後訪客已被請出，獨處
-     內容一樣不外流。攻擊本來就要有同房目標才成立，
+     本來就開放所有成員參觀；上鎖後房內訪客留下來照常
+     同步，獨處內容一樣不外流。攻擊本來就要有同房目標
+     才成立，
      這裡再擋一層保底。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
     expr:1,wave:1,jump:1,grab:1,gesture:1,attack:1,
@@ -163,6 +174,43 @@ Net=(function(){
     const mine=presenceRoomValue();
     return chars.some(c=>c.remote&&!c.npcSlime
       &&c.roomValue===mine); /* 姆德不算同房真人，獨處不外流 */
+  }
+  /* 目前該用的房頻道 epoch：舊後端（version<2）上鎖時
+     釘住上鎖前的 epoch，房主與房內訪客留在原頻道不
+     中斷同步，新訪客加入不了（epoch 對不上／已上鎖）；
+     解鎖或探測到 version 2 就解除釘住換新頻道。 */
+  function effectiveRoomEpoch(ownerUid){
+    if(ownerUid&&pinnedRoomOwner===ownerUid
+       &&typeof pinnedRoomEpoch==="number")
+      return pinnedRoomEpoch;
+    return (typeof roomEpochFor==="function")
+      ?roomEpochFor(ownerUid):undefined;
+  }
+  function pinCurrentRoomChannel(){
+    if(secureVersion>=2||!inPersonalRoom()) return;
+    const owner=currentRoomOwnerUid();
+    if(!owner||!roomTopic) return;
+    const m=/:(\d+)$/.exec(roomTopic);
+    if(m){ pinnedRoomOwner=owner;
+      pinnedRoomEpoch=parseInt(m[1],10); }
+  }
+  function clearRoomPin(){
+    pinnedRoomOwner=null; pinnedRoomEpoch=null;
+  }
+  /* 上鎖／解鎖轉換（房主 toggle 與訪客收到通知都呼叫）：
+     上鎖先釘住目前頻道（新後端確認後 probe 會解除），
+     解鎖解除釘住、回到目前 epoch 與新訪客同一頻道。 */
+  function noteRoomLockTransition(locked){
+    if(locked) pinCurrentRoomChannel();
+    else clearRoomPin();
+  }
+  /* 確認後端已是 s150（探測 version 2、請離／上鎖新
+     簽名 RPC 成功、或房主廣播帶 secure）：解除舊頻道
+     釘住，換新 epoch 頻道，名單外的人切掉。 */
+  function noteSecureVersion2(){
+    if(secureVersion>=2) return;
+    secureVersion=2; secureMode=true;
+    clearRoomPin();
   }
   function send(event,payload){
     if(!channel||!subscribed) return;
@@ -179,8 +227,7 @@ Net=(function(){
          舊動作。頻道還沒開始加入就觸發一次同步。 */
       const expectedTopic=roomChannelTopic(
         currentRoomOwnerUid(),
-        (typeof roomEpochFor==="function")
-          ?roomEpochFor(currentRoomOwnerUid()):undefined);
+        effectiveRoomEpoch(currentRoomOwnerUid()));
       if(roomChannel&&roomSubscribed
          &&roomTopic===expectedTopic){
         try{ roomChannel.send({type:"broadcast",event,
@@ -202,14 +249,18 @@ Net=(function(){
       payload:full}); }catch(e){}
   }
   /* ---------- s141 私有房頻道 ---------- */
-  async function probeSecureMode(){
-    if(secureMode!==null) return secureMode;
+  async function probeSecureMode(force){
+    if(secureMode!==null&&!force) return secureMode;
     if(secureProbe) return secureProbe;
-    if(Date.now()-probeNullAt<3000) return null;
+    if(!force&&Date.now()-probeNullAt<3000) return null;
     secureProbe=(async()=>{
       try{
         const r=await rpc("room_channel_security_ready",{},true);
         if(r&&r.ok){ secureMode=true; probeWarned=false;
+          secureProbeAt=Date.now();
+          const v=(typeof r.version==="number")?r.version:1;
+          if(v>=2) noteSecureVersion2();
+          else secureVersion=Math.max(secureVersion,v);
           return true; }
         probeNullAt=Date.now();
         return null; /* 未核准等：不下結論，下次再探 */
@@ -218,8 +269,8 @@ Net=(function(){
           secureMode=false;
           if(!secureWarned){ secureWarned=true;
             connToast("個人房資安頻道尚未啟用，請管理員跑 "
-              +"room-channel-security.sql；啟用前房內活動"
-              +"暫走舊頻道","warn",6200); }
+              +"room-kick.sql；啟用前房內活動"
+              +"暫停同步，不會外流","warn",6200); }
           return false;
         }
         probeNullAt=Date.now();
@@ -252,14 +303,14 @@ Net=(function(){
     }
   }
   /* 依目前場景同步房頻道：大廳退出、進房加入該房、
-     上鎖換 epoch 時換 topic。epoch 不知道（參觀還原、
-     presence 未到）先向後端核對再加入；核對到已上鎖
-     且正在參觀就請回大廳。 */
+     上鎖／請離換 epoch 時換 topic（舊後端上鎖釘住舊
+     topic 留人）。epoch 不知道（參觀還原、presence
+     未到）先向後端核對再加入；核對到我不在名單上
+     （被請離／上鎖且非 admitted）才回大廳。 */
   function syncRoomChannel(){
     const owner=inPersonalRoom()?currentRoomOwnerUid():null;
     const key=(owner||"hall")+":"
-      +((owner&&typeof roomEpochFor==="function")
-        ?String(roomEpochFor(owner)):"");
+      +(owner?String(effectiveRoomEpoch(owner)):"");
     if(roomSyncPromise&&roomSyncKey===key)
       return roomSyncPromise;
     roomSyncKey=key;
@@ -274,6 +325,7 @@ Net=(function(){
       return;
     if(!inPersonalRoom()){
       pendingRoomSends.length=0;
+      clearRoomPin();
       if(roomChannel) await teardownRoomChannel();
       return;
     }
@@ -290,21 +342,22 @@ Net=(function(){
     }
     if(secure!==true){
       if(roomChannel) await teardownRoomChannel();
-      /* 確認 SQL 未跑（404）：排隊事件改走舊共用
-         頻道補送，不白屏也不遺失 */
-      const now=Date.now();
-      while(pendingRoomSends.length){
-        const q=pendingRoomSends.shift();
-        if(now-q.at>4000) continue;
-        try{ channel.send({type:"broadcast",event:q.event,
-          payload:q.payload}); }catch(e){}
-      }
+      /* 確認 SQL 未跑（404）：房內事件留在 queue 暫停
+         同步，絕不改走共用頻道外流；SQL 跑完重連探測
+         啟用後，近期事件才經私有房頻道補送，逾時丟棄 */
       return;
     }
+    /* 舊後端 version 1 期間管理員可能已跑 room-kick.sql：
+       每 20 秒背景重探一次，升級到 version 2 就解除
+       釘住、換新頻道，不必等重新整理 */
+    if(secureVersion<2&&Date.now()-secureProbeAt>20000)
+      probeSecureMode(true).then(()=>{
+        if(secureVersion>=2&&inPersonalRoom())
+          syncRoomChannel();
+      }).catch(()=>{});
     const ownerUid=currentRoomOwnerUid();
     if(!ownerUid) return;
-    let epoch=(typeof roomEpochFor==="function")
-      ?roomEpochFor(ownerUid):undefined;
+    let epoch=effectiveRoomEpoch(ownerUid);
     if(epoch===undefined){
       try{
         const r=await rpc("get_room_locked",
@@ -313,12 +366,24 @@ Net=(function(){
         if(r&&r.ok){
           noteRoomEpoch(ownerUid,r.room_epoch);
           knownRoomLocks.set(ownerUid,!!r.room_locked);
-          epoch=roomEpochFor(ownerUid);
-          if(r.room_locked&&isVisitingRoom()
+          epoch=effectiveRoomEpoch(ownerUid);
+          const decision=(typeof roomAccessDecision==="function")
+            ?roomAccessDecision({
+              allowed:typeof r.allowed==="boolean"
+                ?r.allowed:undefined,
+              access:r.access,locked:r.room_locked,
+              wasInside:typeof visitStayAllowed!=="undefined"
+                &&visitStayAllowed})
+            :"stay";
+          if(decision!=="stay"&&isVisitingRoom()
              &&currentRoomOwnerUid()===ownerUid){
-            leaveLockedVisitRoom(visitOwnerName);
+            leaveVisitRoom(decision==="leave-kicked"
+              ?"kicked":"locked",visitOwnerName);
             return;
           }
+          if(r.allowed===true
+             &&typeof visitStayAllowed!=="undefined")
+            visitStayAllowed=true;
         }
       }catch(e){ /* 核對失敗：等 presence 帶 epoch 再同步 */ }
       if(epoch===undefined) return;
@@ -368,9 +433,11 @@ Net=(function(){
           if(roomChannel!==ch) return;
           if(sec===false){ syncRoomChannel(); return; }
         }
-        /* 加入被拒：可能剛上鎖／epoch 換了。先向後端
-           核對，鎖了就請回大廳、epoch 換了就換 topic
-           重加入；都不是才提示並有限次重試。 */
+        /* 加入被拒：可能剛上鎖／被請離／epoch 換了。先向
+           後端核對我還在不在名單上：不在（被請離或上鎖
+           且非 admitted）回大廳並提示；在名單上但 epoch
+           換了就換 topic 重加入；上鎖前已在房內的人不
+           因上鎖被趕走。都不是才提示並有限次重試。 */
         let handled=false;
         try{
           const r=await rpc("get_room_locked",
@@ -379,14 +446,24 @@ Net=(function(){
           if(r&&r.ok){
             noteRoomEpoch(ownerUid,r.room_epoch);
             knownRoomLocks.set(ownerUid,!!r.room_locked);
-            if(r.room_locked&&isVisitingRoom()
+            const decision=(typeof roomAccessDecision
+                ==="function")
+              ?roomAccessDecision({
+                allowed:typeof r.allowed==="boolean"
+                  ?r.allowed:undefined,
+                access:r.access,locked:r.room_locked,
+                wasInside:typeof visitStayAllowed
+                  !=="undefined"&&visitStayAllowed})
+              :"stay";
+            if(decision!=="stay"&&isVisitingRoom()
                &&currentRoomOwnerUid()===ownerUid){
               handled=true;
-              leaveLockedVisitRoom(visitOwnerName);
+              leaveVisitRoom(decision==="leave-kicked"
+                ?"kicked":"locked",visitOwnerName);
               return;
             }
-            if(roomChannelTopic(ownerUid,roomEpochFor(ownerUid))
-               !==topic){
+            if(roomChannelTopic(ownerUid,
+                 effectiveRoomEpoch(ownerUid))!==topic){
               handled=true; syncRoomChannel(); return;
             }
           }
@@ -411,7 +488,7 @@ Net=(function(){
     });
   }
   /* 兩條頻道共用同一組接收處理；via 供 s141 守門，
-     kick／roomlock 只註冊在大廳頻道。 */
+     kick／roomlock／roomkick 只註冊在大廳頻道。 */
   function registerBroadcastHandlers(ch,via){
     const guard=p=>roomEventAccept(via,
       p&&typeof p.room==="string"&&p.room?p.room:null,
@@ -449,7 +526,9 @@ Net=(function(){
       .on("broadcast",{event:"kick"},
         ({payload})=>onKick(payload))
       .on("broadcast",{event:"roomlock"},
-        ({payload})=>onRoomLock(payload));
+        ({payload})=>onRoomLock(payload))
+      .on("broadcast",{event:"roomkick"},
+        ({payload})=>onRoomKick(payload));
   }
   async function trackPresence(){
     if(!channel||!subscribed) return;
@@ -499,24 +578,42 @@ Net=(function(){
         slimePreloadExpressions(c.look);
     }
     const prevRoomValue=c.roomValue||"hall";
+    const prevRoomLocked=c.roomLocked;
     c.uid=p.uid; c.session=p.session||null;
     c.roomLocked=!!p.roomLocked;
     knownRoomLocks.set(p.uid,c.roomLocked);
+    /* s150 正在參觀的房間被房主上鎖（presence 即時同步）：
+       房內的人留下來繼續互動，只擋新訪客，不趕人。
+       舊後端先釘住目前頻道不中斷同步；解鎖解除釘住。
+       roomlock 廣播是另一條即時路徑，提示在 app-room
+       去重。延後一拍避開 presence sync 迴圈中切場景。 */
+    if(isVisitingRoom()&&currentRoomOwnerUid()===p.uid
+       &&typeof prevRoomLocked==="boolean"
+       &&prevRoomLocked!==c.roomLocked){
+      noteRoomLockTransition(c.roomLocked);
+      const lockedNow=c.roomLocked, ownerName=c.name;
+      setTimeout(()=>{
+        if(typeof onVisitRoomLockTransition==="function")
+          onVisitRoomLockTransition(lockedNow,ownerName);
+        syncRoomChannel();
+      },0);
+    }
     if(typeof p.roomEpoch==="number"
        &&c.roomEpoch!==p.roomEpoch){
       c.roomEpoch=p.roomEpoch;
       noteRoomEpoch(p.uid,p.roomEpoch);
-      /* 正在參觀他的房、epoch 剛到或換了：房頻道補加入 */
+      /* 正在參觀他的房、epoch 剛到或換了：房頻道補加入。
+         上鎖換 epoch 且我是房內訪客、舊後端還沒釘住時
+         先釘住原頻道，留下的人不中斷同步。 */
       if(isVisitingRoom()&&currentRoomOwnerUid()===p.uid
-         &&secureMode===true)
+         &&secureMode===true){
+        if(c.roomLocked
+           &&typeof visitStayAllowed!=="undefined"
+           &&visitStayAllowed)
+          pinCurrentRoomChannel();
         syncRoomChannel();
+      }
     }
-    /* 正在參觀的房間被房主上鎖（presence 即時同步）：
-       溫和請回大廳並提示；延後一拍避開 presence sync
-       迴圈中切場景。roomlock 廣播是另一條即時路徑。 */
-    if(c.roomLocked&&isVisitingRoom()
-       &&currentRoomOwnerUid()===p.uid)
-      setTimeout(()=>leaveLockedVisitRoom(c.name),0);
     c.roomValue=roomValue;
     c.roomOwner=inRoom?roomValue.slice(5):null;
     c.inRoom=inRoom;
@@ -590,15 +687,45 @@ Net=(function(){
     }
     dropChar(me,true);
   }
-  /* 房主上鎖廣播：只認房主本人（sender uid＝我正在參觀
-     的房主）且 locked=true 才請回大廳；解鎖不用動作，
-     參觀鈕靠 presence roomLocked 即時恢復。 */
+  /* 房主上鎖／解鎖廣播（s150）：只認房主本人（sender
+     uid＝我正在參觀的房主）。上鎖不趕人：房內訪客留下
+     繼續互動（舊後端釘住原頻道、新後端換新頻道），
+     只擋新訪客；解鎖解除釘住，參觀鈕靠 presence
+     roomLocked 即時恢復。 */
   function onRoomLock(p){
-    const c=senderOf(p); if(!c||!p||!p.locked) return;
+    const c=senderOf(p); if(!c||!p) return;
+    const locked=!!p.locked;
+    c.roomLocked=locked; knownRoomLocks.set(c.uid,locked);
+    if(typeof p.epoch==="number"){
+      c.roomEpoch=p.epoch; noteRoomEpoch(c.uid,p.epoch);
+    }
+    if(p.secure) noteSecureVersion2();
+    if(!isVisitingRoom()
+       ||currentRoomOwnerUid()!==c.uid){
+      renderOnline(); return;
+    }
+    noteRoomLockTransition(locked);
+    if(typeof onVisitRoomLockTransition==="function")
+      onVisitRoomLockTransition(locked,c.name);
+    syncRoomChannel();
+  }
+  /* 房主請離廣播（s150）：只認房主本人。被請離的是我
+     就回大廳並看到提示；被請離的是別人，我留在房間，
+     epoch 已換就換新頻道繼續同步（被請離者加入不了
+     新頻道，改版客戶端也偷聽不到）。 */
+  function onRoomKick(p){
+    const c=senderOf(p); if(!c||!p||!p.targetUid) return;
+    if(typeof p.epoch==="number"){
+      c.roomEpoch=p.epoch; noteRoomEpoch(c.uid,p.epoch);
+    }
+    if(p.secure) noteSecureVersion2();
     if(!isVisitingRoom()
        ||currentRoomOwnerUid()!==c.uid) return;
-    c.roomLocked=true; knownRoomLocks.set(c.uid,true);
-    leaveLockedVisitRoom(c.name);
+    if(myIdentity.uid&&p.targetUid===myIdentity.uid){
+      leaveVisitRoom("kicked",c.name);
+      return;
+    }
+    syncRoomChannel();
   }
   function onPos(p){
     const c=senderSameScene(p); if(!c) return;
@@ -1145,6 +1272,7 @@ Net=(function(){
     clearReconnectTimer(); reconnectAttempt=0;
     needsResync=false; everSubscribed=false;
     secureMode=null; secureWarned=false;
+    secureVersion=0; secureProbeAt=0; clearRoomPin();
     pendingRoomSends.length=0;
     if(posTimer){ clearInterval(posTimer); posTimer=null; }
     chars.filter(c=>c.remote).slice().forEach(removeChar);
@@ -1153,7 +1281,7 @@ Net=(function(){
     renderOnline(); refreshLabels();
   }
   return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
-    syncRoomChannel,
+    syncRoomChannel,noteRoomLockTransition,noteSecureVersion2,
     /* 回到分頁時主動重同步一次 presence：背景期間若被瀏覽器
        凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
        免得空名單誤判）。 */
@@ -1184,11 +1312,23 @@ Net=(function(){
         evtId:evt.evtId,atkId:evt.evtId,
         seq:evt.seq,session:evt.session,at:evt.at,
         room:presenceRoomValue()}); },
-    /* s135 上鎖／解鎖廣播：在房訪客即時收到上鎖請回大廳；
-       不在 ROOM_PRIVATE_EVENTS 裡，獨處上鎖也送得出去
-       （別人靠 presence 更新參觀鈕）。 */
-    sendRoomLock:locked=>{
+    /* s150 上鎖／解鎖廣播：在房訪客即時收到上鎖、留下
+       繼續互動（secure=true 表示後端名單授權已啟用，
+       留下的人換新 epoch 頻道）；不在 ROOM_PRIVATE_EVENTS
+       裡，獨處上鎖也送得出去（別人靠 presence 更新
+       參觀鈕）。 */
+    sendRoomLock:(locked,epoch)=>{
       send("roomlock",{locked:!!locked,
+        epoch:(typeof epoch==="number")?epoch:null,
+        secure:secureVersion>=2,
+        room:presenceRoomValue()}); },
+    /* s150 請離廣播：只有被請離者回大廳，其他人留在
+       房間換新頻道；走大廳頻道，被請離者不在房頻道
+       也收得到。 */
+    sendRoomKick:(targetUid,epoch)=>{
+      send("roomkick",{targetUid:targetUid||null,
+        epoch:(typeof epoch==="number")?epoch:null,
+        secure:secureVersion>=2,
         room:presenceRoomValue()}); },
     /* s143：start 組 grabId 並登記權威（until=Infinity，
        抓取期間被抓者舊 pos 不套用）；drop 沿用同一 id，

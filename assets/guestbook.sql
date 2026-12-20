@@ -15,9 +15,11 @@
 --    參觀的人都能留言，最新一則呈現在最上面。
 -- 2. 每則留言時間以資料庫 created_at 為準（系統時間），
 --    前端顯示「2026/12/21  02:20」（台北時間）。
--- 3. 上鎖房只有房主能讀寫留言簿；未上鎖房已核准
---    會員可讀寫。身分只認通行證 auth.uid()，留言者
---    暱稱以 members 為準，不信前端送的名字。
+-- 3. 上鎖房只有房主與上鎖前已在房內的 admitted 訪客
+--    能讀寫留言簿（s150 上鎖留人，見 room-kick.sql）；
+--    被房主請離（kicked）的人擋到解鎖為止；未上鎖房
+--    已核准會員可讀寫。身分只認通行證 auth.uid()，
+--    留言者暱稱以 members 為準，不信前端送的名字。
 -- 4. 留言上限 200 字、空留言擋下、同一人連續留言
 --    至少間隔 5 秒（後端防刷，前端冷卻只是提示）。
 -- 5. 刪除：房主可刪自己房任一則，留言者可刪自己
@@ -31,6 +33,21 @@
 -- ------------------------------------------------------------
 alter table public.members
   add column if not exists room_locked boolean not null default false;
+
+-- s150 房內訪客名單（與 room-kick.sql 同一定義，先跑
+-- 本檔也建好表，留言簿權限函數才不會找不到表）
+create table if not exists public.room_guests (
+  owner_letter char(1) not null check (owner_letter ~ '^[A-Z]$'),
+  guest_letter char(1) not null check (guest_letter ~ '^[A-Z]$'),
+  state text not null check (state in ('admitted', 'kicked')),
+  updated_at timestamptz not null default now(),
+  primary key (owner_letter, guest_letter),
+  check (owner_letter <> guest_letter)
+);
+alter table public.room_guests enable row level security;
+revoke all on table public.room_guests from anon, authenticated;
+grant select, insert, update, delete on table public.room_guests
+  to service_role;
 
 create table if not exists public.room_guestbook (
   id            bigint generated always as identity primary key,
@@ -66,6 +83,8 @@ set search_path = public
 as $$
 declare
   v_locked boolean;
+  v_state text;
+  v_owner char(1);
 begin
   select letter into me_letter from public.members
    where auth_uid = auth.uid() and approved;
@@ -79,9 +98,17 @@ begin
   if owner_letter is null then
     err := 'invalid'; return;
   end if;
-  -- 上鎖房只有房主能讀寫留言簿
-  if v_locked and me_letter <> owner_letter then
-    err := 'locked'; return;
+  -- s150：被請離者擋到解鎖；上鎖房只有房主與 admitted
+  -- 房內訪客能讀寫留言簿
+  v_owner := owner_letter;
+  if me_letter <> v_owner then
+    select state into v_state from public.room_guests
+     where room_guests.owner_letter = v_owner
+       and room_guests.guest_letter = me_letter;
+    if v_state = 'kicked'
+       or (v_locked and v_state is distinct from 'admitted') then
+      err := 'locked'; return;
+    end if;
   end if;
   err := null;
 end;
@@ -221,7 +248,8 @@ $$;
 -- ------------------------------------------------------------
 -- 5. delete_guestbook：刪一則留言。
 --    房主可刪自己房任一則；留言者可刪自己寫的。
---    上鎖房非房主一律擋（讀寫權限同一條）。
+--    上鎖房非房主且非 admitted 一律擋（讀寫權限
+--    同一條，s150）；被請離者擋到解鎖。
 -- ------------------------------------------------------------
 create or replace function public.delete_guestbook(
   p_id bigint)
@@ -234,6 +262,7 @@ declare
   v_me char(1);
   g public.room_guestbook%rowtype;
   v_locked boolean;
+  v_state text;
 begin
   select letter into v_me from public.members
    where auth_uid = auth.uid() and approved;
@@ -246,8 +275,15 @@ begin
   end if;
   select room_locked into v_locked from public.members
    where letter = g.owner_letter;
-  if coalesce(v_locked, false) and v_me <> g.owner_letter then
-    return jsonb_build_object('ok', false, 'error', 'locked');
+  if v_me <> g.owner_letter then
+    select state into v_state from public.room_guests
+     where owner_letter = g.owner_letter
+       and guest_letter = v_me;
+    if v_state = 'kicked'
+       or (coalesce(v_locked, false)
+           and v_state is distinct from 'admitted') then
+      return jsonb_build_object('ok', false, 'error', 'locked');
+    end if;
   end if;
   if v_me <> g.owner_letter and v_me <> g.author_letter then
     return jsonb_build_object('ok', false, 'error', 'forbidden');

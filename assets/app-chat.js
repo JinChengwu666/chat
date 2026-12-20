@@ -703,8 +703,9 @@ function renderOnline(){
     /* room 值指向別人＝正在參觀；指向自己＝在自己個人房 */
     const visiting=inRoom&&(c.isMe?isVisitingRoom()
       :!!(c.roomOwner&&c.uid&&c.roomOwner!==c.uid));
-    /* s135 上鎖：自己看 myRoomLocked、別人看 presence
-       roomLocked，標示與參觀鈕即時跟著變 */
+    /* s150 上鎖：自己看 myRoomLocked、別人看 presence
+       roomLocked，標示與參觀鈕即時跟著變；上鎖只擋
+       新訪客，房內的人留下來 */
     const locked=c.isMe?!!myRoomLocked:!!c.roomLocked;
     const roomTag=!inRoom?(locked?"🔒 已鎖定":"")
       :visiting?"參觀中"
@@ -742,13 +743,10 @@ function renderOnline(){
     closeOnline();
     if(!c||!c.uid) return;
     ac();
-    /* 已鎖定：明確顯示房間已鎖定、進不來（enterVisitRoom
-       也會再擋一次，所有進房路徑同一道門） */
-    if(c.roomLocked&&!(isVisitingRoom()
-       &&currentRoomOwnerUid()===c.uid)){
-      connToast("房間已鎖定，暫時不能參觀 🔒",null,4200);
-      SFX.err(); return;
-    }
+    /* s150 已鎖定：交給 enterVisitRoom 向後端核對——
+       新訪客顯示房間已鎖定進不來，上鎖前已在房內的
+       admitted 訪客（刷新／重連）放行留在原房間。
+       所有進房路徑同一道門。 */
     if(typeof enterVisitRoom==="function")
       enterVisitRoom(c.uid,c.name);
   });
