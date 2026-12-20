@@ -8,7 +8,7 @@
    World coords: x right-down, z left-down. */
 const wrap=$("#sceneWrap"), sceneEl=$("#scene"), labelsEl=$("#labels");
 let sceneOK=false, zoom=1;
-/* false = 預設 fit：大廳自動填滿可用區（見 computeView），視窗
+/* false = 預設 fit：場景放大填滿、上下緣貼邊（見 computeView），視窗
    resize、聊天面板收合／開啟都維持 fit；使用者手動縮放（+/−、
    滾輪、捏合）或拖曳平移後改 true，之後可用區變化只補償
    zoom/pan 保持絕對大小與位置，不強制拉回預設。雙擊場景
@@ -33,7 +33,7 @@ const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
 /* 大廳 17.16x17.16、個人房 13.2x13.2（世界單位）；
    plateW／plateH／oyOff 與 app-pixel.js PX_MAPS 同步：
    底圖寬高（世界單位）與地板中心相對底圖中心的偏移，
-   fit 讓整張場景圖完整入鏡、oy 對齊地板中心。
+   fit 讓場景可見邊緣填滿畫面、oy 對齊地板中心。
    底圖為大廳 1720x1450、個人房 s61 核准四景
    1800x1446（薄牆頂／薄地板邊，室內與 s56 同倍率、
    地板中心與碰撞世界座標不變），這裡必須用現行
@@ -45,10 +45,17 @@ const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
    若再混到舊快取的 app-pixel（舊 plate 尺寸）配新圖，
    整張場景就被壓進寬扁矩形拉伸壓扁、遮擋層位置全錯。
    兩邊尺寸務必同版同步，改圖必改這裡。 */
+/* visW／visH／visCX／visCY：底圖實際可見內容（alpha 量測
+   bbox）佔整張 plate 的比例與中心——大廳 1720x1450 可見
+   x 65–1654、y 42–1412，個人房 1800x1446 可見 x 106–1695、
+   y 79–1374（四景 alpha 輪廓相同）。預設 fit 以可見邊緣
+   為準貼齊畫面上下緣，透明邊不算黑底。 */
 const HALL_ROOM={x:8.58,z:8.58,wall:4.6,thick:.68,bg:"#241b14",
-  plateW:23.16,plateH:19.524,oyOff:3.36};
+  plateW:23.16,plateH:19.524,oyOff:3.36,
+  visW:.9238,visH:.9448,visCX:.4997,visCY:.5014};
 const PERSONAL_ROOM={x:6.6,z:6.6,wall:4.3,thick:.68,bg:"#241b14",
-  plateW:18.5567,plateH:14.9072,oyOff:2.0722};
+  plateW:18.5567,plateH:14.9072,oyOff:2.0722,
+  visW:.8828,visH:.8956,visCX:.5003,visCY:.5024};
 let ROOM=HALL_ROOM;
 /* Character-centre limit for the current scene (pad = clearance from
    the floor edge; .32 is the usual walking limit). */
@@ -590,15 +597,19 @@ function sceneImageSizeUnits(){
 }
 function computeView(){
   viewW=wrap.clientWidth||800; viewH=wrap.clientHeight||600;
-  /* 預設 fit：整間完整入鏡——扣除頂部工具列、底部輸入列，
-     以及聊天面板（桌面／寬浮動在右側、手機／窄浮動在下方，
-     含子母畫面預設展開的聊天面板上方區域）後，把目前場景
-     （大廳 17.16 或個人房 13.2）的菱形完整塞進可用區，
-     四周只留約 16–24px 小邊距，不裁牆尖也不裁平台底。
+  /* 預設 fit（s64 放大填滿）：以場景可見邊緣（visW／visH，
+     透明邊不算）為準放大到最上緣與下緣幾乎觸碰畫面上下
+     邊界，只留 6–10px 極小邊距，減少黑底；寬度同時受
+     可用區上限保護（桌面聊天面板左側、手機畫面寬），
+     不裁牆尖、不裁平台底、也不被聊天面板蓋住——窄／直式
+     畫面寬度先到頂時改以寬度填滿、上下留黑。寬度未到頂
+     時場景置中於可用區（工具列與輸入列／聊天抽屜之間），
+     高度填滿時中心被夾回畫面正中、上下緣貼邊，工具列與
+     輸入列只疊在場景前後景上、尖端與底角仍露在邊緣。
      zoom=1 即這個預設比例；手動縮放／平移後 viewManual=true，
      可用區變化（resize、聊天收合、進出個人房、PiP 搬移）時
      補償 zoom/pan 保持絕對大小位置，不拉回預設；未手動時
-     則自動重新 fit。雙擊回到完整入鏡。 */
+     則自動重新 fit。雙擊回到預設填滿。 */
   const span=ROOM.x+ROOM.z;
   const mobile=appWin().innerWidth<=820; /* 浮動時以小視窗寬度為準，與 CSS 媒體查詢一致 */
   /* Measure the real overlays (the shell may add --bottom-padding for its
@@ -619,36 +630,49 @@ function computeView(){
   }
   const m=computeView._m;
   const margin=clamp(Math.round(Math.min(viewW,viewH)*.032),16,24);
-  const availLeft=margin;
+  /* 上下貼邊的極小邊距：可見最上緣／下緣距畫面邊界
+     只留這麼多，不被邊界切掉。 */
+  const edge=clamp(Math.round(Math.min(viewW,viewH)*.01),6,10);
+  const availLeft=edge;
   const availTop=m.topBottom+Math.round(margin*.75);
   let availRight, availBottom;
   if(inPersonalRoom()){
-    /* 個人房沒有聊天面板與輸入列：可用區用滿（只扣工具列），
-       預設完整入鏡（不放大裁切，整間房都看得到） */
-    availRight=viewW-margin;
-    availBottom=viewH-margin;
+    /* 個人房沒有聊天面板與輸入列：寬度用滿畫面，
+       高度直接貼齊上下邊界。 */
+    availRight=viewW-edge;
+    availBottom=viewH-edge;
   }else if(mobile){
-    /* 聊天面板是下方抽屜：可用區在它上方（收合時只扣輸入列）。
-       chatOpen 動畫中逐步增減，預設 fit 會跟著平滑長大／縮小。 */
-    availRight=viewW-margin;
+    /* 聊天面板是下方抽屜：寬度用滿畫面；可用區下緣
+       （抽屜／輸入列上方）只在寬度先到頂、場景較矮時
+       決定置中位置，不再壓縮預設大小。 */
+    availRight=viewW-edge;
     availBottom=m.composerTop-margin-(m.chatH+margin)*chatOpen;
   }else{
-    /* 聊天面板在右側：可用區是它左邊那塊（收合時用滿寬）。 */
-    availRight=viewW-margin-(m.chatW+16)*chatOpen;
+    /* 聊天面板在右側：寬度上限是它左邊那塊（收合時用滿寬），
+       場景不鑽到面板底下；下緣同上只決定置中位置。 */
+    availRight=viewW-edge-(m.chatW+16)*chatOpen;
     availBottom=m.composerTop-margin;
   }
   const availW=Math.max(120,availRight-availLeft);
-  const availH=Math.max(120,availBottom-availTop);
   const imgSize=sceneImageSizeUnits();
-  const fitS=Math.min(availW/imgSize.w,availH/imgSize.h);
+  const visW=ROOM.visW||1, visH=ROOM.visH||1;
+  /* 高度填滿畫面（可見上下緣貼邊）與寬度塞進可用區取小者 */
+  const fitS=Math.min(availW/(imgSize.w*visW),
+    Math.max(120,viewH-edge*2)/(imgSize.h*visH));
   const centerX=(availLeft+availRight)/2;
-  const roomH=imgSize.h*fitS;
-  const roomTop=availTop+(availH-roomH)/2;
-  const centerY=roomTop+roomH/2;
-  /* 地板中心在底圖中心下方 oyOff 世界單位（等角地板菱形
-     中心偏下）：oy 對齊地板中心，底圖中心仍落在可用區
-     中心（app-pixel 以 offY=-oyOff 畫底圖）。 */
-  const fitOy=centerY+(ROOM.oyOff||0)*fitS*zoom;
+  const visHpx=imgSize.h*visH*fitS;
+  /* 先置中於可用區，再夾進畫面內：高度填滿時中心回到
+     畫面正中、上下緣各留 edge；寬度到頂時維持可用區
+     置中，不被工具列／輸入列／聊天抽屜蓋住。 */
+  const centerY=clamp((availTop+availBottom)/2,
+    edge+visHpx/2,Math.max(edge+visHpx/2,viewH-edge-visHpx/2));
+  /* 可見內容中心與底圖中心差 visCX／visCY，先換回底圖
+     中心；地板中心在底圖中心下方 oyOff 世界單位（等角
+     地板菱形中心偏下）：oy 對齊地板中心（app-pixel 以
+     offY=-oyOff 畫底圖）。 */
+  const plateCX=centerX-((ROOM.visCX||.5)-.5)*imgSize.w*fitS;
+  const plateCY=centerY-((ROOM.visCY||.5)-.5)*imgSize.h*fitS;
+  const fitOy=plateCY+(ROOM.oyOff||0)*fitS*zoom;
   /* 手動縮放／平移後：可用區變了也保持絕對大小與位置，
      只換算 zoom/pan 的基準，不強制拉回預設 fit。 */
   const prevFit=computeView._fit;
@@ -662,7 +686,7 @@ function computeView(){
   }
   computeView._fit={S:fitS,ox:centerX,oy:centerY};
   S=fitS*zoom;
-  viewBase={ox:centerX,oy:fitOy,S,cx:centerX,cy:centerY};
+  viewBase={ox:plateCX,oy:fitOy,S,cx:centerX,cy:centerY};
   /* keep a good chunk of the room on screen; while dragging allow a little
      overshoot, which springs back on release */
   const extra=((sceneDrag&&sceneDrag.mode==="pan")||pinchState)?84:0;
@@ -715,9 +739,8 @@ function animateView(toZoom,toPanX,toPanY,dur){
 function resetView(){ viewManual=false;
   animateView(1,0,0,440); }
 /* Zoom keeping the world point under (px,py) fixed on screen.
-   預設 zoom=1 是完整入鏡；可縮到 .55 看更多周邊，也可放大到
-   3.25（大廳完整入鏡時人物較小，放大後能回到接近個人房的
-   人物大小再近看）。 */
+   預設 zoom=1 是放大填滿（上下緣貼邊）；手動可縮到 .55
+   看更多周邊黑底，也可放大到 2.5 近看。 */
 function setZoomAt(newZoom,px,py){
   newZoom=clamp(newZoom,.55,2.5); /* 250% 上限，素材不放大糊化 */
   viewManual=true;
