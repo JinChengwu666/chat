@@ -863,7 +863,9 @@ const FX_FOR={happy:["heart","note","sparkle"],laugh:["tear","sparkle"],love:["h
   shy:["heart","heart"],surprised:["sweat","sweat","exclaim"],angry:["anger","steam"],
   cry:["tear","tear"],dizzy:["star","star","star"],pain:["impact"],
   fight:["impact","speed"],think:["question","dots"],sleepy:["zzz"],
-  cool:["sparkle"],plead:["heart"]};
+  cool:["sparkle"],plead:["heart"],scared:["sweat","exclaim"],
+  smug:["sparkle","sparkle"],eyeroll:["dots"],tongue:["heart"],
+  pout:["tear"],excited:["star","sparkle","note"]};
 const FX_CAP=26; /* hard particle cap per character */
 function spawnParticle(c,type,o){
   if(!c.fx) c.fx=[];
@@ -926,7 +928,14 @@ function spawnFx(c,kind){
 function detectMood(text){
   const t=String(text||"");
   if(/😂|🤣|🥳|哈哈|呵呵|笑死|太好笑/.test(t)) return "laugh";
-  if(/😭|🥺|哭|嗚嗚|好難過|傷心/.test(t)) return /🥺/.test(t)?"plead":"cry";
+  if(/😱|害怕|好怕|救命啊/.test(t)) return "scared";
+  if(/😏|得意|哼哼|我厲害吧/.test(t)) return "smug";
+  if(/🙄|無奈|翻白眼|受不了/.test(t)) return "eyeroll";
+  if(/😛|😜|吐舌/.test(t)) return "tongue";
+  if(/🥺|委屈|嘟嘴/.test(t)) return "pout";
+  if(/🤩|興奮|太棒了|衝啊/.test(t)) return "excited";
+  if(/😵|暈眩|好暈/.test(t)) return "dizzy";
+  if(/😭|哭|嗚嗚|好難過|傷心/.test(t)) return "cry";
   if(/💢|😡|生氣|氣死|可惡|討厭啦/.test(t)) return "angry";
   if(/😮|哇啊|啊啊|被抓|放我下來|救命|哎喲|頭好暈/.test(t)) return "surprised";
   if(/❤️|♥|🥰|😍|🤩|愛你|喜歡你|好可愛/.test(t)) return "love";
@@ -980,6 +989,14 @@ const STICKERS=[
   {id:"thanks",emo:"🙏",label:"謝謝",mood:"plead",bg:"#fdf0da"},
   {id:"wave",emo:"👋",label:"哈囉",mood:"happy",bg:"#e8f4dc"},
   {id:"shy",emo:"😳",label:"害羞",mood:"shy",bg:"#ffe9ef"},
+  {id:"scared",emo:"😱",label:"害怕",mood:"scared",bg:"#e3e8f7"},
+  {id:"smug",emo:"😏",label:"得意",mood:"smug",bg:"#fdf0da"},
+  {id:"eyeroll",emo:"🙄",label:"無奈",mood:"eyeroll",bg:"#e8ecef"},
+  {id:"tongue",emo:"😛",label:"吐舌頭",mood:"tongue",bg:"#ffe9ef"},
+  {id:"pout",emo:"🥺",label:"委屈",mood:"pout",bg:"#e1eefb"},
+  {id:"excited",emo:"🤩",label:"興奮",mood:"excited",bg:"#fff3c9"},
+  {id:"dizzy",emo:"😵",label:"暈眩",mood:"dizzy",bg:"#e6e2f7"},
+  {id:"think",emo:"🤔",label:"思考",mood:"think",bg:"#fdf0da"},
 ];
 const stickerById=id=>STICKERS.find(s=>s.id===id);
 /* big sticker bubble over the head + matching expression effects */

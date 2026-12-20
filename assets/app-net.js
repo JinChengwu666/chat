@@ -28,7 +28,8 @@ Net=(function(){
   let insertWarned=false, greeted=false;
   const seenMsgIds=new Set();
   const EXPRS=["normal","happy","laugh","love","shy","surprised","angry",
-    "cry","dizzy","pain","fight","think","sleepy","cool","plead"];
+    "cry","dizzy","pain","fight","think","sleepy","cool","plead",
+    "scared","smug","eyeroll","tongue","pout","excited"];
   const clampNum=(v,a,b,d)=>{ v=parseFloat(v);
     return isFinite(v)?clamp(v,a,b):d; };
   const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
@@ -172,7 +173,7 @@ Net=(function(){
     me.grabbedByRemote=c.id; me.grabbed=true; me.grabSpeed=10;
     me.path=null; me.target=null; me.state="idle";
     me.hop=null; me.falling=false;
-    setExpression(me,"surprised",2500);
+    setExpression(me,"scared",2500);
     showBubble(me,pick(["哇啊啊——","哇！被抓起來了","放我下來～","飛起來啦！"]),
       2200,"surprised");
     SFX.squeak();

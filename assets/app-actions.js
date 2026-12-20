@@ -393,7 +393,7 @@ function startAttack(kind,target,whiff){
     target.path=null; target.target=null; target.state="idle";
     target.waveT=0; target.fightT=0; target.hop=null; target.falling=false;
     target.knockT=0; target.placedOn=null;
-    setExpression(target,"surprised",2400);
+    setExpression(target,"scared",2400);
     showBubble(target,pick(["哇啊啊——放我下來！","不要抓我啦！","救命啊——"]),1900,"surprised");
     SFX.grab();
   }
@@ -410,7 +410,7 @@ function startVictimThrow(a){
   me.path=null; me.target=null; me.state="idle";
   me.waveT=0; me.fightT=0; me.hop=null; me.falling=false;
   me.knockT=0; me.placedOn=null;
-  setExpression(me,"surprised",2400);
+  setExpression(me,"scared",2400);
   showBubble(me,pick(["哇啊啊——放我下來！","不要抓我啦！","救命啊——"]),1900,"surprised");
   SFX.grab();
 }
@@ -437,7 +437,7 @@ function slapHit(t,attacker){
     t.hurtVisualT=.85; t.hurtKind="slap"; return; }
   floatEmoji(t,pick(["💫","⭐","💢"]));
   t.hurtT=.78; t.hurtKind="slap"; t.hurtExpr2="angry";
-  setExpression(t,"pain",680);
+  setExpression(t,"surprised",680);
   showBubble(t,pick(["哎喲！我的頭！","巴我頭幹嘛啦！","好痛！你等著！","頭好暈…"]),1700,"pain");
   squash(t); knockAway(t,1.7,.3,attacker);
 }
@@ -484,11 +484,14 @@ function poopHit(t){
     {dx:rand(-.4,.4),dy:2.15,vx:rand(-.1,.1),vy:rand(.4,.6),
      dur:rand(.9,1.3),s:rand(.9,1.2)});
   if(ONLINE&&t.remote){ t.poopT=3.6; t.hurtVisualT=.8;
-    t.hurtKind="poop"; return; }
+    t.hurtKind="poop";
+    setExpression(me,"smug",1800); /* 丟中得意 */
+    return; }
   t.poopT=3.6; t.hurtT=.7; t.hurtKind="poop"; t.hurtExpr2=null;
   setExpression(t,"angry",1900);
   showBubble(t,pick(["噁——！大便啦！","臭死了！！","你死定了！","我的頭——！"]),1900,"angry");
   floatEmoji(t,"🤢");
+  if(t!==me) setExpression(me,"smug",1800); /* 丟中得意 */
   squash(t);
   if(!t.grabbed&&!t.hop) knockAway(t,.9,.25);
 }
@@ -502,8 +505,9 @@ function throwRelease(t){
   startHop(t,land.x,land.z,0,1.6,.9);
   t.spin=0; tween(t,{spin:Math.PI*3},.9,"power1.in",()=>{ t.spin=0; });
   SFX.throwRelease();
-  showBubble(t,"哇啊啊啊——！",1600,"surprised");
+  showBubble(t,"哇啊啊啊——！",1600,"scared");
   showBubble(me,"飛吧！",900);
+  setExpression(me,"smug",1800); /* 丟出去得意 */
   for(let i=0;i<5;i++) spawnParticle(t,"speed",
     {dx:rand(-.7,.7),dy:rand(.6,1.8),vx:rand(-.6,.6),vy:0,
      dur:rand(.25,.45),s:rand(.9,1.3),alpha:.85});
@@ -983,7 +987,20 @@ function stepWorld(dt){
         if(gname==="dance") spawnFx(c,"happy");
         if(gname==="sit"&&Math.random()<.5) spawnFx(c,"sleepy");
       }
-    }else if(moving) c.idleT=rand(4,9);
+    }else if(moving){ c.idleT=rand(4,9); c.idleSleepT=0; }
+    /* 閒置太久打瞌睡睡著：站著不動累計約 35 秒，
+       睡著表情＋點頭＋Zzz，移動／說話就醒 */
+    if(!c.remote&&!moving&&!c.grabbed&&!c.thrownBy
+      &&!c.flyingThrow&&!c.hop&&!c.falling&&!c.atkKind
+      &&c.waveT<=0&&c.fightT<=0&&c.talkT<=0
+      &&c.pos.y<.05){
+      c.idleSleepT=(c.idleSleepT||0)+dt;
+      if(c.idleSleepT>35&&(!c.expr||c.expr==="normal")){
+        c.idleSleepT=0;
+        setExpression(c,"sleepy",7000);
+        spawnFx(c,"sleepy");
+      }
+    }else if(moving||c.talkT>0||c.atkKind) c.idleSleepT=0;
   });
   separateChars();
 }
@@ -1101,7 +1118,7 @@ function startGrab(c){
   if(atkChase&&atkChase.target===c) cancelChase();
   c.grabbed=true; c.grabSpeed=10; c.target=null; c.path=null; c.state="idle";
   c.falling=false; c.hop=null; c.vy=0;
-  setExpression(c,"surprised",2500);
+  setExpression(c,"scared",2500);
   for(let i=0;i<5;i++) spawnParticle(c,"sweat",
     {dx:rand(-.58,.58),dy:rand(1.9,2.25),vx:rand(-.45,.45),vy:rand(.05,.3),
      dur:rand(.6,1),s:rand(.9,1.3)});
