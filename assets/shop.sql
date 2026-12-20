@@ -74,18 +74,30 @@ grant select, insert, update, delete
 insert into public.shop_catalog
   (kind, item_id, name, icon, price, limit_per_account, active, sort)
 values
-  ('slime', 'moon',     '月亮史萊姆', '🌙', 800, 1, true, 11),
-  ('slime', 'sun',      '太陽史萊姆', '☀️', 800, 1, true, 12),
-  ('slime', 'sakura',   '櫻花史萊姆', '🌸', 600, 1, true, 13),
-  ('slime', 'snow',     '雪史萊姆',   '❄️', 500, 1, true, 14),
-  ('slime', 'pudding',  '布丁史萊姆', '🍮', 400, 1, true, 15),
-  ('slime', 'honey',    '蜂蜜史萊姆', '🍯', 450, 1, true, 16),
-  ('item', 'marshmallow',  '烤棉花糖',   '🍡',  30, null, true, 1),
-  ('item', 'hot-cocoa',    '熱可可',     '☕',  40, null, true, 2),
-  ('item', 'bubble-water', '泡泡水',     '🫧',  35, null, true, 3),
-  ('item', 'star-candy',   '星星糖',     '⭐',  50, null, true, 4),
-  ('item', 'pudding-cup',  '焦糖布丁',   '🍮',  60, null, true, 5),
-  ('item', 'lucky-clover', '幸運四葉草', '🍀', 120, null, true, 6)
+  -- 造型史萊姆 11–20（s114 上架；s115 依主人定價表
+  -- 110/115/120/95/90/95/95/90/100/105）
+  ('slime', 'moon',     '月亮史萊姆',   '🌙',  110, 1, true, 11),
+  ('slime', 'sun',      '太陽史萊姆',   '☀️',  115, 1, true, 12),
+  ('slime', 'sakura',   '櫻花史萊姆',   '🌸',  120, 1, true, 13),
+  ('slime', 'snow',     '雪史萊姆',     '❄️',  95, 1, true, 14),
+  ('slime', 'rainbow',  '彩虹史萊姆',   '🌈', 90, 1, true, 15),
+  ('slime', 'crystal',  '水晶史萊姆',   '🔮',  95, 1, true, 16),
+  ('slime', 'magma',    '熔岩史萊姆',   '🌋',  95, 1, true, 17),
+  ('slime', 'steel',    '鋼鐵史萊姆',   '⚙️',  90, 1, true, 18),
+  ('slime', 'pearl',    '珍珠史萊姆',   '🦪',  100, 1, true, 19),
+  ('slime', 'ruby',     '紅寶石史萊姆', '♦️', 105, 1, true, 20),
+  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, true, 21),
+  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, true, 30),
+  -- 消耗品先兩個（s114）：可買無數次、背包疊數量
+  ('item', 'summon-ticket',  '史萊姆召喚券', '🎟️', 80, null, true, 1),
+  ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  10, null, true, 2),
+  -- 舊消耗品先下架（重跑這份會同步 active=false）
+  ('item', 'marshmallow',  '烤棉花糖',   '🍡',  30, null, false, 11),
+  ('item', 'hot-cocoa',    '熱可可',     '☕',  40, null, false, 12),
+  ('item', 'bubble-water', '泡泡水',     '🫧',  35, null, false, 13),
+  ('item', 'star-candy',   '星星糖',     '⭐',  50, null, false, 14),
+  ('item', 'pudding-cup',  '焦糖布丁',   '🍮',  60, null, false, 15),
+  ('item', 'lucky-clover', '幸運四葉草', '🍀', 120, null, false, 16)
 on conflict (kind, item_id) do update
   set name = excluded.name,
       icon = excluded.icon,

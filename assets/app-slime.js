@@ -306,6 +306,17 @@ const SLIME_FX={
   lightning:{motion:"flicker",cols:["#FFD94D","#F7C948","#FFF3C4"]},
   forest:{motion:"fall",cols:["#F2A0A8","#FFE9A8","#8FD14F","#FFD1DC"]},
   galaxy:{motion:"orbit",cols:["#FFE9A8","#C9BFF2","#FFFFFF","#9F8FE8"]},
+  /* 11–20 商城史萊姆粒子（依登記表） */
+  moon:{motion:"orbit",cols:["#F1E3C6","#B8A9D9","#F4C95D","#FFFFFF"]},
+  sun:{motion:"rise",cols:["#F4C95D","#F7DC6F","#F1948A","#FFF3C4"]},
+  sakura:{motion:"fall",cols:["#F2A0A8","#FBD9DE","#F1E3C6","#D98880"]},
+  snow:{motion:"fall",cols:["#FFFFFF","#F1E3C6","#A8D8EA","#F2A0A8"]},
+  rainbow:{motion:"orbit",cols:["#F2A0A8","#F4C95D","#8FD14F","#7FB3D5","#B8A9D9"]},
+  crystal:{motion:"orbit",cols:["#76D7C4","#B8A9D9","#FFFFFF","#D2F2EA"]},
+  magma:{motion:"rise",cols:["#F1948A","#F4C95D","#E8481F","#FFB03A"]},
+  steel:{motion:"drift",cols:["#7FB3D5","#F1E3C6","#D6EAF8","#C68B4E"]},
+  pearl:{motion:"rise",cols:["#F1E3C6","#F2A0A8","#FFFFFF","#76D7C4"]},
+  ruby:{motion:"orbit",cols:["#D98880","#F4C95D","#B23A48","#F5C6C0"]},
 };
 function slimeRand(n){
   const x=Math.sin(n*127.1+311.7)*43758.5453;
@@ -314,20 +325,20 @@ function slimeRand(n){
 function slimeFxShape(g,kind,s,rot,col,alpha){
   g.save(); g.rotate(rot); g.globalAlpha=alpha;
   g.fillStyle=col; g.strokeStyle=col;
-  if(kind==="water"){            /* 泡泡：空心圓＋高光 */
+  if(kind==="water"||kind==="pearl"){            /* 泡泡：空心圓＋高光 */
     g.lineWidth=Math.max(1,s*0.16);
     g.beginPath(); g.arc(0,0,s,0,6.283); g.stroke();
     g.globalAlpha=alpha*0.9;
     g.beginPath(); g.arc(-s*0.35,-s*0.35,s*0.22,0,6.283);
     g.fill();
-  }else if(kind==="fire"){       /* 火苗：上尖下圓 */
+  }else if(kind==="fire"||kind==="magma"){       /* 火苗：上尖下圓 */
     g.beginPath();
     g.moveTo(0,-s*1.7);
     g.quadraticCurveTo(s*0.95,-s*0.2,s*0.55,s*0.75);
     g.quadraticCurveTo(0,s*1.15,-s*0.55,s*0.75);
     g.quadraticCurveTo(-s*0.95,-s*0.2,0,-s*1.7);
     g.fill();
-  }else if(kind==="leaf"||kind==="forest"){
+  }else if(kind==="leaf"||kind==="forest"||kind==="sakura"){
     /* 葉子／花瓣：兩弧成瓣＋中脈 */
     g.beginPath();
     g.moveTo(0,-s*1.3);
@@ -354,13 +365,13 @@ function slimeFxShape(g,kind,s,rot,col,alpha){
     gr.addColorStop(0,col); gr.addColorStop(1,"rgba(91,51,143,0)");
     g.fillStyle=gr;
     g.beginPath(); g.arc(0,0,s*2.1,0,6.283); g.fill();
-  }else if(kind==="earth"){      /* 土石：不規則小石 */
+  }else if(kind==="earth"||kind==="steel"){      /* 土石：不規則小石 */
     g.beginPath();
     g.moveTo(-s,-s*0.4); g.lineTo(-s*0.3,-s);
     g.lineTo(s*0.8,-s*0.7); g.lineTo(s,s*0.35);
     g.lineTo(s*0.25,s); g.lineTo(-s*0.75,s*0.7);
     g.closePath(); g.fill();
-  }else if(kind==="ice"){        /* 雪花：六臂 */
+  }else if(kind==="ice"||kind==="snow"){        /* 雪花：六臂 */
     g.lineWidth=Math.max(1,s*0.18); g.lineCap="round";
     for(let k=0;k<3;k++){
       g.save(); g.rotate(k*1.047);

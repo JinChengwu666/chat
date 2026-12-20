@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "characters": [
     {
       "id": "water",
@@ -159,6 +159,146 @@
         "expressions-core/galaxy-angry.webp.txt",
         "expressions-core/galaxy-heart.webp.txt",
         "expressions-core/galaxy-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "moon",
+      "name": "月亮史萊姆",
+      "sprite": "sprites/moon.png.txt",
+      "expressions": [
+        "expressions-core/moon-happy.webp.txt",
+        "expressions-core/moon-blink.webp.txt",
+        "expressions-core/moon-sleep.webp.txt",
+        "expressions-core/moon-surprised.webp.txt",
+        "expressions-core/moon-angry.webp.txt",
+        "expressions-core/moon-heart.webp.txt",
+        "expressions-core/moon-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "sun",
+      "name": "太陽史萊姆",
+      "sprite": "sprites/sun.png.txt",
+      "expressions": [
+        "expressions-core/sun-happy.webp.txt",
+        "expressions-core/sun-blink.webp.txt",
+        "expressions-core/sun-sleep.webp.txt",
+        "expressions-core/sun-surprised.webp.txt",
+        "expressions-core/sun-angry.webp.txt",
+        "expressions-core/sun-heart.webp.txt",
+        "expressions-core/sun-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "sakura",
+      "name": "櫻花史萊姆",
+      "sprite": "sprites/sakura.png.txt",
+      "expressions": [
+        "expressions-core/sakura-happy.webp.txt",
+        "expressions-core/sakura-blink.webp.txt",
+        "expressions-core/sakura-sleep.webp.txt",
+        "expressions-core/sakura-surprised.webp.txt",
+        "expressions-core/sakura-angry.webp.txt",
+        "expressions-core/sakura-heart.webp.txt",
+        "expressions-core/sakura-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "snow",
+      "name": "雪史萊姆",
+      "sprite": "sprites/snow.png.txt",
+      "expressions": [
+        "expressions-core/snow-happy.webp.txt",
+        "expressions-core/snow-blink.webp.txt",
+        "expressions-core/snow-sleep.webp.txt",
+        "expressions-core/snow-surprised.webp.txt",
+        "expressions-core/snow-angry.webp.txt",
+        "expressions-core/snow-heart.webp.txt",
+        "expressions-core/snow-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "rainbow",
+      "name": "彩虹史萊姆",
+      "sprite": "sprites/rainbow.png.txt",
+      "expressions": [
+        "expressions-core/rainbow-happy.webp.txt",
+        "expressions-core/rainbow-blink.webp.txt",
+        "expressions-core/rainbow-sleep.webp.txt",
+        "expressions-core/rainbow-surprised.webp.txt",
+        "expressions-core/rainbow-angry.webp.txt",
+        "expressions-core/rainbow-heart.webp.txt",
+        "expressions-core/rainbow-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "crystal",
+      "name": "水晶史萊姆",
+      "sprite": "sprites/crystal.png.txt",
+      "expressions": [
+        "expressions-core/crystal-happy.webp.txt",
+        "expressions-core/crystal-blink.webp.txt",
+        "expressions-core/crystal-sleep.webp.txt",
+        "expressions-core/crystal-surprised.webp.txt",
+        "expressions-core/crystal-angry.webp.txt",
+        "expressions-core/crystal-heart.webp.txt",
+        "expressions-core/crystal-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "magma",
+      "name": "熔岩史萊姆",
+      "sprite": "sprites/magma.png.txt",
+      "expressions": [
+        "expressions-core/magma-happy.webp.txt",
+        "expressions-core/magma-blink.webp.txt",
+        "expressions-core/magma-sleep.webp.txt",
+        "expressions-core/magma-surprised.webp.txt",
+        "expressions-core/magma-angry.webp.txt",
+        "expressions-core/magma-heart.webp.txt",
+        "expressions-core/magma-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "steel",
+      "name": "鋼鐵史萊姆",
+      "sprite": "sprites/steel.png.txt",
+      "expressions": [
+        "expressions-core/steel-happy.webp.txt",
+        "expressions-core/steel-blink.webp.txt",
+        "expressions-core/steel-sleep.webp.txt",
+        "expressions-core/steel-surprised.webp.txt",
+        "expressions-core/steel-angry.webp.txt",
+        "expressions-core/steel-heart.webp.txt",
+        "expressions-core/steel-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "pearl",
+      "name": "珍珠史萊姆",
+      "sprite": "sprites/pearl.png.txt",
+      "expressions": [
+        "expressions-core/pearl-happy.webp.txt",
+        "expressions-core/pearl-blink.webp.txt",
+        "expressions-core/pearl-sleep.webp.txt",
+        "expressions-core/pearl-surprised.webp.txt",
+        "expressions-core/pearl-angry.webp.txt",
+        "expressions-core/pearl-heart.webp.txt",
+        "expressions-core/pearl-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "ruby",
+      "name": "紅寶石史萊姆",
+      "sprite": "sprites/ruby.png.txt",
+      "expressions": [
+        "expressions-core/ruby-happy.webp.txt",
+        "expressions-core/ruby-blink.webp.txt",
+        "expressions-core/ruby-sleep.webp.txt",
+        "expressions-core/ruby-surprised.webp.txt",
+        "expressions-core/ruby-angry.webp.txt",
+        "expressions-core/ruby-heart.webp.txt",
+        "expressions-core/ruby-dizzy.webp.txt"
       ]
     }
   ],

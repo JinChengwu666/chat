@@ -473,7 +473,7 @@ select public.create_redeem_code(
 | `npc` | NPC 史萊姆（場景互動、不能變造型、不進圖鑑） | `app-core.js` `NPC_DEFS` |
 | `shop` | 商城付費開通（買了才從陌生人變已認識） | 圖鑑條目加 `price`＋`shop.sql` 目錄 |
 
-商城規則：造型史萊姆每帳號上限 1，買後從該帳號商城消失、圖鑑變已認識（別人沒買的還看得到）；消耗品可買無數次，進背包同 id 疊數量（30 格、單格上限 9999）。買到的造型本體素材（sprite／CG）還沒上架前先認識、看故事，素材進 `assets/slime/manifest.json` 後自動可換造型。
+商城規則：未買的造型史萊姆在商城一律顯示「???」，不顯示編號／名稱／性格／發源地，買後才揭曉（購買成功訊息＋圖鑑）；造型史萊姆每帳號上限 1，買後從該帳號商城消失、圖鑑變已認識（別人沒買的還看得到）；消耗品可買無數次，進背包同 id 疊數量（30 格、單格上限 9999）。買到的造型本體素材（sprite／CG）還沒上架前先認識、看故事，素材進 `assets/slime/manifest.json` 後自動可換造型。
 
 啟用步驟（免費）：Supabase SQL Editor 貼上整份 `assets/shop.sql` 按 Run（先跑過 `coins-security.sql`），再推送前端。SQL 做四件事：`members.owned_slimes` 已買清單欄位、`shop_catalog` 後端權威目錄（價格以它為準）、`buy_shop_item` 單一交易購買（鎖列驗上限／餘額，扣款＋發貨一次完成，連點也只成功一次）、`get_my_wallet` 回傳已買清單。沒跑 SQL 先推前端也沒關係：商城自動切預覽模擬（1,000 試玩金幣、本機示範、不扣真金幣、重新整理還原，面板有標示），SQL 補跑後自動變真交易。改價／上下架：改 `shop.sql` 目錄重跑，並同步前端 `app-panels.js` 的顯示價（造型 `price` 欄＋`SHOP_ITEMS`）。
 

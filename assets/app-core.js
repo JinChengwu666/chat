@@ -567,6 +567,19 @@ const SLIMES=[
  {id:"lightning",name:"雷電史萊姆",kind:"lightning",c:"#F7C948",light:"#FFF3C4",dark:"#C78F12",belly:"#FFFBEB",accent:"#F4C95D"},
  {id:"forest",name:"森林史萊姆",kind:"forest",c:"#4FA653",light:"#CDEECB",dark:"#2C6E35",belly:"#EEF9E8",accent:"#F2A0A8"},
  {id:"galaxy",name:"星空史萊姆",kind:"galaxy",c:"#5B4B9E",light:"#C9BFF2",dark:"#2E2560",belly:"#EDE9FB",accent:"#B8A9D9"},
+ /* 11–20 商城史萊姆（s114 上架）：買了才認識，
+    本體七表情靜態圖＋程式呼吸彈跳粒子，不做
+    idle／hop 動畫檔 */
+ {id:"moon",name:"月亮史萊姆",kind:"moon",c:"#B8A9D9",light:"#E6DEF5",dark:"#7A68A8",belly:"#F6F1E4",accent:"#F4C95D"},
+ {id:"sun",name:"太陽史萊姆",kind:"sun",c:"#F4C95D",light:"#FBE8B0",dark:"#C98F1F",belly:"#FFF6DE",accent:"#F1948A"},
+ {id:"sakura",name:"櫻花史萊姆",kind:"sakura",c:"#F2A0A8",light:"#FBD9DE",dark:"#C46A76",belly:"#FFF0F1",accent:"#D98880"},
+ {id:"snow",name:"雪史萊姆",kind:"snow",c:"#EAF2F8",light:"#FFFFFF",dark:"#7FB3D5",belly:"#FFFFFF",accent:"#F2A0A8"},
+ {id:"rainbow",name:"彩虹史萊姆",kind:"rainbow",c:"#F2A0A8",light:"#FDE3E7",dark:"#C46A76",belly:"#FFF6E8",accent:"#7FB3D5"},
+ {id:"crystal",name:"水晶史萊姆",kind:"crystal",c:"#76D7C4",light:"#D2F2EA",dark:"#3E9C86",belly:"#EFFBF7",accent:"#B8A9D9"},
+ {id:"magma",name:"熔岩史萊姆",kind:"magma",c:"#B23A48",light:"#F1948A",dark:"#6E1F2A",belly:"#FDE3D8",accent:"#F4C95D"},
+ {id:"steel",name:"鋼鐵史萊姆",kind:"steel",c:"#7FB3D5",light:"#D6EAF8",dark:"#4A7CA5",belly:"#F1E3C6",accent:"#C68B4E"},
+ {id:"pearl",name:"珍珠史萊姆",kind:"pearl",c:"#F1E3C6",light:"#FFF8EA",dark:"#C9A27E",belly:"#FFFFFF",accent:"#F2A0A8"},
+ {id:"ruby",name:"紅寶石史萊姆",kind:"ruby",c:"#D98880",light:"#F5C6C0",dark:"#B23A48",belly:"#FDECEA",accent:"#F4C95D"},
 ];
 /* 相容別名：既有程式以 CREATURES[look.creature] 取
    名稱／主色，現在就是十隻史萊姆 */
@@ -605,7 +618,7 @@ function normalizeLook(l){
         a=parseInt(l.acc,10);
       creature=(isFinite(h)||isFinite(t))
         ? Math.abs((isFinite(h)?h:0)*7+(isFinite(t)?t:0)*3
-            +(isFinite(a)?a:0))%SLIMES.length
+            +(isFinite(a)?a:0))%10 /* 只對到免費十隻，商城造型不白送 */
         : 0;
     }
     slime=SLIMES[creature].id;
