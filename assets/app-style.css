@@ -81,6 +81,12 @@
 /* status icon: 上線中 is one flat solid green circle — no gradient,
    highlight, shadow or glow, matching the other status glyphs
    (🍵📝🪑🔕; 工作中 = 自繪彩色鍵盤 SVG) */
+/* 狀態圖示不反白：不可被文字選取、選取底色透明，
+   圖示永遠保持原色（角色旁徽章／狀態按鈕／選單皆然） */
+.sico,.nametag .st-badge,#statusBtn .sico,.status-opt .sico{
+  user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.sico::selection,.nametag .st-badge::selection,.nametag .st-badge *::selection{
+  background:transparent;color:inherit}
 .sico{display:inline-flex;line-height:0;flex:none}
 .sico.online-ball{width:16px;height:16px;border-radius:50%;
   background:color-mix(in srgb,var(--pal-teal-sofa) 60%,var(--pal-mint));box-shadow:none}
