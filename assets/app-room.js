@@ -84,8 +84,14 @@ function saveRoomScene(opts){
       uid:myIdentity.uid||prev.uid||null,
       ownerUid:roomMode==="visit"?currentRoomOwnerUid():null,
       ownerName:roomMode==="visit"?visitOwnerName:null,
-      pos:inPersonalRoom()
-        ?{x:+me.pos.x.toFixed(2),z:+me.pos.z.toFixed(2)}:null,
+      /* 人物位置（含站家具的高度與朝向）＋視角縮放平移
+         一起存：重新整理／自動更新重載後原位還原，
+         快照淡出時人物與場景不跳位 */
+      pos:{x:+me.pos.x.toFixed(2),y:+me.pos.y.toFixed(2),
+        z:+me.pos.z.toFixed(2),
+        faceX:+(me.faceX||0).toFixed(2),
+        faceY:+(me.faceY===undefined?1:me.faceY).toFixed(2)},
+      view:snapshotView(),
       at:Date.now()};
     sessionStorage.setItem(ROOM_SCENE_KEY,JSON.stringify(v));
   }catch(e){}
@@ -157,7 +163,8 @@ function snapshotView(){
   return {zoom,panX:pan.x,panY:pan.y,manual:viewManual};
 }
 function applyView(v){
-  if(v){ zoom=v.zoom; pan.x=v.panX; pan.y=v.panY;
+  if(v&&isFinite(v.zoom)&&isFinite(v.panX)&&isFinite(v.panY)){
+    zoom=clamp(v.zoom,.55,2.5); pan.x=v.panX; pan.y=v.panY;
     viewManual=!!v.manual; }
   else{ zoom=1; pan.x=0; pan.y=0; viewManual=false; }
   computeView._m=null; computeView._fit=null;
@@ -277,7 +284,17 @@ function spawnInRoom(state,pos){
     &&Math.abs(pos.z)<PERSONAL_ROOM.z;
   const sx0=ok?pos.x:sp.x, sz0=ok?pos.z:sp.z;
   restoreMe({pos:{x:sx0,y:pxTerrainH(sx0,sz0,true),z:sz0},
-    faceX:0,faceY:1,face:1,placedOn:null});
+    faceX:ok&&isFinite(pos.faceX)?pos.faceX:0,
+    faceY:ok&&isFinite(pos.faceY)?pos.faceY:1,
+    face:1,placedOn:null});
+  /* 重整前站家具上（床／桌）：高度對得上支撐面就原位
+     還原，不被挪到地板 */
+  const sup=supportAt(me.pos.x,me.pos.z);
+  if(ok&&isFinite(pos.y)&&pos.y>0.05&&!isGroundSup(sup)
+    &&Math.abs(sup.h-pos.y)<0.25){
+    me.pos.y=sup.h; me.placedOn=sup; me.surface=sup;
+    return;
+  }
   /* 站的位置若被家具佔了，挪到旁邊空地板 */
   if(floorBlockedAt(me.pos.x,me.pos.z)){
     const p=nearestFloorSpot(me.pos.x,me.pos.z);
@@ -285,6 +302,34 @@ function spawnInRoom(state,pos){
     me.pos.y=supportAt(p.x,p.z).h;
     me.surface=supportAt(p.x,p.z);
   }
+}
+/* 大廳位置／視角還原（重新整理／自動更新重載）：letter
+   對上才還原，站家具上也原位，快照淡出不跳位 */
+let hallPosRestored=false;
+function restoreHallPos(v){
+  if(!v||v.mode!=="hall"||!v.pos
+    ||!isFinite(v.pos.x)||!isFinite(v.pos.z)) return false;
+  if(Math.abs(v.pos.x)>=HALL_ROOM.x
+    ||Math.abs(v.pos.z)>=HALL_ROOM.z) return false;
+  restoreMe({pos:{x:v.pos.x,y:0,z:v.pos.z},
+    faceX:isFinite(v.pos.faceX)?v.pos.faceX:0,
+    faceY:isFinite(v.pos.faceY)?v.pos.faceY:1,
+    face:1,placedOn:null});
+  const sup=supportAt(me.pos.x,me.pos.z);
+  if(isFinite(v.pos.y)&&v.pos.y>0.05&&!isGroundSup(sup)
+    &&Math.abs(sup.h-v.pos.y)<0.25){
+    me.pos.y=sup.h; me.placedOn=sup; me.surface=sup;
+  }else if(floorBlockedAt(me.pos.x,me.pos.z)){
+    const p=nearestFloorSpot(me.pos.x,me.pos.z);
+    me.pos.x=p.x; me.pos.z=p.z;
+    me.pos.y=supportAt(p.x,p.z).h;
+    me.surface=supportAt(p.x,p.z);
+  }else{
+    me.pos.y=sup.h; me.surface=sup;
+  }
+  if(v.view) applyView(v.view);
+  hallPosRestored=true;
+  return true;
 }
 /* opts.restore：重新整理／自動更新後還原所在房間，
    不跳泡泡提示；opts.pos 是刷新前站的位置 */
@@ -306,7 +351,7 @@ function enterPersonalRoom(opts){
   if(opts.pos) spawnInRoom(myRoomState,opts.pos);
   else if(roomSaved) restoreMe(roomSaved);
   else spawnInRoom(myRoomState);
-  finishSceneSwitch(roomSaved?roomSaved.view:null);
+  finishSceneSwitch(opts.view||(roomSaved?roomSaved.view:null));
   saveRoomScene();
   if(!opts.restore) showBubble(me,"回自己的個人房休息一下 🛋️",2200);
   return true;
@@ -325,7 +370,7 @@ function enterVisitRoom(ownerUid,ownerName,opts){
   roomMode="visit";
   applySceneSet(visitScene);
   spawnInRoom(visitRoomState,opts.pos);
-  finishSceneSwitch(null);
+  finishSceneSwitch(opts.view||null);
   saveRoomScene();
   if(!opts.restore){
     showBubble(me,"來參觀"+visitOwnerName+"的個人房 👋",2400);
@@ -340,14 +385,14 @@ function enterVisitRoom(ownerUid,ownerName,opts){
    再核 uid 並補齊狀態。 */
 function restoreRoomSceneEarly(saved){
   const v=readRoomScene();
-  if(!v||v.mode==="hall"||!saved||v.letter!==saved.letter)
-    return false;
+  if(!v||!saved||v.letter!==saved.letter) return false;
+  if(v.mode==="hall") return restoreHallPos(v);
   if(v.mode==="room"){
     if(v.uid) myRoomState.ownerUid=v.uid;
-    return enterPersonalRoom({restore:true,pos:v.pos});
+    return enterPersonalRoom({restore:true,pos:v.pos,view:v.view});
   }
   return enterVisitRoom(v.ownerUid,v.ownerName,
-    {restore:true,pos:v.pos,deferFetch:true});
+    {restore:true,pos:v.pos,view:v.view,deferFetch:true});
 }
 /* 登入完成（enterLobby、連線前）核對並完成還原：身分
    對不上就清除紀錄回大廳；已在原房間就補 owner／抓房主
@@ -355,11 +400,17 @@ function restoreRoomSceneEarly(saved){
    連線在這之後建立，presence 一開始就報正確的房間。 */
 function restoreRoomSceneAfterLogin(){
   const v=readRoomScene();
-  if(!v||v.mode==="hall") return;
+  if(!v) return;
   if((v.letter&&v.letter!==myIdentity.letter)
      ||(v.uid&&myIdentity.uid&&v.uid!==myIdentity.uid)){
     clearRoomScene();
     if(inPersonalRoom()) resetPersonalRoom();
+    return;
+  }
+  if(v.mode==="hall"){
+    /* 首繪已還原就不重套（背景驗證期間可能已走動）；
+       手動登入沒走首繪還原才在這裡補上位置／視角 */
+    if(!hallPosRestored) restoreHallPos(v);
     return;
   }
   if(v.mode==="room"){
@@ -369,17 +420,17 @@ function restoreRoomSceneAfterLogin(){
         myRoomState.ownerUid=myIdentity.uid;
       }
       saveRoomScene();
-    }else enterPersonalRoom({restore:true,pos:v.pos});
+    }else enterPersonalRoom({restore:true,pos:v.pos,view:v.view});
   }else if(v.mode==="visit"){
     if(myIdentity.uid&&v.ownerUid===myIdentity.uid){
-      enterPersonalRoom({restore:true,pos:v.pos});
+      enterPersonalRoom({restore:true,pos:v.pos,view:v.view});
     }else if(isVisitingRoom()
              &&currentRoomOwnerUid()===v.ownerUid){
       saveRoomScene();
     }else{
       if(inPersonalRoom()) resetPersonalRoom();
       enterVisitRoom(v.ownerUid,v.ownerName,
-        {restore:true,pos:v.pos});
+        {restore:true,pos:v.pos,view:v.view});
     }
   }
 }

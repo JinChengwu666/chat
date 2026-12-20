@@ -3,10 +3,6 @@
 /* ================= init ================= */
 buildExcel();
 refreshSoundBtn();
-messages.forEach(renderMsg);
-refreshNotifyUnread();
-renderOnline();
-refreshLabels();
 /* 所有人都要用身分證登入（或申請一張），資料都在資料庫。
    有存下的登入狀態（記住我／同分頁）就直接呈現大廳、
    背景驗證，不出現登入口或任何跳轉頁面；沒有才顯示
@@ -16,6 +12,16 @@ const savedBoot=ONLINE?readSavedLogin():null;
    自動更新重載停在登入口提示，不自動登入回去搶；
    要回來就手動打身分證（新主張踢掉對方）。 */
 const kickedBoot=savedBoot?readKickedFlag():null;
+/* 重載保留聊天：letter 對上且沒被踢，首繪就把聊天
+   內容／捲動／草稿／面板開合原樣畫回來，不等後端
+   歷史載入，聊天不閃不跳（歷史之後去重合併） */
+if(savedBoot&&!(kickedBoot&&kickedBoot.letter===savedBoot.letter))
+  restoreChatSnapshot(savedBoot.letter);
+messages.forEach(m=>renderMsg(m,{noScroll:true}));
+applyChatScrollRestore();
+refreshNotifyUnread();
+renderOnline();
+refreshLabels();
 if(savedBoot&&kickedBoot&&kickedBoot.letter===savedBoot.letter){
   endHallBoot();
   refreshEntry();
@@ -33,6 +39,7 @@ if(savedBoot&&kickedBoot&&kickedBoot.letter===savedBoot.letter){
    登入口時維持首繪後再建，入口先可用。 */
 if(provisionalHall){ initScene(); refreshLabels(); updateLabels(); }
 else setTimeout(()=>{ initScene(); refreshLabels(); },40);
+restoreDraftFocus(); /* 草稿焦點／游標最後套，不被場景搶走 */
 /* small handle for manual verification of pan / zoom / support behaviour */
 window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSurface,walkTo,
   inPersonalRoom,enterPersonalRoom,exitPersonalRoom,enterVisitRoom,isVisitingRoom,

@@ -225,6 +225,9 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
+/* bin-data 內容沒變時不跟著 ?v= 版本戳換：保留瀏覽器
+   快取，重載素材立刻到位、快照不用蓋太久（s65 只改
+   程式，素材包維持 s64） */
 const PX_BIN_VERSION="20261220s64";
 const PX_BIN_COUNT=24;
 const PX_IMG={};
@@ -373,7 +376,7 @@ function pxCharDataURL(look,view){
    景外深色背景＋漂浮粒子（不隨狀態改變）。 */
 const PX={canvas:null,ctx:null,dpr:1,night:0,
   stars:[],motes:[],season:"summer",
-  state:null,fromState:null,fade:1};
+  state:null,fromState:null,fade:1,readyFrames:0};
 function pxAutoStateId(date){
   const slot=Math.floor(
     (date.getHours()*60+date.getMinutes())/10)
@@ -807,6 +810,20 @@ function pixelDraw(){
   }
   pxDrawLighting(g,night,map);
   pxDrawAmbient(g,night,dt);
+  /* 重載快照淡出判定：當前場景（大廳／個人房）當前狀態
+     底圖＋該場景遮擋層＋可見人物圖都到齊、且已實際
+     畫出完整畫面，才累計 readyFrames；任一素材未到
+     就歸零，app-boot 的快照就繼續蓋著不淡出，
+     場景與人物不消失再出現。 */
+  const stateId=PX.state||pxTargetStateId();
+  const sceneComplete=
+    pxImgReady(pxLoadImg(map.plates[stateId]))
+    &&items.every(it=>!it.occl
+      ||pxImgReady(pxLoadImg(pxOcclSrc(it,stateId))))
+    &&chars.every(c=>(typeof charVisibleInScene==="function"
+        &&!charVisibleInScene(c))
+      ||pxImgReady(pxCharSprite(c).img));
+  PX.readyFrames=sceneComplete?PX.readyFrames+1:0;
 }
 function pixelResize(){
   if(!PX.canvas) return;
@@ -844,9 +861,12 @@ window.__pixel={
   charDataURL:pxCharDataURL,
   maps:PX_MAPS,
   terrainH:pxTerrainH,
-  /* 場景可繪製判定：大廳與個人房各有任一狀態底圖
-     載好、人物圖到齊（更新重載快照淡出用，不必等
-     全部四種狀態素材） */
+  /* 重載快照淡出判定：已連續畫出至少 2 幀完整場景
+     （當前狀態底圖＋遮擋層＋可見人物，見 pixelDraw
+     尾段），淡出後露出的就是完整即時場景 */
+  sceneReady:()=>PX.readyFrames>=2,
+  /* 場景可繪製判定（備援）：大廳與個人房各有任一狀態
+     底圖載好、人物圖到齊，不必等全部四種狀態素材 */
   assetsReady:()=>{
     const plateOk=map=>PX_STATE_ORDER.some(id=>
       pxImgReady(pxLoadImg(map.plates[id])));

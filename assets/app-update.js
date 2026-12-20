@@ -20,18 +20,21 @@
    CDN 各節點 ETag 寫法不同就永遠確認失敗）。檢查請求
    有 10 秒逾時，網路卡住不會把 checking／candidate
    鎖死到永遠不再檢查。
-   有新版不立刻刷：等到安全時機——輸入框沒有未送出
-   文字、造型／背包／個人資料／教學等面板與選單都
-   關著、Excel 偽裝沒開、沒在移動／抓人／拖曳／跟隨
-   ——且閒置滿 3 秒、安全狀態持續 0.5 秒，提示 0.5 秒後
-   自動重新整理。鈴鐺通知開著不擋更新（偏好有存，刷完
+   有新版不立刻刷：等到安全時機——造型／背包／個人
+   資料／教學等面板與選單都關著、Excel 偽裝沒開、
+   沒在移動／抓人／拖曳／跟隨——且閒置滿 3 秒、安全
+   狀態持續 0.5 秒，提示 0.5 秒後自動重新整理。輸入
+   草稿不擋更新：重載前連聊天內容／捲動／草稿／人物
+   位置／視角一起保留（app-boot／app-chat／app-room
+   快照），刷完原樣還原、舊畫面截圖蓋到新頁載入完成
+   才淡出，不閃不跳。鈴鐺通知開著不擋更新（偏好有存，刷完
    照舊）；浮動小視窗開著也不永久擋：改成閒置滿 60 秒
    才刷（刷完小視窗會關、大廳回原分頁，再按浮動即可），
    浮動視窗裡的操作一樣算活動、不會誤判閒置。
    背景分頁：遊戲迴圈在分頁隱藏時完全凍結，人物可能
    卡在走路／跟隨／攻擊狀態永遠不清，所以分頁隱藏時
-   移動類狀態不擋更新（人不在這頁操作、位置本來就
-   不存檔）；面板開著、聊天打到一半、Excel 偽裝仍擋。
+   移動類狀態不擋更新（人不在這頁操作）；面板開著、
+   Excel 偽裝仍擋，聊天草稿會保留不擋。
    系統／他人訊息不產生任何使用者事件，不會重置
    閒置計時。背景計時器被 Chrome 節流到約
    每分鐘一次也沒關係：所有判定都用時間戳、任一個
@@ -134,8 +137,8 @@
       return true;
     if($("#backpackOverlay.show,#helpPanel.open,#stickerPanel.open,"
       +".pop.show,#onlineWrap.open,#statusWrap.open")) return true;
-    const ci=$("#chatInput");
-    if(ci&&ci.value) return true; /* 打到一半未送出 */
+    /* 輸入草稿不擋：重載前保留、刷完原樣還原含游標；
+       組字中（composing）仍擋，組字狀態存不下來 */
     if(composing) return true;
     /* 以下移動類狀態只在畫面可見時擋：分頁隱藏時遊戲
        迴圈凍結，這些狀態永遠不會自己清掉（走路走到
@@ -273,33 +276,27 @@
       },CONFIRM_MS);
     }catch(e){}finally{ checking=false; }
   }
-  /* 重載前保留畫面：截場景畫布（縮到寬 1280 的 JPEG）
-     存 sessionStorage，新頁蓋回原位等素材載好淡出。
-     浮動中（畫布在小視窗、重載回原分頁尺寸不同）、
-     背景分頁、還沒進大廳就不截，靠深色首繪防白閃。 */
-  function captureSnapshot(){
-    try{
-      if(away()||floatOpen()) return;
-      if(typeof inHall!=="function"||!inHall()) return;
-      const cv=appDoc().querySelector(".scene-px");
-      if(!cv||!cv.width||!cv.height) return;
-      const scale=Math.min(1,1280/cv.width);
-      const c=document.createElement("canvas");
-      c.width=Math.max(1,Math.round(cv.width*scale));
-      c.height=Math.max(1,Math.round(cv.height*scale));
-      c.getContext("2d").drawImage(cv,0,0,c.width,c.height);
-      sessionStorage.setItem("lobby_upd_snapshot",
-        JSON.stringify({img:c.toDataURL("image/jpeg",0.72),
-          at:Date.now()}));
-    }catch(e){}
-  }
   function doReload(){
     reloading=true;
-    captureSnapshot();
-    /* 記下所在房間（個人房／參觀房含位置）：重載後還原，
-       不跳回大廳；pagehide 也會再記一次當備援 */
+    /* 重載前保留最後畫面＋聊天內容／捲動／草稿＋人物
+       位置／視角／所在房間：新頁截圖蓋到素材與連線
+       載入完成才淡出，內容原樣還原不閃不跳。浮動中
+       畫布在小視窗，明確傳入截圖（新頁 cover 覆蓋）；
+       背景分頁／還沒進大廳由 app-boot 擷取邏輯擋下。
+       pagehide 也會再存一次當備援。 */
+    try{ if(typeof saveChatSnapshot==="function")
+      saveChatSnapshot(); }catch(e){}
     try{ if(typeof saveRoomScene==="function") saveRoomScene(); }
     catch(e){}
+    try{
+      if(window.__captureReloadSnapshot){
+        if(floatOpen()&&!away())
+          window.__captureReloadSnapshot(
+            appDoc().querySelector(".scene-px"));
+        else if(!away()) window.__captureReloadSnapshot();
+        else sessionStorage.removeItem("lobby_upd_snapshot");
+      }
+    }catch(e){}
     const count=(attempted.sig===pendingSig?attempted.count:0)+1;
     try{ sessionStorage.setItem("lobby_autoupd_done",
       JSON.stringify({sig:pendingSig,at:Date.now(),count})); }

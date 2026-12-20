@@ -34,6 +34,65 @@
     },20000);
   }
 })();
+/* 重載前保留最後畫面（手動重新整理／瀏覽器重整鈕／
+   新版自動更新共用）：把場景畫布（場景＋人物都在畫布上）
+   截成 JPEG 存同分頁 sessionStorage，新頁解析時同步蓋回
+   場景（index 內 #updSnapshot），等新頁場景素材載好且
+   已畫出完整畫面才淡出，中間場景與人物不消失再出現。
+   同時把聊天內容／捲動／輸入草稿（app-chat 的
+   saveChatSnapshot）與人物位置／視角／所在房間
+   （app-room 的 saveRoomScene）一起存下，新頁原樣還原
+   不跳。登入口／Excel 偽裝／背景分頁不截（偽裝中絕不
+   把大廳畫面存下來），並清掉舊截圖免得蓋錯畫面；
+   浮動小視窗的畫布不在本文件，由 app-float 明確傳入。 */
+(function(){
+  var KEY="lobby_upd_snapshot", lastCap=0;
+  window.__captureReloadSnapshot=function(explicitCanvas){
+    try{
+      var now=Date.now();
+      if(now-lastCap<800) return true; /* F5 擷取後 pagehide 不重截 */
+      var cv=explicitCanvas||document.querySelector(".scene-px");
+      var doc=(cv&&cv.ownerDocument)||document;
+      var entry=doc.getElementById("entryOverlay");
+      var excel=doc.getElementById("excel");
+      var pip=document.getElementById("pipPlaceholder");
+      if(document.hidden||!cv||!cv.width||!cv.height
+        ||(entry&&entry.classList.contains("show"))
+        ||(excel&&excel.classList.contains("show"))
+        ||(!explicitCanvas&&pip&&pip.classList.contains("show"))){
+        sessionStorage.removeItem(KEY);
+        return false;
+      }
+      var scale=Math.min(1,1600/cv.width);
+      var c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(cv.width*scale));
+      c.height=Math.max(1,Math.round(cv.height*scale));
+      c.getContext("2d").drawImage(cv,0,0,c.width,c.height);
+      sessionStorage.setItem(KEY,JSON.stringify({
+        img:c.toDataURL("image/jpeg",0.78),at:now,
+        w:cv.clientWidth||window.innerWidth,
+        h:cv.clientHeight||window.innerHeight}));
+      lastCap=now;
+      return true;
+    }catch(e){ return false; }
+  };
+  /* 瀏覽器重整鈕／網址列重載／下拉重新整理都走 pagehide：
+     擷取場景截圖＋聊天／草稿／捲動＋人物位置／視角 */
+  window.addEventListener("pagehide",function(){
+    try{ if(typeof saveChatSnapshot==="function")
+      saveChatSnapshot(); }catch(e){}
+    try{ if(typeof saveRoomScene==="function")
+      saveRoomScene(); }catch(e){}
+    window.__captureReloadSnapshot();
+  });
+  /* bfcache 還原不是重載、畫面本來就還在：清掉截圖，
+     免得之後真的重載時蓋上過期畫面 */
+  window.addEventListener("pageshow",function(e){
+    if(e.persisted){
+      try{ sessionStorage.removeItem(KEY); }catch(err){}
+    }
+  });
+})();
 /* 重新整理快捷鍵明確接手：F5、Ctrl+R（Mac 為 Cmd+R）、Ctrl+Shift+R。
    原本沒有任何處理器攔截這些鍵，但在 PWA 獨立視窗／內嵌環境裡，
    瀏覽器不一定把 F5／Ctrl+R 綁成重新整理，按了會毫無反應。
@@ -52,6 +111,15 @@
     e.stopPropagation();
     if(reloading||e.repeat) return;
     reloading=true;
+    /* 重載前先保留最後畫面＋聊天／草稿／捲動＋人物位置，
+       新頁蓋上截圖等素材載好淡出，不閃（pagehide 也會
+       再存一次當備援，截圖有去重不重截） */
+    try{ if(typeof saveChatSnapshot==="function")
+      saveChatSnapshot(); }catch(err){}
+    try{ if(typeof saveRoomScene==="function")
+      saveRoomScene(); }catch(err){}
+    if(window.__captureReloadSnapshot)
+      window.__captureReloadSnapshot();
     /* Ctrl+Shift+R／Ctrl+F5 盡量繞過快取（不支援的瀏覽器會忽略參數、
        照常重新整理）；其餘一般重新整理。 */
     var hard=!!(e.shiftKey||(isF5&&e.ctrlKey));
@@ -74,19 +142,26 @@
     }
   }catch(e){}
 })();
-/* 自動更新重載不閃：app-update 重載前把場景畫布截圖存
-   sessionStorage，index 解析時同步蓋回場景（#updSnapshot，
-   工具列／聊天／名牌照常在它上層先畫）。這裡首繪前先掛
-   html.upd-restore 深色底（防白閃），等場景素材全部載好
-   且畫布已建、至少保留 0.4 秒後淡出截圖，露出同位置的
-   即時場景；素材卡住最多保留 9 秒就淡出，不擋畫面。
-   截圖只在同分頁 sessionStorage，淡出即清除。 */
+/* 重載不閃（手動重新整理＋自動更新）：重載前截下的場景
+   畫面存 sessionStorage，index 解析時同步蓋回場景
+   （#updSnapshot，工具列／聊天／名牌照常在它上層先畫，
+   聊天內容與草稿由 app-chat 快照還原）。這裡首繪前先掛
+   html.upd-restore 深色底（防白閃），等新頁場景素材
+   載好、畫布已實際畫出完整畫面（當前狀態底圖＋遮擋層
+   ＋可見人物圖，app-pixel 的 sceneReady）、連線補上
+   （他人人物 presence 同步，__hallConnected；等不到
+   最多等 5 秒），至少保留 0.4 秒後才淡出截圖，露出
+   同位置的即時場景；素材卡住最多保留 15 秒就淡出，
+   不擋畫面。背景驗證失敗回登入口就立刻淡出，不把
+   大廳截圖留在入口後面。截圖只在同分頁
+   sessionStorage，淡出即清除。 */
 (function(){
   var KEY="lobby_upd_snapshot";
   function fresh(){
     try{
       var s=JSON.parse(sessionStorage.getItem(KEY)||"null");
-      return !!(s&&s.img&&Date.now()-s.at<60000);
+      return !!(s&&s.img&&String(s.img).indexOf("data:image/")===0
+        &&Date.now()-s.at<60000);
     }catch(e){ return false; }
   }
   if(!fresh()){
@@ -97,25 +172,37 @@
   var started=Date.now();
   function done(){
     try{ sessionStorage.removeItem(KEY); }catch(e){}
-    document.documentElement.classList.remove("upd-restore");
     var el=document.getElementById("updSnapshot");
-    if(!el) return;
+    if(!el){
+      document.documentElement.classList.remove("upd-restore");
+      return;
+    }
     if(window.matchMedia
       &&matchMedia("(prefers-reduced-motion: reduce)").matches)
       el.style.transitionDuration="0s";
     el.style.opacity="0";
-    setTimeout(function(){ el.remove(); },550);
+    setTimeout(function(){
+      el.remove();
+      document.documentElement.classList.remove("upd-restore");
+    },550);
   }
   function poll(){
+    var elapsed=Date.now()-started;
+    var entry=document.getElementById("entryOverlay");
+    if(entry&&entry.classList.contains("show")){ done(); return; }
     var ready=false;
     try{
-      ready=!!(document.querySelector(".scene-px")
-        &&window.__pixel&&window.__pixel.assetsReady
-        &&window.__pixel.assetsReady());
+      var px=window.__pixel;
+      ready=!!(document.querySelector(".scene-px")&&px
+        &&((px.sceneReady&&px.sceneReady())
+          ||(px.assetsReady&&px.assetsReady())));
     }catch(e){}
-    if((ready&&Date.now()-started>400)
-      ||Date.now()-started>9000){ done(); return; }
-    setTimeout(poll,200);
+    /* 連線補上才淡出，他人人物才不會先消失再出現；
+       驗證／連線慢就最多等 5 秒，場景本身已載好 */
+    var linked=!!window.__hallConnected||elapsed>5000;
+    if((ready&&linked&&elapsed>400)
+      ||elapsed>15000){ done(); return; }
+    setTimeout(poll,120);
   }
   if(document.readyState==="loading")
     document.addEventListener("DOMContentLoaded",poll);

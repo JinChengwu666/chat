@@ -336,6 +336,16 @@ function setupFloatWindow(win,kind){
     e.preventDefault(); e.stopPropagation();
     if(reloading||e.repeat) return;
     reloading=true;
+    /* 重載前保留最後畫面＋聊天／草稿／捲動＋人物位置：
+       畫布在小視窗文件，明確傳入截圖，新頁 cover 覆蓋
+       到載入完成才淡出，不閃 */
+    try{ if(typeof saveChatSnapshot==="function")
+      saveChatSnapshot(); }catch(err){}
+    try{ if(typeof saveRoomScene==="function")
+      saveRoomScene(); }catch(err){}
+    try{ if(window.__captureReloadSnapshot)
+      window.__captureReloadSnapshot(
+        doc.querySelector(".scene-px")); }catch(err){}
     try{ location.reload(!!(e.shiftKey||(isF5&&e.ctrlKey))); }
     catch(err){ location.reload(); }
   },true);
@@ -526,5 +536,18 @@ $("#floatPopupBtn").onclick=()=>{
 };
 $("#floatHelpOverlay").addEventListener("pointerdown",e=>{
   if(e.target===e.currentTarget) hideFloatHelp();
+});
+/* 浮動中按瀏覽器重整鈕：原分頁 pagehide 時畫布在小
+   視窗文件，app-boot 的擷取找不到畫布會清掉截圖；
+   這裡在它之後補截小視窗畫布，新頁 cover 覆蓋到
+   載入完成才淡出。聊天／草稿／位置已由 app-boot
+   pagehide 存好。 */
+window.addEventListener("pagehide",()=>{
+  try{
+    if(floatWin&&!floatWin.closed
+      &&window.__captureReloadSnapshot)
+      window.__captureReloadSnapshot(
+        floatWin.document.querySelector(".scene-px"));
+  }catch(e){}
 });
 

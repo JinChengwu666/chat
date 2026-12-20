@@ -9,6 +9,108 @@ const msgsEl=$("#msgs");
    the badge and replays the pill's bounce; opening the panel (or
    leaving the hall) clears it. */
 let unreadCount=0, unreadBumpTimer=0;
+/* ================= 重載保留聊天（不閃不跳） =================
+   重新整理／新版自動更新重載前，把聊天內容（最近 100
+   則）、捲動位置、輸入草稿（含游標）與聊天面板開合
+   存同分頁 sessionStorage，綁身分證 letter；新頁首繪
+   就原樣畫回來，後端歷史載入時以 msg_id 去重合併
+   （app-net loadHistory），不重複、不跳捲動。登出／
+   被踢／驗證失敗回入口就清除，不留給下一個人。 */
+const CHAT_SNAP_KEY="lobby_chat_snapshot_v1";
+let chatSnapRestored=null; /* {scrollTop,atBottom,draftFocused,sel} */
+function saveChatSnapshot(){
+  try{
+    if(!ONLINE||!inHall()||!myIdentity.letter) return;
+    const inp=$("#chatInput");
+    const atBottom=msgsEl.scrollHeight-msgsEl.scrollTop
+      -msgsEl.clientHeight<60;
+    sessionStorage.setItem(CHAT_SNAP_KEY,JSON.stringify({
+      letter:myIdentity.letter,at:Date.now(),
+      msgs:messages.slice().sort((a,b)=>(a.t||0)-(b.t||0))
+        .slice(-100).map(m=>({
+        from:m.from,name:m.name,text:m.text,t:m.t,
+        sys:!!m.sys,sysKind:m.sysKind||null,
+        status:m.status||null,sticker:m.sticker||null,
+        color:m.color||null,msg_id:m.msg_id||null,
+        actorId:m.actorId||null})),
+      scrollTop:Math.round(msgsEl.scrollTop),atBottom,
+      chatOpen:!$("#app").classList.contains("chat-collapsed"),
+      draft:inp?inp.value:"",
+      draftSel:inp?[inp.selectionStart,inp.selectionEnd]:null,
+      draftFocused:!!(inp
+        &&appDoc().activeElement===inp)}));
+  }catch(e){}
+}
+function clearChatSnapshot(){
+  chatSnapRestored=null;
+  try{ sessionStorage.removeItem(CHAT_SNAP_KEY); }catch(e){}
+}
+/* 首繪還原：letter 對上才還原；面板開合與草稿先套上，
+   訊息由 app-init 接著畫、捲動位置畫完再套 */
+function restoreChatSnapshot(letter){
+  if(!ONLINE||!letter) return false;
+  try{
+    const s=JSON.parse(
+      sessionStorage.getItem(CHAT_SNAP_KEY)||"null");
+    if(!s) return false;
+    if(s.letter!==letter){ clearChatSnapshot(); return false; }
+    messages=Array.isArray(s.msgs)?s.msgs.slice(-100):[];
+    chatSnapRestored={
+      scrollTop:+s.scrollTop||0,atBottom:!!s.atBottom,
+      draftFocused:!!s.draftFocused,
+      sel:Array.isArray(s.draftSel)?s.draftSel:null};
+    if(s.chatOpen===false){
+      $("#app").classList.add("chat-collapsed");
+      chatOpen=0;
+      const t=$("#chatToggle");
+      if(t){ t.classList.remove("on");
+        t.setAttribute("aria-expanded","false"); }
+    }
+    const inp=$("#chatInput");
+    if(inp&&s.draft) inp.value=String(s.draft).slice(0,120);
+    return true;
+  }catch(e){ return false; }
+}
+/* 訊息畫完後套捲動位置：在底部就維持底部，往上看
+   歷史就回到原位置，不跳 */
+function applyChatScrollRestore(){
+  if(chatSnapRestored&&!chatSnapRestored.atBottom)
+    msgsEl.scrollTop=chatSnapRestored.scrollTop;
+  else msgsEl.scrollTop=msgsEl.scrollHeight;
+}
+/* 草稿游標／焦點還原：桌機（精準指標）才自動聚焦，
+   手機不跳鍵盤；場景還原可能搶焦點，所以最後才套 */
+function restoreDraftFocus(){
+  if(!chatSnapRestored||!chatSnapRestored.draftFocused) return;
+  const inp=$("#chatInput");
+  if(!inp||!inp.value) return;
+  if(window.matchMedia
+    &&!matchMedia("(pointer:fine)").matches) return;
+  try{
+    inp.focus({preventScroll:true});
+    const sel=chatSnapRestored.sel;
+    if(sel&&isFinite(sel[0])&&isFinite(sel[1]))
+      inp.setSelectionRange(
+        Math.min(sel[0],inp.value.length),
+        Math.min(sel[1],inp.value.length));
+  }catch(e){}
+}
+/* 草稿與捲動即時保存（節流）：就算分頁被系統回收，
+   回來也還在；重載前 pagehide 還會再存一次 */
+(function(){
+  let timer=0;
+  const queue=()=>{
+    if(timer) return;
+    timer=setTimeout(()=>{ timer=0; saveChatSnapshot(); },300);
+  };
+  const inp=$("#chatInput");
+  if(inp) inp.addEventListener("input",queue);
+  if(msgsEl) msgsEl.addEventListener("scroll",queue,
+    {passive:true});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden) saveChatSnapshot();
+  });
+})();
 /* ================= 系統通知（鈴鐺總開關） =================
    工具列鈴鐺是系統通知總開關：預設開啟、長亮，偏好
    存在 localStorage（lobby_notify），使用者按一下關閉
@@ -334,7 +436,13 @@ function clearUnread(){
   refreshUnreadBadge();
 }
 function avatarColor(c){ return c.look.outfit; }
-function renderMsg(m){
+function renderMsg(m,opts){
+  opts=opts||{};
+  /* 捲動不跳：本來在底部附近才跟著捲到底；往上看歷史
+     時新訊息不把畫面拉走。自己送出的訊息強制到底，
+     歷史合併（noScroll）由呼叫端統一還原捲動位置。 */
+  const nearBottom=msgsEl.scrollHeight-msgsEl.scrollTop
+    -msgsEl.clientHeight<60;
   const div=document.createElement("div");
   if(m.sys&&m.sysKind==="status"&&m.status&&STATUS_DEFS[normStatus(m.status)]){
     const time=new Date(m.t).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
@@ -369,14 +477,16 @@ function renderMsg(m){
       +"<time>· "+time+"</time></p>"+bodyHtml+"</div>";
   }
   msgsEl.appendChild(div);
-  msgsEl.scrollTop=msgsEl.scrollHeight;
+  if(!opts.noScroll&&(opts.forceScroll||nearBottom))
+    msgsEl.scrollTop=msgsEl.scrollHeight;
   return div;
 }
 function addMsg(from,name,text,sys,extra){
   const m=Object.assign({from,name,text,t:Date.now(),sys:!!sys},extra||{});
   messages.push(m); if(messages.length>140) messages=messages.slice(-140);
   if(!ONLINE) store.set("msgs",messages);
-  renderMsg(m);
+  renderMsg(m,{forceScroll:from==="me"||from===MY_ID});
+  saveChatSnapshot(); /* 重載保留聊天內容，隨時是最新 */
   /* 系統通知：他人聊天／貼圖與他人狀態通知
      （sysKind=status、actorId 不是我）在鈴鐺開啟且聊天收起或
      分頁不在前景時跳通知＋累計標題未讀；自己的訊息／
@@ -497,7 +607,7 @@ function sendChat(text){
 $("#composer").addEventListener("submit",e=>{
   e.preventDefault();
   const inp=$("#chatInput");
-  if(sendChat(inp.value)) inp.value="";
+  if(sendChat(inp.value)){ inp.value=""; saveChatSnapshot(); }
   inp.focus();
 });
 /* stickers: pick one and it sends immediately — big sticker in the

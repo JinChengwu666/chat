@@ -225,6 +225,8 @@ function leaveToEntry(clear,opts){
   const kicked=!!(opts&&opts.kicked); /* 被同身分證的新登入踢下線 */
   resetPersonalRoom(); /* 登出／被踢：先回大廳狀態再離開 */
   if(typeof clearRoomScene==="function") clearRoomScene();
+  if(typeof clearChatSnapshot==="function") clearChatSnapshot();
+  window.__hallConnected=false;
   $("#profileOverlay").classList.remove("show");
   $("#leaveOverlay").classList.remove("show");
   closeBackpack();

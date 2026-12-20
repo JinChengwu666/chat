@@ -253,7 +253,7 @@ Net=(function(){
       status:r.status||null,sticker:r.sticker||null,
       color:cleanColor(r.color),msg_id:r.msg_id||null};
   }
-  function renderRow(r,live){
+  function renderRow(r,live,opts){
     if(!r) return null;
     if(r.msg_id){
       if(seenMsgIds.has(r.msg_id)) return null;
@@ -262,7 +262,7 @@ Net=(function(){
     const m=rowToMsg(r);
     messages.push(m);
     if(messages.length>140) messages=messages.slice(-140);
-    const div=renderMsg(m);
+    const div=renderMsg(m,opts);
     /* 線上即時訊息不經 addMsg：在這裡跳他人聊天／貼圖／
        狀態的系統通知（鈴鐺開啟且聊天收起或分頁不在前景時；
        m.sys 只在狀態通知時為真，自己的回音
@@ -272,12 +272,17 @@ Net=(function(){
     if(live&&m.from!==MY_ID&&!m.sys){
       bumpUnread(); if(!notified) SFX.recv();
     }
+    if(live) saveChatSnapshot(); /* 重載保留聊天，隨時最新 */
     return div;
   }
   async function loadHistory(){
     /* 聊天紀錄只用通行證讀：沒有 Auth session 就不讀 */
     if(historyLoaded||!client||!authSession) return;
     historyLoaded=true;
+    /* 重載快照已畫出的訊息先登記去重，歷史合併不重複 */
+    messages.forEach(m=>{
+      if(m.msg_id) seenMsgIds.add(m.msg_id);
+    });
     try{
       const {data,error}=await client.from("messages")
         .select("msg_id,client_id,name,text,kind,sticker,status,color,created_at")
@@ -290,11 +295,38 @@ Net=(function(){
             "🏠 歡迎來到大廳客廳，點地板可以走動，人物可以抓起來玩",true);
         return;
       }
-      /* history goes above anything that arrived live meanwhile */
+      /* 與畫面上既有訊息（重載快照＋連線期間即時訊息）
+         合併：比既有最早一則還舊的補在上方、比既有
+         最新一則還新的（重載期間別人送的）接在下方，
+         中間重疊的靠 msg_id 去重。捲動位置不跳：
+         在底部維持底部，往上看歷史就補償上方新增
+         高度，停在原來那則。 */
       const anchor=msgsEl.firstChild;
-      const divs=rows.map(r=>renderRow(r,false)).filter(Boolean);
-      if(anchor) divs.forEach(d=>msgsEl.insertBefore(d,anchor));
-      msgsEl.scrollTop=msgsEl.scrollHeight;
+      const anchorTop=anchor?anchor.offsetTop:0;
+      const prevTop=msgsEl.scrollTop;
+      const atBottom=msgsEl.scrollHeight-prevTop
+        -msgsEl.clientHeight<60;
+      const existingT=messages.map(m=>m.t).filter(isFinite);
+      const firstT=existingT.length
+        ?Math.min.apply(null,existingT):Infinity;
+      const prepend=[],append=[];
+      rows.forEach(r=>{
+        const t=r.created_at
+          ?new Date(r.created_at).getTime():Date.now();
+        const div=renderRow(r,false,{noScroll:true});
+        if(!div) return;
+        (t<firstT?prepend:append).push(div);
+      });
+      if(anchor) prepend.forEach(d=>
+        msgsEl.insertBefore(d,anchor));
+      /* append（重載期間的新訊息）已由 renderMsg 接在
+         下方，順序正確；messages 陣列依時間排好，
+         下次重載快照順序不亂 */
+      messages.sort((a,b)=>(a.t||0)-(b.t||0));
+      if(atBottom) msgsEl.scrollTop=msgsEl.scrollHeight;
+      else if(anchor)
+        msgsEl.scrollTop=prevTop+(anchor.offsetTop-anchorTop);
+      saveChatSnapshot();
     }catch(e){
       connToast("聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
     }
@@ -350,6 +382,10 @@ Net=(function(){
   /* ---------- connect / disconnect ---------- */
   async function connect(){
     if(!ONLINE) return null;
+    /* 重載快照已畫出的訊息先登記去重，即時回音不重複 */
+    messages.forEach(m=>{
+      if(m.msg_id) seenMsgIds.add(m.msg_id);
+    });
     if(channel&&subscribed){ trackPresence(); return client; }
     if(channel) return client; /* 連線進行中 */
     /* 只走私有頻道：沒有通行證就不加入任何頻道 */
@@ -396,6 +432,9 @@ Net=(function(){
       .subscribe(async (status,err)=>{
         if(status==="SUBSCRIBED"){
           subscribed=true;
+          /* 重載快照淡出門檻：連線補上、presence 即將同步，
+             app-boot 等到這裡才淡出，他人人物不閃 */
+          window.__hallConnected=true;
           setConnectionState("connected"); /* 綠燈 */
           await trackPresence();
           /* 身分證登入：通知同身分證的先前登入者下線 */
