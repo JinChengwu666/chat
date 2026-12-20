@@ -82,7 +82,7 @@
   .bp-slot{border-radius:16px}
 }
 /* 可使用道具（召喚券／金幣罐）：格子可點選，選取時
-   橘框；使用方式見上方提示與下方使用列 */
+   橘框；左鍵點兩下使用 1 個，右鍵暗底面板選數量 */
 button.bp-slot{font:inherit;cursor:pointer;appearance:none;
   -webkit-appearance:none}
 .bp-slot.usable{border-color:color-mix(in srgb,var(--orange) 45%,var(--line))}
@@ -91,19 +91,6 @@ button.bp-slot{font:inherit;cursor:pointer;appearance:none;
 .bp-slot.usable.sel{border-color:var(--orange);
   box-shadow:0 0 0 2.5px color-mix(in srgb,var(--orange) 55%,transparent)}
 .bp-slot.usable:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
-#bpUseBar{margin-top:12px;padding:12px 14px;border-radius:18px;
-  background:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-snow-white));
-  border:1.5px dashed color-mix(in srgb,var(--orange) 55%,var(--pal-milk-tea-brown));
-  display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-#bpUseBar[hidden]{display:none}
-.bp-use-info{flex:1 1 190px;min-width:0}
-.bp-use-name{font-size:15px;font-weight:900;color:var(--ink)}
-.bp-use-qty{margin-left:8px;font-size:12px;font-weight:900;color:var(--orange-d)}
-.bp-use-desc{margin-top:3px;font-size:12.5px;font-weight:700;
-  line-height:1.55;color:var(--ink2)}
-.bp-use-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.bp-use-ask{font-size:13.5px;font-weight:900;color:var(--ink)}
-.bp-use-btn{margin-top:0;min-height:40px}
 #bpStatus{display:none;margin-top:10px;padding:10px 14px;
   border-radius:16px;font-size:13.5px;font-weight:800;line-height:1.6}
 #bpStatus.show{display:block}

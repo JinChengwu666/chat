@@ -1097,7 +1097,7 @@ function leaveToEntry(clear,opts){
   myStatus="online"; me.status=myStatus; refreshStatusBtn();
   backpackPage=0; setBackpackData(0,[],[]); /* 背包不留給下一個人看 */
   shopSim=false; window.__shopSim=false; shopConfirmId=null;
-  itemUseSim=false; bpSelItem=null; bpUseConfirm=false;
+  itemUseSim=false; bpSelItem=null;
   closeReveal(); /* 揭曉舞台與模擬狀態不留給下一個人 */
   resetRedeemUI(); /* 還沒兌換的序號也不留給下一個人 */
   renderOnline(); refreshLabels();
@@ -1172,8 +1172,8 @@ $("#profileBtn").onclick=()=>{
    扣款／消耗，後端驗證餘額與數量後原子更新並回傳新值。
    物品結構：{id, name, icon, qty}，一格一筆、最多 30 格。 */
 let backpackPage=0;
-/* 可使用道具（主人定版效果）：左鍵點兩下或選取後點
-   使用列消耗 1 個；右鍵暗底面板可選數量一次使用多個。
+/* 可使用道具（主人定版效果）：左鍵點兩下消耗 1 個；
+   右鍵暗底面板可選數量一次使用多個。
    抽獎在後端 use_item 交易內逐個跑（assets/
    item-use.sql），前端只播揭曉動畫。商城說明共用這份
    desc，改效果敘述改這裡就好。 */
@@ -1185,7 +1185,6 @@ const USABLE_ITEMS={
 };
 let bpSelItem=null;    /* 背包選取中的可使用道具 id */
 let bpLastClick={id:null,at:0}; /* 左鍵雙擊使用計時 */
-let bpUseConfirm=false;/* 使用確認中（防誤點消耗） */
 let bpUsePending=false;/* 使用交易進行中（防連點） */
 let itemUseSim=false;  /* 道具使用預覽模擬中（後端未啟用） */
 function cleanItems(arr){
@@ -1278,7 +1277,7 @@ function renderBackpack(){
   track.innerHTML=html;
   track.style.transform="translateX("+(-backpackPage*100)+"%)";
   syncBackpackTabs();
-  /* 可使用道具：左鍵點一下選取（下方使用列出現），
+  /* 可使用道具：左鍵點一下選取（橘框，不跳任何區塊），
      左鍵點兩下直接使用，不再跳確認。雙擊自己計時判
      斷——點一下就重畫格子，原生 dblclick 會落在已被
      換掉的舊格子上不可靠；觸控點兩下也走同一條。
@@ -1289,44 +1288,22 @@ function renderBackpack(){
     const id=b.dataset.bpUse, now=Date.now();
     if(bpLastClick.id===id&&now-bpLastClick.at<500){
       bpLastClick={id:null,at:0};
-      bpSelItem=id; bpUseConfirm=false; setBpStatus("");
+      bpSelItem=id; setBpStatus("");
       useBackpackItem(id);
       return;
     }
     bpLastClick={id,at:now};
     bpSelItem=id;
-    bpUseConfirm=false; setBpStatus("");
+    setBpStatus("");
     SFX.pop(); renderBackpack();
-    /* 不捲動面板去露使用列：格子一移位，緊接著的第二下
-       就點空，雙擊使用會失敗（實測抓到）。使用列露不
-       露得出來都沒關係，點兩下／右鍵本來就不靠它。 */
+    /* 選取只重畫格子橘框、不改變版面高度，第二下
+       點在同一格上，雙擊使用才不會點空。 */
   });
-  renderBpUseBar();
 }
 function setBpStatus(msg,kind){
   const el=$("#bpStatus"); if(!el) return;
   el.textContent=msg||"";
   el.className=msg?"show "+(kind||"info"):"";
-}
-/* 使用列：選了召喚券／金幣罐才出現，點「使用 1 張／個」
-   直接消耗 1 個（跟左鍵點兩下格子同一條）；右鍵暗底
-   面板才選數量一次使用多個。交易中按鈕鎖住防連點。 */
-function renderBpUseBar(){
-  const bar=$("#bpUseBar"); if(!bar) return;
-  const slot=bpSelItem&&myItems.find(x=>x.id===bpSelItem);
-  const def=bpSelItem&&USABLE_ITEMS[bpSelItem];
-  if(!slot||!def){ bar.hidden=true; bar.innerHTML=""; return; }
-  bar.hidden=false;
-  bar.innerHTML='<div class="bp-use-info">'
-    +'<div class="bp-use-name">'+esc(def.icon)+" "+esc(def.name)
-    +'<span class="bp-use-qty">持有 ×'+slot.qty+"</span></div>"
-    +'<div class="bp-use-desc">'+esc(def.desc)+"</div></div>"
-    +'<div class="bp-use-actions">'
-    +'<button type="button" class="shop-buy bp-use-btn" id="bpUseBtn"'
-    +(bpUsePending?" disabled":"")+">"
-    +(bpUsePending?"使用中…":"使用 1 "+def.unit)+"</button></div>";
-  const btn=$("#bpUseBtn");
-  if(btn) btn.onclick=()=>useBackpackItem(bpSelItem);
 }
 /* 錢包操作：一律走後端 RPC 驗證，前端不能加金幣／
    加物品。回傳後端結果 {ok,coins,items,owned_slimes}
@@ -1521,7 +1498,7 @@ function openItemPop(id,x,y){
   itemPopId=id;
   itemPopMax=itemUseMax(id);
   itemPopQty=itemPopMax>0?1:0;
-  bpSelItem=id; bpUseConfirm=false; setBpStatus("");
+  bpSelItem=id; setBpStatus("");
   renderBackpack();
   $("#itemPopName").textContent=def.icon+" "+def.name;
   $("#itemPopHeld").textContent="持有 ×"+held;
@@ -1983,9 +1960,8 @@ async function useBackpackItem(id,qty){
     SFX.err(); renderBackpack(); return;
   }
   const total=Math.min(requested,max);
-  bpUsePending=true; bpUseConfirm=false;
+  bpUsePending=true;
   hideItemPop();
-  renderBpUseBar();
   if(total>1)
     setBpStatus("使用中…已完成 0 / "+total+" "+def.unit,"info");
   const letter=myIdentity.letter;
@@ -2028,7 +2004,7 @@ async function useBackpackItem(id,qty){
       setBpStatus("使用中…已完成 "+(i+1)+" / "+total
         +" "+def.unit,"info");
   }
-  bpUsePending=false; bpUseConfirm=false;
+  bpUsePending=false;
   if(myIdentity.kind!=="member"||myIdentity.letter!==letter)
     return; /* 使用期間登出／換人，結果不套到下一個人 */
   const remain=(myItems.find(x=>x.id===id)||{}).qty||0;
