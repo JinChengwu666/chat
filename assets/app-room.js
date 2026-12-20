@@ -173,8 +173,15 @@ function presenceXY(){
 }
 /* 這個角色現在該不該畫在場景裡：我在大廳不畫在個人房的
    人；我在自己房／參觀時，畫自己＋同一個 room 值的人
-   （房主與其他訪客互相看得到，NPC 只在大廳）。 */
+   （房主與其他訪客互相看得到；s138 NPC 老萊在大廳、
+   姆德在該間個人房，見下方 npcSlime 判斷）。 */
 function charVisibleInScene(c){
+  /* s138 NPC：老萊只在大廳、姆德只在該間個人房；
+     姆德被抓後只對抓到的人隱藏（npcHiddenForMe），
+     其他同房的人照常看得到。房間上鎖不擋姆德。 */
+  if(c&&c.npcSlime)
+    return !c.npcHiddenForMe
+      &&c.npcSceneValue===presenceRoomValue();
   if(!inPersonalRoom()) return !c.inRoom;
   return !!c.isMe
     ||(!!c.remote&&c.roomValue===presenceRoomValue());
@@ -268,7 +275,8 @@ function applyMyRoomLock(locked,opts){
 }
 function visitorsInMyRoom(){
   const mine=presenceRoomValue();
-  return chars.filter(c=>c.remote&&c.roomValue===mine);
+  return chars.filter(c=>c.remote&&!c.npcSlime
+    &&c.roomValue===mine); /* 姆德不是訪客，上鎖不趕他 */
 }
 async function toggleRoomLock(){
   if(!inOwnRoom()||roomLockBusy) return;

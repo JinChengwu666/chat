@@ -62,8 +62,10 @@ function drawStylePreview(now,dt){
   const sel=DEX_ENTRIES.find(x=>x.id===styleSelId)||null;
   const selKnown=!!sel&&dexUnlocked(sel);
   const selHasBody=selKnown&&!!slimeEntry(sel.id);
+  previewChar.npcSlime=!!sel&&sel.kind==="npc";
   previewChar.look=selHasBody
-    ?normalizeLook(Object.assign({},myLook,{slime:sel.id}))
+    ?normalizeLook(Object.assign({},myLook,{slime:sel.id}),
+        {allowNpc:sel.kind==="npc"})
     :myLook;
   previewChar._t=now/1000;
   const g=previewCanvas.getContext("2d");
@@ -122,6 +124,8 @@ function stylePreviewLoop(){
   stylePreviewRAF=appWin().requestAnimationFrame(stylePreviewLoop);
 }
 function openStylePanel(){
+  if(typeof npcFetchEncounters==="function")
+    npcFetchEncounters(true); /* NPC 遇過解鎖狀態（不擋開面板） */
   styleTab="dex";
   styleSelId=normalizeLook(myLook).slime;
   dexPreloadCg(); /* 背景預載十隻 CG，點選詳情多半已就緒 */
@@ -236,13 +240,23 @@ let styleTab="dex", styleSelId=null, dexFilter="all";
    登入／get_my_wallet／buy_shop_item 回傳時同步進來；
    前端改這個集合改不了後端，重新整理就以後端為準。
    角色種類 kind 三選一（見 DEX_ENTRIES 註解）：
-   free 免費預設全員已認識、npc 只在場景互動不進
-   造型列表、shop 市集買了才從陌生人變已認識。 */
-let myOwnedSlimes=new Set();
-const dexUnlocked=e=>!!e.unlocked||myOwnedSlimes.has(e.id);
+   free 免費預設全員已認識、npc 遇過才解鎖且不能
+   選造型、shop 市集買了才從陌生人變已認識。 */
+let myOwnedSlimes=new Set(); /* 後端 owned_slimes（買過的商城造型 id） */
+let myMetNpcs=new Set(); /* s138 後端 npc_encounters（遇過的 NPC id） */
+function setNpcEncounters(list){
+  myMetNpcs=new Set((Array.isArray(list)?list:[])
+    .filter(id=>id==="mude"||id==="laolai"));
+  if(typeof buildStylePanel==="function"
+      &&document.querySelector("#styleOverlay.show"))
+    buildStylePanel(true,true);
+}
+const dexUnlocked=e=>!!e.unlocked||myOwnedSlimes.has(e.id)
+  ||(e.kind==="npc"&&myMetNpcs.has(e.id));
 let dexFlipIn=false; /* 換選一隻才播翻轉進場，
    CG 載入／同隻重畫不重播 */
 function equipSlime(id){
+  if(id==="mude"||id==="laolai") return; /* NPC 不能選造型 */
   myLook=normalizeLook(Object.assign({},myLook,
     {slime:id,v:CREATURE_LOOK_V}));
   me.look=myLook;
@@ -322,8 +336,11 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
         +'" data-dex-id="'+e.id
         +'" aria-pressed="'+(styleSelId===e.id)+'"'
         +' aria-label="'+dexNoTxt(e)+" "
+        +(e.kind==="npc"?"NPC，":"")
         +(un?esc(e.name):"陌生人")+'">'
-        +(un&&curId===e.id
+        +(e.kind==="npc"
+          ?'<span class="dex-npc">NPC</span>':"")
+        +(e.kind!=="npc"&&un&&curId===e.id
           ?'<span class="dex-using">使用中</span>':"")
         +(un
           ?(spr?'<img src="'+spr+'" alt="" draggable="false"'
@@ -354,7 +371,7 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
        陌生人只看封印、不換。市集買到但本體素材還沒
        上架的（slimeEntry 查不到）先認識、看故事，
        不換造型免得場景變佔位圖，素材到齊自動可換。 */
-    if(dexUnlocked(e)&&slimeEntry(e.id)
+    if(e.kind!=="npc"&&dexUnlocked(e)&&slimeEntry(e.id)
         &&normalizeLook(myLook).slime!==e.id)
       equipSlime(e.id);
     SFX.pop();
@@ -409,7 +426,10 @@ function renderStyleDetail(){
     +'<div class="dex-detail-fig">'+fig+"</div>"
     +'<div class="dex-detail-main"><h3><span class="dex-no">'
     +dexNoTxt(e)+"</span>"
-    +(un?esc(e.name):"？？？")+"</h3>"
+    +(un?esc(e.name):"？？？")
+    +(e.kind==="npc"
+      ?' <span class="dex-npc-badge">NPC</span>':"")
+    +"</h3>"
     +(un
       ?'<span class="dex-trait">'+esc(e.trait)+"</span>":"")
     +'<div class="style-actions-slot" id="styleActionsSlot"></div>'
@@ -423,7 +443,8 @@ function renderStyleDetail(){
         +dexField("發源地",e.origin)
         +dexField("種族背景",e.story)
         +dexField("經歷",e.life)
-        +dexField("性格",e.trait)
+        +dexField("性格",e.personality||e.trait)
+        +(e.encounter?dexField("出現方式",e.encounter):"")
         +dexField("喜好",e.likes)
         +dexField("恐懼",e.fears)
         +dexField("與其他史萊姆的關係",e.relations)
@@ -449,11 +470,13 @@ $("#styleBtn").onclick=()=>openStylePanel();
    名稱、發源地、種族背景、經歷、性格、喜好、
    恐懼、與其他史萊姆的關係；角色種類 kind 三選一：
    free＝免費預設開通（已開發十隻，全員已認識）、
-   npc＝NPC 史萊姆（只在場景互動、不能變造型，
-   登記在 app-core NPC_DEFS，不進這份圖鑑）、
+   npc＝NPC 史萊姆（No.21 姆德／No.22 老萊，只在
+   場景互動、不能變造型、不進市集與召喚池，圖鑑
+   標 NPC 且遇過才解鎖，見 app-npc.js）、
    shop＝市集付費開通（price 為金幣價、每帳號上限 1，
    買後市集消失、圖鑑變已認識；沒寫 price 的尚未
-   上架）。已認識（unlocked 或市集買到）顯示
+   上架；市集新角色從 No.23 接著編）。已認識
+   （unlocked、市集買到或遇過 NPC）顯示
    CG 卡（定版呈現：每隻只上一張乾淨 CG 情境照，
    擬人化像素風、參考經歷、滿版 1408×1760，
    情境照本身沒有星星／編號／名稱、不做其他圖；
@@ -479,7 +502,7 @@ const WORLD_STORY={
     {icon:"clock",title:"四季輪轉：世界的呼吸",body:[
       "聊聊界的時間走得比外面快：每十分鐘，世界就輕輕呼吸一次，景色依序換成夏日、夏夜、冬日、冬夜，全界同步，誰都不能偷跑。窗外的雪、壁爐的火、午後的陽光都跟著輪轉——所以在大廳待上一個下午，就像陪這個世界過完了一整年。"]},
     {icon:"book-open",title:"圖鑑與尚未抵達的族群",body:[
-      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在市集裡等著被認識，用金幣就能把牠們接回大廳。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
+      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在市集裡等著被認識，用金幣就能把牠們接回大廳。編號 21 與 22 留給兩位只在特定時刻現身的訪客——他們不賣、不抽、不能變成造型，親自遇見了，圖鑑才會亮起他們的名字；市集的新朋友從 23 號接著編。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
   ],
   foot:"圖鑑收錄進度會隨著新族群開通慢慢增加。下一隻抵達大廳的，會是誰呢？",
 };
@@ -511,21 +534,21 @@ const DEX_ENTRIES=[
   life:"它本來負責在雲端敲晨鐘，卻常常睡過頭，把晨光敲成午光。後來它自願下凡住進大廳，說這樣比較不會錯過大家需要安慰的時候。",
   likes:"羽毛枕頭、熱牛奶、聽別人說心事",
   fears:"打雷、翅膀被弄濕、有人哭卻找不到人安慰",
-  relations:"和暗黑史萊姆是意外的知己，一個管白天、一個管夜晚；星空史萊姆常請它幫忙整理圖鑑。"},
+  relations:"和暗黑史萊姆是意外的知己，一個管白天、一個管夜晚；星空史萊姆常請它幫忙整理圖鑑。她的小本子裡有一頁寫著：門口老萊欠的不是錢，是有人陪他賭一把的熱鬧。"},
  {no:5,id:"dark",name:"暗黑史萊姆",kind:"free",unlocked:true,trait:"安靜害羞・外冷內熱",
   origin:"夜幕森林・影子井邊",cg:"assets/slime/cg/dark.webp.txt?v=20261220s103",stars:4,layered:true,
   story:"暗黑族誕生在夜幕森林深處的影子井。井裡收藏著聊聊界所有的影子與夢，暗黑史萊姆的身體因此染上深紫，還閃著一點一點的夢的碎片。",
   life:"它一度怕大家討厭黑暗，躲在森林裡不敢來大廳。直到天使史萊姆帶著一盞小燈去找它，說「沒有夜晚，星星就看不見了」，它才第一次走進大廳，坐在最角落的沙發上。",
   likes:"深夜的安靜、收集大家的夢、紫色的東西",
   fears:"被誤會成壞人、太刺眼的燈光、影子井乾掉",
-  relations:"天使史萊姆是它最信任的朋友；和星空史萊姆常一起守夜看星星。"},
+  relations:"天使史萊姆是它最信任的朋友；和星空史萊姆常一起守夜看星星。影井邊還有個夜行的小親戚，總戴著眼罩在冬夜亂跑，他教過對方藏身，卻沒教會對方安靜。"},
  {no:6,id:"earth",name:"土史萊姆",kind:"free",unlocked:true,trait:"穩重可靠・慢工出細活",
   origin:"陶土高原・窯燒村",cg:"assets/slime/cg/earth.webp.txt?v=20261220s103",stars:3,layered:true,
   story:"土族住在陶土高原的窯燒村，全村的房子、杯子與花盆都是它們用身體的陶土捏出來的。大廳的地板與長桌，也出自土族工匠之手。",
   life:"它花了三年捏出一張不會搖晃的長桌，搬進大廳那天，全大廳的史萊姆都趴在桌上吃了一頓飯。它說自己不擅長說話，但桌子會替它招待大家。",
   likes:"捏陶、聞新燒好的陶器味、把東西修好",
   fears:"地震把作品震碎、被催促、雨天變得太軟",
-  relations:"葉史萊姆的花盆都由它燒製；和雷電史萊姆一慢一快，卻意外合拍。"},
+  relations:"葉史萊姆的花盆都由它燒製；和雷電史萊姆一慢一快，卻意外合拍。高原茶攤邊有位奶茶棕的老鄰居，披肩上的補丁有一塊就是它縫的。"},
  {no:7,id:"ice",name:"冰史萊姆",kind:"free",unlocked:true,trait:"冷靜淡定・冷笑話高手",
   origin:"霜晶湖・冬眠冰窟",cg:"assets/slime/cg/ice.webp.txt?v=20261220s103",stars:4,layered:true,
   story:"冰族誕生在霜晶湖底的冬眠冰窟，湖面終年結著一層透明的冰，冰下封存著聊聊界最古老的冬天。冰史萊姆的身體裡，至今還飄著那年冬天的雪。",
@@ -553,7 +576,7 @@ const DEX_ENTRIES=[
   life:"它自願擔任圖鑑的編纂者，跑遍各族群記錄故事與發源地。未開通族群的剪影，就是它先用星塵描下來、等對方抵達再補上顏色的。",
   likes:"觀星、寫圖鑑、收集流星許的願",
   fears:"圖鑑被弄濕、星星被雲遮住太久、故事被遺忘",
-  relations:"和暗黑史萊姆一起守夜；天使史萊姆是它的圖鑑助理，負責貼羽毛書籤。"},
+  relations:"和暗黑史萊姆一起守夜；天使史萊姆是它的圖鑑助理，負責貼羽毛書籤。編號 21 與 22 它早早就留好了位置，只寫了「訪客」兩個字，說等大家親自遇見再補上名字。"},
 ];
 DEX_ENTRIES.push(
  /* 11–20 市集史萊姆（s114 上架，登記表定版）：
@@ -568,14 +591,14 @@ DEX_ENTRIES.push(
   life:"它提著月燈巡邏了一整年，有次在霧裡聽見有人哭，循著聲音把對方帶回大廳，從此燈永遠多留一盞給晚歸的人。",
   likes:"熱牛奶、數星星、聽睡前故事",
   fears:"強光直射、被吵醒、燈熄掉",
-  relations:"和星空史萊姆比賽誰先數完星星；暗黑史萊姆是它的夜班搭檔；和太陽史萊姆約好一起看日出。"},
+  relations:"和星空史萊姆比賽誰先數完星星；暗黑史萊姆是它的夜班搭檔；和太陽史萊姆約好一起看日出。冬夜若看見窗邊有紅圍巾一閃，那是它替某位怪盜留的月光路標。"},
  {no:12,id:"sun",price:115,shopColor:"#F2B33D",name:"太陽史萊姆",kind:"shop",unlocked:false,shape:[80,78,0],clue:"向日葵鐘塔的鐘聲響起時，山丘那頭亮得睜不開眼。",
   trait:"元氣開朗・急性子",origin:"晨光坡・日出鐘塔",cg:"assets/slime/cg/sun.webp.txt?v=20261220s114",stars:4,layered:true,
   story:"太陽族是聊聊界第一道晨光凝成的，負責每天把雲朵推開，讓大廳的窗戶亮起來。",
   life:"它曾經睡過頭讓聊聊界多黑了半天，被大家笑了一年；從此它提前一小時起床，先去廚房幫火史萊姆熱早餐。",
   likes:"曬太陽、早餐、大家說早安",
   fears:"陰天太久、睡過頭、冷場",
-  relations:"和月亮史萊姆交接班時總要擊掌；火史萊姆是它的早餐搭檔；和彩虹史萊姆比賽誰先叫醒大家。"},
+  relations:"和月亮史萊姆交接班時總要擊掌；火史萊姆是它的早餐搭檔；和彩虹史萊姆比賽誰先叫醒大家。每到整點和半點，它總會往門口看一眼，說那是老萊該出現討生活的鐘聲。"},
  {no:13,id:"sakura",price:120,shopColor:"#F2A0B5",name:"櫻花史萊姆",kind:"shop",unlocked:false,shape:[76,74,-7],clue:"櫻吹雪的庭院裡，花瓣落下的地方有個粉紅色的影子。",
   trait:"浪漫隨和・愛分享",origin:"櫻吹谷・花瓣茶亭",cg:"assets/slime/cg/sakura.webp.txt?v=20261220s114",stars:3,layered:true,
   story:"櫻花族生於春風第一次吹過聊聊界的那天，花瓣落在誰身上，誰那天就會有好事。",
@@ -589,7 +612,7 @@ DEX_ENTRIES.push(
   life:"它堆的小雪人曾經在大廳門口站了一整冬，每天給進門的人遞暖湯；雪人融化那天，它把圍巾收好說明年見。",
   likes:"暖湯、圍巾、安靜的雪夜",
   fears:"暖爐太近、被大聲喊、融化",
-  relations:"冰史萊姆是它的冷笑話聽眾；火史萊姆總把暖湯熱好等它；和鋼鐵史萊姆一起堆過最大的雪人。"},
+  relations:"冰史萊姆是它的冷笑話聽眾；火史萊姆總把暖湯熱好等它；和鋼鐵史萊姆一起堆過最大的雪人。它說冬夜的雪最適合藏腳印，所以某位戴小禮帽的訪客總挑她值班的夜晚出門。"},
  {no:15,id:"rainbow",price:90,shopColor:"#E88BB0",name:"彩虹史萊姆",kind:"shop",unlocked:false,shape:[78,76,5],clue:"雨停之後，彩虹橋的盡頭好像站著誰。",
   trait:"樂觀夢幻・愛驚喜",origin:"雨後橋・七色拱門",cg:"assets/slime/cg/rainbow.webp.txt?v=20261220s114",stars:5,layered:true,
   story:"彩虹族只在雨停的那一刻誕生，身體裡裝著七種顏色的約定，出現代表壞天氣結束了。",
@@ -617,7 +640,7 @@ DEX_ENTRIES.push(
   life:"它修理大廳門鉸鏈修了一整天，門開關不再吱呀叫那刻，它坐在門檻上笑說這是最好聽的聲音。",
   likes:"工具、修好的東西、整齊的工坊",
   fears:"生鏽、螺絲遺失、東西被丟棄",
-  relations:"土史萊姆的農具都歸它保養；熔岩史萊姆供它好鋼材；和水晶史萊姆一起修過最難的鐘。"},
+  relations:"土史萊姆的農具都歸它保養；熔岩史萊姆供它好鋼材；和水晶史萊姆一起修過最難的鐘。門口那位老乞丐的破碗和拐杖尖，他修過不下十次，每次都收一聲謝謝當工錢。"},
  {no:19,id:"pearl",price:100,shopColor:"#D9B98A",name:"珍珠史萊姆",kind:"shop",unlocked:false,shape:[70,72,3],clue:"珍珠貝灣的退潮時分，貝殼裡閃著溫潤的光。",
   trait:"優雅溫潤・愛美",origin:"貝殼灣・珍珠門簾屋",cg:"assets/slime/cg/pearl.webp.txt?v=20261220s114",stars:4,layered:true,
   story:"珍珠族在海邊的貝殼裡睡了很久才醒來，身體帶著海的溫潤光澤，說話像海浪一樣柔。",
@@ -632,61 +655,87 @@ DEX_ENTRIES.push(
   likes:"照亮別人、探險、被需要的感覺",
   fears:"光被遮住、通道坍塌、孤單",
   relations:"水晶史萊姆是它的礦道搭檔；暗黑史萊姆說它的光不刺眼；和熔岩史萊姆一起守護礦坑最深處的秘密。"},
- {no:21,id:"pudding",name:"布丁史萊姆",kind:"shop",unlocked:false,shape:[84,66,4],clue:"布丁甜點屋的櫥窗裡，有個布丁在偷偷搖晃。",
+  /* 21–22 NPC（s138）：不能選造型、不進市集與召喚池；
+     圖鑑標 NPC，遇過才解鎖 CG 與故事，未遇黑剪影。 */
+  {no:21,id:"mude",name:"怪盜姆德",stars:5,kind:"npc",
+   unlocked:false,shape:[72,84,-4],clue:"冬夜的窗邊，紅圍巾與小禮帽的影子一閃而過。",
+   trait:"狡黠又守信的冬夜訪客",
+   origin:"夜幕森林・影井邊",
+   story:"夜幕森林的影井邊住著一支「夜行族」：冬夜的霜氣與月光在井口凝結成深紫黑的身體，紅圍巾是族人走夜路的路標，免得在雪地裡迷失。夜行族相信，鎖上的門不是拒絕，而是主人把重要的東西託付給夜晚；他們的職責是替熟睡的人檢查窗縫、壁爐的火星與棉被的邊角。姆德把這份職責穿成了怪盜的行頭——眼罩、小禮帽、歪戴的帽簷，全是他自己挑的戲服。",
+   life:"小時候姆德在雪夜裡迷了路，凍得身體都結了霜，是一間鎖著門的小木屋救了他：屋主聽見窗外細細的敲擊聲，開窗遞出一杯熱牛奶，還把他抱到壁爐邊烘圍巾。從那晚起他立下怪盜守則——專挑鎖著的房間巡夜，因為鎖得越牢，代表主人越珍惜安穩，也越容易忘記窗縫；他只「偷」一點被發現前的安靜、壁爐的暖和月光的影子，從不拿走任何東西。他的身體由冬夜霜氣凝成，在溫暖的房裡只能維持六分鐘，霜層一融就得回雪地重新凝結，所以冬夜一到他便準時出現在某間房裡，六分鐘後消失。若被主人或客人正面抓獲，守則規定必須認帳：他隨身帶著道歉袋，裡面有邀請新朋友進門的召喚券、零用金幣，和一點一點存滿的小型金幣罐，依驚嚇程度賠上一份，然後只對抓到他的人消失——其他還沒抓到他的人，仍有機會親手逮住這位怪盜。",
+   personality:"狡黠、愛面子、嘴硬心軟，說話像在演舞台劇，卻比誰都守信。被抓到時先狡辯三句，第四句一定認帳道歉。",
+   likes:"月光、鎖扣上的喀噠聲、熱牛奶、拼布棉被、紅圍巾、被誇身手好",
+   fears:"被當成真的賊、強光照臉、圍巾勾到窗框、道歉袋空空、老萊提起舊債",
+   relations:"與乞丐老萊是老搭檔也是舊債主，兩人一見面就鬥嘴；暗黑史萊姆是影子井邊的親戚，教他藏身卻嫌他太吵；月亮史萊姆替他在冬夜留月光路標；雪史萊姆值班的雪夜最適合藏腳印；星空史萊姆早早替他留了 21 號的位置。",
+   encounter:"每個冬夜時段開始，每間有人在的個人房有 35% 機率出現 6 分鐘；房間上鎖也進得去。右鍵點他選「抓獲」，每人每次出現限一次，他會留下道歉禮物後對你消失。",
+   cg:"assets/slime/cg/mude.webp.txt?v=20261220s138",layered:true},
+  {no:22,id:"laolai",name:"乞丐老萊",stars:4,kind:"npc",
+   unlocked:false,shape:[82,72,3],clue:"大廳門口的燈下，破碗與骰子聲若隱若現。",
+   trait:"可憐又狡猾的門口賭徒",
+   origin:"陶土高原・茶攤門檻",
+   story:"陶土高原的茶攤與大廳門檻邊，住著一支「守門檻族」：奶茶棕的身體吸飽了茶攤蒸氣、泥土與金幣的光澤，披肩上的每一塊補丁都是一次受人幫助的紀錄，鬍子紋是茶沫與歲月留下的痕跡。守門檻族相信門檻是命運轉彎的地方，他們替晚歸的人留一盞燈，也在門口聽遍所有人的運氣故事。老萊是這一族最出名的老面孔，破碗、拐杖、骰子盅從不離身。",
+   life:"年輕時老萊是市集骰子攤的學徒，曾一夜贏下一罐金幣，夢想買件新披肩，卻貪心再賭，把金幣、披肩錢、連自己的碗都輸了個精光。攤主沒有趕他走，只教他兩條規矩：賭之前把輸贏說清楚，輸了絕不賴帳。從此老萊流浪到大廳門口討生活——每到整點與半點，鐘聲、換班與人潮經過門檻，他便有機會出來坐六分鐘，行乞兼邀人賭一把；來不來要看天氣、人潮，還有茶攤老闆今天有沒有趕他，所以一半機率見得到他。他開的局是十枚金幣：大多時候他贏走十枚當生活費，嘴上還裝可憐；偶爾他會把補丁裡藏的幸運金幣一次賠出五十枚，說那是還「好運債」。沒本錢的人他絕不賒帳，因為賒帳害人的教訓，他年輕時已經學乖了。",
+   personality:"裝可憐又狡猾，嘴甜、愛面子、守信用。贏了你的十枚會裝得比你還可憐，賠出五十枚時反而得意洋洋。",
+   likes:"熱茶、骰子聲、門口的燈、補丁、聽人說運氣故事、金幣的叮噹聲",
+   fears:"賒帳欠債、被趕走、破碗摔碎、被所有人忽略、姆德拆穿他藏金幣的地方",
+   relations:"與怪盜姆德是老搭檔也是舊債主，姆德的道歉袋有一半是被他逼出來的；土史萊姆替他縫過披肩補丁；鋼史萊姆修過他的破碗與拐杖尖，只收一聲謝謝；天使史萊姆在小本子上記著他欠的不是錢，是熱鬧；太陽史萊姆說整點與半點的鐘聲，就是老萊該出現的訊號。",
+   encounter:"每小時 :00 與 :30 有 50% 機率出現在大廳 6 分鐘。右鍵點他選「賭博」，每人每次出現限一次：80% 輸掉 10 金幣、20% 贏得 50 金幣；金幣不足 10 不能賭，他也不賒帳。",
+   cg:"assets/slime/cg/laolai.webp.txt?v=20261220s138",layered:true},
+ {no:23,id:"pudding",name:"布丁史萊姆",kind:"shop",unlocked:false,shape:[84,66,4],clue:"布丁甜點屋的櫥窗裡，有個布丁在偷偷搖晃。",
   trait:"軟乎乎・治癒系",origin:"布丁甜點屋・焦糖廚房",
   story:"布丁族誕生在甜點屋的焦糖廚房，身體是滑嫩的布丁，頭頂淋著一層焦糖。",
   life:"它每天在櫥窗裡練習搖晃的節奏，據說看它搖晃三分鐘，煩惱就會少一半。",
   likes:"焦糖、被輕輕戳、下午茶時光",fears:"被吃掉、冰箱太冷凍僵",
   relations:"抹茶史萊姆的甜點搭檔；大家都想戳它，它其實很享受。"},
- {no:22,id:"matcha",name:"抹茶史萊姆",kind:"shop",unlocked:false,shape:[76,72,-3],clue:"抹茶茶園的清晨，茶香最濃的地方有個綠色身影。",
+ {no:24,id:"matcha",name:"抹茶史萊姆",kind:"shop",unlocked:false,shape:[76,72,-3],clue:"抹茶茶園的清晨，茶香最濃的地方有個綠色身影。",
   trait:"沉穩雅致・茶道家",origin:"抹茶茶園・石磨小屋",
   story:"抹茶族誕生在茶園的石磨小屋，身體是細緻的抹茶粉凝成的，帶著淡淡茶香。",
   life:"它每天清晨替茶園的史萊姆點一碗抹茶，說茶要慢慢喝，話也要慢慢說。",
   likes:"點茶、清晨的茶園、安靜的對話",fears:"被熱水沖散、茶粉受潮結塊",
   relations:"布丁史萊姆的搭檔，一苦一甜；葉史萊姆常來討教茶的事。"},
- {no:23,id:"strawberry",name:"草莓史萊姆",kind:"shop",unlocked:false,shape:[72,78,6],clue:"草莓溫室裡，最紅的那顆草莓好像長了眼睛。",
+ {no:25,id:"strawberry",name:"草莓史萊姆",kind:"shop",unlocked:false,shape:[72,78,6],clue:"草莓溫室裡，最紅的那顆草莓好像長了眼睛。",
   trait:"甜美活潑・人氣王",origin:"草莓溫室・陽光苗床",
   story:"草莓族誕生在溫室的陽光苗床，身體是熟透的草莓，籽是它的小雀斑。",
   life:"它是溫室裡的明星，每天被參觀的史萊姆圍著拍照，已經學會了三種招牌姿勢。",
   likes:"曬太陽、被稱讚可愛、草莓牛奶",fears:"被鳥啄、過熟變軟",
   relations:"櫻花史萊姆的粉紅同盟；布丁史萊姆想和它組草莓布丁。"},
- {no:24,id:"chocolate",name:"巧克力史萊姆",kind:"shop",unlocked:false,shape:[78,70,-6],clue:"可可工坊的香味飄出來時，門口有個棕色身影在等。",
+ {no:26,id:"chocolate",name:"巧克力史萊姆",kind:"shop",unlocked:false,shape:[78,70,-6],clue:"可可工坊的香味飄出來時，門口有個棕色身影在等。",
   trait:"濃郁溫暖・浪漫主義",origin:"可可工坊・調溫台",
   story:"巧克力族誕生在可可工坊的調溫台，身體是絲滑的巧克力，溫度剛好時會閃著光澤。",
   life:"它相信巧克力能解決大多數煩惱，口袋裡永遠備著一小塊，準備送給心情不好的人。",
   likes:"送人巧克力、溫暖的房間、情歌",fears:"融化、被說太甜膩",
   relations:"草莓史萊姆的經典搭檔；火史萊姆在它身邊時它要躲遠一點。"},
- {no:25,id:"watermelon",name:"西瓜史萊姆",kind:"shop",unlocked:false,shape:[86,68,0],clue:"夏日瓜田的涼亭下，有顆西瓜在自己乘涼。",
+ {no:27,id:"watermelon",name:"西瓜史萊姆",kind:"shop",unlocked:false,shape:[86,68,0],clue:"夏日瓜田的涼亭下，有顆西瓜在自己乘涼。",
   trait:"爽朗大方・夏日代表",origin:"夏日瓜田・涼亭邊",
   story:"西瓜族誕生在夏日瓜田的涼亭邊，身體是冰涼多汁的西瓜，籽是它收藏的小石頭。",
   life:"它每年夏天在涼亭辦西瓜大會，負責把自己冰到最涼，讓大家貼著它吃西瓜。",
   likes:"夏天、冰鎮、熱鬧的涼亭",fears:"被切開、冬天沒人理它",
   relations:"冰史萊姆的夏日搭檔；雪史萊姆羨慕它不怕熱鬧。"},
- {no:26,id:"maple",name:"楓葉史萊姆",kind:"shop",unlocked:false,shape:[74,76,7],clue:"楓紅山道的落葉堆裡，有片楓葉會自己翻身。",
+ {no:28,id:"maple",name:"楓葉史萊姆",kind:"shop",unlocked:false,shape:[74,76,7],clue:"楓紅山道的落葉堆裡，有片楓葉會自己翻身。",
   trait:"詩意敏感・秋日旅人",origin:"楓紅山道・落葉驛站",
   story:"楓葉族誕生在楓紅山道的落葉驛站，身體封存著一整片秋天的紅。",
   life:"它每年秋天沿著山道旅行，把最美的楓葉夾進信裡寄給各族群的朋友。",
   likes:"秋風、寫信、落葉堆裡打滾",fears:"葉子褪色、信寄丟",
   relations:"葉史萊姆的秋天親戚；櫻花史萊姆和它約好交換季節的信。"},
- {no:27,id:"pumpkin",name:"南瓜史萊姆",kind:"shop",unlocked:false,shape:[84,72,0],clue:"豐收祭的南瓜田裡，最大的南瓜在偷偷發光。",
+ {no:29,id:"pumpkin",name:"南瓜史萊姆",kind:"shop",unlocked:false,shape:[84,72,0],clue:"豐收祭的南瓜田裡，最大的南瓜在偷偷發光。",
   trait:"搞怪愛玩・節慶咖",origin:"南瓜田・豐收祭廣場",
   story:"南瓜族誕生在豐收祭的南瓜田，身體是圓滾滾的南瓜，肚子裡藏著一盞小燈。",
   life:"它每年豐收祭都負責扮鬼嚇人，卻總是先被自己的影子嚇到，成為祭典的固定笑點。",
   likes:"節慶、扮鬼、南瓜派",fears:"被做成南瓜派、肚子裡的燈熄掉",
   relations:"燈籠史萊姆的夜晚搭檔；暗黑史萊姆說它一點都不恐怖。"},
- {no:28,id:"lantern",name:"燈籠史萊姆",kind:"shop",unlocked:false,shape:[70,82,0],clue:"燈籠老街的夜市裡，有盞燈籠會自己飄去買小吃。",
+ {no:30,id:"lantern",name:"燈籠史萊姆",kind:"shop",unlocked:false,shape:[70,82,0],clue:"燈籠老街的夜市裡，有盞燈籠會自己飄去買小吃。",
   trait:"溫暖好客・夜市嚮導",origin:"燈籠老街・夜市入口",
   story:"燈籠族誕生在燈籠老街的夜市入口，身體是一盞會發光的紙燈籠，照亮整條老街。",
   life:"它每晚在夜市入口迎接客人，記得每一攤小吃的位置，是老街最受歡迎的嚮導。",
   likes:"夜市小吃、熱鬧的街道、替人照路",fears:"下雨淋濕紙身、燈火熄滅",
   relations:"南瓜史萊姆的節慶搭檔；月亮史萊姆常和它比誰比較亮。"},
- {no:29,id:"cloud",name:"雲朵史萊姆",kind:"shop",unlocked:false,shape:[88,64,-4],clue:"雲朵牧場的天空上，有朵雲在低空慢慢散步。",
+ {no:31,id:"cloud",name:"雲朵史萊姆",kind:"shop",unlocked:false,shape:[88,64,-4],clue:"雲朵牧場的天空上，有朵雲在低空慢慢散步。",
   trait:"悠閒隨性・做夢家",origin:"雲朵牧場・低空草原",
   story:"雲朵族誕生在雲朵牧場的低空草原，身體是蓬鬆的雲，形狀隨心情變化。",
   life:"它每天在牧場上空散步，順便把雲朵捏成各種形狀，給地面的史萊姆猜謎。",
   likes:"發呆、變形狀、被風推著走",fears:"下雨把自己下光、被吹太遠回不了家",
   relations:"彩虹史萊姆的天氣搭檔；天使史萊姆常在它身上午睡。"},
- {no:30,id:"honey",name:"蜂蜜史萊姆",kind:"shop",unlocked:false,shape:[76,74,5],clue:"花蜜工坊的門口，甜香最濃的地方有個金色身影。",
+ {no:32,id:"honey",name:"蜂蜜史萊姆",kind:"shop",unlocked:false,shape:[76,74,5],clue:"花蜜工坊的門口，甜香最濃的地方有個金色身影。",
   trait:"甜蜜勤勞・小幫手",origin:"蜂蜜蜂巢・花蜜工坊",
   story:"蜂蜜族誕生在花蜜工坊，身體是金黃透亮的蜂蜜，走過的地方都留著甜香。",
   life:"它每天幫蜜蜂搬運花蜜，工坊的蜂蜜罐都是它一罐罐裝好的，手指永遠甜甜的。",
@@ -895,6 +944,13 @@ const CG_PARTICLES={
   ruby:{shape:"star",colors:["#D98880","#F4C95D","#B23A48"],
     dir:"float",speed:[6,16],count:26,size:[2.5,6],sway:.4,
     spin:.5,alpha:.95,glow:.9,twinkle:.9},
+  /* 21–22 NPC：姆德冬夜紫霧星塵＋紅圍巾色、老萊暖塵金光 */
+  mude:{shape:"star",colors:["#8B6FC7","#B23A48","#EFE6FA"],
+    dir:"float",speed:[6,16],count:26,size:[2.5,6],sway:.4,
+    spin:.5,alpha:.9,glow:.8,twinkle:.85},
+  laolai:{shape:"dust",colors:["#E8CCA8","#F4C95D","#C9A27E"],
+    dir:"float",speed:[8,20],count:24,size:[2,5],sway:.6,
+    spin:0,alpha:.75,glow:.5,twinkle:.45},
 };
 /* 形狀繪製表：g=ctx、r=半徑(px)、c=顏色。
    新形狀往這裡加一個函式即可，引擎不用改。 */

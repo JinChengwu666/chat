@@ -464,7 +464,7 @@ console.log("app-net 原始碼守門");
   ok(NET_SRC.includes("room:presenceRoomValue()}); },")
     && !NET_SRC.includes("if(!inPersonalRoom()&&evt)"),
     "sendAttackEvent 房內也送且帶 room 值");
-  ok(/ROOM_PRIVATE_EVENTS=\{[^}]*attack:1\}/.test(NET_SRC),
+  ok(/ROOM_PRIVATE_EVENTS=\{[^}]*attack:1[,}]/.test(NET_SRC),
     "attack 列入個人房隱私事件（獨處不外流）");
   ok(!SRC.includes("個人房裡先休息") && !SRC.includes("個人房裡沒有攻擊目標"),
     "app-actions 個人房攻擊禁令已移除");

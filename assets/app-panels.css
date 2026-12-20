@@ -256,6 +256,14 @@ button.bp-slot{font:inherit;cursor:pointer;appearance:none;
   color:var(--ink2)}
 .dex-using{position:absolute;top:8px;right:8px;font-size:10.5px;font-weight:900;
   padding:2px 8px;border-radius:999px;background:var(--orange-solid);color:#fff}
+/* s138 NPC 圖鑑徽章：列表左上／詳情名稱旁，遇過未遇都標 */
+.dex-npc{position:absolute;top:8px;left:8px;font-size:10.5px;font-weight:900;
+  letter-spacing:.5px;padding:2px 8px;border-radius:999px;
+  background:#4B2E83;color:#F1E3C6}
+.dex-npc-badge{display:inline-block;vertical-align:2px;
+  font-size:11px;font-weight:900;letter-spacing:.5px;
+  padding:2px 9px;border-radius:999px;
+  background:#4B2E83;color:#F1E3C6}
 /* 詳情：左大圖、右故事；手機上下疊 */
 .dex-detail{display:grid;grid-template-columns:240px minmax(0,1fr);
   gap:20px;align-items:start}

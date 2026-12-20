@@ -381,7 +381,9 @@ function pxDrawCreature(g,c,dt,hgt){
 function drawCreatureCanvas(g,look,view,expr,t,blink,w,h){
   const face={front:[0,1],back:[0,-1],
     side:[1,0],sideL:[-1,0]}[view]||[0,1];
-  const c={look:normalizeLook(look),faceX:face[0],
+  const c={look:normalizeLook(look,{allowNpc:true}),
+    npcSlime:!!look&&NPC_SLIME_IDS.has(look.slime),
+    faceX:face[0],
     faceY:face[1],phase:0,walkPhase:0,
     expr:expr||"normal",blinkT:blink?-1:2,talkT:0,
     moving:false,waveT:0,fightT:0,gestureT:0,
