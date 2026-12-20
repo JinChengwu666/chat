@@ -234,66 +234,71 @@
   .dex-bar>i,.dex-cell,.dex-tab,.dex-chip{transition:none}
 }
 
-/* 圖鑑 CG 收藏卡：精美靜態插畫（非像素風、不做動畫），
-   場景即發源地，十隻已開通全數到齊。素材同站
-   assets/slime/cg/*.webp.txt（base64）。
-   邊框：元素色水彩暈染外框＋手繪不規則圓角、左上
-   編號牌、右上稀有度星星、下方紙質名牌（名稱＋
-   發源地）；未開通為灰褐封印框。 */
+/* 圖鑑 CG 收藏卡（s96 整張卡滿版套圖）：CG 圖直接
+   填滿整張卡面（含邊框範圍）不留白，元素色邊框、
+   左上編號牌、右上稀有度星星、下方紙質名牌都疊
+   在圖上，像一張實體收藏卡。素材同站
+   assets/slime/cg/*.webp.txt（base64，880x1100，
+   4:5），卡片同比例，圖片不裁切不變形。
+   未開通為灰褐封印卡，剪影置中、星星全暗。 */
 .dex-detail{grid-template-columns:300px minmax(0,1fr)}
-.dex-detail-fig{padding:14px 12px 12px}
-.dex-cgframe{position:relative;width:100%;padding:13px 13px 0;
-  border-radius:24px 29px 26px 31px/29px 24px 31px 26px;
-  background:
-    radial-gradient(130% 65% at 12% -5%,
-      color-mix(in srgb,var(--el-l) 88%,white) 0%,transparent 58%),
-    radial-gradient(105% 55% at 95% 108%,
-      color-mix(in srgb,var(--el) 62%,transparent) 0%,transparent 62%),
-    radial-gradient(60% 34% at 88% 6%,
-      color-mix(in srgb,var(--el-a) 42%,transparent) 0%,transparent 70%),
-    linear-gradient(158deg,var(--el-l) 0%,var(--el) 52%,var(--el-d) 118%);
-  border:2.5px solid var(--el-d);
+/* 卡片本身就是整張圖，外層不再墊底色與留白 */
+.dex-detail-fig{padding:0;background:none;border:none}
+.dex-cgframe{position:relative;width:100%;aspect-ratio:4/5;
+  padding:0;overflow:hidden;
+  border-radius:22px 27px 24px 29px/27px 22px 29px 24px;
+  background:linear-gradient(158deg,var(--el-l) 0%,var(--el) 52%,var(--el-d) 118%);
+  border:3px solid var(--el-d);
   box-shadow:inset 0 0 0 2px rgba(255,252,240,.72),
-    inset 0 0 26px color-mix(in srgb,var(--el-d) 38%,transparent),
     0 16px 34px color-mix(in srgb,var(--pal-deep-wood) 32%,transparent)}
-/* 水彩紙紋：細密斜紋＋暈染斑，輕壓在框與圖上 */
-.dex-cgframe::before{content:"";position:absolute;inset:0;z-index:4;
-  pointer-events:none;border-radius:inherit;opacity:.32;
+/* 水彩紙紋：細密斜紋＋暈染斑，輕壓在整張卡面上 */
+.dex-cgframe::before{content:"";position:absolute;inset:0;z-index:3;
+  pointer-events:none;border-radius:inherit;opacity:.22;
   mix-blend-mode:overlay;
   background:
     repeating-linear-gradient(24deg,rgba(255,255,255,.16) 0 2px,transparent 2px 5px),
     repeating-linear-gradient(-38deg,rgba(70,45,20,.13) 0 1px,transparent 1px 4px),
     radial-gradient(46% 30% at 22% 88%,rgba(255,255,255,.34),transparent 70%),
     radial-gradient(38% 24% at 82% 16%,rgba(70,45,20,.2),transparent 72%)}
-.dex-cg-art{position:relative;aspect-ratio:4/5;overflow:hidden;
-  display:grid;place-items:center;align-content:center;gap:10px;
-  border-radius:15px 18px 16px 19px/18px 15px 19px 16px;
+/* 內框線：貼著卡面邊緣的手繪感雙線框 */
+.dex-cgframe::after{content:"";position:absolute;inset:8px;z-index:4;
+  pointer-events:none;
+  border-radius:16px 20px 17px 21px/20px 16px 21px 17px;
   border:1.5px solid rgba(255,250,235,.92);
   outline:1.5px dashed color-mix(in srgb,var(--el-d) 55%,transparent);
-  outline-offset:3px;
+  outline-offset:3px}
+/* 圖面滿版：鋪滿整張卡，不留邊、不留白 */
+.dex-cg-art{position:absolute;inset:0;overflow:hidden;
+  display:grid;place-items:center;align-content:center;gap:10px;
   background:radial-gradient(90% 62% at 50% 34%,
     color-mix(in srgb,var(--el-l) 62%,white),
     color-mix(in srgb,var(--el) 34%,white) 82%)}
-.dex-cg-img{position:absolute;inset:0;width:100%;height:100%;
-  object-fit:cover;display:block}
-.dex-cg-sprite{width:64%;height:auto;max-height:72%;object-fit:contain}
+/* 選擇器加重，避免被 .dex-detail-fig img 的 170px
+   縮圖規則蓋掉（s95 留白主因） */
+.dex-detail-fig .dex-cg-img{position:absolute;inset:0;
+  width:100%;height:100%;object-fit:cover;object-position:center;
+  display:block}
+.dex-detail-fig .dex-cg-sprite{width:64%;height:auto;
+  max-height:72%;object-fit:contain}
 .dex-cgframe .dex-dot{width:104px;height:104px;border-radius:50%;
   box-shadow:inset -12px -14px 0 rgba(0,0,0,.14),
     inset 12px 14px 0 rgba(255,255,255,.35)}
-.dex-cg-no,.dex-cg-stars{position:absolute;top:21px;z-index:5;
+.dex-cg-no,.dex-cg-stars{position:absolute;top:16px;z-index:5;
   padding:2px 11px;border-radius:999px;line-height:1.45;
   background:rgba(255,251,240,.93);border:1.5px solid var(--el-d);
   box-shadow:0 3px 9px rgba(60,38,16,.28)}
-.dex-cg-no{left:21px;transform:rotate(-2deg);
+.dex-cg-no{left:16px;transform:rotate(-2deg);
   font-size:12.5px;font-weight:900;letter-spacing:1.2px;color:var(--el-d)}
-.dex-cg-stars{right:21px;transform:rotate(1.5deg);
+.dex-cg-stars{right:16px;transform:rotate(1.5deg);
   font-size:13px;letter-spacing:1.5px;color:#e39a0c;
   text-shadow:0 1px 0 rgba(255,255,255,.75)}
 .dex-cg-stars i{font-style:normal;color:rgba(96,72,40,.3);text-shadow:none}
-.dex-cg-plate{position:relative;z-index:5;margin:11px 1px 13px;
-  padding:8px 14px 9px;text-align:center;
+/* 名牌疊在卡面下方，半透紙質，圖從底下透出來 */
+.dex-cg-plate{position:absolute;left:14px;right:14px;bottom:14px;
+  z-index:5;margin:0;padding:8px 14px 9px;text-align:center;
   border-radius:13px 16px 14px 17px/16px 13px 17px 14px;
-  background:linear-gradient(172deg,#fffaf0 0%,#f8edd3 78%,#f1dfba 100%);
+  background:linear-gradient(172deg,rgba(255,250,240,.94) 0%,
+    rgba(248,237,211,.92) 78%,rgba(241,223,186,.92) 100%);
   border:1.5px solid var(--el-d);
   box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8),
     inset 0 -9px 16px color-mix(in srgb,var(--el) 20%,transparent),
@@ -307,11 +312,11 @@
 .dex-cg-plate b::after{margin-left:8px}
 .dex-cg-plate span{display:block;margin-top:1px;font-size:12.5px;
   font-weight:900;letter-spacing:1px;color:var(--ink2);line-height:1.45}
-.dex-cg-wait{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+.dex-cg-wait{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);
   white-space:nowrap;font-size:11.5px;font-weight:900;padding:3px 12px;
   border-radius:999px;background:rgba(255,251,240,.92);
   border:1.5px solid var(--el-d);color:var(--el-d)}
-/* 封印卡：黑剪影置中、星星全暗 */
+/* 封印卡：黑剪影置中、星星全暗，底色同樣滿版 */
 .dex-cgframe.sealed .dex-cg-art{
   background:radial-gradient(90% 62% at 50% 34%,#f3ecdd,#d9cbb2 84%)}
 .dex-cgframe.sealed .dex-sil{width:68%;height:auto;aspect-ratio:1}
@@ -320,4 +325,3 @@
   .dex-detail{grid-template-columns:minmax(0,1fr)}
   .dex-cgframe{max-width:352px;margin:0 auto}
 }
-
