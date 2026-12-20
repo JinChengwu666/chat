@@ -81,10 +81,14 @@ function openStylePanel(){
      top of the panel instead, so no pan is needed.) */
   setFacing(me,0,1);
   if(appWin().innerWidth>820&&sceneOK){
-    if(!styleSavedView) styleSavedView={zoom:zoom,panX:pan.x,panY:pan.y,manual:viewManual};
+    /* 記下是在哪個場景開的：切換場景後關面板，不把
+       這個場景的視角還原到另一個場景 */
+    if(!styleSavedView) styleSavedView={zoom:zoom,panX:pan.x,panY:pan.y,manual:viewManual,mode:roomMode};
     viewManual=true; /* 面板開著時的平移不被 resize 拉回，關閉時還原 */
+    const openMode=roomMode;
     appWin().requestAnimationFrame(()=>{
       if(!ov.classList.contains("show")) return;
+      if(roomMode!==openMode) return; /* 已切場景，不平移新場景 */
       const card=ov.querySelector(".style-card"); if(!card) return;
       const r=card.getBoundingClientRect();
       const visibleW=Math.max(180,r.left-16);
@@ -106,6 +110,9 @@ function closeStylePanel(){
   appWin().cancelAnimationFrame(stylePreviewRAF); stylePreviewRAF=0;
   if(styleSavedView){
     const v=styleSavedView; styleSavedView=null;
+    /* 開面板後切過場景：視角已由每場景儲存接手，
+       不把舊場景視角動畫還原進現在的場景 */
+    if(v.mode&&v.mode!==roomMode) return;
     viewManual=!!v.manual; /* 原本是預設 fit 就回到自動 fit */
     animateView(v.zoom,v.panX,v.panY,460);
   }

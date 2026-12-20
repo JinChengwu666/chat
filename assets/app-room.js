@@ -46,6 +46,37 @@ function applySceneSet(set){
 let roomMode="hall"; /* "hall" | "room"（自己房）| "visit"（參觀別人房） */
 let hallSaved=null;  /* 進房前的大廳位置／視角／聊天開合 */
 let roomSaved=null;  /* 自己房內位置／視角（同一次登入內記住） */
+/* ---------- 每場景各自記住縮放與平移 ----------
+   大廳／自己房／參觀房各一份視角（zoom／pan／manual），
+   切換時先存離開的那份、再套進去的那份，互不影響；
+   沒存過的場景套預設 fit（zoom=1、pan=0，上下緣貼邊）。
+   同分頁 sessionStorage 保存，重新整理後三份都還在；
+   關分頁就清。 */
+const SCENE_VIEWS_KEY="lobby_scene_views_v1";
+let sceneViews={hall:null,room:null,visit:null};
+function validSceneView(v){
+  return !!(v&&isFinite(v.zoom)&&isFinite(v.panX)
+    &&isFinite(v.panY));
+}
+try{
+  const savedViews=JSON.parse(
+    sessionStorage.getItem(SCENE_VIEWS_KEY)||"null");
+  if(savedViews) for(const mode of ["hall","room","visit"])
+    if(validSceneView(savedViews[mode]))
+      sceneViews[mode]=savedViews[mode];
+}catch(e){}
+function persistSceneViews(){
+  try{ sessionStorage.setItem(SCENE_VIEWS_KEY,
+    JSON.stringify(sceneViews)); }catch(e){}
+}
+function rememberSceneView(mode){
+  sceneViews[mode||roomMode]=snapshotView();
+  persistSceneViews();
+}
+function sceneViewFor(mode){
+  return validSceneView(sceneViews[mode])
+    ?sceneViews[mode]:null;
+}
 let visitRoomState=null, visitScene=null, visitOwnerName="";
 /* ---------- 所在房間保留（重新整理／自動更新重載） ----------
    同分頁 sessionStorage：刷新與自動更新 location.replace
@@ -79,6 +110,9 @@ function saveRoomScene(opts){
        &&!(myIdentity.letter&&prev.letter
             &&myIdentity.letter!==prev.letter))
       return;
+    /* 目前場景的視角同步進每場景儲存（上面的防護 return
+       時不存，避免還原未完成的大廳預設視角蓋掉記住的） */
+    rememberSceneView(roomMode);
     const v={mode:roomMode,
       letter:myIdentity.letter||prev.letter||null,
       uid:myIdentity.uid||prev.uid||null,
@@ -163,7 +197,9 @@ function snapshotView(){
   return {zoom,panX:pan.x,panY:pan.y,manual:viewManual};
 }
 function applyView(v){
-  if(v&&isFinite(v.zoom)&&isFinite(v.panX)&&isFinite(v.panY)){
+  /* 舊場景未跑完的視角動畫先取消，不准寫進新場景 */
+  if(typeof cancelViewAnim==="function") cancelViewAnim();
+  if(validSceneView(v)){
     zoom=clamp(v.zoom,.55,2.5); pan.x=v.panX; pan.y=v.panY;
     viewManual=!!v.manual; }
   else{ zoom=1; pan.x=0; pan.y=0; viewManual=false; }
@@ -257,6 +293,9 @@ function leaveSceneSnapshot(){
   if(typeof setHelpOpen==="function") setHelpOpen(false);
   clearMyInteractions();
   settleMe();
+  /* 離開前先把這個場景的縮放平移存進它自己的那份，
+     參觀房也存（回來參觀維持上次視角） */
+  rememberSceneView(roomMode);
   if(roomMode==="hall")
     hallSaved=Object.assign(snapshotMe(),{
       view:snapshotView(),
@@ -327,7 +366,11 @@ function restoreHallPos(v){
   }else{
     me.pos.y=sup.h; me.surface=sup;
   }
-  if(v.view) applyView(v.view);
+  const hallView=validSceneView(v.view)?v.view
+    :sceneViewFor("hall");
+  if(hallView){
+    sceneViews.hall=hallView; persistSceneViews();
+    applyView(hallView); }
   hallPosRestored=true;
   return true;
 }
@@ -351,7 +394,12 @@ function enterPersonalRoom(opts){
   if(opts.pos) spawnInRoom(myRoomState,opts.pos);
   else if(roomSaved) restoreMe(roomSaved);
   else spawnInRoom(myRoomState);
-  finishSceneSwitch(opts.view||(roomSaved?roomSaved.view:null));
+  /* 套自己房記住的視角；從沒進過就預設上下緣貼邊，
+     不沿用大廳當下的縮放平移 */
+  if(validSceneView(opts.view)){
+    sceneViews.room=opts.view; persistSceneViews(); }
+  finishSceneSwitch(opts.view||sceneViewFor("room")
+    ||(roomSaved?roomSaved.view:null));
   saveRoomScene();
   if(!opts.restore) showBubble(me,"回自己的個人房休息一下 🛋️",2200);
   return true;
@@ -370,7 +418,9 @@ function enterVisitRoom(ownerUid,ownerName,opts){
   roomMode="visit";
   applySceneSet(visitScene);
   spawnInRoom(visitRoomState,opts.pos);
-  finishSceneSwitch(opts.view||null);
+  if(validSceneView(opts.view)){
+    sceneViews.visit=opts.view; persistSceneViews(); }
+  finishSceneSwitch(opts.view||sceneViewFor("visit"));
   saveRoomScene();
   if(!opts.restore){
     showBubble(me,"來參觀"+visitOwnerName+"的個人房 👋",2400);
@@ -441,7 +491,10 @@ function exitPersonalRoom(){
   visitRoomState=null; visitScene=null; visitOwnerName="";
   applySceneSet(HALL_SCENE);
   if(hallSaved) restoreMe(hallSaved);
-  const view=hallSaved?hallSaved.view:null;
+  /* 套大廳自己記住的視角（重整後 hallSaved 不在也還原
+     得回來）；從沒調整過就預設上下緣貼邊 */
+  const view=sceneViewFor("hall")
+    ||(hallSaved?hallSaved.view:null);
   syncRoomChrome();
   applyView(view);
   /* 聊天面板恢復進房前的開合（class 從沒被動過，CSS 只是

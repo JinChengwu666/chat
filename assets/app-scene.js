@@ -721,6 +721,13 @@ function clampPanValues(px,py,extra){
   return {x:px,y:py};
 }
 let _viewAnim=null;
+/* 切換場景時取消進行中的視角動畫（雙擊重置／平移回彈／
+   造型面板還原）：舊場景的動畫目標不准寫進新場景，
+   大廳與單人房的縮放平移互不影響。 */
+function cancelViewAnim(){
+  if(_viewAnim) appWin().cancelAnimationFrame(_viewAnim);
+  _viewAnim=null;
+}
 function animateView(toZoom,toPanX,toPanY,dur){
   appWin().cancelAnimationFrame(_viewAnim);
   if(reducedMotion){ zoom=toZoom; pan.x=toPanX; pan.y=toPanY;
