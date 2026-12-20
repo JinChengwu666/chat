@@ -21,7 +21,7 @@
 #stylePreview{width:222px;height:348px;max-width:100%;display:block;background-repeat:no-repeat;background-position:50% 100%;background-size:contain;
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 #stylePreview:active{cursor:grabbing}
-#stylePreview canvas{width:100%;height:100%;display:block}
+#stylePreview canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
 /* 名稱／搭配／方向／提示收進同一張淺色資訊卡，不跨淺綠與棕色的交界 */
 .preview-side{display:flex;flex-direction:column;align-items:center;gap:10px;
   width:100%;max-width:226px;min-width:0;padding:14px 14px 12px;
@@ -52,7 +52,7 @@
   padding:6px 4px 5px;border-radius:18px;background:rgba(255,255,255,.55);
   border:2.5px solid var(--line);font-weight:800;font-size:13px;color:var(--ink);
   transition:all .13s;cursor:pointer}
-.creature-opt canvas{width:54px;height:54px;display:block}
+.creature-opt canvas{width:54px;height:54px;display:block;image-rendering:pixelated}
 .creature-opt:hover{border-color:#f5cf9a;transform:translateY(-1px)}
 .creature-opt:active{transform:scale(.95)}
 .creature-opt.sel{background:linear-gradient(160deg,rgba(255,205,150,.85),rgba(255,179,92,.7));

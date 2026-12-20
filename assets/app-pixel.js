@@ -35,7 +35,7 @@
      靠端點的人 x+z 比中心小，舊版會被整件家具蓋住
      切掉身體（2026-12-20 使用者截圖紅色區）。
    - 角色：s72 起舊人物全部刪除，改程式繪製生物
-     （s73 改高清像素風＋暖木色調，顯示尺寸減半）
+     （s73 改高清像素風＋暖木色調，顯示尺寸減半；s77 提高渲染解析度細像素銳利邊緣＋家具配色色票不螢光不灰暗）
      （18 種，見下方「生物角色」段）：圓滾滾一顆
      身體沒有接點，彈跳／擠壓／伸展做走跑揮手跳躍
      坐下抓掙扎與 Z打X踢C丟V抓，四方向＋表情 20 種，
@@ -1709,13 +1709,17 @@ function crBody(g,P){
 }
 /* ---- 生物主繪製：原點腳底、單位 u ----
    s73 高清像素風：先把同一套程式繪製（動作／表情／
-   配件完全不變）畫進低解析離屏畫布，再以最近鄰放大
-   貼回，邊緣呈像素格；s75 周圍黑描邊去除，改柔和
-   投影（shadowBlur 暖棕半透明、微微右下偏移），
-   最後整體提飽和提亮（s76 鮮豔明亮可愛，只留
-   一點暖色），融入暖木像素背景但不灰暗。
-   像素密度隨顯示尺寸調整（目標像素約 3.2 畫布 px），
-   場景減半尺寸下仍看得出像素格、放大預覽不糊。 */
+   配件完全不變）畫進離屏畫布，再以最近鄰放大貼回，
+   邊緣呈像素格。s77 提高渲染解析度：像素格目標由
+   約 3.2 畫布 px 細到約 1.7 畫布 px（密度約翻倍、
+   上限 72→208），邊緣銳利不糊；同時拿掉整體
+   saturate/brightness 濾鏡（螢光感來源、也會讓
+   邊緣發糊），顏色直接用 s77 家具配色色票
+   （暖木／青沙發／紅毯／芥末黃，鮮豔明亮不螢光
+   不灰暗、史萊姆柔和葉綠）；周圍黑描邊維持去除，
+   投影只留極淡一層貼地分離感，不再用大 shadowBlur
+   糊住輪廓。手腳一體式小擺動與放大 1.4 倍的
+   顯示比例（pxDrawCharSprite hgt）全保留不變。 */
 function crDrawVector(g,P){
   const def=P.def, sh=P.sh;
   g.save();
@@ -1785,8 +1789,10 @@ function crDraw(g,P){
   const m=(g.getTransform)?g.getTransform():null;
   const scale=m?Math.hypot(m.a,m.b):0;
   if(!scale||scale<8){ crDrawVector(g,P); return; }
-  const density=Math.max(34,Math.min(72,
-    Math.round(scale/3.2)));
+  /* s77 細像素：密度約翻倍，像素格約 1.7 畫布 px，
+     邊緣銳利；上限拉高讓大預覽也不糊 */
+  const density=Math.max(56,Math.min(208,
+    Math.round(scale/1.7)));
   const bx=-1.02, by=-1.38, bw=2.04, bh=1.62;
   const w=Math.ceil(bw*density), h=Math.ceil(bh*density);
   const off=crPxCanvas("main",w,h), og=off.getContext("2d");
@@ -1798,16 +1804,15 @@ function crDraw(g,P){
   crDrawVector(og,P);
   g.save();
   g.imageSmoothingEnabled=false;
-  /* s75 柔和陰影：不畫周圍黑描邊，本體貼回時
-     帶暖棕半透明投影、微微往右下，邊緣自然暈開 */
-  g.shadowColor="rgba(74,52,34,.32)";
-  g.shadowBlur=Math.max(4,scale*0.07);
-  g.shadowOffsetX=scale*0.018;
-  g.shadowOffsetY=scale*0.035;
-  /* 本體：鮮豔明亮＋一點暖色，融入暖木背景不灰暗 */
-  try{ g.filter="saturate(1.16) sepia(.03) contrast(1.03) brightness(1.06)"; }catch(e){}
+  /* s77：不畫周圍黑描邊；投影只留極淡一層（舊版
+     大 shadowBlur 會糊住輪廓），腳底另有 pxShadow。
+     不再套 saturate/brightness 濾鏡，顏色由色票
+     本身決定（家具配色、不螢光不灰暗） */
+  g.shadowColor="rgba(74,52,34,.16)";
+  g.shadowBlur=Math.max(1.5,scale*0.02);
+  g.shadowOffsetX=scale*0.008;
+  g.shadowOffsetY=scale*0.016;
   g.drawImage(off,bx,by,bw,bh);
-  try{ g.filter="none"; }catch(e){}
   g.restore();
 }
 function pxDrawCreature(g,c,dt,hgt){
