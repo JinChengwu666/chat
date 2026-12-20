@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261220s134">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261220s135">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261220s134"></script>
+<script src="assets/app-icon.js?v=20261220s135"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -24,14 +24,14 @@
        app-auth.css   身分證入口／個人資料卡
        app-panels.css 背包／偽裝鍵／造型・圖鑑合一面板（左列表右 CG 詳情／世界故事）
        app-float.css  浮動子母畫面／通知教學／鈴鐺
-       app-room.css   個人房按鈕／房內隱藏聊天面板與輸入列
+       app-room.css   個人房按鈕／上鎖按鈕／房內隱藏聊天面板與輸入列
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
        app-slime.js   史萊姆素材同站抓圖（讀 assets/slime/manifest.json：十隻元素史萊姆 idle／hop 動畫、七表情依狀態與 Z/X/C/V 切換、元素特效改程式粒子（待機淡淡／開心爆發／被打散開，不載入 effects 圖）；素材未上傳或抓不到顯示友善佔位不破圖、背景自動重抓）
        app-pixel.js   高清手繪像素場景（大廳／個人房場景圖／碰撞遮擋／史萊姆圖片角色繪製入口／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
        bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
        app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／生物／隱形碰撞）
        app-actions.js 移動／攻擊／指標／鍵盤（s130：V 後互動接續追打、Z/X/C/V 雙方表情；s133：互動丟棄只認 hidden／偽裝，失焦可見與久未操作照常即時播放；s134：互動硬化——判定成功產生單一事件物件 evtId＋seq，本機／被害者／旁觀者共用 playAttackEvent 播放入口、命中共用 playAttackHit，接收端以 evtId 去重、seq 判新舊不靠跨機時鐘，丟棄只留 hidden／偽裝）
-       app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原）
+       app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原／s135 單人房上鎖：房主在自己房上鎖／解鎖，鎖定後別人參觀顯示房間已鎖定進不來、在房訪客溫和請回大廳，狀態後端保存（assets/room-lock.sql）＋presence 即時同步，SQL 未跑時本機保存降級）
        app-chat.js    聊天／通知／貼圖／在線狀態／重載聊天內容捲動草稿保留
        app-ui.js      UI 動作／連線燈／聊天面板開合
        app-float.js   浮動子母畫面
@@ -42,14 +42,14 @@
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s134"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s134">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s134">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s134">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s134">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s134">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s134">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s134">
+<script src="assets/app-boot.js?v=20261220s135"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s135">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s135">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s135">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s135">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s135">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s135">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s135">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -78,7 +78,7 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261220s134"></script>
+      <script src="assets/app-snapshot.js?v=20261220s135"></script>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
@@ -105,6 +105,12 @@
       </div>
       <div id="connToast" role="status" aria-live="polite"></div>
       <div id="joystick" aria-label="觸控搖桿"></div>
+      <!-- s135 單人房上鎖：只在自己個人房顯示（app-room.js
+           syncRoomLockBtn 控制），鎖定後別人點參觀會看到
+           「房間已鎖定」進不來，在房訪客會被溫和請回大廳 -->
+      <button type="button" id="roomLockBtn" hidden
+        aria-pressed="false" title="上鎖後別人不能參觀你的個人房"
+        aria-label="上鎖個人房，別人不能參觀"><i data-lucide="lock-open"></i><span class="tl">上鎖</span></button>
       <div id="zoomStack" aria-label="場景縮放">
         <button class="toolbtn" id="zoomIn" aria-label="放大場景" title="放大（雙擊場景回到預設大小）"><i data-lucide="plus"></i></button>
         <button class="toolbtn" id="zoomOut" aria-label="縮小場景" title="縮小（雙擊場景回到預設大小）"><i data-lucide="minus"></i></button>
@@ -501,19 +507,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s134"></script>
-<script src="assets/app-slime.js?v=20261220s134"></script>
-<script src="assets/app-pixel.js?v=20261220s134"></script>
-<script src="assets/app-scene.js?v=20261220s134"></script>
-<script src="assets/app-actions.js?v=20261220s134"></script>
-<script src="assets/app-room.js?v=20261220s134"></script>
-<script src="assets/app-chat.js?v=20261220s134"></script>
-<script src="assets/app-ui.js?v=20261220s134"></script>
-<script src="assets/app-float.js?v=20261220s134"></script>
-<script src="assets/app-panels.js?v=20261220s134"></script>
-<script src="assets/app-net.js?v=20261220s134"></script>
-<script src="assets/app-auth.js?v=20261220s134"></script>
-<script src="assets/app-init.js?v=20261220s134"></script>
-<script src="assets/app-update.js?v=20261220s134"></script>
+<script src="assets/app-core.js?v=20261220s135"></script>
+<script src="assets/app-slime.js?v=20261220s135"></script>
+<script src="assets/app-pixel.js?v=20261220s135"></script>
+<script src="assets/app-scene.js?v=20261220s135"></script>
+<script src="assets/app-actions.js?v=20261220s135"></script>
+<script src="assets/app-room.js?v=20261220s135"></script>
+<script src="assets/app-chat.js?v=20261220s135"></script>
+<script src="assets/app-ui.js?v=20261220s135"></script>
+<script src="assets/app-float.js?v=20261220s135"></script>
+<script src="assets/app-panels.js?v=20261220s135"></script>
+<script src="assets/app-net.js?v=20261220s135"></script>
+<script src="assets/app-auth.js?v=20261220s135"></script>
+<script src="assets/app-init.js?v=20261220s135"></script>
+<script src="assets/app-update.js?v=20261220s135"></script>
 </body>
 </html>

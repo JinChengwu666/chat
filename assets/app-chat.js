@@ -529,7 +529,12 @@ function renderOnline(){
     /* room 值指向別人＝正在參觀；指向自己＝在自己個人房 */
     const visiting=inRoom&&(c.isMe?isVisitingRoom()
       :!!(c.roomOwner&&c.uid&&c.roomOwner!==c.uid));
-    const roomTag=!inRoom?"":visiting?"參觀中":"個人房";
+    /* s135 上鎖：自己看 myRoomLocked、別人看 presence
+       roomLocked，標示與參觀鈕即時跟著變 */
+    const locked=c.isMe?!!myRoomLocked:!!c.roomLocked;
+    const roomTag=!inRoom?(locked?"🔒 已鎖定":"")
+      :visiting?"參觀中"
+      :locked?"個人房 🔒":"個人房";
     /* 真人（有 uid）可參觀他的個人房；用名單序號對應角色，
        不把 uid 寫進 DOM */
     const canVisit=!c.isMe&&c.remote&&!!c.uid
@@ -543,9 +548,13 @@ function renderOnline(){
     +glyph+"<small>"+s.label+"</small>"
     +(roomTag?'<small class="room-tag">'+roomTag+"</small>":"")
     +"</button>"
-    +(canVisit?'<button class="visit-btn" data-visit="'+idx
-      +'" aria-label="參觀'+esc(c.name)+'的個人房">'
-      +(visitingThis?"參觀中":"參觀")+"</button>":"")
+    +(canVisit?'<button class="visit-btn'+(locked&&!visitingThis
+        ?" locked":"")+'" data-visit="'+idx
+      +'" aria-label="'+(locked&&!visitingThis
+        ?esc(c.name)+"的房間已鎖定，不能參觀"
+        :"參觀"+esc(c.name)+"的個人房")+'">'
+      +(visitingThis?"參觀中":locked?"🔒 已鎖定":"參觀")
+      +"</button>":"")
     +"</span>";
   }).join("");
   refreshIcons();
@@ -560,6 +569,13 @@ function renderOnline(){
     closeOnline();
     if(!c||!c.uid) return;
     ac();
+    /* 已鎖定：明確顯示房間已鎖定、進不來（enterVisitRoom
+       也會再擋一次，所有進房路徑同一道門） */
+    if(c.roomLocked&&!(isVisitingRoom()
+       &&currentRoomOwnerUid()===c.uid)){
+      connToast("房間已鎖定，暫時不能參觀 🔒",null,4200);
+      SFX.err(); return;
+    }
     if(typeof enterVisitRoom==="function")
       enterVisitRoom(c.uid,c.name);
   });

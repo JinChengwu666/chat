@@ -43,6 +43,7 @@ restoreDraftFocus(); /* 草稿焦點／游標最後套，不被場景搶走 */
 /* small handle for manual verification of pan / zoom / support behaviour */
 window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSurface,walkTo,
   inPersonalRoom,enterPersonalRoom,exitPersonalRoom,enterVisitRoom,isVisitingRoom,
+  toggleRoomLock,roomLockedFor,get myRoomLocked(){ return myRoomLocked; },
   get roomMode(){ return roomMode; },
   serializePersonalRoomState,presenceRoomValue,
   tryAttack,nearestTarget,projectiles,get atkChase(){return atkChase;},setMyStatus,

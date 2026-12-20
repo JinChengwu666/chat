@@ -19,6 +19,9 @@
    - 參觀：presence room 指向房主 uid 的人同房可見，位置
      廣播帶 room 值、只在同場景之間處理（大廳／自己房／
      參觀房互不干擾）。
+   - 上鎖（s135）：presence 帶 roomLocked，別人參觀鈕即時
+     變鎖定；房主上鎖另廣播 roomlock，在房訪客收到就溫和
+     請回大廳並提示（app-room leaveLockedVisitRoom）。
    Connection lamp: yellow connecting, green connected, yellow
    reconnecting/interrupted, red failed — driven by channel status.
    斷線自動重連（s106 預覽）：頻道錯誤／逾時／被關閉時以
@@ -72,13 +75,15 @@ Net=(function(){
     return {id:myNetId(),name:me.name,
       status:myStatus,look:myLook,x:xy.x,z:xy.z,
       room:presenceRoomValue(),
+      roomLocked:!!myRoomLocked,
       uid:myIdentity.kind==="member"?myIdentity.uid:null,
       session:SESSION_ID,loginAt:myIdentity.loginAt||0};
   }
   /* 個人房隱私：房內沒有其他人時，泡泡／貼圖／表情／
      emoji／揮手／跳躍／抓人／位置一律不送上共用頻道，
      獨處的內容不外流；有人同房（參觀）才送，房間本來
-     就開放所有成員參觀、無上鎖。 */
+     就開放所有成員參觀；上鎖後訪客已被請出，獨處內容
+     一樣不外流。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
     expr:1,wave:1,jump:1,grab:1,gesture:1};
   function othersInMyRoom(){
@@ -142,6 +147,14 @@ Net=(function(){
     }
     const prevRoomValue=c.roomValue||"hall";
     c.uid=p.uid; c.session=p.session||null;
+    c.roomLocked=!!p.roomLocked;
+    knownRoomLocks.set(p.uid,c.roomLocked);
+    /* 正在參觀的房間被房主上鎖（presence 即時同步）：
+       溫和請回大廳並提示；延後一拍避開 presence sync
+       迴圈中切場景。roomlock 廣播是另一條即時路徑。 */
+    if(c.roomLocked&&isVisitingRoom()
+       &&currentRoomOwnerUid()===p.uid)
+      setTimeout(()=>leaveLockedVisitRoom(c.name),0);
     c.roomValue=roomValue;
     c.roomOwner=inRoom?roomValue.slice(5):null;
     c.inRoom=inRoom;
@@ -204,6 +217,16 @@ Net=(function(){
       return;
     }
     dropChar(me,true);
+  }
+  /* 房主上鎖廣播：只認房主本人（sender uid＝我正在參觀
+     的房主）且 locked=true 才請回大廳；解鎖不用動作，
+     參觀鈕靠 presence roomLocked 即時恢復。 */
+  function onRoomLock(p){
+    const c=senderOf(p); if(!c||!p||!p.locked) return;
+    if(!isVisitingRoom()
+       ||currentRoomOwnerUid()!==c.uid) return;
+    c.roomLocked=true; knownRoomLocks.set(c.uid,true);
+    leaveLockedVisitRoom(c.name);
   }
   function onPos(p){
     const c=senderSameScene(p); if(!c) return;
@@ -579,6 +602,7 @@ Net=(function(){
         .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
         .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
         .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
+        .on("broadcast",{event:"roomlock"},({payload})=>onRoomLock(payload))
         .on("postgres_changes",
           {event:"INSERT",schema:"public",table:"messages"},
           ({new:row})=>renderRow(row,true))
@@ -657,6 +681,12 @@ Net=(function(){
       send("attack",{kind:evt.kind,targetId:evt.targetId,
         evtId:evt.evtId,atkId:evt.evtId,
         seq:evt.seq,session:evt.session,at:evt.at}); },
+    /* s135 上鎖／解鎖廣播：在房訪客即時收到上鎖請回大廳；
+       不在 ROOM_PRIVATE_EVENTS 裡，獨處上鎖也送得出去
+       （別人靠 presence 更新參觀鈕）。 */
+    sendRoomLock:locked=>{
+      send("roomlock",{locked:!!locked,
+        room:presenceRoomValue()}); },
     sendGrab:(c,phase)=>{
       send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z,
         room:presenceRoomValue()}); }};

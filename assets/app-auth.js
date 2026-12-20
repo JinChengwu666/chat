@@ -204,6 +204,10 @@ function applyMemberProfile(data){
   const av=data.avatar||{};
   setBackpackData(data.coins!=null?data.coins:av.coins,
     data.items!=null?data.items:av.items,data.owned_slimes);
+  /* s135 單人房上鎖狀態跟著會員資料回來（後端有帶才套，
+     本機 pending 未推上後端時不被舊值蓋掉） */
+  if(typeof data.room_locked==="boolean"&&!roomLockPending)
+    applyMyRoomLock(data.room_locked,{});
 }
 /* ---- 入口畫面狀態 ---- */
 let regAvailable=[], regLetter=null, pendingIdentity=null;
@@ -268,6 +272,10 @@ function enterLobby(name,opts){
      presence 一開始就報正確房間，不先在大廳出現再消失 */
   if(typeof restoreRoomSceneAfterLogin==="function")
     restoreRoomSceneAfterLogin();
+  /* s135 上鎖狀態：先讀本機快取（按鈕立刻正確），再向
+     後端對帳（重登／換裝置還在；SQL 未跑維持本機） */
+  loadRoomLockCache(identity.letter);
+  fetchMyRoomLock();
   renderOnline(); refreshLabels();
   if(!quiet) ac();
   setTimeout(()=>{ initTone(); initJoystick(); },2800);
@@ -581,6 +589,7 @@ function showProvisionalHall(saved){
   $("#entryOverlay").classList.remove("show");
   /* 重新整理前在個人房／參觀房：首繪就留在原房間，
      不先閃大廳再跳回去（背景驗證失敗會回登入口） */
+  loadRoomLockCache(saved.letter); /* 上鎖按鈕首繪就正確 */
   if(typeof restoreRoomSceneEarly==="function")
     restoreRoomSceneEarly(saved);
   renderOnline(); refreshLabels();
