@@ -90,7 +90,7 @@ values
   ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, true, 30),
   -- 消耗品先兩個（s114）：可買無數次、背包疊數量
   ('item', 'summon-ticket',  '史萊姆召喚券', '🎟️', 80, null, true, 1),
-  ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  10, null, true, 2),
+  ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  12, null, true, 2),
   -- 舊消耗品先下架（重跑這份會同步 active=false）
   ('item', 'marshmallow',  '烤棉花糖',   '🍡',  30, null, false, 11),
   ('item', 'hot-cocoa',    '熱可可',     '☕',  40, null, false, 12),
@@ -113,7 +113,7 @@ alter table public.wallet_ledger
 alter table public.wallet_ledger
   add constraint wallet_ledger_kind_check check (kind in
     ('grant_coins', 'spend_coins', 'grant_item', 'consume_item',
-     'redeem_coins', 'redeem_item', 'buy_shop'));
+     'redeem_coins', 'redeem_item', 'buy_shop', 'use_item'));
 
 -- ------------------------------------------------------------
 -- 3. get_my_wallet：回傳帶 owned_slimes（取代

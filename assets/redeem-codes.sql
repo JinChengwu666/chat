@@ -109,7 +109,7 @@ alter table public.wallet_ledger
 alter table public.wallet_ledger
   add constraint wallet_ledger_kind_check check (kind in
     ('grant_coins', 'spend_coins', 'grant_item', 'consume_item',
-     'redeem_coins', 'redeem_item'));
+     'redeem_coins', 'redeem_item', 'buy_shop', 'use_item'));
 
 -- ------------------------------------------------------------
 -- 序號正規化：建立與兌換共用同一套，保證比對一致。

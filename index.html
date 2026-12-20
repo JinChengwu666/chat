@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261220s115">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261220s118">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261220s115"></script>
+<script src="assets/app-icon.js?v=20261220s118"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -35,21 +35,21 @@
        app-chat.js    聊天／通知／貼圖／在線狀態／重載聊天內容捲動草稿保留
        app-ui.js      UI 動作／連線燈／聊天面板開合
        app-float.js   浮動子母畫面
-       app-panels.js  造型・圖鑑合一（左列表選了換造型、右 CG 詳情種族背景經歷、未開通黑剪影封印、世界故事分頁；CG 滿版不加外框、不疊編號星星名牌、圖片保護、通用粒子系統 CG_PARTICLES 參數登記；右邊會動史萊姆點一下跳起來）／離開／個人資料／兌換序號／背包／Excel 偽裝
+       app-panels.js  造型・圖鑑合一（左列表選了換造型、右 CG 詳情種族背景經歷、未開通黑剪影封印、世界故事分頁；CG 滿版不加外框、不疊編號星星名牌、圖片保護、通用粒子系統 CG_PARTICLES 參數登記；右邊會動史萊姆點一下跳起來）／離開／個人資料／兌換序號／背包（召喚券／金幣罐點選使用）／商城購買與道具使用揭曉動畫／Excel 偽裝
        app-net.js     Supabase 即時連線
        app-auth.js    身分證登入／申請／入口
        app-init.js    初始化
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s115"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s115">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s115">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s115">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s115">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s115">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s115">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s115">
+<script src="assets/app-boot.js?v=20261220s118"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s118">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s118">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s118">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s118">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s118">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s118">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s118">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -78,7 +78,7 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261220s115"></script>
+      <script src="assets/app-snapshot.js?v=20261220s118"></script>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
@@ -143,6 +143,10 @@
       <div class="bp-viewport" id="backpackViewport" aria-label="物品格，可左右滑動換頁">
         <div class="bp-track" id="backpackTrack"></div>
       </div>
+      <!-- 可使用道具（召喚券／金幣罐）：點格子選取後在這裡
+           確認使用，消耗 1 個、後端抽獎、揭曉動畫開獎 -->
+      <div id="bpUseBar" hidden></div>
+      <div id="bpStatus" role="status" aria-live="polite"></div>
       <div class="bp-tabs" id="backpackTabs" role="tablist" aria-label="背包頁籤">
         <button type="button" class="bp-tab sel" data-page="0" role="tab" aria-selected="true">1</button>
         <button type="button" class="bp-tab" data-page="1" role="tab" aria-selected="false">2</button>
@@ -347,7 +351,9 @@
      app-panels.js SHOP_ITEMS，後端權威目錄與交易在
      assets/shop.sql（buy_shop_item 單一交易扣款＋發貨）；
      後端未啟用時自動切本機預覽模擬（試玩金幣、不扣真
-     金幣、重新整理還原），面板上有標示。 -->
+     金幣、重新整理還原），面板上有標示。買造型成功播
+     揭曉動畫；召喚券／金幣罐在背包使用，後端交易在
+     assets/item-use.sql（use_item 後端抽獎防作弊）。 -->
 <div class="overlay" id="shopOverlay" role="dialog" aria-modal="true" aria-label="商城">
   <div class="card shop-card">
     <div class="modal-head"><h2><i data-lucide="store"></i>商城</h2>
@@ -362,6 +368,17 @@
     <div id="shopSimNote" class="shop-sim-note" role="status" hidden></div>
     <div id="shopGrid" class="shop-grid"></div>
     <div id="shopStatus" class="shop-status" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<!-- 揭曉舞台：商城買造型、召喚券召喚、金幣罐開罐共用。
+     結果先由後端交易定案（buy_shop_item／use_item），
+     這裡只播程式動畫揭曉（剪影輪轉／罐子搖晃金幣噴出
+     ／數字跳動），點畫面可跳過動畫直接看結果，關掉
+     不會重抽。內容由 app-panels.js 產生。 -->
+<div class="overlay" id="revealOverlay" role="dialog" aria-modal="true" aria-label="揭曉">
+  <div class="card reveal-card">
+    <div id="revealStage" aria-live="polite"></div>
   </div>
 </div>
 
@@ -464,19 +481,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s115"></script>
-<script src="assets/app-slime.js?v=20261220s115"></script>
-<script src="assets/app-pixel.js?v=20261220s115"></script>
-<script src="assets/app-scene.js?v=20261220s115"></script>
-<script src="assets/app-actions.js?v=20261220s115"></script>
-<script src="assets/app-room.js?v=20261220s115"></script>
-<script src="assets/app-chat.js?v=20261220s115"></script>
-<script src="assets/app-ui.js?v=20261220s115"></script>
-<script src="assets/app-float.js?v=20261220s115"></script>
-<script src="assets/app-panels.js?v=20261220s115"></script>
-<script src="assets/app-net.js?v=20261220s115"></script>
-<script src="assets/app-auth.js?v=20261220s115"></script>
-<script src="assets/app-init.js?v=20261220s115"></script>
-<script src="assets/app-update.js?v=20261220s115"></script>
+<script src="assets/app-core.js?v=20261220s118"></script>
+<script src="assets/app-slime.js?v=20261220s118"></script>
+<script src="assets/app-pixel.js?v=20261220s118"></script>
+<script src="assets/app-scene.js?v=20261220s118"></script>
+<script src="assets/app-actions.js?v=20261220s118"></script>
+<script src="assets/app-room.js?v=20261220s118"></script>
+<script src="assets/app-chat.js?v=20261220s118"></script>
+<script src="assets/app-ui.js?v=20261220s118"></script>
+<script src="assets/app-float.js?v=20261220s118"></script>
+<script src="assets/app-panels.js?v=20261220s118"></script>
+<script src="assets/app-net.js?v=20261220s118"></script>
+<script src="assets/app-auth.js?v=20261220s118"></script>
+<script src="assets/app-init.js?v=20261220s118"></script>
+<script src="assets/app-update.js?v=20261220s118"></script>
 </body>
 </html>
