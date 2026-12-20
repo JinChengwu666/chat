@@ -136,3 +136,61 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
 #online .visit-btn.locked:hover{
   background:color-mix(in srgb,var(--pal-deep-wood) 30%,var(--pal-snow-white))}
 
+
+/* s147 留言簿：書本 hover 提示＋面板（暖木奶油色系，
+   比照既有 overlay card） */
+#guestbookTip{position:absolute;z-index:13;pointer-events:none;
+  transform:translate(-50%,-130%);padding:5px 12px;border-radius:999px;
+  background:color-mix(in srgb,var(--pal-deep-wood) 88%,black);
+  color:var(--pal-cream);font-size:13px;font-weight:900;white-space:nowrap;
+  box-shadow:0 6px 16px color-mix(in srgb,var(--pal-deep-wood) 45%,transparent)}
+.guestbook-card{width:min(520px,calc(100vw - 32px));
+  max-height:min(82vh,760px);display:flex;flex-direction:column}
+.guestbook-sub{margin:0 2px 10px;font-size:13px;opacity:.78}
+#guestbookList{overflow-y:auto;min-height:140px;flex:1;
+  display:flex;flex-direction:column;gap:10px;padding:2px}
+.guestbook-empty{text-align:center;padding:34px 12px;opacity:.7;
+  font-weight:800}
+.guestbook-entry{background:color-mix(in srgb,var(--pal-cream) 72%,var(--pal-snow-white));
+  border:1.5px solid color-mix(in srgb,var(--pal-warm-wood) 42%,transparent);
+  border-radius:18px;padding:10px 14px;
+  box-shadow:0 3px 0 color-mix(in srgb,var(--pal-warm-wood) 30%,transparent)}
+.guestbook-entry-head{display:flex;align-items:baseline;gap:10px}
+.guestbook-name{font-weight:900}
+.guestbook-time{font-size:12px;opacity:.68;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.guestbook-del{margin-left:auto;font-size:12px;font-weight:800;
+  color:var(--pal-red-carpet);padding:3px 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--pal-peach-pink) 34%,transparent)}
+.guestbook-del:hover{background:color-mix(in srgb,var(--pal-peach-pink) 58%,transparent)}
+.guestbook-body{margin:5px 0 2px;line-height:1.55;
+  white-space:pre-wrap;word-break:break-word}
+#guestbookMore{margin:10px auto 0;padding:8px 18px;border-radius:999px;
+  font-weight:900;font-family:inherit;cursor:pointer;
+  background:color-mix(in srgb,var(--pal-snow-white) 85%,transparent);
+  border:1.5px solid color-mix(in srgb,var(--pal-warm-wood) 45%,transparent)}
+#guestbookMore[hidden]{display:none!important}
+.guestbook-status{min-height:20px;margin:8px 2px 0;font-size:13px;
+  font-weight:800}
+.guestbook-status.warn{color:color-mix(in srgb,var(--pal-red-carpet) 82%,black)}
+.guestbook-status.err{color:var(--pal-red-carpet)}
+#guestbookForm{margin-top:6px}
+#guestbookInput{width:100%;box-sizing:border-box;resize:vertical;
+  min-height:56px;border-radius:16px;padding:11px 14px;
+  font-family:inherit;font-size:15px;line-height:1.5;
+  background:color-mix(in srgb,var(--pal-snow-white) 88%,transparent);
+  border:2px solid color-mix(in srgb,var(--pal-warm-wood) 48%,transparent);
+  color:var(--ink)}
+#guestbookInput:focus{outline:2px solid var(--pal-warm-yellow)}
+#guestbookInput:disabled{opacity:.55}
+.guestbook-form-row{display:flex;align-items:center;
+  justify-content:space-between;margin-top:8px}
+#guestbookCount{font-size:12px;opacity:.65;
+  font-variant-numeric:tabular-nums}
+#guestbookSend{min-height:44px;padding:9px 30px;border-radius:999px;
+  font-family:inherit;font-size:15px;font-weight:900;cursor:pointer;
+  color:var(--pal-snow-white);
+  background:linear-gradient(160deg,var(--pal-warm-wood),color-mix(in srgb,var(--pal-deep-wood) 72%,var(--pal-warm-wood)));
+  box-shadow:0 4px 0 color-mix(in srgb,var(--pal-deep-wood) 75%,black)}
+#guestbookSend:active{transform:translateY(3px);box-shadow:none}
+#guestbookSend:disabled{opacity:.55;cursor:wait}

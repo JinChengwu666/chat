@@ -93,9 +93,9 @@ assert.match(chat, /t\.textContent="房內對話\("\+n\+"\)"/,
 assert.match(chat, /在房內說點什麼…只給同房的人看/,
   "房內輸入提示");
 
-/* --- 版本戳 s146、無 s145 殘留 --- */
-assert.match(index, /20261220s146/);
+/* --- 版本戳 s147、無 s145 殘留 --- */
+assert.match(index, /20261220s147/);
 assert.doesNotMatch(index, /20261220s145/);
-assert.match(read("assets/app-tree.js"), /20261220s146/);
+assert.match(read("assets/app-tree.js"), /20261220s147/);
 
 console.log("room-chat: all passed");

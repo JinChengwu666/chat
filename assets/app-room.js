@@ -573,6 +573,8 @@ function syncRoomChrome(){
   syncMyRoomBtn();
   /* s146 聊天面板依場景切換大廳／房內對話 */
   if(typeof syncChatScene==="function") syncChatScene();
+  /* s147 換場景關留言簿，不留上一間房的留言 */
+  if(typeof syncGuestbookScene==="function") syncGuestbookScene();
   /* 浮動小視窗標題跟著房間走，未讀數由 refreshUnreadBadge 維護 */
   if(floatWin&&!floatWin.closed&&typeof refreshUnreadBadge==="function")
     refreshUnreadBadge();

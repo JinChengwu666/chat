@@ -75,9 +75,9 @@ assert.match(net,
 assert.doesNotMatch(net + chat,
   /from\("messages"\)\s*\.delete/, "不刪資料庫訊息");
 
-/* --- 版本戳 s146、無 s145 殘留 --- */
-assert.match(index, /20261220s146/);
+/* --- 版本戳 s147、無 s145 殘留 --- */
+assert.match(index, /20261220s147/);
 assert.doesNotMatch(index, /20261220s145/);
-assert.match(read("assets/app-tree.js"), /20261220s146/);
+assert.match(read("assets/app-tree.js"), /20261220s147/);
 
 console.log("chat-window: all passed");

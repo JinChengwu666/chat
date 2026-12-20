@@ -1499,6 +1499,7 @@ function startGrab(c){
 }
 sceneEl.addEventListener("pointerdown",e=>{
   ac(); hidePops();
+  const gTip=$("#guestbookTip"); if(gTip) gTip.hidden=true;
   try{ sceneEl.focus({preventScroll:true}); }catch(err){}
   if(e.button===2) return;
   if(e.button!==0&&e.button!==1) return;
@@ -1519,12 +1520,16 @@ sceneEl.addEventListener("pointerdown",e=>{
     return;
   }
   if(activePointers.size>1) return;
-  let c=e.button===1?null:pickChar(e);
+  /* s147 點書桌上的書開留言簿：不觸發走路／抓取，
+     拖曳超過門檻改平移場景（pointermove 處理） */
+  const onBook=e.button===0
+    &&typeof guestbookHitTest==="function"&&guestbookHitTest(e);
+  let c=e.button===1||onBook?null:pickChar(e);
   if(c&&(c.thrownBy||c.flyingThrow||c.npcSlime)) c=null; /* 被甩中／NPC 不抓取，左鍵拖曳改平移場景 */
   const now=performance.now();
   const isDbl=e.detail===2||
     (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
-  sceneDrag={mode:"pending",char:c,startX:e.clientX,startY:e.clientY,
+  sceneDrag={mode:onBook?"guestbook":"pending",char:c,startX:e.clientX,startY:e.clientY,
     pan0:{x:pan.x,y:pan.y},id:e.pointerId,button:e.button,dbl:isDbl,
     refY:c?c.pos.y+0.52:0.52,
     threshold:e.pointerType==="touch"?9:6};
@@ -1544,13 +1549,30 @@ sceneEl.addEventListener("pointermove",e=>{
     return;
   }
   if(!sceneDrag||e.pointerId!==sceneDrag.id){
-    if(e.pointerType==="mouse"&&e.buttons===0)
-      sceneEl.style.cursor=pickChar(e)?"pointer":"grab";
+    if(e.pointerType==="mouse"&&e.buttons===0){
+      const onBook=typeof guestbookHitTest==="function"
+        &&guestbookHitTest(e);
+      sceneEl.style.cursor=onBook||pickChar(e)?"pointer":"grab";
+      const tip=$("#guestbookTip");
+      if(tip){
+        tip.hidden=!onBook;
+        if(onBook){
+          const r=sceneEl.getBoundingClientRect();
+          tip.style.left=(e.clientX-r.left)+"px";
+          tip.style.top=(e.clientY-r.top)+"px";
+        }
+      }
+    }
     return;
   }
   const d=sceneDrag;
   const dx=e.clientX-d.startX, dy=e.clientY-d.startY;
   const dist=Math.hypot(dx,dy);
+  if(d.mode==="guestbook"&&dist>d.threshold){
+    d.mode="pan"; viewManual=true;
+    sceneEl.classList.add("panning");
+    appWin().cancelAnimationFrame(_viewAnim);
+  }
   if(d.mode==="pending"&&dist>d.threshold){
     if(d.char&&d.button===0){
       d.mode="grab";
@@ -1612,6 +1634,11 @@ function endPointer(e,cancelled){
     return;
   }
   if(cancelled) return;
+  if(d.mode==="guestbook"){
+    lastTap={t:0,x:0,y:0};
+    if(typeof openGuestbook==="function") openGuestbook();
+    return;
+  }
   /* a short tap that never crossed the drag threshold */
   if(d.dbl){
     lastTap={t:0,x:0,y:0};
@@ -1648,9 +1675,14 @@ sceneEl.addEventListener("contextmenu",e=>{
   if(c&&!(c.thrownBy||c.flyingThrow)){
     openPersonPop(c,e.clientX,e.clientY); SFX.pop();
     if(!c.npcSlime) wave(c); /* NPC 右鍵只有抓獲／賭博，不揮手 */
+  }else if(typeof guestbookHitTest==="function"&&guestbookHitTest(e)){
+    openGuestbook();
   }else if(typeof treeHitTest==="function"&&treeHitTest(e)){
     openTreePop(e.clientX,e.clientY); SFX.pop();
   }else hidePops();
+});
+sceneEl.addEventListener("pointerleave",()=>{
+  const gTip=$("#guestbookTip"); if(gTip) gTip.hidden=true;
 });
 sceneEl.addEventListener("dblclick",e=>{ e.preventDefault(); resetView(); });
 /* wheel: zoom toward the cursor (chat panel keeps its own native scroll) */

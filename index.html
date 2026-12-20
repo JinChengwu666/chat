@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261220s146">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261220s147">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261220s146"></script>
+<script src="assets/app-icon.js?v=20261220s147"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -39,19 +39,20 @@
        app-net.js     Supabase 即時連線（s134：攻擊廣播送單一事件物件 evtId／seq／session，atkId 同值相容舊版；接收只對應人物、播放走 playAttackEvent；s136：攻擊廣播帶 room 值、接收改 senderSameScene 同場景過濾，個人房內三邊即時同步、獨處不外流）
        app-auth.js    身分證登入／申請／入口
        app-npc.js     NPC 史萊姆（s138：21 怪盜姆德冬夜個人房 35%／22 乞丐老萊整點半點大廳 50%，各出現 6 分鐘、主持廣播位置台詞、右鍵抓獲／賭博後端 RPC 定案，房間上鎖不擋姆德且鎖房優先台詞；assets/npc.sql 未跑只提示不發獎不扣款）
+       app-guestbook.js 留言簿（s147：點個人房書桌上的書開留言簿，每間房一本、留言永存最新在上、系統時間 2026/12/21  02:20，後端 assets/guestbook.sql 定案，上鎖房只有房主能讀寫；SQL 未跑只提示未啟用）
        app-tree.js    盆栽果樹（s139：個人房固定盆栽五階段、右鍵澆水、機會上限5每10分鐘累積1離線也累積、果樹20%落果金幣給澆水者、後端 assets/tree.sql 定案；程式小動作 sway／落葉／果實微光／澆水晃動水滴／落果彈跳入土）
        app-init.js    初始化
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s146"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s146">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s146">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s146">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s146">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s146">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s146">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s146">
+<script src="assets/app-boot.js?v=20261220s147"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s147">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s147">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s147">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s147">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s147">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s147">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s147">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -80,8 +81,9 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261220s146"></script>
+      <script src="assets/app-snapshot.js?v=20261220s147"></script>
       <div id="labels"></div>
+      <div id="guestbookTip" hidden>📖 留言簿</div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
         <div id="onlineWrap">
@@ -238,6 +240,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">抓史萊姆</kbd></span>放上桌椅</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵</kbd></span>右鍵點史萊姆開選單</div>
           <div class="help-row"><span class="keys"><kbd class="wide">盆栽</kbd></span>個人房右鍵盆栽澆水（機會上限 5、每 10 分鐘 +1，果樹落果得金幣）</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">留言簿</kbd></span>個人房點書桌上的書，留言永存、最新在最上面</div>
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Enter</kbd></span>回到聊天框打字</div>
@@ -417,6 +420,28 @@
   </div>
 </div>
 
+<!-- s147 留言簿：點個人房書桌上的書開啟，每間房一本、
+     留言永存、最新在最上面，系統時間 2026/12/21  02:20；
+     後端 assets/guestbook.sql，未跑只提示未啟用 -->
+<div class="overlay" id="guestbookOverlay" role="dialog" aria-modal="true" aria-label="留言簿">
+  <div class="card guestbook-card">
+    <div class="modal-head"><h2><i data-lucide="book-open"></i><span id="guestbookTitle">留言簿</span></h2>
+      <button class="xbtn" data-close="guestbookOverlay" aria-label="關閉"><i data-lucide="x"></i></button></div>
+    <p class="guestbook-sub">留言會永遠留在這本留言簿裡，最新的一則在最上面。</p>
+    <div id="guestbookList" aria-live="polite"></div>
+    <button type="button" id="guestbookMore" hidden>載入更舊的留言</button>
+    <div id="guestbookStatus" class="guestbook-status" role="status" aria-live="polite"></div>
+    <form id="guestbookForm">
+      <textarea id="guestbookInput" maxlength="200" rows="2"
+        placeholder="在留言簿寫點什麼…" aria-label="留言內容"></textarea>
+      <div class="guestbook-form-row">
+        <span id="guestbookCount">0 / 200</span>
+        <button type="submit" id="guestbookSend">留言</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- leave -->
 <div class="overlay" id="leaveOverlay" role="dialog" aria-modal="true" aria-label="登出">
   <div class="card">
@@ -537,21 +562,22 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s146"></script>
-<script src="assets/app-slime.js?v=20261220s146"></script>
-<script src="assets/app-pixel.js?v=20261220s146"></script>
-<script src="assets/app-scene.js?v=20261220s146"></script>
-<script src="assets/app-actions.js?v=20261220s146"></script>
-<script src="assets/app-room.js?v=20261220s146"></script>
-<script src="assets/app-chat.js?v=20261220s146"></script>
-<script src="assets/app-ui.js?v=20261220s146"></script>
-<script src="assets/app-float.js?v=20261220s146"></script>
-<script src="assets/app-panels.js?v=20261220s146"></script>
-<script src="assets/app-net.js?v=20261220s146"></script>
-<script src="assets/app-auth.js?v=20261220s146"></script>
-<script src="assets/app-npc.js?v=20261220s146"></script>
-<script src="assets/app-tree.js?v=20261220s146"></script>
-<script src="assets/app-init.js?v=20261220s146"></script>
-<script src="assets/app-update.js?v=20261220s146"></script>
+<script src="assets/app-core.js?v=20261220s147"></script>
+<script src="assets/app-slime.js?v=20261220s147"></script>
+<script src="assets/app-pixel.js?v=20261220s147"></script>
+<script src="assets/app-scene.js?v=20261220s147"></script>
+<script src="assets/app-actions.js?v=20261220s147"></script>
+<script src="assets/app-room.js?v=20261220s147"></script>
+<script src="assets/app-chat.js?v=20261220s147"></script>
+<script src="assets/app-ui.js?v=20261220s147"></script>
+<script src="assets/app-float.js?v=20261220s147"></script>
+<script src="assets/app-panels.js?v=20261220s147"></script>
+<script src="assets/app-net.js?v=20261220s147"></script>
+<script src="assets/app-auth.js?v=20261220s147"></script>
+<script src="assets/app-npc.js?v=20261220s147"></script>
+<script src="assets/app-tree.js?v=20261220s147"></script>
+<script src="assets/app-guestbook.js?v=20261220s147"></script>
+<script src="assets/app-init.js?v=20261220s147"></script>
+<script src="assets/app-update.js?v=20261220s147"></script>
 </body>
 </html>
