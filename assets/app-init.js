@@ -47,7 +47,6 @@ window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSur
   get roomMode(){ return roomMode; },
   serializePersonalRoomState,presenceRoomValue,sceneRoomValue,
   tryAttack,nearestTarget,projectiles,get atkChase(){return atkChase;},setMyStatus,
-  startFollow,cancelFollow,get followTarget(){return followTarget;},
   applyStatusChange,notifyStatusChange,
   nearestFloorSpot,isFloorSpot,floorBlockedAt,onPlacedSurface,dropChar,jump,resetView,setZoomAt,keysDown,
   get zoom(){return zoom;},get viewTilt(){return viewTilt;},get S(){return S;},get ox(){return ox;},get oy(){return oy;},

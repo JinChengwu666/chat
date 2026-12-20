@@ -8,7 +8,7 @@
      character is hidden from the hall (see app-room.js).
    - Broadcast: position + facing (10x/s), chat bubbles, stickers,
      expressions, emoji, wave/jump, idle gestures (sit/dance/…),
-     Z/X/C/V attacks, grab/drop and the follow target. s66 骨骼
+     Z/X/C/V attacks and grab/drop. s66 骨骼
      動作即時同步：攻擊者出手動作、被抓者掙扎、受害者反應
      在每個人的畫面都連續播放（act／struggleT／hurtVisualT），
      不是只有當事人看得到。The victim of an attack/grab settles
@@ -712,7 +712,7 @@ Net=(function(){
          不等圖載完才從開心臉換過去（s130） */
       if(typeof slimePreloadExpressions==="function")
         slimePreloadExpressions(c.look);
-      c.netFace={x:0,y:1}; c.netMoving=false; c.followId=null;
+      c.netFace={x:0,y:1}; c.netMoving=false;
       makeLabel(c,chars.length);
       /* 第一次看到就在個人房：不假裝他剛進大廳 */
       if(!firstSync&&!inRoom)
@@ -783,7 +783,7 @@ Net=(function(){
   }
   /* ---------- broadcast receivers ---------- */
   function startGrabbedBy(c){
-    cancelFollow(false); cancelChase();
+    cancelChase();
     me.grabbedByRemote=c.id; me.grabbed=true; me.grabSpeed=10;
     me.path=null; me.target=null; me.state="idle";
     me.hop=null; me.falling=false;
@@ -852,7 +852,6 @@ Net=(function(){
         y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-hallLimit(.25),hallLimit(.25),c.pos.z)};
       c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
       c.netMoving=!!p.moving;
-      c.followId=p.followId||null; /* 他跟隨的目標 */
     }else if(sceneDrag&&sceneDrag.mode==="grab"
       &&sceneDrag.char===c){
       /* 我正抓著他：netPos 跟著滑鼠拖曳位置走，放下瞬間
@@ -1182,7 +1181,6 @@ Net=(function(){
       z:+me.pos.z.toFixed(3),
       fx:+me.faceX.toFixed(2),fy:+me.faceY.toFixed(2),
       moving:!!me.moving,
-      followId:followTarget?followTarget.id:null,
       ackGrab:lastGrabAck,
       grab:held?{id:held.id,
         grabId:held.grabAuth?held.grabAuth.id:null,

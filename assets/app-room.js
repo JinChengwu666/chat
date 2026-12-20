@@ -711,10 +711,9 @@ function applyView(v){
   computeView._m=null; computeView._fit=null;
   computeView();
 }
-/* 切換前把大廳互動收乾淨：跟隨／攻擊／抓人／被抓／被甩／
+/* 切換前把大廳互動收乾淨：攻擊／抓人／被抓／被甩／
    飛行中的大便都不帶進個人房（也不帶回大廳）。 */
 function clearMyInteractions(){
-  cancelFollow(false);
   cancelAttack();
   if(sceneDrag&&sceneDrag.mode==="grab"&&sceneDrag.char){
     const c=sceneDrag.char;
@@ -1176,7 +1175,7 @@ function resetPersonalRoom(){
   applyView(null);
 }
 /* 別人的 presence 粗狀態變了（大廳／個人房）：
-   他不在我的場景了就收掉與他的互動（跟隨／攻擊／
+   他不在我的場景了就收掉與他的互動（攻擊／
    抓人／被抓／被甩），角色由 charVisibleInScene 隱藏，
    在線名單只標粗狀態；他進來我的房間不用收，房頻道
    presence／位置事件會讓他出現。 */
@@ -1197,7 +1196,6 @@ function onRemoteRoomChange(c,prevValue){
       &&x.grabAuth.until===Infinity)
       x.grabAuth.until=Date.now()+4000;
   });
-  if(followTarget===c) cancelFollow(true);
   if(atkChase&&atkChase.target===c) cancelChase();
   if(me.atkTarget===c) cancelAttack();
   if(sceneDrag&&sceneDrag.mode==="grab"&&sceneDrag.char===c){

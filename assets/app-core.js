@@ -12,8 +12,8 @@
      publishable key（公開金鑰，可以放在前端；secret /
      service_role key 絕對不要放進來）。兩格都填 = 真人連線
      模式：Presence 在線名單／狀態／造型、Broadcast 同步
-     位置朝向／聊天泡泡／貼圖／表情／ZXCV 互動／抓放／
-     跟隨目標、messages 表存聊天紀錄與狀態通知（最近 100 則）。
+     位置朝向／聊天泡泡／貼圖／表情／ZXCV 互動／抓放，
+     messages 表存聊天紀錄與狀態通知（最近 100 則）。
      任一空白 = 本機 demo 模式（假人物陪聊，不連任何後端）。
    資安升級後：登入／申請只經 Edge Function「member-auth」
      驗證身分證、拿到 Auth session（通行證），聊天紀錄與

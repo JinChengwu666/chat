@@ -1171,7 +1171,6 @@ function leaveToEntry(clear,opts){
   $("#profileOverlay").classList.remove("show");
   $("#leaveOverlay").classList.remove("show");
   closeBackpack();
-  cancelFollow(false);
   if(victimThrow){ victimThrow=null; me.grabbed=false; me.thrownBy=null; }
   me.grabbedByRemote=null; me.grabPos=null;
   if(ONLINE&&Net) Net.disconnect();

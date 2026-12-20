@@ -22,7 +22,7 @@ onDocument("pointerdown",e=>{
 /* s150 全站鎖右鍵：瀏覽器原生右鍵選單（上一頁、重新
    載入、另存新檔、檢查等）一律不出現，空白處、面板、
    輸入框都一樣。掛在 document 冒泡階段只 preventDefault、
-   不 stopPropagation：場景右鍵（人物選單含跟隨／請離、
+   不 stopPropagation：場景右鍵（人物選單含請離／好友／攻擊、
    NPC 抓獲／賭博、盆栽澆水、留言簿）與背包道具右鍵
    等遊戲自訂處理器先照常跑完開選單，之後才擋下原生
    選單，兩者不會同時跳出。onDocument 會同步掛到浮動
@@ -43,12 +43,6 @@ function openPersonPop(c,x,y){
       $("#npcInteractLabel").textContent=st.label;
       nb.disabled=!!st.disabled;
     }
-  }
-  const fb=$("#followBtn");
-  if(fb){
-    fb.style.display=(c.isMe||isNpc)?"none":"";
-    $("#followLabel").textContent=
-      followTarget===c?"跟隨中（點選取消）":"跟隨";
   }
   /* s150 請離：只有房主在自己房間右鍵同房訪客才顯示，
      不能請離自己／NPC／不在房裡的人（app-room 判定） */
@@ -91,12 +85,6 @@ $$("#personPop [data-pact]").forEach(b=>b.onclick=()=>{
     if(typeof friendPopAction==="function") friendPopAction(c);
   }
   else if(act.indexOf("atk-")===0){ tryAttack(act.slice(4),c); }
-  else if(act==="follow"){
-    if(followTarget===c){ cancelFollow(true);
-      showBubble(me,"不跟了，休息一下",1300); }
-    else startFollow(c);
-    SFX.pop();
-  }
 });
 $("#soundBtn").onclick=()=>{ soundOn=!soundOn; store.set("sound",soundOn);
   refreshSoundBtn(); if(soundOn){ ac(); SFX.pop(); } };

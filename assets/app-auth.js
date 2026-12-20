@@ -614,7 +614,7 @@ function returnToEntry(msg){
     if(o.id!=="entryOverlay") o.classList.remove("show"); });
   hidePops(); setStatusOpen(false); setStickerOpen(false);
   setHelpOpen(false); closeOnline();
-  cancelFollow(false); me.path=null; me.target=null; me.state="idle";
+  me.path=null; me.target=null; me.state="idle";
   myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
   me.uid=null;
   myName=""; me.name="我";
