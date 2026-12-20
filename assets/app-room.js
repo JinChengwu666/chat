@@ -373,8 +373,14 @@ function visitorsInMyRoom(){
     &&c.inMyScene); /* 姆德不是訪客，上鎖不趕他 */
 }
 function visitorUidsInMyRoom(exceptUid){
-  return visitorsInMyRoom().map(c=>c.uid)
-    .filter(u=>u&&u!==exceptUid);
+  const uids=new Set(visitorsInMyRoom().map(c=>c.uid));
+  /* s154 房頻道 presence 名單也算在房內：人物標記
+     還沒跟上的人，上鎖登記 admitted 不漏掉他，
+     他才能換新頻道留下來互看 */
+  if(ONLINE&&Net&&typeof Net.roomOccupantUids==="function")
+    Net.roomOccupantUids().forEach(u=>uids.add(u));
+  return Array.from(uids).filter(u=>u&&u!==exceptUid
+    &&u!==myIdentity.uid);
 }
 /* 右鍵選單「請離」顯示判定（app-ui openPersonPop 用）：
    只有房主在自己房間、對同房真人訪客才顯示。 */
