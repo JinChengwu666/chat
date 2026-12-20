@@ -65,11 +65,27 @@ html.hall-boot #entryOverlay{display:none!important}
 #idCardView{display:none}
 #idCardView.show{display:block;animation:panelPop .3s cubic-bezier(.34,1.5,.64,1)}
 .id-card{border-radius:24px;padding:22px 22px 18px;color:var(--pal-snow-white);position:relative;overflow:hidden;
-  /* 原本 140deg 珊瑚橘＋暖黃→玫瑰紅三段漸層原樣保留，
-     只以 oklch 混色補回飽和度，不改方向／色階／版面 */
-  background:linear-gradient(140deg,color-mix(in oklch,color-mix(in oklch,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)) 82%,var(--pal-red-carpet)),color-mix(in oklch,color-mix(in oklch,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)) 74%,var(--pal-red-carpet)) 55%,color-mix(in oklch,var(--pal-rose-red) 68%,var(--pal-red-carpet)));
-  box-shadow:0 12px 26px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood)) 35%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 65%,transparent)}
-.id-card::after{content:"🛋️";position:absolute;right:14px;bottom:2px;font-size:64px;opacity:.28}
+  /* 原本 140deg 珊瑚橘＋暖黃→玫瑰紅三段漸層方向／色階
+     原樣保留，s132 再往上補一截飽和：底色珊瑚橘比例
+     拉高、三段都多混一點紅毯紅，顏色更濃郁但不螢光，
+     白字對比反而更好；最上層疊左上柔和高光，像卡片
+     表面吃到一點光，透明度壓低不洗淡漸層 */
+  background:radial-gradient(125% 95% at 14% -6%,color-mix(in srgb,var(--pal-snow-white) 28%,transparent),color-mix(in srgb,var(--pal-snow-white) 9%,transparent) 40%,transparent 64%),
+    linear-gradient(140deg,color-mix(in oklch,color-mix(in oklch,var(--pal-coral-orange) 58%,var(--pal-warm-yellow)) 66%,var(--pal-red-carpet)),color-mix(in oklch,color-mix(in oklch,var(--pal-coral-orange) 58%,var(--pal-warm-yellow)) 56%,var(--pal-red-carpet)) 55%,color-mix(in oklch,var(--pal-rose-red) 50%,var(--pal-red-carpet)));
+  box-shadow:0 12px 26px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood)) 35%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 65%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--pal-snow-white) 16%,transparent)}
+/* 斜向反光帶：平時淡淡停在卡片左側，滑鼠移上去
+   （或聚焦編輯暱稱時）緩慢掃過整張卡再停在右外側；
+   層級在裝飾之上、文字之下，pointer-events none
+   不擋鉛筆編輯，白字可讀性不受影響 */
+.id-card::before{content:"";position:absolute;inset:-45% -60%;z-index:2;pointer-events:none;
+  background:linear-gradient(115deg,transparent 41%,color-mix(in srgb,var(--pal-snow-white) 9%,transparent) 46.5%,color-mix(in srgb,var(--pal-snow-white) 27%,transparent) 50%,color-mix(in srgb,var(--pal-snow-white) 8%,transparent) 53.5%,transparent 59%);
+  transform:translateX(-14%);transition:transform 1.15s cubic-bezier(.4,0,.2,1)}
+.id-card:hover::before,.id-card:focus-within::before{transform:translateX(30%)}
+.id-card>*{position:relative;z-index:3}
+@media (prefers-reduced-motion:reduce){
+  .id-card::before{transition:none}
+}
+.id-card::after{content:"🛋️";position:absolute;right:14px;bottom:2px;font-size:64px;opacity:.28;z-index:1;pointer-events:none}
 .id-card .idc-title{font-size:13px;font-weight:900;letter-spacing:4px;opacity:.92}
 .id-card .idc-no{font-size:56px;font-weight:900;letter-spacing:8px;line-height:1.15;margin:6px 0 2px;
   font-family:ui-rounded,"PingFang TC","Microsoft JhengHei",system-ui}
