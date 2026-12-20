@@ -1157,8 +1157,9 @@ $("#profileBtn").onclick=()=>{
    扣款／消耗，後端驗證餘額與數量後原子更新並回傳新值。
    物品結構：{id, name, icon, qty}，一格一筆、最多 30 格。 */
 let backpackPage=0;
-/* 可使用道具（主人定版效果）：背包點格子選取、確認後
-   消耗 1 個，抽獎在後端 use_item 交易內跑（assets/
+/* 可使用道具（主人定版效果）：左鍵點兩下、右鍵選單
+   選使用、或選取後點使用列，直接消耗 1 個，抽獎在
+   後端 use_item 交易內跑（assets/
    item-use.sql），前端只播揭曉動畫。商城說明共用這份
    desc，改效果敘述改這裡就好。 */
 const USABLE_ITEMS={
@@ -1168,6 +1169,7 @@ const USABLE_ITEMS={
     desc:"開出 5–25 金幣，越接近 10 機率越高、離 10 越遠越低。消耗 1 個，金幣直接入帳。"},
 };
 let bpSelItem=null;    /* 背包選取中的可使用道具 id */
+let bpLastClick={id:null,at:0}; /* 左鍵雙擊使用計時 */
 let bpUseConfirm=false;/* 使用確認中（防誤點消耗） */
 let bpUsePending=false;/* 使用交易進行中（防連點） */
 let itemUseSim=false;  /* 道具使用預覽模擬中（後端未啟用） */
@@ -1240,8 +1242,9 @@ function renderBackpack(){
         ?'<button type="button" class="bp-slot has usable'
           +(bpSelItem===it.id?" sel":"")+'" data-bp-use="'+it.id+'"'
           +' aria-pressed="'+(bpSelItem===it.id)+'"'
-          +' aria-label="使用'+esc(it.name)+'，持有 '+it.qty+' '
-          +usable.unit+'" title="點選使用'+esc(it.name)+'">'
+          +' aria-label="'+esc(it.name)+'，持有 '+it.qty+' '
+          +usable.unit+'，左鍵點兩下使用，右鍵選使用"'
+          +' title="左鍵點兩下使用'+esc(it.name)+'，或右鍵選使用">'
           +'<span class="bp-use-pill" aria-hidden="true">使用</span>'
           +'<span class="bp-ico" aria-hidden="true">'+esc(it.icon)+'</span>'
           +'<span class="bp-name">'+esc(it.name)+'</span>'
@@ -1261,13 +1264,28 @@ function renderBackpack(){
   track.innerHTML=html;
   track.style.transform="translateX("+(-backpackPage*100)+"%)";
   syncBackpackTabs();
-  /* 可使用道具點選（左右滑換頁後放開不算點選） */
+  /* 可使用道具：左鍵點一下選取（下方使用列出現），
+     左鍵點兩下直接使用，不再跳確認。雙擊自己計時判
+     斷——點一下就重畫格子，原生 dblclick 會落在已被
+     換掉的舊格子上不可靠；觸控點兩下也走同一條。
+     左右滑換頁後放開不算點選。 */
   $$("#backpackTrack [data-bp-use]").forEach(b=>b.onclick=()=>{
     if(Date.now()-(window.__bpDraggedAt||0)<350) return;
-    const id=b.dataset.bpUse;
-    bpSelItem=bpSelItem===id?null:id;
+    if(bpUsePending) return;
+    const id=b.dataset.bpUse, now=Date.now();
+    if(bpLastClick.id===id&&now-bpLastClick.at<500){
+      bpLastClick={id:null,at:0};
+      bpSelItem=id; bpUseConfirm=false; setBpStatus("");
+      useBackpackItem(id);
+      return;
+    }
+    bpLastClick={id,at:now};
+    bpSelItem=id;
     bpUseConfirm=false; setBpStatus("");
     SFX.pop(); renderBackpack();
+    /* 不捲動面板去露使用列：格子一移位，緊接著的第二下
+       就點空，雙擊使用會失敗（實測抓到）。使用列露不
+       露得出來都沒關係，點兩下／右鍵本來就不靠它。 */
   });
   renderBpUseBar();
 }
@@ -1276,8 +1294,9 @@ function setBpStatus(msg,kind){
   el.textContent=msg||"";
   el.className=msg?"show "+(kind||"info"):"";
 }
-/* 使用列：選了召喚券／金幣罐才出現，先確認再消耗，
-   免得誤點把券用掉；交易中按鈕鎖住防連點。 */
+/* 使用列：選了召喚券／金幣罐才出現，點「使用」直接
+   消耗（跟左鍵點兩下格子、右鍵選單選使用同一條）；
+   交易中按鈕鎖住防連點。 */
 function renderBpUseBar(){
   const bar=$("#bpUseBar"); if(!bar) return;
   const slot=bpSelItem&&myItems.find(x=>x.id===bpSelItem);
@@ -1287,23 +1306,14 @@ function renderBpUseBar(){
   bar.innerHTML='<div class="bp-use-info">'
     +'<div class="bp-use-name">'+esc(def.icon)+" "+esc(def.name)
     +'<span class="bp-use-qty">持有 ×'+slot.qty+"</span></div>"
-    +'<div class="bp-use-desc">'+esc(def.desc)+"</div></div>"
-    +(bpUseConfirm
-      ?'<div class="bp-use-actions"><span class="bp-use-ask">確定消耗 1 '
-        +def.unit+"？</span>"
-        +'<button type="button" class="shop-buy bp-use-btn" id="bpUseGo"'
-        +(bpUsePending?" disabled":"")+">"
-        +(bpUsePending?"使用中…":"確定使用")+"</button>"
-        +'<button type="button" class="shop-cancel" id="bpUseCancel"'
-        +(bpUsePending?" disabled":"")+">再想想</button></div>"
-      :'<div class="bp-use-actions">'
-        +'<button type="button" class="shop-buy bp-use-btn" id="bpUseBtn">使用 1 '
-        +def.unit+"</button></div>");
-  const btn=$("#bpUseBtn"), go=$("#bpUseGo"), cancel=$("#bpUseCancel");
-  if(btn) btn.onclick=()=>{ bpUseConfirm=true; SFX.pop(); renderBpUseBar(); };
-  if(cancel) cancel.onclick=()=>{
-    bpUseConfirm=false; SFX.pop(); renderBpUseBar(); };
-  if(go) go.onclick=()=>useBackpackItem(bpSelItem);
+    +'<div class="bp-use-desc">'+esc(def.desc)
+    +'左鍵點兩下格子、或右鍵選「使用」也可直接使用。</div></div>'
+    +'<div class="bp-use-actions">'
+    +'<button type="button" class="shop-buy bp-use-btn" id="bpUseBtn"'
+    +(bpUsePending?" disabled":"")+">"
+    +(bpUsePending?"使用中…":"使用 1 "+def.unit)+"</button></div>";
+  const btn=$("#bpUseBtn");
+  if(btn) btn.onclick=()=>useBackpackItem(bpSelItem);
 }
 /* 錢包操作：一律走後端 RPC 驗證，前端不能加金幣／
    加物品。回傳後端結果 {ok,coins,items,owned_slimes}
@@ -1431,6 +1441,7 @@ function resetRedeemUI(){
 function closeBackpack(){
   const p=$("#backpackOverlay");
   p.classList.remove("show");
+  hideItemPop();
   $("#backpackBtn").setAttribute("aria-expanded","false");
   /* fully remove from layout/tab order once the slide-out ends */
   setTimeout(()=>{ if(!p.classList.contains("show")) p.hidden=true; },450);
@@ -1447,6 +1458,58 @@ $$("#backpackTabs .bp-tab").forEach(b=>b.onclick=()=>{
   goBackpackPage(parseInt(b.dataset.page,10)||0);
   SFX.pop();
 });
+/* 道具右鍵（或觸控長按）：不跳瀏覽器選單，改跳自製
+   選單選「使用」（跟右鍵點史萊姆的夥伴選單同款）。
+   背包其他地方與整個商城右鍵也擋瀏覽器選單；聊天等
+   其他地方的文字反白複製照常。內容每次重畫，掛在
+   容器上用委派。 */
+let itemPopId=null;
+function hideItemPop(){
+  itemPopId=null;
+  const m=$("#itemPop"); if(m) m.classList.remove("show");
+}
+function openItemPop(id,x,y){
+  const def=USABLE_ITEMS[id]; if(!def) return;
+  const m=$("#itemPop"); if(!m) return;
+  itemPopId=id;
+  bpSelItem=id; bpUseConfirm=false; setBpStatus("");
+  renderBackpack();
+  const slot=myItems.find(v=>v.id===id);
+  $("#itemPopName").textContent=def.icon+" "+def.name
+    +(slot?" ×"+slot.qty:"");
+  $("#itemPopUse").textContent="使用 1 "+def.unit;
+  m.classList.add("show");
+  const w=m.offsetWidth,h=m.offsetHeight;
+  const vw=appWin().innerWidth,vh=appWin().innerHeight;
+  m.style.left=clamp(x,8,Math.max(8,vw-w-8))+"px";
+  m.style.top=clamp(y,8,Math.max(8,vh-h-8))+"px";
+  SFX.pop();
+  try{ $("#itemPopUse").focus({preventScroll:true}); }catch(_){}
+}
+$("#itemPopUse").onclick=()=>{
+  const id=itemPopId; hideItemPop();
+  if(id) useBackpackItem(id);
+};
+$("#itemPopCancel").onclick=()=>{ hideItemPop(); SFX.pop(); };
+$("#backpackOverlay").addEventListener("contextmenu",e=>{
+  e.preventDefault();
+  /* 觸控長按時 pointer capture 在滑動容器上，事件目標
+     可能不是格子本身，用座標回查實際按到的格子 */
+  let slot=e.target.closest&&e.target.closest("[data-bp-use]");
+  if(!slot&&e.clientX){
+    const el=appDoc().elementFromPoint(e.clientX,e.clientY);
+    slot=el&&el.closest?el.closest("[data-bp-use]"):null;
+  }
+  if(!slot){ hideItemPop(); return; }
+  let x=e.clientX,y=e.clientY;
+  if(!x&&!y){ /* 鍵盤選單鍵：貼著格子跳 */
+    const r=slot.getBoundingClientRect(); x=r.left; y=r.bottom;
+  }
+  openItemPop(slot.dataset.bpUse,x,y);
+});
+$("#shopOverlay").addEventListener("contextmenu",e=>{
+  e.preventDefault();
+});
 /* 左右滑動換頁：滑鼠拖曳＋觸控滑動共用 Pointer Events。
    橫向鎖定後軌道跟手移動，邊界加阻力；放開時距離夠（或
    快速輕掃）就換頁，否則彈回原頁。縱向手勢不攔截，
@@ -1459,7 +1522,10 @@ $$("#backpackTabs .bp-tab").forEach(b=>b.onclick=()=>{
     if(drag||(e.button!==undefined&&e.button>0)) return;
     drag={id:e.pointerId,x0:e.clientX,y0:e.clientY,dx:0,
       t0:performance.now(),lock:null};
-    try{ vp.setPointerCapture(e.pointerId); }catch(_){}
+    /* 按下時不搶 pointer capture：一搶，click 就改落在
+       容器上，道具格子的點選／雙擊全收不到（真實滑鼠
+       實測抓到，就是道具一直點了沒反應的原因）。等橫
+       向鎖定、確定是滑動換頁了才 capture 追蹤。 */
   });
   vp.addEventListener("pointermove",e=>{
     if(!drag||e.pointerId!==drag.id) return;
@@ -1470,6 +1536,7 @@ $$("#backpackTabs .bp-tab").forEach(b=>b.onclick=()=>{
       if(drag.lock==="x"){
         track.classList.remove("anim");
         vp.classList.add("dragging");
+        try{ vp.setPointerCapture(e.pointerId); }catch(_){}
       }
     }
     if(drag.lock!=="x") return;
