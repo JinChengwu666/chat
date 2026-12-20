@@ -586,7 +586,7 @@ function npcReply(userText){
   setTimeout(()=>{
     let text=mentioned?pick(MENTION_REPLIES):pick(REPLIES);
     if(/你好|嗨|哈囉|hi/i.test(userText)) text=pick(["嗨嗨！歡迎來大廳 👋","哈囉～坐啊坐啊","你好你好！"]);
-    else if(/造型|衣服|髮型/.test(userText)) text="造型在上方「我的造型」可以換喔，我這套好看嗎？";
+    else if(/造型|生物|配件/.test(userText)) text="造型在上方「我的造型」可以換生物跟配件喔，我可愛嗎？";
     else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在輸入框右邊外面那顆白色半透明圓鈕，按它或按 Esc 就變 Excel，再按 Esc 回來 🤫";
     else if(userText.includes("？")||userText.includes("?")) text=pick(["嗯…我覺得可以欸","好問題，我想想","當然好啊！","我投贊成票 🙋"]);
     const rm=addMsg(c.id,c.name,text); if(!rm._notified) SFX.recv();

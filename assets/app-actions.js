@@ -375,7 +375,7 @@ function startAttack(kind,target,whiff){
   me.atkKind=kind; me.atkTarget=target; me.atkWhiff=!!whiff;
   me.atkDur=ATK[kind].dur; me.atkT=ATK[kind].dur; me.atkElapsed=0;
   me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
-  /* 骨骼動作狀態（app-pixel pxRigPose 讀取）：蓄力—
+  /* 生物動作狀態（app-pixel crPose 讀取）：蓄力—
      出手—收勢連續播放，搆不到的揮空也完整做完 */
   me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur};
   faceToward(me,target);
@@ -514,7 +514,7 @@ function throwRelease(t){
 }
 function projectilePos(pr,p){
   const t=pr.target;
-  const tx=t.pos.x, tz=t.pos.z, ty=t.pos.y+1.86;
+  const tx=t.pos.x, tz=t.pos.z, ty=t.pos.y+2.02; /* 生物頭頂 */
   return {x:pr.sx+(tx-pr.sx)*p, z:pr.sz+(tz-pr.sz)*p,
           y:pr.sy+(ty-pr.sy)*p+Math.sin(p*Math.PI)*pr.arc};
 }
@@ -1082,8 +1082,8 @@ function pickChar(e){
   const sorted=chars.filter(charVisibleInScene)
     .sort((a,b)=>b.pos.z-a.pos.z);
   for(const c of sorted){
-    const q=P(c.pos.x,c.pos.y+1.35,c.pos.z);
-    const dx=(px-q[0])/(0.85*S), dy=(py-q[1])/(1.45*S);
+    const q=P(c.pos.x,c.pos.y+1.02,c.pos.z);
+    const dx=(px-q[0])/(0.82*S), dy=(py-q[1])/(1.08*S);
     if(dx*dx+dy*dy<1) return c;
   }
   return null;

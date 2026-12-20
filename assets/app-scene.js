@@ -63,7 +63,7 @@ const worldLimit=pad=>ROOM.x-(pad===undefined?.32:pad);
 /* Hall coordinates arriving over the network are always hall-sized,
    even while I am looking at my personal room. */
 const hallLimit=pad=>HALL_ROOM.x-(pad===undefined?.32:pad);
-const CHAR_SCALE=1.18; /* Q版人物生圖精靈高約 2.35 世界單位 */
+const CHAR_SCALE=0.97; /* 生物高約 1.92S：名牌泡泡／狀態徽章跟著縮，標籤錨腳底跟隨不錯位 */
 /* Camera pan (screen px offset from the fitted full-bleed centre) and the
    active scene drag / pinch, declared early so computeView can clamp pan. */
 const pan={x:0,y:0};
@@ -479,7 +479,7 @@ function P(x,y,z){ return [ox+(x-z)*ISO_X*S,
   oy+(x+z)*ISO_Y*S-(y||0)*S*tiltHeightScale()]; }
 /* ============================================================
    高清像素渲染層（2026-12-20 改版，見 app-pixel.js）
-   大廳／單人房／人物全部程序像素繪製，夏日／夏夜／
+   大廳／單人房場景圖＋程式繪製生物，夏日／夏夜／
    冬日／冬夜依系統時間同步（四景每 10 分鐘輪換
    一景，無手動切換，見 app-pixel.js）。
    碰撞／尋路／支撐面與聊天排版不變。
@@ -498,10 +498,9 @@ function setFacing(c,tx,ty){
   if(Math.abs(qx)>.25) c.face=qx>0?1:-1;
   if(!reducedMotion&&c.turnT<=0) c.turnT=.09;
 }
-/* 人物像素繪製在 app-pixel.js；c.rig 只留相容空殼，
+/* 生物繪製在 app-pixel.js；c.rig 只留相容空殼，
    讓 removeChar／rebuildLook 等既有呼叫照常運作。
-   骨骼動畫狀態在 c.pxRig（app-pixel.js），兩者不可
-   同名——s66 撞名害人物消失＋名牌不跟場景，s67 分開。 */
+   生物動畫狀態在 c.crRig（app-pixel.js）。 */
 function buildCharRig(c){
   return {root:{visible:true},shadowMesh:{visible:true},
     poopMesh:{visible:false},fxSprites:[]};
@@ -967,7 +966,7 @@ function showBubble(c,text,ms,mood){
 }
 function floatEmoji(c,emo){
   if(!sceneOK) return;
-  const p=project(c.pos,4.35); if(!p) return;
+  const p=project(c.pos,3.55); if(!p) return;
   const el=document.createElement("div"); el.className="float-emo"; el.textContent=emo;
   el.style.left=p.x+"px"; el.style.top=p.y+"px";
   wrap.appendChild(el); setTimeout(()=>el.remove(),1700);

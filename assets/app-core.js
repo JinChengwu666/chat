@@ -458,50 +458,61 @@ function refreshSoundBtn(){
   refreshIcons();
 }
 /* ================= characters data ================= */
-/* 造型選項（簡約日常款，豪華款留給之後的商城）。
-   舊索引一律保留原意：髮型 0–4、配件 0–5、outfit＝上衣顏色，
-   新選項只往後加，舊存檔不會變樣；新欄位（eyeColor／blush／
-   top／bottom／bottomColor／shoe／shoeColor）缺值時用
-   normalizeLook 的預設，正好等於舊版外觀。 */
-const HAIR_STYLES=["俐落短髮","柔順長髮","雙丸子頭","蓬蓬捲髮","棒球帽",
-  "高馬尾","雙馬尾","刺蝟頭","中分長髮","齊肩鮑伯","單丸子頭"];
-const HAIR_COLORS=["#4a2f22","#1f1b18","#8a5a2b","#d9a441","#e2725b","#f2a0a8",
-  "#7a6fd0","#4f9db8","#6b3f26","#c9d2dc","#4f9d6a","#3a5f9e"];
-const SKINS=["#ffe3c9","#ffd3ac","#f0b98a","#c98a5e","#96613f"];
-const EYE_COLORS=["#2b1d16","#6b3f26","#b07d2b","#3f7d4e","#3a6ea8",
-  "#7a6fd0","#c65d7b","#6b7280"];
-const TOP_STYLES=["帽T","T恤","襯衫","毛衣","外套","吊帶上衣","條紋長袖"];
-const OUTFITS=["#ef8f3c","#e2607a","#5da9c4","#7dbb6a","#8a7fd6","#e8b84b",
-  "#4fb3a9","#d96f4e","#f7f3e8","#3a3f4a","#f2a0a8","#a8d8c8"];
-const BOTTOM_STYLES=["長褲","短褲","裙子","牛仔褲","運動褲","百褶裙"];
-const BOTTOM_COLORS=["#33415e","#4a6fa5","#3a3f4a","#8a7f72","#7dbb6a",
-  "#e2607a","#f2e3c9","#6b4a35","#8a7fd6","#4fb3a9"];
-const SHOE_STYLES=["運動鞋","帆布鞋","涼鞋","短靴","樂福鞋"];
-const SHOE_COLORS=["#fdfaf2","#3a3f4a","#e2607a","#5da9c4","#e8b84b",
-  "#8a5a2b","#7dbb6a","#ef8f3c"];
+/* 造型（s72 全面改版）：舊人物刪除，角色全換成程式
+   繪製的生物——圓滾滾一顆身體、沒有手腳接點，靠
+   彈跳／擠壓／伸展做流暢動態（繪製在 app-pixel.js
+   生物段）。「我的造型」只留生物選擇＋配件，髮型／
+   髮色／膚色／眼睛／腮紅／上衣／下身／鞋子等舊
+   選項全部刪除。look 只存 {creature, acc}，outfit
+   是生物主色（聊天頭像色／訊息色相容欄位，由
+   normalizeLook 依生物重算，不接受外部指定）。
+   配件索引沿用舊版（0 無、1 圓框眼鏡、2 蝴蝶結、
+   3 星星髮夾、4 耳機、5 小花、6 漁夫帽、7 髮帶），
+   舊存檔的配件直接保留；舊人物存檔沒有 creature
+   欄位，依舊髮型／上衣／配件 deterministic 轉成
+   一隻生物，登入即是生物、不再出現舊人物。 */
+const CREATURES=[
+ {name:"史萊姆",kind:"slime",c:"#5ec96e",light:"#b8f0ae",dark:"#2f7d46",belly:"#d8f7c8",accent:"#3fae5a"},
+ {name:"毛球小精靈",kind:"fluff",c:"#f6c9d4",light:"#fff0e6",dark:"#c97f96",belly:"#fff6ec",accent:"#f2a0b5"},
+ {name:"貓耳糰子",kind:"catear",c:"#fdf3e3",light:"#ffffff",dark:"#c9a37e",belly:"#ffffff",accent:"#f2a0b5"},
+ {name:"幽靈小夥伴",kind:"ghost",c:"#eef2fb",light:"#ffffff",dark:"#9aa8cc",belly:"#ffffff",accent:"#c9d4f2"},
+ {name:"小企鵝",kind:"penguin",c:"#3a4a6b",light:"#5a6f96",dark:"#232f47",belly:"#fdfaf2",accent:"#f2994a"},
+ {name:"小熊貓",kind:"redpanda",c:"#c96a35",light:"#e89a5a",dark:"#7d3f1e",belly:"#f7e3c8",accent:"#5a3423"},
+ {name:"小狐狸",kind:"fox",c:"#ef8f3c",light:"#ffb066",dark:"#b35a1e",belly:"#fff3e0",accent:"#7d4a26"},
+ {name:"小章魚",kind:"octopus",c:"#f28bb4",light:"#ffc2d9",dark:"#c25a86",belly:"#ffd9e8",accent:"#e2607a"},
+ {name:"小機器人",kind:"robot",c:"#a8c8c0",light:"#e2f2ec",dark:"#5a7d78",belly:"#eef7f2",accent:"#f2b84b"},
+ {name:"小蘑菇人",kind:"mushroom",c:"#f7e3c8",light:"#fff6e6",dark:"#c9a37e",belly:"#fffaf0",accent:"#d64541"},
+ {name:"小雪人",kind:"snowman",c:"#f4f9fd",light:"#ffffff",dark:"#a8c4d8",belly:"#ffffff",accent:"#ef8f3c"},
+ {name:"小火焰精靈",kind:"flame",c:"#f2994a",light:"#ffd166",dark:"#d64541",belly:"#ffe9a8",accent:"#e2603c"},
+ {name:"小水滴",kind:"droplet",c:"#5db8e8",light:"#b8e6fb",dark:"#2f7db8",belly:"#d8f2fd",accent:"#3a9bd8"},
+ {name:"小星星精靈",kind:"star",c:"#f7c948",light:"#ffe9a8",dark:"#c9932b",belly:"#fff3c8",accent:"#f2994a"},
+ {name:"貓咪",kind:"cat",c:"#9aa3ad",light:"#c9d2dc",dark:"#5f6b76",belly:"#f2f5f8",accent:"#f2a0b5"},
+ {name:"狗狗",kind:"dog",c:"#e8b87d",light:"#f7dcb8",dark:"#a8733f",belly:"#fff3e0",accent:"#8a5a2b"},
+ {name:"兔子",kind:"rabbit",c:"#fdf6f8",light:"#ffffff",dark:"#c9a8b8",belly:"#ffffff",accent:"#f2a0b5"},
+ {name:"倉鼠",kind:"hamster",c:"#f2c063",light:"#fbe3ae",dark:"#c9932b",belly:"#fff6e0",accent:"#e8a0a8"},
+];
 const ACCESSORIES=["無配件","圓框眼鏡","蝴蝶結","星星髮夾","耳機","小花",
   "漁夫帽","髮帶"];
 /* 統一清洗造型：登入載入、其他人的 presence、舊存檔都走這裡。
-   缺欄位／壞值逐項退回舊版預設外觀，不整套重置。 */
+   只認 creature＋acc；舊人物存檔（hair/top 等欄位）轉成生物，
+   配件索引不變。outfit 一律重算為生物主色。 */
 function normalizeLook(l){
   l=(l&&typeof l==="object")?l:{};
   const idx=(v,n,d)=>{ const x=parseInt(v,10);
     return isFinite(x)?clamp(x,0,n-1):d; };
-  const col=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||"")?v:d;
-  return {
-    hair:idx(l.hair,HAIR_STYLES.length,1),
-    hairColor:col(l.hairColor,"#6b3f26"),
-    skin:col(l.skin,"#ffd3ac"),
-    eyeColor:col(l.eyeColor,"#2b1d16"),
-    blush:(l.blush===0||l.blush===false||l.blush==="0")?0:1,
-    top:idx(l.top,TOP_STYLES.length,0),
-    outfit:col(l.outfit,"#ef8f3c"),
-    bottom:idx(l.bottom,BOTTOM_STYLES.length,0),
-    bottomColor:col(l.bottomColor,"#33415e"),
-    shoe:idx(l.shoe,SHOE_STYLES.length,0),
-    shoeColor:col(l.shoeColor,"#fdfaf2"),
-    acc:idx(l.acc,ACCESSORIES.length,0),
-  };
+  let creature=idx(l.creature,CREATURES.length,-1);
+  if(creature<0){
+    /* 舊人物存檔：依舊欄位固定對應一隻生物（同一人
+       每次登入都是同一隻），沒有舊欄位就預設史萊姆 */
+    const h=parseInt(l.hair,10), t=parseInt(l.top,10),
+      a=parseInt(l.acc,10);
+    creature=(isFinite(h)||isFinite(t))
+      ? Math.abs((isFinite(h)?h:0)*7+(isFinite(t)?t:0)*3
+          +(isFinite(a)?a:0))%CREATURES.length
+      : 0;
+  }
+  return {creature,acc:idx(l.acc,ACCESSORIES.length,0),
+    outfit:CREATURES[creature].c};
 }
 const STATUS_DEFS={
   online:{label:"上線中",color:"#43b581",icon:null,emoji:"🟢"},
@@ -566,17 +577,15 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{hair:10,hairColor:"#6b3f26",skin:"#ffe3c9",eyeColor:"#6b3f26",blush:1,top:3,outfit:"#f7ecd4",bottom:3,bottomColor:"#7d9db8",shoe:1,shoeColor:"#fdfaf2",acc:0}},
- {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{hair:0,hairColor:"#1f1b18",skin:"#ffd3ac",eyeColor:"#2b1d16",blush:1,top:0,outfit:"#8fc7dd",bottom:3,bottomColor:"#5a6b8a",shoe:0,shoeColor:"#fdfaf2",acc:4}},
- {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{hair:1,hairColor:"#7a6fd0",skin:"#ffe3c9",eyeColor:"#7a6fd0",blush:1,top:3,outfit:"#c9bce8",bottom:2,bottomColor:"#8a7fd6",shoe:4,shoeColor:"#3a3f4a",acc:5}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{hair:4,hairColor:"#4a2f22",skin:"#f0b98a",eyeColor:"#2b1d16",blush:1,top:2,outfit:"#a8d8b8",bottom:0,bottomColor:"#8a6a4f",shoe:4,shoeColor:"#8a5a2b",acc:1}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{creature:9,acc:5}},
+ {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{creature:8,acc:4}},
+ {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{creature:2,acc:2}},
+ {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{creature:10,acc:1}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
 ["nick","look","status"].forEach(k=>store.del(k));
-const DEFAULT_LOOK={hair:10,hairColor:"#6b3f26",skin:"#ffd3ac",eyeColor:"#2b1d16",
-  blush:1,top:3,outfit:"#f7ecd4",bottom:3,bottomColor:"#7d9db8",
-  shoe:0,shoeColor:"#fdfaf2",acc:0};
+const DEFAULT_LOOK={creature:0,acc:0,outfit:CREATURES[0].c};
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
 let myStatus = "online";
@@ -629,6 +638,7 @@ function makeChar(def,isMe){
     faceX:0,faceY:1,turnT:0,path:null,blockT:0,kbVel:{x:0,z:0},
     home:def.pos?def.pos.slice():[0,1.6],
     sx:1,sy:1,spin:0,tilt:0,bob:0,moving:false,legSwing:0,armSwing:0,face:1};
+  c.look=normalizeLook(def.look); /* 生物造型統一清洗（舊存檔轉生物） */
   c.pos={x:c.home[0],y:0,z:c.home[1]};
   chars.push(c); return c;
 }

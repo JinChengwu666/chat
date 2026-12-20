@@ -1,7 +1,8 @@
 /* 聊聊基地 — app-panels.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
-/* style panel + live preview：像素人物即時預覽
-   （app-pixel.js 同一套繪製），正面／側面／背面切換。 */
+/* style panel + live preview：生物即時預覽
+   （app-pixel.js 同一套程式繪製），正面／側面／背面切換，
+   呼吸／漂浮／揮手都活著動。 */
 const previewChar={id:"me",look:myLook,pos:{x:-0.4,y:0,z:3.5},
   faceX:0,faceY:1,face:1,phase:1.3,walkPhase:0,legSwing:0,armSwing:0,
   bob:0,tilt:0,spin:0,sx:1,sy:1,turnT:0,moving:false,grabbed:false,
@@ -32,25 +33,37 @@ function setPreviewView(v,instant){
   const lbl=$("#previewViewLabel"); if(lbl) lbl.textContent=d.label;
 }
 function updatePreviewSummary(){
-  const nm=$("#previewName"); if(nm) nm.textContent=me.name||"我";
+  const nm=$("#previewName");
+  if(nm) nm.textContent=(me.name||"我")+"・"
+    +CREATURES[normalizeLook(myLook).creature].name;
 }
-function previewHappy(){ previewChar.expr="happy"; previewExprT=.9; }
-function drawStylePreview(now){
+function previewHappy(){
+  previewChar.expr="happy"; previewExprT=.9;
+  previewChar.waveT=1.1; /* 換造型時開心揮手 */
+}
+let previewCanvas=null;
+function drawStylePreview(now,dt){
   const el=$("#stylePreview"); if(!el) return;
-  previewChar.look=myLook;
-  previewChar.bob=reducedMotion?0:Math.sin(now/480)*.014;
-  /* 像素人物預覽：與場景同一套繪製，造型一改即時更新 */
-  const key=previewView+"|"+previewChar.expr+"|"
-    +(previewChar.blinkT<0?1:0)+"|"+JSON.stringify(myLook);
-  if(el.dataset.pose!==key){
-    el.dataset.pose=key;
-    el.style.backgroundImage='url("'
-      +pxCharDataURL(myLook,previewView,previewChar.expr,
-        previewChar.blinkT<0)+'")';
-    el.style.imageRendering="pixelated";
+  if(!previewCanvas||previewCanvas.parentNode!==el){
+    previewCanvas=document.createElement("canvas");
+    previewCanvas.width=444; previewCanvas.height=696;
+    previewCanvas.style.width="100%";
+    previewCanvas.style.height="100%";
+    previewCanvas.style.display="block";
+    el.style.backgroundImage="none";
+    el.appendChild(previewCanvas);
   }
-  const bobY=previewChar.bob*300;
-  el.style.transform="translateY("+bobY.toFixed(1)+"px)";
+  previewChar.look=myLook;
+  previewChar._t=now/1000;
+  const g=previewCanvas.getContext("2d");
+  g.clearRect(0,0,444,696);
+  g.save();
+  g.translate(222,622);
+  g.fillStyle="rgba(74,56,38,.18)";
+  g.beginPath(); g.ellipse(0,0,94,24,0,0,7); g.fill();
+  g.scale(332,332);
+  crDraw(g,crPose(previewChar,dt||0.016));
+  g.restore();
 }
 function stylePreviewLoop(){
   if(!$("#styleOverlay").classList.contains("show")){ stylePreviewRAF=0; return; }
@@ -62,7 +75,9 @@ function stylePreviewLoop(){
   if(previewChar.turnT>0) previewChar.turnT=Math.max(0,previewChar.turnT-dt);
   if(previewExprT>0){ previewExprT-=dt;
     if(previewExprT<=0) previewChar.expr="normal"; }
-  drawStylePreview(now);
+  if(previewChar.waveT>0)
+    previewChar.waveT=Math.max(0,previewChar.waveT-dt);
+  drawStylePreview(now,dt);
   stylePreviewRAF=appWin().requestAnimationFrame(stylePreviewLoop);
 }
 function openStylePanel(){
@@ -145,51 +160,40 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
 })();
 function buildStylePanel(){
   updatePreviewSummary();
-  /* 分類清楚、整欄可捲動：頭髮／臉部／上衣／下身／鞋子／配件 */
-  const sections=[
-    {title:"頭髮",groups:[
-      {key:"hair",title:"髮型",type:"name",items:HAIR_STYLES},
-      {key:"hairColor",title:"髮色",type:"color",items:HAIR_COLORS},
-    ]},
-    {title:"臉部",groups:[
-      {key:"skin",title:"膚色",type:"color",items:SKINS},
-      {key:"eyeColor",title:"眼睛顏色",type:"color",items:EYE_COLORS},
-      {key:"blush",title:"腮紅",type:"name",items:["關閉","開啟"]},
-    ]},
-    {title:"上衣",groups:[
-      {key:"top",title:"上衣款式",type:"name",items:TOP_STYLES},
-      {key:"outfit",title:"上衣顏色",type:"color",items:OUTFITS},
-    ]},
-    {title:"下身",groups:[
-      {key:"bottom",title:"下身款式",type:"name",items:BOTTOM_STYLES},
-      {key:"bottomColor",title:"下身顏色",type:"color",items:BOTTOM_COLORS},
-    ]},
-    {title:"鞋子",groups:[
-      {key:"shoe",title:"鞋子款式",type:"name",items:SHOE_STYLES},
-      {key:"shoeColor",title:"鞋子顏色",type:"color",items:SHOE_COLORS},
-    ]},
-    {title:"配件",groups:[
-      {key:"acc",title:"配件",type:"name",items:ACCESSORIES},
-    ]},
-  ];
-  const NUM_KEYS=["hair","blush","top","bottom","shoe","acc"];
-  $("#styleOpts").innerHTML=sections.map(sec=>
-    '<div class="opt-section"><h3>'+sec.title+"</h3>"+
-    sec.groups.map(g=>
-    '<div class="opt-group"><h3>'+g.title+'</h3><div class="opts">'+
-    g.items.map((it,i)=>{
-      const val=g.type==="color"?it:i;
-      const sel=String(myLook[g.key])===String(val)?" sel":"";
-      return g.type==="color"
-        ? '<button class="swatch'+sel+'" data-k="'+g.key+'" data-v="'+val+'" style="background:'+it+'" aria-label="'+g.title+" "+it+'" aria-pressed="'+(sel?"true":"false")+'"></button>'
-        : '<button class="opt'+sel+'" data-k="'+g.key+'" data-v="'+val+'" aria-pressed="'+(sel?"true":"false")+'">'+it+"</button>";
-    }).join("")+"</div></div>").join("")+"</div>").join("");
+  /* 我的造型只留兩樣：生物選擇＋配件（s72）。
+     髮型／髮色／膚色／眼睛／腮紅／上衣／下身／鞋子
+     等舊選項全部刪除。生物格子用同一套程式繪製
+     縮圖，選哪隻就立刻換上。 */
+  const cur=normalizeLook(myLook);
+  $("#styleOpts").innerHTML=
+    '<div class="opt-section"><h3>生物</h3>'
+    +'<div class="creature-grid">'
+    +CREATURES.map((cr,i)=>
+      '<button class="creature-opt'+(cur.creature===i?" sel":"")
+      +'" data-k="creature" data-v="'+i
+      +'" aria-pressed="'+(cur.creature===i?"true":"false")
+      +'" aria-label="'+cr.name+'">'
+      +'<canvas width="132" height="132" aria-hidden="true"></canvas>'
+      +'<span>'+cr.name+"</span></button>").join("")
+    +"</div></div>"
+    +'<div class="opt-section"><h3>配件</h3>'
+    +'<div class="opts">'
+    +ACCESSORIES.map((name,i)=>
+      '<button class="opt'+(cur.acc===i?" sel":"")
+      +'" data-k="acc" data-v="'+i
+      +'" aria-pressed="'+(cur.acc===i?"true":"false")
+      +'">'+name+"</button>").join("")
+    +"</div></div>";
+  /* 生物縮圖：與場景同一套繪製 */
+  $$("#styleOpts .creature-opt").forEach(b=>{
+    const cv=b.querySelector("canvas");
+    if(cv) drawCreatureThumb(cv,
+      {creature:parseInt(b.dataset.v,10),acc:0});
+  });
   $$("#styleOpts [data-k]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.k;
-    myLook[k]=NUM_KEYS.includes(k)?parseInt(b.dataset.v,10):b.dataset.v;
-    /* 棒球帽髮型與漁夫帽配件不要疊在一起 */
-    if(k==="acc"&&myLook.acc===6&&myLook.hair===4) myLook.hair=0;
-    if(k==="hair"&&myLook.hair===4&&myLook.acc===6) myLook.acc=0;
+    myLook=normalizeLook(Object.assign({},myLook,
+      {[k]:parseInt(b.dataset.v,10)}));
     me.look=myLook;
     rebuildLook(me); buildStylePanel(); renderOnline(); SFX.pop();
     syncMemberProfile(); /* 身分證登入者：造型存回身分證 */
@@ -200,14 +204,9 @@ function buildStylePanel(){
 }
 $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
-  myLook={hair:Math.floor(rand(0,HAIR_STYLES.length)),hairColor:pick(HAIR_COLORS),
-    skin:pick(SKINS),eyeColor:pick(EYE_COLORS),blush:Math.random()<.8?1:0,
-    top:Math.floor(rand(0,TOP_STYLES.length)),outfit:pick(OUTFITS),
-    bottom:Math.floor(rand(0,BOTTOM_STYLES.length)),
-    bottomColor:pick(BOTTOM_COLORS),
-    shoe:Math.floor(rand(0,SHOE_STYLES.length)),shoeColor:pick(SHOE_COLORS),
-    acc:Math.floor(rand(0,ACCESSORIES.length))};
-  if(myLook.hair===4&&myLook.acc===6) myLook.acc=0;
+  myLook=normalizeLook({
+    creature:Math.floor(rand(0,CREATURES.length)),
+    acc:Math.floor(rand(0,ACCESSORIES.length))});
   me.look=myLook;
   rebuildLook(me); buildStylePanel(); renderOnline(); SFX.boing(); confettiBurst(30);
   syncMemberProfile();

@@ -9,7 +9,7 @@
      （html.upd-restore）全面深色，#updSnapshot 是重載前
      截下的最後場景畫面（手動重新整理／自動更新都截，
      app-boot 等素材與連線好才淡出），蓋在場景畫布上、
-     工具列／聊天／名牌之下，場景與人物不閃不跳。 -->
+     工具列／聊天／名牌之下，場景與生物不閃不跳。 -->
 <style>html{background:#131722}html.upd-restore,html.upd-restore body,html.upd-restore #app,html.upd-restore #sceneWrap,html.hall-boot,html.hall-boot body,html.hall-boot #app,html.hall-boot #sceneWrap{background:#131722}#updSnapshot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none;transition:opacity .5s ease}</style>
 <!-- 圖示選項 4「聊字徽章」PNG（透明底、無矩形框）以 base64 內嵌，
      推送到 GitHub 只需文字檔，不必另外推二進位圖檔 -->
@@ -30,11 +30,11 @@
        app-float.css  浮動子母畫面／通知教學／鈴鐺
        app-room.css   個人房按鈕／房內隱藏聊天面板與輸入列
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
-       app-pixel.js   高清手繪像素（大廳／個人房場景圖／碰撞遮擋／q0長髮真四面向骨骼連續動作、其他造型舊骨骼／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
-       bin-data/pxart-*.txt  場景／遮擋／人物圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
-       app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／人物／隱形碰撞）
+       app-pixel.js   高清手繪像素場景＋程式生物（大廳／個人房場景圖／碰撞遮擋／18 種生物彈跳擠壓四方向表情動作、配件／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
+       bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（生物程式繪製、無人物圖）（分批每檔 <800KB，app-pixel 抓取組回）
+       app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／生物／隱形碰撞）
        app-actions.js 移動／攻擊／指標／鍵盤
-       app-room.js    個人房＋參觀（進出／presence room 值／重載人物位置與視角還原）
+       app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原）
        app-chat.js    聊天／通知／貼圖／在線狀態／重載聊天內容捲動草稿保留
        app-ui.js      UI 動作／連線燈／聊天面板開合
        app-float.js   浮動子母畫面
@@ -45,14 +45,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s71"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s71">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s71">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s71">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s71">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s71">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s71">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s71">
+<script src="assets/app-boot.js?v=20261220s72"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s72">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s72">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s72">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s72">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s72">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s72">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s72">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -80,7 +80,7 @@
 <div id="app">
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
-      <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起人物可放到沙發桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
+      <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起生物可放到沙發桌椅上，右鍵點生物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
       <script>/* 重載保留畫面：解析到這裡就同步蓋上截圖，不等主程式 */(function(){try{var s=JSON.parse(sessionStorage.getItem("lobby_upd_snapshot")||"null");if(!s||!s.img||String(s.img).indexOf("data:image/")!==0||Date.now()-s.at>60000)return;var i=document.createElement("img");i.id="updSnapshot";i.alt="";i.setAttribute("aria-hidden","true");i.decoding="sync";i.src=s.img;document.getElementById("sceneWrap").appendChild(i);}catch(e){}})();</script>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
@@ -88,7 +88,7 @@
         <div id="onlineWrap">
           <button type="button" class="chip" id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單"><span class="dot conn-dot"></span><span class="chip-title">聊聊基地-大廳・</span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span><i data-lucide="chevron-down"></i></button>
           <div id="onlinePanel" role="menu" aria-label="在線名單">
-            <div class="online-title">在線人物</div>
+            <div class="online-title">在線夥伴</div>
             <div id="online"></div>
           </div>
         </div>
@@ -195,8 +195,8 @@
         <div class="help-grid">
           <div class="help-row"><span class="keys"><kbd class="wide">拖曳</kbd></span>拖曳移動大廳</div>
           <div class="help-row"><span class="keys"><kbd class="wide">點地板</kbd></span>點地板走動</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">抓人物</kbd></span>放上桌椅</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">右鍵</kbd></span>右鍵點人物開選單</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">抓生物</kbd></span>放上桌椅</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">右鍵</kbd></span>右鍵點生物開選單</div>
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
           <div class="help-row"><span class="keys"><kbd>Z</kbd></span>巴頭</div>
@@ -209,7 +209,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">浮動</kbd></span>搬到置頂小視窗，切分頁也在</div>
           <div class="help-row"><span class="keys"><kbd class="wide">個人房</kbd></span>上方「個人房」回自己房間休息，大廳聊天與通知照常；房間內按「返回大廳」回來</div>
           <div class="help-row"><span class="keys"><kbd class="wide">通知</kbd></span>鈴鐺長亮＝開啟（預設），不亮＝關閉完全不跳系統通知；開啟時收起聊天或切離分頁，新訊息跳系統通知</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定人物互動（走過去再動手）</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定夥伴互動（走過去再動手）</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
       </div>
@@ -314,13 +314,13 @@
       <section class="style-options-col" aria-label="造型選項">
         <div class="modal-head"><h2><i data-lucide="palette"></i>我的造型</h2>
           <button class="xbtn" data-close="styleOverlay" aria-label="關閉"><i data-lucide="x"></i></button></div>
-        <p class="sub" style="margin-bottom:0">邊選邊看人物，改哪一項就立刻換上，造型會自動保存。<br>暱稱請到「個人資料」修改。</p>
+        <p class="sub" style="margin-bottom:0">選一隻生物、配上配件，改哪一項就立刻換上，造型會自動保存。<br>暱稱請到「個人資料」修改。</p>
         <div id="styleOpts"></div>
         <button class="ghostbtn" id="randomLook"><i data-lucide="dices"></i>隨機搭配</button>
         <button class="bigbtn" data-close="styleOverlay" style="margin-top:10px"><i data-lucide="check"></i>完成</button>
       </section>
-      <aside class="style-preview-col" aria-label="人物即時預覽">
-        <div id="stylePreview" role="img" aria-label="人物全身預覽，拖曳可轉向"></div>
+      <aside class="style-preview-col" aria-label="生物即時預覽">
+        <div id="stylePreview" role="img" aria-label="生物全身預覽，拖曳可轉向"></div>
         <div class="preview-side">
           <div>
             <div class="preview-name"><span id="previewName">我</span> · <span id="previewViewLabel">正面</span></div>
@@ -330,7 +330,7 @@
             <button type="button" class="preview-view-btn" data-view="side" aria-pressed="false">側面</button>
             <button type="button" class="preview-view-btn" data-view="back" aria-pressed="false">背面</button>
           </div>
-          <div class="preview-hint">拖曳人物也可以轉向</div>
+          <div class="preview-hint">拖曳生物也可以轉向</div>
         </div>
       </aside>
     </div>
@@ -374,8 +374,8 @@
 </div>
 
 <!-- backpack: 金幣餘額 + 物品格（每頁 15 格、共 2 頁） -->
-<div class="pop" id="personPop" role="dialog" aria-label="人物選單">
-  <h3 id="personName">人物</h3>
+<div class="pop" id="personPop" role="dialog" aria-label="夥伴選單">
+  <h3 id="personName">夥伴</h3>
   <button class="pbtn" data-pact="follow" id="followBtn"><i data-lucide="footprints"></i><span id="followLabel">跟隨</span></button>
   <div class="atk-grid" id="atkGrid">
     <button class="abtn" data-pact="atk-slap"><kbd>Z</kbd>巴頭</button>
@@ -436,18 +436,18 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s71"></script>
-<script src="assets/app-pixel.js?v=20261220s71"></script>
-<script src="assets/app-scene.js?v=20261220s71"></script>
-<script src="assets/app-actions.js?v=20261220s71"></script>
-<script src="assets/app-room.js?v=20261220s71"></script>
-<script src="assets/app-chat.js?v=20261220s71"></script>
-<script src="assets/app-ui.js?v=20261220s71"></script>
-<script src="assets/app-float.js?v=20261220s71"></script>
-<script src="assets/app-panels.js?v=20261220s71"></script>
-<script src="assets/app-net.js?v=20261220s71"></script>
-<script src="assets/app-auth.js?v=20261220s71"></script>
-<script src="assets/app-init.js?v=20261220s71"></script>
-<script src="assets/app-update.js?v=20261220s71"></script>
+<script src="assets/app-core.js?v=20261220s72"></script>
+<script src="assets/app-pixel.js?v=20261220s72"></script>
+<script src="assets/app-scene.js?v=20261220s72"></script>
+<script src="assets/app-actions.js?v=20261220s72"></script>
+<script src="assets/app-room.js?v=20261220s72"></script>
+<script src="assets/app-chat.js?v=20261220s72"></script>
+<script src="assets/app-ui.js?v=20261220s72"></script>
+<script src="assets/app-float.js?v=20261220s72"></script>
+<script src="assets/app-panels.js?v=20261220s72"></script>
+<script src="assets/app-net.js?v=20261220s72"></script>
+<script src="assets/app-auth.js?v=20261220s72"></script>
+<script src="assets/app-init.js?v=20261220s72"></script>
+<script src="assets/app-update.js?v=20261220s72"></script>
 </body>
 </html>
