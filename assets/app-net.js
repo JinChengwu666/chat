@@ -242,55 +242,18 @@ Net=(function(){
       endGrabbedBy();
     }
   }
-  const seenAttackIds=new Set(); /* 攻擊事件去重（s130） */
   function onAttack(p){
     if(!p||!ATK[p.kind]) return;
-    if(p.atkId){
-      if(seenAttackIds.has(p.atkId)) return;
-      seenAttackIds.add(p.atkId);
-      if(seenAttackIds.size>120)
-        seenAttackIds.delete(seenAttackIds.values().next().value);
-    }
-    /* s130／s133：真的看不到大廳（切走 hidden／Excel 偽裝）
-       期間到達，或事件時間已過期的互動，直接丟棄不播放、
-       不排隊、不提示；回來只同步目前位置與狀態，不重播舊
-       Z/X/C/V。失焦但畫面可見、久未操作都即時播放（s133） */
-    if(attackEventStale(p)) return;
-    const a=senderVisible(p); if(!a) return;
+    /* s134：接收端只負責把寄件者／目標對應到場景人物，
+       播放與丟棄判定全走 app-actions 的統一入口
+       playAttackEvent（evtId 去重、seq 判新舊、只認
+       hidden／Excel 偽裝丟棄，失焦可見照常即時播放）。
+       人物還沒同步進場景時 a／t 為 null，入口仍先登記
+       事件，同一事件之後不重播。 */
+    const a=senderVisible(p);
     const t=isMyNetId(p.targetId)?me:chars.find(x=>x.id===p.targetId);
-    if(!t) return;
-    faceToward(a,t); setExpression(a,"smug",900);
-    if(ATK[p.kind]) setAtkFace(a,"happy",ATK[p.kind].dur+.6);
-    /* 攻擊者骨骼動作在所有畫面連續播放（Z 巴頭手臂
-       揮擊／X 踹腿／C 丟擲／V 抓甩），時長與出手端一致 */
-    if(ATK[p.kind]) a.act={kind:p.kind,start:elapsed,
-      dur:ATK[p.kind].dur,at:Date.now()};
-    if(p.kind==="poop"){ poopRelease(t,a); return; }
-    if(t!==me){ /* 第三方也看到受害者反應與掙扎 */
-      t.hurtKind=p.kind;
-      if(p.kind==="throw"){ t.struggleT=1.7;
-        setAtkFace(t,"surprised",1.7,"dizzy",1.6); }
-      else if(p.kind==="slap"){
-        /* 命中瞬間才暈眩壓扁，與攻擊者／被害者畫面同步 */
-        setTimeout(()=>{ if(attackEventStale(p)) return;
-          t.hurtVisualT=0.85; setAtkFace(t,"dizzy",1.4);
-          squash(t); },220);
-      }
-      else if(p.kind==="kick"){
-        setTimeout(()=>{ if(attackEventStale(p)) return;
-          t.hurtVisualT=0.9;
-          setAtkFace(t,"surprised",.55,"dizzy",1.5); },280);
-      }
-      else t.hurtVisualT=0.85;
-      return;
-    }
-    /* 命中延遲期間若切走／偽裝，命中也丟棄不補播 */
-    if(p.kind==="slap") setTimeout(()=>{
-      if(!attackEventStale(p)) slapHit(me,a); },220);
-    else if(p.kind==="kick") setTimeout(()=>{
-      if(!attackEventStale(p)) kickHit(me,a); },280);
-    else if(p.kind==="throw"&&!victimThrow&&!me.grabbedByRemote)
-      startVictimThrow(a);
+    playAttackEvent(p,{role:t===me?"victim":"third",
+      attacker:a,target:t||null});
   }
   function onBubble(p){
     const c=senderSameScene(p); if(!c||!p) return;
@@ -687,11 +650,13 @@ Net=(function(){
     sendGesture:(gesture,ms)=>send("gesture",
       {gesture,ms:ms||1900,room:presenceRoomValue()}),
     sendJump:()=>send("jump",{room:presenceRoomValue()}),
-    sendAttack:(kind,target)=>{ if(!inPersonalRoom())
-      send("attack",{kind,targetId:target.id,
-        atkId:SESSION_ID+":"+Date.now().toString(36)
-          +":"+Math.random().toString(36).slice(2,8),
-        at:Date.now()}); },
+    /* s134：送出判定成功時產生的單一事件物件（evtId／
+       seq／session 見 app-actions makeAttackEvent）；
+       atkId 同值保留給舊版接收端去重，版本過渡期相容 */
+    sendAttackEvent:evt=>{ if(!inPersonalRoom()&&evt)
+      send("attack",{kind:evt.kind,targetId:evt.targetId,
+        evtId:evt.evtId,atkId:evt.evtId,
+        seq:evt.seq,session:evt.session,at:evt.at}); },
     sendGrab:(c,phase)=>{
       send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z,
         room:presenceRoomValue()}); }};

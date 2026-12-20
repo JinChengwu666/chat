@@ -350,18 +350,65 @@ function nearestTarget(includeBusy){
 function hallNotWatching(){
   /* 只認真的看不到大廳：分頁被切走／最小化／鎖屏（hidden）
      或 Excel 偽裝蓋著。浮動小視窗開著看浮動文件本身，
-     原分頁切走不算。 */
+     原分頁切走不算。焦點與閒置時間不參與判定（s133／s134）：
+     視窗放旁邊看、盯著畫面久沒操作，都即時播放。 */
   if(appDoc().hidden) return true;
   if(typeof excelOpen==="function"&&excelOpen()) return true;
   return false;
 }
+/* ---------- s134：互動事件硬化 ----------
+   判定成功只產生一個事件物件 {evtId,seq,session,kind,
+   targetId,at}，攻擊者本機與被害者／旁觀者都走同一個
+   播放入口 playAttackEvent（角色不同、路徑同一條），
+   不再本機一套、遠端一套對不上。evtId 全域唯一供去重；
+   seq 是每攻擊者（同 session）單調遞增序號，接收端靠
+   seq 判斷新舊、不靠兩台電腦的時鐘猜逾時。丟棄條件
+   只留 hidden／Excel 偽裝；時間窗口僅作寬鬆後備，
+   防凍結數分鐘後才送達的舊事件在回來時重播。 */
+let myAttackSeq=0;
+const seenAttackEvtIds=new Set();
+const lastAttackSeqBySender=new Map();
+function makeAttackEvent(kind,target,whiff){
+  const seq=++myAttackSeq;
+  return {evtId:SESSION_ID+":"+seq+":"
+      +Math.random().toString(36).slice(2,8),
+    seq,session:SESSION_ID,kind,
+    targetId:target?target.id:null,
+    at:Date.now(),whiff:!!whiff};
+}
+function rememberAttackEvtId(id){
+  if(!id) return;
+  seenAttackEvtIds.add(id);
+  if(seenAttackEvtIds.size>240)
+    seenAttackEvtIds.delete(seenAttackEvtIds.values().next().value);
+}
+/* 接收端閘門：回傳 true＝丟棄不播。evtId／seq 先登記
+   再判 hidden／過期——hidden 期間丟掉的事件回來後
+   重送也不會補播（已登記），新序號照常播放。
+   舊版廣播只有 atkId、沒有 seq：照舊以 atkId 去重。 */
+function attackEventGate(p){
+  if(!p||!ATK[p.kind]) return true;
+  const id=p.evtId||p.atkId||null;
+  if(id&&seenAttackEvtIds.has(id)) return true;
+  rememberAttackEvtId(id);
+  const seq=+p.seq;
+  if(isFinite(seq)&&seq>0){
+    const key=String(p.from||p.fromUid||"")
+      +"|"+String(p.session||"legacy");
+    if(seq<=(lastAttackSeqBySender.get(key)||0)) return true;
+    lastAttackSeqBySender.set(key,seq);
+    if(lastAttackSeqBySender.size>64)
+      lastAttackSeqBySender.delete(
+        lastAttackSeqBySender.keys().next().value);
+  }
+  return attackEventStale(p);
+}
+/* 命中時刻複查（不重跑去重／序號，閘門已登記）：
+   命中延遲期間切走／偽裝就丟棄不補播；時間窗口
+   動畫時長＋10 秒，時鐘差幾秒不會誤殺即時廣播 */
 function attackEventStale(p){
   if(!p||!ATK[p.kind]) return true;
   if(hallNotWatching()) return true;
-  /* 事件時間已過期（凍結分頁／重連後才送達的舊廣播）也丟棄；
-     窗口放寬到動畫時長＋10 秒（s133 由 4 秒放寬）：兩台
-     電腦時鐘差幾秒（攻擊者時鐘較慢）不會誤殺即時廣播，
-     凍結幾分鐘才送達的舊事件照樣丟棄 */
   const at=+p.at;
   if(isFinite(at)&&at>0
     &&Date.now()-at>ATK[p.kind].dur*1000+10000) return true;
@@ -471,6 +518,7 @@ function cancelAttack(){
     if(t.remote){ t.falling=false; t.hop=null; }
     else dropChar(t,false); }
   me.atkKind=null; me.atkTarget=null; me.atkT=0; me.atkPhase=null;
+  me.atkEvt=null;
 }
 /* Keyboard Z/X/C/V auto-targets the nearest person (poop throws from
    afar). The right-click menu passes a forced target instead: I walk
@@ -511,39 +559,105 @@ function tryAttack(kind,forced){
   return true;
 }
 function startAttack(kind,target,whiff){
-  atkChase=null; me.speed=ME_WALK_SPEED;
-  me.path=null; me.target=null; me.state="idle";
-  me.kbVel.x=0; me.kbVel.z=0; me.waveT=0; me.fightT=0;
-  me.atkKind=kind; me.atkTarget=target; me.atkWhiff=!!whiff;
-  me.atkDur=ATK[kind].dur; me.atkT=ATK[kind].dur; me.atkElapsed=0;
-  me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
-  me.atkStartedAt=Date.now();
-  /* 史萊姆動作狀態（app-slime slimeDrawChar 讀取）：蓄力—
-     出手—收勢連續播放，搆不到的揮空也完整做完 */
-  me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur,
-    at:Date.now()};
-  faceToward(me,target);
-  /* 攻擊者開心得意（Z／X／C／V 都一樣），動作走 me.act */
-  setAtkFace(me,"happy",ATK[kind].dur+.6);
-  setExpression(me,"smug",Math.round(ATK[kind].dur*1000));
-  if(ONLINE&&Net&&!whiff) Net.sendAttack(kind,target);
-  if(whiff){ showBubble(me,"搆不到啦！",1200); SFX.whoosh(); return; }
-  if(kind==="slap"){ SFX.whoosh(); showBubble(me,"巴！",750); }
-  else if(kind==="kick"){ SFX.whoosh(); showBubble(me,"踹！",750); }
-  else if(kind==="poop"){ showBubble(me,pick(["看我的大便！","接招！"]),1000); }
-  else if(kind==="throw"){
-    me.atkPhase="lift";
-    me.atkAngle0=Math.atan2(target.pos.z-me.pos.z,target.pos.x-me.pos.x);
-    me.atkAngle=me.atkAngle0; me.atkSpinDir=1;
-    target.thrownBy=me; target.grabbed=true; target.grabSpeed=14;
-    target.throwSettleAt=0;
-    target.path=null; target.target=null; target.state="idle";
-    target.waveT=0; target.fightT=0; target.hop=null; target.falling=false;
-    target.knockT=0; target.placedOn=null;
-    setExpression(target,"scared",2400);
-    showBubble(target,pick(["哇啊啊——放我下來！","不要抓我啦！","救命啊——"]),1900,"surprised");
-    SFX.grab();
+  /* 判定成功產生單一事件物件，本機也走統一播放入口；
+     揮空（whiff）是本機事件、不廣播 */
+  playAttackEvent(makeAttackEvent(kind,target,whiff),
+    {role:"attacker",attacker:me,target});
+}
+/* s134 統一播放入口：攻擊者／被害者／旁觀者同一條路，
+   只差 role。遠端事件先過 attackEventGate（evtId 去重、
+   seq 判新舊、hidden／偽裝丟棄），攻擊者本機登記
+   自己的 evtId 防回音重播。回傳是否已播放。 */
+function playAttackEvent(evt,ctx){
+  if(!evt||!ATK[evt.kind]||!ctx) return false;
+  const kind=evt.kind, a=ctx.attacker, t=ctx.target;
+  if(ctx.role==="attacker"){
+    rememberAttackEvtId(evt.evtId);
+    const target=t, whiff=!!evt.whiff;
+    atkChase=null; me.speed=ME_WALK_SPEED;
+    me.path=null; me.target=null; me.state="idle";
+    me.kbVel.x=0; me.kbVel.z=0; me.waveT=0; me.fightT=0;
+    me.atkKind=kind; me.atkTarget=target; me.atkWhiff=whiff;
+    me.atkEvt=evt;
+    me.atkDur=ATK[kind].dur; me.atkT=ATK[kind].dur; me.atkElapsed=0;
+    me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
+    me.atkStartedAt=Date.now();
+    /* 史萊姆動作狀態（app-slime slimeDrawChar 讀取）：蓄力—
+       出手—收勢連續播放，搆不到的揮空也完整做完 */
+    me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur,
+      at:Date.now()};
+    faceToward(me,target);
+    /* 攻擊者開心得意（Z／X／C／V 都一樣），動作走 me.act */
+    setAtkFace(me,"happy",ATK[kind].dur+.6);
+    setExpression(me,"smug",Math.round(ATK[kind].dur*1000));
+    if(ONLINE&&Net&&!whiff) Net.sendAttackEvent(evt);
+    if(whiff){ showBubble(me,"搆不到啦！",1200); SFX.whoosh(); return true; }
+    if(kind==="slap"){ SFX.whoosh(); showBubble(me,"巴！",750); }
+    else if(kind==="kick"){ SFX.whoosh(); showBubble(me,"踹！",750); }
+    else if(kind==="poop"){ showBubble(me,pick(["看我的大便！","接招！"]),1000); }
+    else if(kind==="throw"){
+      me.atkPhase="lift";
+      me.atkAngle0=Math.atan2(target.pos.z-me.pos.z,target.pos.x-me.pos.x);
+      me.atkAngle=me.atkAngle0; me.atkSpinDir=1;
+      target.thrownBy=me; target.grabbed=true; target.grabSpeed=14;
+      target.throwSettleAt=0;
+      target.path=null; target.target=null; target.state="idle";
+      target.waveT=0; target.fightT=0; target.hop=null; target.falling=false;
+      target.knockT=0; target.placedOn=null;
+      setExpression(target,"scared",2400);
+      showBubble(target,pick(["哇啊啊——放我下來！","不要抓我啦！","救命啊——"]),1900,"surprised");
+      SFX.grab();
+    }
+    return true;
   }
+  /* 被害者／旁觀者：閘門先行（人物還沒同步進場景也
+     先登記，同一事件不重播），再播攻擊者動作 */
+  if(attackEventGate(evt)) return false;
+  if(!a||!t) return false;
+  faceToward(a,t); setExpression(a,"smug",900);
+  setAtkFace(a,"happy",ATK[kind].dur+.6);
+  /* 攻擊者骨骼動作在所有畫面連續播放（Z 巴頭手臂
+     揮擊／X 踹腿／C 丟擲／V 抓甩），時長與出手端一致 */
+  a.act={kind,start:elapsed,dur:ATK[kind].dur,at:Date.now()};
+  if(kind==="poop"){ poopRelease(t,a,evt,ctx.role); return true; }
+  if(ctx.role==="third"){ /* 旁觀者也看到受害者反應與掙扎 */
+    t.hurtKind=kind;
+    if(kind==="throw"){ t.struggleT=1.7;
+      setAtkFace(t,"surprised",1.7,"dizzy",1.6); }
+    else if(kind==="slap")
+      setTimeout(()=>playAttackHit(evt,a,t,"third"),220);
+    else if(kind==="kick")
+      setTimeout(()=>playAttackHit(evt,a,t,"third"),280);
+    else t.hurtVisualT=0.85;
+    return true;
+  }
+  /* 被害者：命中延遲與攻擊者動畫命中點對齊（Z 約
+     220ms／X 約 280ms）；延遲期間切走／偽裝不補播 */
+  if(kind==="slap") setTimeout(()=>{
+    if(!attackEventStale(evt)) playAttackHit(evt,a,t,"victim"); },220);
+  else if(kind==="kick") setTimeout(()=>{
+    if(!attackEventStale(evt)) playAttackHit(evt,a,t,"victim"); },280);
+  else if(kind==="throw"&&!victimThrow&&!me.grabbedByRemote)
+    startVictimThrow(a);
+  return true;
+}
+/* 命中統一入口：攻擊者時間軸、被害者／旁觀者延遲、
+   大便飛行抵達都走這裡，依 role 播對應反應 */
+function playAttackHit(evt,attacker,target,role){
+  if(!evt||!target) return;
+  /* 旁觀者的 Z／X 只播受害者視覺反應（位置由被害者
+     廣播）；C 大便三邊都走 poopHit 丟中反應 */
+  if(role==="third"&&(evt.kind==="slap"||evt.kind==="kick")){
+    if(attackEventStale(evt)) return;
+    if(evt.kind==="slap"){ target.hurtVisualT=0.85;
+      setAtkFace(target,"dizzy",1.4); squash(target); }
+    else{ target.hurtVisualT=0.9;
+      setAtkFace(target,"surprised",.55,"dizzy",1.5); }
+    return;
+  }
+  if(evt.kind==="slap") slapHit(target,attacker);
+  else if(evt.kind==="kick") kickHit(target,attacker);
+  else if(evt.kind==="poop") poopHit(target,attacker,role);
 }
 /* online V-throw victim side: I am lifted, swung one full circle
    around the attacker and let go; my own position broadcast shows
@@ -618,17 +732,21 @@ function kickHit(t,attacker){
   startHop(t,land.x,land.z,0,.62,.52);
   t.spin=0; tween(t,{spin:Math.PI*2},.52,"power1.out",()=>{ t.spin=0; });
 }
-function poopRelease(t,from){
+function poopRelease(t,from,evt,role){
   from=from||me;
   if(!t) return;
   const dist=Math.hypot(t.pos.x-from.pos.x,t.pos.z-from.pos.z);
+  /* 大便帶著事件與角色飛行，抵達時走 playAttackHit
+     統一命中入口（三邊反應一致） */
   projectiles.push({t:0,createdAt:Date.now(),
     dur:clamp(.42+dist*.13,.45,1.05),
     sx:from.pos.x+(from.atkDirX||0)*.3,sy:from.pos.y+0.85,sz:from.pos.z,
-    arc:1.05+dist*.16,target:t,rot:rand(0,6)});
+    arc:1.05+dist*.16,target:t,rot:rand(0,6),
+    evt:evt||null,attacker:from,
+    role:role||(from===me?"attacker":t===me?"victim":"third")});
   SFX.poopThrow();
 }
-function poopHit(t){
+function poopHit(t,attacker,role){
   if(!t) return;
   SFX.splat();
   for(let i=0;i<8;i++) spawnParticle(t,"splat",
@@ -787,9 +905,12 @@ function updateAttacks(dt){
     const kind=me.atkKind, t=me.atkTarget;
     const p=clamp(me.atkElapsed/me.atkDur,0,1);
     if(t&&kind!=="throw") faceToward(me,t);
-    if(kind==="slap"&&!me.atkHitDone&&p>=.42){ me.atkHitDone=true; slapHit(t); }
-    else if(kind==="kick"&&!me.atkHitDone&&p>=.45){ me.atkHitDone=true; kickHit(t); }
-    else if(kind==="poop"&&!me.atkHitDone&&p>=.4){ me.atkHitDone=true; poopRelease(t); }
+    if(kind==="slap"&&!me.atkHitDone&&p>=.42){ me.atkHitDone=true;
+      playAttackHit(me.atkEvt,me,t,"attacker"); }
+    else if(kind==="kick"&&!me.atkHitDone&&p>=.45){ me.atkHitDone=true;
+      playAttackHit(me.atkEvt,me,t,"attacker"); }
+    else if(kind==="poop"&&!me.atkHitDone&&p>=.4){ me.atkHitDone=true;
+      poopRelease(t,me,me.atkEvt,"attacker"); }
     else if(kind==="throw"&&t&&!me.atkWhiff){
       const e=me.atkElapsed, LIFT=.38, SPIN=1.22;
       if(e<LIFT){ /* lift off the ground, hands locked together */
@@ -828,6 +949,7 @@ function updateAttacks(dt){
       if(me.atkKind==="throw"&&me.atkTarget&&me.atkTarget.thrownBy===me)
         throwRelease(me.atkTarget); /* safety: never leave them held */
       me.atkKind=null; me.atkTarget=null; me.atkPhase=null; me.atkT=0;
+      me.atkEvt=null;
     }
   }
   /* poop projectiles home onto the target's head；
@@ -838,7 +960,9 @@ function updateAttacks(dt){
       projectiles.splice(i,1); continue;
     }
     pr.t+=dt;
-    if(pr.t>=pr.dur){ projectiles.splice(i,1); poopHit(pr.target); }
+    if(pr.t>=pr.dur){ projectiles.splice(i,1);
+      playAttackHit(pr.evt||{kind:"poop"},pr.attacker||me,
+        pr.target,pr.role); }
   }
   /* 先按好的下一招：我空下來就接續（V→Z/X/C/V 都通） */
   if(pendingAttack){

@@ -1,0 +1,289 @@
+/* 聊聊基地 s134 互動硬化自動測試（本機跑，不連線、不登入）
+   用法：node tests/attack-sync.test.mjs
+   做法：把實際出貨的 assets/app-actions.js 載入三個獨立
+   vm context，假扮攻擊者 A／被害者 B／旁觀者 C 三台電腦，
+   A 用 tryAttack 出招、廣播事件物件原樣送到 B／C 的
+   playAttackEvent（與 app-net onAttack 相同的對應方式），
+   驗證 Z／X／C／V 三邊都收到且只播一次、重複送達不重播、
+   hidden／Excel 偽裝丟棄且回來不補播、失焦但可見照常播放、
+   舊 seq 與凍結舊事件丟棄、右鍵指定目標追打。
+   畫面／音效／場景幾何用 stub，互動判定與播放邏輯是真檔。 */
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const SRC = readFileSync(join(here, "..", "assets", "app-actions.js"), "utf8");
+
+let pass = 0, fail = 0;
+function ok(cond, name) {
+  if (cond) { pass++; console.log("  ✓ " + name); }
+  else { fail++; console.log("  ✗ FAIL " + name); }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function makeChar(id, name, isMe, x, z) {
+  return { id, name, isMe: !!isMe, remote: !isMe,
+    pos: { x, y: 0, z }, face: 1, faceX: 0, faceY: 1,
+    atkDirX: 0, atkDirY: 1, kbVel: { x: 0, z: 0 },
+    knockVel: { x: 0, z: 0 }, knockT: 0, speed: 2.73,
+    state: "idle", path: null, target: null, phase: 0,
+    expr: "normal", exprT: 0, fxCool: 0, fx: [],
+    hurtT: 0, hurtVisualT: 0, hurtKind: null, poopT: 0,
+    waveT: 0, fightT: 0, talkT: 0, atkT: 0, atkCool: 0,
+    atkFace: null, atkFaceT: 0, atkFace2: null, atkFace2T: 0,
+    struggleT: 0, grabbed: false, grabbedByRemote: null,
+    thrownBy: null, flyingThrow: false, throwSettleAt: 0,
+    hop: null, falling: false, spin: 0, sx: 1, sy: 1,
+    bubbleEl: null, inRoom: false, placedOn: null };
+}
+
+/* 一台假電腦：me 是自己、另外兩人是遠端人物 */
+function makeClient(selfId, positions) {
+  const ids = ["mA", "mB", "mC"];
+  const chars = ids.map(id => makeChar(id, id, id === selfId,
+    positions[id][0], positions[id][1]));
+  const me = chars.find(c => c.isMe);
+  const state = { hidden: false, focus: true, excel: false,
+    bubbles: 0, broadcasts: [] };
+  const doc = { get hidden() { return state.hidden; },
+    hasFocus: () => state.focus, activeElement: null,
+    addEventListener() {} };
+  const ctx = {
+    console, performance, setTimeout, clearTimeout,
+    document: doc,
+    window: { addEventListener() {} },
+    appDoc: () => doc, appWin: () => ctx.window,
+    sceneEl: { addEventListener() {},
+      classList: { add() {}, remove() {} } },
+    $: sel => (sel === "#zoomIn" || sel === "#zoomOut")
+      ? { onclick: null } : null,
+    onDocument() {},
+    ONLINE: true,
+    SESSION_ID: "sess" + selfId,
+    Net: {
+      sendAttackEvent: evt => state.broadcasts.push(
+        { ...evt, atkId: evt.evtId, from: selfId,
+          fromUid: "uid" + selfId }),
+      sendExpr() {}, sendPos() {}, sendGrab() {},
+      sendWave() {}, sendJump() {}, sendGesture() {},
+    },
+    me, chars, followTarget: null, floatWin: null,
+    keysDown: {}, joyVec: null, reducedMotion: false,
+    soundOn: false,
+    ME_WALK_SPEED: 2.73, ME_CHASE_SPEED: 5.72,
+    ME_KEY_SPEED: 3.51, WALK_SPEED: 2.1,
+    ISO_X: .62, ISO_Y: .283,
+    clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
+    rand: (a, b) => a + (b - a) * .5,
+    pick: a => a[0],
+    worldLimit: () => 10,
+    supportAt: () => ({ h: 0 }), isGroundSup: () => true,
+    isFloorSpot: () => true,
+    nearestFloorSpot: (x, z) => ({ x, z }),
+    findPath: (c, x, z) => [{ x, z }],
+    setFacing: (c, x, y) => { c.faceX = x; c.faceY = y;
+      if (Math.abs(x) > .25) c.face = x > 0 ? 1 : -1; },
+    showBubble: () => { state.bubbles++; },
+    FX_FOR: {}, spawnFx() {}, spawnParticle() {},
+    burstFx() {}, floatEmoji() {},
+    SFX: new Proxy({}, { get: () => () => {} }),
+    tween: (obj, props, dur, ease, cb) => {
+      Object.assign(obj, props); if (cb) cb(); },
+    inHall: () => true, inPersonalRoom: () => false,
+    excelOpen: () => state.excel,
+    charVisibleInScene: () => true,
+    dropChar: c => { c.grabbed = false; c.hop = null; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx, { filename: "app-actions.js" });
+  return { ctx, me, chars, state,
+    char: id => chars.find(c => c.id === id),
+    /* 與 app-net onAttack 相同：對應人物後走統一入口 */
+    receive(p) {
+      const a = this.char(p.from);
+      const t = p.targetId === selfId ? me : this.char(p.targetId);
+      return ctx.playAttackEvent(p,
+        { role: t === me ? "victim" : "third",
+          attacker: a, target: t });
+    },
+    step(seconds) {
+      const n = Math.ceil(seconds / .05);
+      for (let i = 0; i < n; i++) ctx.updateAttacks(.05);
+    },
+  };
+}
+
+const POS = { mA: [0, 0], mB: [.8, 0], mC: [-.8, .6] };
+function trio() {
+  return { A: makeClient("mA", POS), B: makeClient("mB", POS),
+    C: makeClient("mC", POS) };
+}
+
+/* ---- Z／X／C／V：三邊收到、只播一次 ---- */
+const KINDS = [
+  ["slap", "Z 巴頭"], ["kick", "X 踹人"],
+  ["poop", "C 丟大便"], ["throw", "V 抓起來甩"],
+];
+for (const [kind, label] of KINDS) {
+  console.log(label + "（" + kind + "）");
+  const { A, B, C } = trio();
+  ok(A.ctx.tryAttack(kind) === true, "A 出招判定成功");
+  ok(A.me.act && A.me.act.kind === kind, "A 本機播放攻擊動作");
+  ok(A.state.broadcasts.length === 1, "A 只廣播一個事件");
+  const evt = A.state.broadcasts[0];
+  ok(!!evt.evtId && evt.seq === 1 && evt.session === "sessmA"
+    && evt.targetId === "mB" && evt.atkId === evt.evtId,
+    "事件帶 evtId／seq／session／targetId（atkId 相容舊版）");
+
+  ok(B.receive(evt) === true, "B（被害者）收到並播放");
+  ok(C.receive(evt) === true, "C（旁觀者）收到並播放");
+  ok(B.char("mA").act && B.char("mA").act.kind === kind,
+    "B 看到 A 的攻擊動作");
+  ok(C.char("mA").act && C.char("mA").act.kind === kind,
+    "C 看到 A 的攻擊動作");
+
+  /* 重複送達同一事件：兩邊都不重播 */
+  const bAct = B.char("mA").act, cAct = C.char("mA").act;
+  const bBubbles = B.state.bubbles;
+  ok(B.receive(evt) === false && B.char("mA").act === bAct
+    && B.state.bubbles === bBubbles, "B 重複送達不重播");
+  ok(C.receive(evt) === false && C.char("mA").act === cAct,
+    "C 重複送達不重播");
+
+  /* 命中：A 時間軸推進、B／C 延遲命中或飛行抵達 */
+  A.step(1.2); B.step(1.2); C.step(1.2);
+  await sleep(400);
+  if (kind === "slap") {
+    ok(A.char("mB").hurtVisualT > 0
+      && A.char("mB").atkFace === "dizzy", "A 看到 B 暈眩壓扁");
+    ok(B.me.hurtT > 0 && B.me.atkFace === "dizzy",
+      "B 被巴暈眩");
+    ok(C.char("mB").hurtVisualT > 0
+      && C.char("mB").atkFace === "dizzy", "C 看到 B 暈眩");
+  } else if (kind === "kick") {
+    ok(A.char("mB").hurtVisualT > 0
+      && A.char("mB").atkFace === "surprised", "A 看到 B 驚訝飛出");
+    ok(B.me.hurtT > 0 && B.me.atkFace === "surprised"
+      && !!B.me.hop, "B 被踹驚訝飛出");
+    ok(C.char("mB").hurtVisualT > 0
+      && C.char("mB").atkFace === "surprised", "C 看到 B 驚訝飛出");
+  } else if (kind === "poop") {
+    ok(A.char("mB").poopT > 0
+      && A.char("mB").atkFace === "angry", "A 看到 B 被丟中生氣");
+    ok(B.me.poopT > 0 && B.me.atkFace === "angry",
+      "B 被大便丟中生氣");
+    ok(C.char("mB").poopT > 0
+      && C.char("mB").atkFace === "angry",
+      "C 看到 B 被丟中生氣");
+  } else if (kind === "throw") {
+    ok(A.char("mB").grabbed
+      && A.char("mB").thrownBy === A.me, "A 抓起 B 甩圈");
+    ok(B.me.grabbed && B.me.thrownBy === B.char("mA"),
+      "B 被抓起甩圈");
+    ok(C.char("mB").struggleT > 0
+      && C.char("mB").atkFace === "surprised", "C 看到 B 掙扎");
+  }
+}
+
+/* ---- seq 單調遞增、舊序號丟棄 ---- */
+console.log("seq 序號");
+{
+  const { A, B } = trio();
+  A.ctx.tryAttack("slap");
+  A.step(1); /* 冷卻結束 */
+  A.ctx.tryAttack("kick");
+  const [e1, e2] = A.state.broadcasts;
+  ok(e1.seq === 1 && e2.seq === 2, "A 每招 seq 遞增");
+  ok(B.receive(e2) === true, "B 先收到 seq2 照播");
+  ok(B.receive(e1) === false, "B 後到的舊 seq1 丟棄不重播");
+}
+
+/* ---- hidden／偽裝丟棄、回來不補播；失焦可見照播 ---- */
+console.log("hidden／偽裝／失焦");
+{
+  const { A, B, C } = trio();
+  A.ctx.tryAttack("slap");
+  const evt = A.state.broadcasts[0];
+  B.state.hidden = true;
+  ok(B.receive(evt) === false && !B.char("mA").act,
+    "B 分頁 hidden：丟棄不播");
+  B.state.hidden = false;
+  ok(B.receive(evt) === false && !B.char("mA").act,
+    "B 回到分頁：同一事件不補播");
+  C.state.excel = true;
+  ok(C.receive(evt) === false && !C.char("mA").act,
+    "C Excel 偽裝中：丟棄不播");
+  C.state.excel = false;
+  ok(C.receive(evt) === false && !C.char("mA").act,
+    "C 退出偽裝：同一事件不補播");
+  /* 失焦但畫面可見（視窗放旁邊看）：照常即時播放 */
+  const t2 = trio();
+  t2.A.ctx.tryAttack("kick");
+  t2.B.state.focus = false; t2.C.state.focus = false;
+  ok(t2.B.receive(t2.A.state.broadcasts[0]) === true
+    && t2.B.char("mA").act.kind === "kick",
+    "B 失焦但可見：照常播放");
+  ok(t2.C.receive(t2.A.state.broadcasts[0]) === true
+    && t2.C.char("mA").act.kind === "kick",
+    "C 失焦但可見：照常播放");
+  /* hidden 期間丟掉一招，下一招新 seq 回來照播 */
+  const t3 = trio();
+  t3.A.ctx.tryAttack("slap");
+  t3.B.state.hidden = true;
+  t3.B.receive(t3.A.state.broadcasts[0]);
+  t3.A.step(1);
+  t3.A.ctx.tryAttack("kick");
+  t3.B.state.hidden = false;
+  ok(t3.B.receive(t3.A.state.broadcasts[1]) === true
+    && t3.B.char("mA").act.kind === "kick",
+    "B hidden 丟掉舊招、回來新招照播");
+}
+
+/* ---- 凍結舊事件、舊版廣播相容 ---- */
+console.log("舊事件／舊版相容");
+{
+  const { B } = trio();
+  const frozen = { kind: "slap", targetId: "mB", from: "mA",
+    evtId: "sessmA:9:x", seq: 9, session: "sessmA",
+    at: Date.now() - 60000 };
+  ok(B.receive(frozen) === false && !B.char("mA").act,
+    "凍結一分鐘才送達的舊事件丟棄");
+  const legacy = { kind: "slap", targetId: "mB", from: "mA",
+    atkId: "oldsess:abc", at: Date.now() };
+  ok(B.receive(legacy) === true
+    && B.char("mA").act.kind === "slap",
+    "舊版廣播（只有 atkId）照常播放");
+  ok(B.receive(legacy) === false, "舊版廣播重複送達不重播");
+}
+
+/* ---- 右鍵指定目標：追過去打指定的人、不亂打最近的 ---- */
+console.log("右鍵指定");
+{
+  const { A, B, C } = trio();
+  /* C 在遠處、B 在身邊：指定 C 應追打 C */
+  A.char("mC").pos.x = 4; A.char("mC").pos.z = 4;
+  ok(A.ctx.tryAttack("slap", A.char("mC")) === true,
+    "A 右鍵指定遠處的 C");
+  ok(A.state.broadcasts.length === 0, "還沒追到不先廣播");
+  A.me.pos.x = 3.4; A.me.pos.z = 3.4; /* 追到 C 身邊 */
+  A.step(.2);
+  ok(A.state.broadcasts.length === 1
+    && A.state.broadcasts[0].targetId === "mC",
+    "追到後打指定的人 C（不是最近的 B）");
+  const evt = A.state.broadcasts[0];
+  /* 同步三邊位置後 C 收到被打、B 旁觀 */
+  for (const cl of [B, C]) {
+    cl.char("mA").pos.x = 3.4; cl.char("mA").pos.z = 3.4;
+    cl.char("mC").pos.x = 4; cl.char("mC").pos.z = 4;
+  }
+  ok(C.receive(evt) === true, "C（被指定者）收到並播放");
+  ok(B.receive(evt) === true, "B（旁觀者）收到並播放");
+  await sleep(400);
+  ok(C.me.hurtT > 0 && C.me.atkFace === "dizzy", "C 被巴暈眩");
+  ok(B.char("mC").hurtVisualT > 0, "B 看到 C 暈眩");
+}
+
+console.log("\n結果：" + pass + " 通過、" + fail + " 失敗");
+process.exit(fail ? 1 : 0);
