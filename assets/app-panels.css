@@ -238,11 +238,10 @@
    情境照（擬人化像素風、參考經歷、滿版
    1408×1760，照本身沒有星星／編號／名稱；
    素材同站 assets/slime/cg/*.webp.txt base64），
-   情境照滿版鋪滿整張卡、不加外框，只疊共用
-   整合層與編號（左上編號徽章／右上星星水平
-   排列木牌／下方名牌），十隻共用同一套。
-   舊網頁框（.dex-cgframe）只留給未開通封印卡
-   與尚無情境照的暫時畫面。 */
+   情境照滿版鋪滿整張卡、不加外框，卡面不疊
+   編號／星星／名牌，只留程式呈現動效，十隻
+   共用同一套。舊網頁框（.dex-cgframe）只留給
+   未開通封印卡與尚無情境照的暫時畫面。 */
 .dex-detail{grid-template-columns:300px minmax(0,1fr)}
 /* 卡片本身就是整張圖，外層不再墊底色與留白 */
 .dex-detail-fig{padding:0;background:none;border:none}
@@ -280,15 +279,13 @@
 .dex-detail-fig .dex-cg-img{position:absolute;inset:0;
   width:100%;height:100%;object-fit:cover;object-position:center;
   display:block}
-/* 分層卡：尺寸以圖鑑圖欄為容器（cqw），徽章／星星／
-   名牌隨卡寬等比縮放，桌機 300px、手機至 352px
-   都維持整張卡比例 */
+/* 分層卡：桌機 300px、手機至 352px 都維持整張卡比例 */
 .dex-detail-fig{container-type:inline-size}
 .dex-layercard{position:relative;width:100%;aspect-ratio:4/5;
   overflow:hidden;border-radius:18px;
   box-shadow:0 16px 34px color-mix(in srgb,var(--pal-deep-wood) 32%,transparent)}
-/* 底層：乾淨 CG 情境照一張，滿版鋪滿整張卡、
-   貼齊四邊不留框（共用整合層疊在上面） */
+/* 乾淨 CG 情境照一張，滿版鋪滿整張卡、貼齊四邊
+   不留框，卡面不疊任何編號／星星／名牌 */
 .dex-detail-fig .dex-layer-scene{position:absolute;
   inset:0;width:100%;height:100%;
   object-fit:cover;object-position:center;display:block}
@@ -301,92 +298,23 @@
 .dex-layer-wait span{padding:5px 14px;border-radius:999px;
   background:rgba(255,251,240,.93);border:1.5px solid var(--el-d);
   font-size:13px;font-weight:900;color:var(--el-d)}
-/* 共用整合層・編號徽章：圓形木牌＋金環，數字置中 */
-.dex-layer-no{position:absolute;z-index:3;left:1%;top:1%;
-  width:21%;aspect-ratio:1;border-radius:50%;
-  display:grid;place-items:center;
-  font-size:34px;font-size:11cqw;font-weight:900;line-height:1;
-  color:#fff3d6;text-shadow:0 2px 0 #4a2a10,0 0 6px rgba(74,42,16,.6);
-  background:radial-gradient(circle at 35% 30%,#a8723a,#7c4a20 58%,#5d3515);
-  border:3px solid #d9a441;outline:2px solid #2e1a0a;
-  box-shadow:inset 0 0 0 3px rgba(46,26,10,.55),
-    inset 0 -8px 14px rgba(46,26,10,.45),0 4px 10px rgba(46,26,10,.45)}
-/* 共用整合層・星星：水平排列在右上木牌上 */
-.dex-layer-stars{position:absolute;z-index:3;right:1.6%;top:1.4%;
-  padding:2px 16px 5px;border-radius:10px 12px 10px 14px;
-  font-size:27px;font-size:8.6cqw;line-height:1.15;
-  letter-spacing:2px;letter-spacing:.6cqw;color:#ffcf3f;
-  text-shadow:0 2px 0 #8a5a08,0 0 3px #8a5a08,0 3px 6px rgba(46,26,10,.55);
-  background:
-    linear-gradient(180deg,rgba(255,220,150,.18),rgba(46,26,10,.28)),
-    repeating-linear-gradient(90deg,#8a5426 0 7px,#75431c 7px 14px,#96602e 14px 21px);
-  border:2px solid #d9a441;outline:1.5px solid #2e1a0a;
-  box-shadow:inset 0 0 0 1.5px rgba(46,26,10,.5),0 4px 10px rgba(46,26,10,.4)}
-/* 共用整合層・名牌：木牌＋金邊，名稱與發源地以圖鑑資料為準；
-   兩側元素色小菱形點綴 */
-.dex-layer-plate{position:absolute;z-index:3;
-  left:4.5%;right:4.5%;bottom:2.8%;height:17%;
-  display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:1px;text-align:center;
-  padding:4px 30px;border-radius:14px 16px 14px 16px;
-  background:
-    linear-gradient(180deg,rgba(255,220,150,.16),rgba(46,26,10,.30)),
-    repeating-linear-gradient(90deg,#8f5a29 0 8px,#7c4a20 8px 16px,
-      #9c6531 16px 24px,#71431c 24px 32px);
-  border:2.5px solid #d9a441;outline:2px solid #2e1a0a;
-  box-shadow:inset 0 0 0 2px rgba(46,26,10,.5),
-    inset 0 -10px 16px rgba(46,26,10,.35),0 5px 12px rgba(46,26,10,.4)}
-.dex-layer-plate::before,.dex-layer-plate::after{
-  content:"◆";position:absolute;top:50%;transform:translateY(-50%);
-  font-size:13px;font-size:4.2cqw;color:var(--el);
-  text-shadow:0 1px 0 #2e1a0a,0 0 5px rgba(255,243,214,.65)}
-.dex-layer-plate::before{left:11px}
-.dex-layer-plate::after{right:11px}
-.dex-layer-plate b{display:block;font-size:24px;font-size:7.4cqw;
-  font-weight:900;letter-spacing:3px;line-height:1.25;color:#fff3d6;
-  text-shadow:0 2px 0 #4a2a10,0 0 7px rgba(74,42,16,.55)}
-.dex-layer-plate span{display:block;font-size:13px;font-size:4.15cqw;
-  font-weight:900;letter-spacing:1.5px;line-height:1.35;color:#ffe9bd;
-  text-shadow:0 1.5px 0 #4a2a10}
+/* 圖片保護：CG 圖不可選取、不可拖曳、不可長按
+   跳出存圖選單（右鍵選單由 app-panels.js 的
+   dexBindTilt 擋）；img 不吃指標事件，傾斜跟光
+   改由卡片本身接收，不受影響 */
+.dex-detail-fig{-webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none}
+.dex-detail-fig img{-webkit-user-drag:none;pointer-events:none}
 .dex-detail-fig .dex-cg-sprite{width:64%;height:auto;
   max-height:72%;object-fit:contain}
 .dex-cgframe .dex-dot{width:104px;height:104px;border-radius:50%;
   box-shadow:inset -12px -14px 0 rgba(0,0,0,.14),
     inset 12px 14px 0 rgba(255,255,255,.35)}
-.dex-cg-no,.dex-cg-stars{position:absolute;top:16px;z-index:5;
-  padding:2px 11px;border-radius:999px;line-height:1.45;
-  background:rgba(255,251,240,.93);border:1.5px solid var(--el-d);
-  box-shadow:0 3px 9px rgba(60,38,16,.28)}
-.dex-cg-no{left:16px;transform:rotate(-2deg);
-  font-size:12.5px;font-weight:900;letter-spacing:1.2px;color:var(--el-d)}
-.dex-cg-stars{right:16px;transform:rotate(1.5deg);
-  font-size:13px;letter-spacing:1.5px;color:#e39a0c;
-  text-shadow:0 1px 0 rgba(255,255,255,.75)}
-.dex-cg-stars i{font-style:normal;color:rgba(96,72,40,.3);text-shadow:none}
-/* 名牌疊在卡面下方，半透紙質，圖從底下透出來 */
-.dex-cg-plate{position:absolute;left:14px;right:14px;bottom:14px;
-  z-index:5;margin:0;padding:8px 14px 9px;text-align:center;
-  border-radius:13px 16px 14px 17px/16px 13px 17px 14px;
-  background:linear-gradient(172deg,rgba(255,250,240,.94) 0%,
-    rgba(248,237,211,.92) 78%,rgba(241,223,186,.92) 100%);
-  border:1.5px solid var(--el-d);
-  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8),
-    inset 0 -9px 16px color-mix(in srgb,var(--el) 20%,transparent),
-    0 4px 12px rgba(60,38,16,.24)}
-.dex-cg-plate b{display:block;font-size:19.5px;font-weight:900;
-  letter-spacing:2px;line-height:1.3;color:var(--ink)}
-.dex-cg-plate b::before,.dex-cg-plate b::after{
-  content:"✦";font-size:12px;vertical-align:3px;
-  color:color-mix(in srgb,var(--el) 78%,var(--el-d))}
-.dex-cg-plate b::before{margin-right:8px}
-.dex-cg-plate b::after{margin-left:8px}
-.dex-cg-plate span{display:block;margin-top:1px;font-size:12.5px;
-  font-weight:900;letter-spacing:1px;color:var(--ink2);line-height:1.45}
-.dex-cg-wait{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);
+.dex-cg-wait{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
   white-space:nowrap;font-size:11.5px;font-weight:900;padding:3px 12px;
   border-radius:999px;background:rgba(255,251,240,.92);
   border:1.5px solid var(--el-d);color:var(--el-d)}
-/* 封印卡：黑剪影置中、星星全暗，底色同樣滿版 */
+/* 封印卡：黑剪影置中，底色同樣滿版 */
 .dex-cgframe.sealed .dex-cg-art{
   background:radial-gradient(90% 62% at 50% 34%,#f3ecdd,#d9cbb2 84%)}
 .dex-cgframe.sealed .dex-sil{width:68%;height:auto;aspect-ratio:1}
@@ -404,7 +332,7 @@
 }
 
 /* 圖鑑卡程式呈現（無外框）：滑鼠傾斜跟光／光澤掃過／
-   星星編號輕浮／情境照呼吸縮放／五星淡金光／詳情翻轉。
+   情境照呼吸縮放／五星淡金光／詳情翻轉。
    傾斜角度與光點位置由 app-panels.js 的 dexBindTilt
    寫入 CSS 變數；觸控與減少動態偏好下自動停用。 */
 .dex-detail{perspective:1100px}
@@ -439,12 +367,6 @@
   animation:dex-scene-breathe 7.5s ease-in-out infinite alternate}
 @keyframes dex-scene-breathe{
   from{transform:scale(1.02)}to{transform:scale(1.065)}}
-/* 星星與編號輕浮（錯開節奏，不同步晃） */
-.dex-layer-no{animation:dex-float 3.4s ease-in-out infinite alternate}
-.dex-layer-stars{animation:dex-float 2.9s ease-in-out .45s
-  infinite alternate}
-@keyframes dex-float{
-  from{transform:translateY(0)}to{transform:translateY(-3.5px)}}
 /* 五星邊緣淡金光：只有 5 星卡有，緩慢呼吸 */
 .dex-layercard.dex-stars-5{
   animation:dex-gold-edge 3.8s ease-in-out infinite alternate}
@@ -475,8 +397,8 @@
 @media (prefers-reduced-motion:reduce){
   .dex-layercard{transform:none;transition:none}
   .dex-layercard::before,.dex-layercard::after{display:none}
-  .dex-detail-fig img.dex-layer-scene,.dex-layer-no,
-  .dex-layer-stars,.dex-layercard.dex-stars-5,
+  .dex-detail-fig img.dex-layer-scene,
+  .dex-layercard.dex-stars-5,
   .dex-detail-flip .dex-detail-fig,
   .dex-detail-flip .dex-detail-main{animation:none}
 }

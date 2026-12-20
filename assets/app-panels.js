@@ -225,10 +225,9 @@ $("#randomLook").onclick=()=>{
    CG 卡（定版呈現：每隻只上一張乾淨 CG 情境照，
    擬人化像素風、參考經歷、滿版 1408×1760，
    情境照本身沒有星星／編號／名稱、不做其他圖；
-   不加外框，情境照滿版貼齊四邊，只疊共用
-   整合層與編號：左上編號徽章、右上星星水平排列、
-   下方名牌（名稱＋發源地），全部程式疊加、文字以
-   本清單資料為準，十隻共用同一套。素材同站
+   不加外框，情境照滿版貼齊四邊，卡面不疊編號／
+   星星／名牌（名稱與編號在詳情文字欄呈現），
+   只留程式呈現動效，十隻共用同一套。素材同站
    assets/slime/cg/*.webp.txt（base64 文字），
    換圖記得 cg 路徑加 ?v= 版本戳繞快取），未開通
    只顯示黑剪影＋編號＋線索，名稱與
@@ -522,60 +521,53 @@ function dexPreloadCg(){
   DEX_ENTRIES.filter(e=>e.unlocked&&e.cg)
     .forEach((e,i)=>setTimeout(()=>dexCgUrl(e),i*220));
 }
-/* CG 收藏卡邊框：元素色水彩外框、左上編號、
-   右上稀有度星星、下方紙質名牌（名稱＋發源地）。
-   未開通走封印版：灰褐框、星星全暗、名牌封印。 */
-function dexStars(e){
-  const n=Math.max(0,Math.min(5,e.stars||3));
-  return '<span class="dex-cg-stars" role="img" aria-label="稀有度 '
-    +n+' 星">'+"★".repeat(n)
-    +(n<5?'<i aria-hidden="true">'+"★".repeat(5-n)+"</i>":"")
-    +"</span>";
-}
+/* CG 收藏卡邊框（只留給未開通封印卡與尚無情境照
+   的暫時畫面）：元素色水彩外框，卡面不再疊編號、
+   星星與名牌（名稱與編號在詳情文字欄呈現）。
+   plateName／plateSub 參數保留給呼叫端相容，不再顯示。 */
 function dexCardFrame(e,def,art,plateName,plateSub,sealed){
   const el=(!sealed&&def)?def
     :{c:"#9a8a76",light:"#e9e0d0",dark:"#5d4c3a",accent:"#c9a86a"};
   return '<div class="dex-cgframe'+(sealed?" sealed":"")
     +'" style="--el:'+el.c+";--el-l:"+el.light
     +";--el-d:"+el.dark+";--el-a:"+el.accent+'">'
-    +'<div class="dex-cg-art">'+art+"</div>"
-    +'<span class="dex-cg-no">'+dexNoTxt(e)+"</span>"
-    +(sealed?'<span class="dex-cg-stars" aria-hidden="true"><i>'
-      +"★".repeat(5)+"</i></span>":dexStars(e))
-    +'<div class="dex-cg-plate"><b>'+esc(plateName)+"</b><span>"
-    +esc(plateSub)+"</span></div></div>";
+    +'<div class="dex-cg-art">'+art+"</div></div>";
 }
-/* 分層 CG 卡（定版）：底層只放一張乾淨 CG 情境照
-   滿版鋪滿整張卡、不加外框；只疊共用整合層與編號：
-   左上編號徽章、右上星星水平排列木牌、下方名牌
-   （名稱＋發源地）；呈現動效（傾斜跟光／光澤掃過／
-   輕浮／呼吸縮放／五星金光／翻轉進場）在
-   app-panels.css 與 dexBindTilt。星星數取 e.stars、名牌文字取
-   e.name／e.origin，未來新史萊姆只要補一張情境照
-   與一筆資料即可。cg 還沒抓到先顯示載入中，
-   版面不跳、抓到自動換上（見 dexCgUrl）。 */
+/* 分層 CG 卡（定版）：只放一張乾淨 CG 情境照滿版
+   鋪滿整張卡、不加外框、不疊編號／星星／名牌；
+   呈現動效（傾斜跟光／光澤掃過／呼吸縮放／
+   五星金光／翻轉進場）在 app-panels.css 與
+   dexBindTilt，未來新史萊姆只要補一張情境照與
+   一筆資料即可。cg 還沒抓到先顯示載入中，
+   版面不跳、抓到自動換上（見 dexCgUrl）。
+   圖片保護：img 不可拖曳（draggable=false），
+   右鍵與選取由 dexBindTilt 與 CSS 一併擋下。 */
 function dexLayeredCard(e,def,cg){
   const n=Math.max(0,Math.min(5,e.stars||3));
   const el=def||{c:"#c9a86a",dark:"#5d4c3a"};
   return '<div class="dex-layercard'+(n===5?" dex-stars-5":"")
     +'" style="--el:'+el.c
     +";--el-d:"+el.dark+'">'
-    +(cg?'<img class="dex-layer-scene" src="'+cg+'" alt="'
-      +esc(e.name)+' 擬人化情境 CG：'+esc(e.origin)+'">'
+    +(cg?'<img class="dex-layer-scene" draggable="false" src="'+cg
+      +'" alt="'+esc(e.name)+' 擬人化情境 CG：'+esc(e.origin)+'">'
       :'<div class="dex-layer-scene dex-layer-wait"'
       +' role="img" aria-label="'+esc(e.name)
       +' 情境 CG 載入中"><span>情境 CG 載入中…</span></div>')
-    +'<span class="dex-layer-no" role="img" aria-label="編號 '
-    +e.no+'">'+e.no+"</span>"
-    +'<span class="dex-layer-stars" role="img" aria-label="稀有度 '
-    +n+' 星">'+"★".repeat(n)+"</span>"
-    +'<div class="dex-layer-plate"><b>'+esc(e.name)+"</b><span>"
-    +esc(e.origin)+"</span></div></div>";
+    +"</div>";
 }
-/* 卡片傾斜跟光：滑鼠在卡面上移動時微微傾斜，
-   光點（--glow-x/y）跟著滑鼠，影子反向偏移；
-   離開歸位。觸控筆／手指與減少動態偏好不啟用。 */
+/* 圖片保護＋卡片傾斜跟光：圖欄擋右鍵選單與拖曳
+   （不可右鍵存圖、不可拖出圖片；選取與長按由
+   app-panels.css 的 user-select／touch-callout 擋），
+   封印卡與暫時畫面一併涵蓋。傾斜跟光：滑鼠在卡面
+   上移動時微微傾斜，光點（--glow-x/y）跟著滑鼠，
+   影子反向偏移；離開歸位。觸控筆／手指與減少
+   動態偏好不啟用傾斜（保護不受影響）。 */
 function dexBindTilt(){
+  const fig=$("#dexBody .dex-detail-fig");
+  if(fig){
+    fig.oncontextmenu=ev=>ev.preventDefault();
+    fig.ondragstart=ev=>ev.preventDefault();
+  }
   const card=$("#dexBody .dex-layercard"); if(!card) return;
   if(window.matchMedia
       &&matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -630,8 +622,8 @@ function renderDex(keepScroll){
     }else{
       const cg=dexCgUrl(e), spr=dexSpriteUrl(e.id);
       if(e.cg){
-        /* 定版呈現：乾淨情境照一張滿版、不加外框，
-           只疊共用整合層與編號（見 dexLayeredCard）；
+        /* 定版呈現：乾淨情境照一張滿版、不加外框、
+           不疊編號／星星／名牌（見 dexLayeredCard）；
            情境圖還沒抓到也先用同一張卡版面顯示
            載入中，不退回舊框、不留空白 */
         fig=dexLayeredCard(e,def,cg);
