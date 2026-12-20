@@ -93,9 +93,30 @@ assert.match(chat, /t\.textContent="房內對話\("\+n\+"\)"/,
 assert.match(chat, /在房內說點什麼…只給同房的人看/,
   "房內輸入提示");
 
-/* --- 版本戳 s147、無 s145 殘留 --- */
-assert.match(index, /20261220s147/);
+/* --- s148 房內對話提醒系統行 --- */
+assert.ok(chat.includes(
+  '"提醒：出房間則無法留存對話紀錄，也看不到進房前對話紀錄。"'),
+  "提醒文字精確");
+const rerenderBody = chat.slice(chat.indexOf("function rerenderChat"),
+  chat.indexOf("function syncChatScene"));
+assert.ok(rerenderBody.indexOf("if(roomChatKey) renderRoomChatNotice();")
+  > -1
+  && rerenderBody.indexOf("renderRoomChatNotice")
+    < rerenderBody.indexOf("messages.forEach"),
+  "只在房內、列表最上方顯示提醒，訊息接在下方");
+const noticeBody = chat.slice(
+  chat.indexOf("function renderRoomChatNotice"),
+  chat.indexOf("function rerenderChat"));
+assert.match(noticeBody, /msg sys room-notice/, "置中灰字系統行樣式");
+assert.doesNotMatch(noticeBody,
+  /messages\.push|bumpUnread|insertMsg|sendRoomChat|saveChatSnapshot/,
+  "提醒不進紀錄、不計未讀、不寫 DB、不廣播");
+assert.match(read("assets/app-chat.css"), /\.msg\.sys\.room-notice/,
+  "提醒行 CSS");
+
+/* --- 版本戳 s148、無 s145 殘留 --- */
+assert.match(index, /20261220s148/);
 assert.doesNotMatch(index, /20261220s145/);
-assert.match(read("assets/app-tree.js"), /20261220s147/);
+assert.match(read("assets/app-tree.js"), /20261220s148/);
 
 console.log("room-chat: all passed");

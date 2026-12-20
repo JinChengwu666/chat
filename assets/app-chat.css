@@ -42,6 +42,9 @@
 .msg.sys.status-sys .txt{background:transparent;border:0;box-shadow:none;color:color-mix(in srgb,var(--pal-lavender) 42%,var(--pal-milk-tea-brown));
   font-size:13px;font-weight:500;text-align:center;padding:2px}
 .msg.sys.status-sys time{font-weight:500;color:color-mix(in srgb,var(--pal-lavender) 55%,var(--pal-milk-tea-brown))}
+/* s148 房內對話提醒行：置中灰字、與下方訊息留一點距離 */
+.msg.sys.room-notice{margin-bottom:4px}
+.msg.sys.room-notice .txt{font-weight:500;line-height:1.6}
 .composer{display:flex;gap:7px;padding:10px 12px 13px;border-top:2px dashed var(--line);align-items:center}
 #atBtn{width:42px;height:42px;flex:none;border-radius:50%;background:var(--pal-snow-white);border:2px solid var(--line);
   font-family:ui-rounded,"PingFang TC","Microsoft JhengHei",system-ui;font-weight:800;font-size:17px;color:var(--orange-d);box-shadow:0 3px 0 var(--line)}
