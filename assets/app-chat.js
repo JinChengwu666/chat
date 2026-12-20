@@ -3,6 +3,55 @@
 /* ================= chat ================= */
 let messages=ONLINE?[]:store.get("msgs",[]);
 const msgsEl=$("#msgs");
+/* s145 聊天呈現窗：面板只呈現最近 4 小時內的訊息。
+   只改呈現、不刪資料庫（30 天／5000 則清理不變）。
+   以訊息 t（created_at）與本機現在比較；2 分鐘容差
+   吸收前後端時鐘小誤差，不誤刪剛送的訊息。沒有
+   時間戳（自己剛送出、created_at 尚未回填）一律保留。 */
+const CHAT_WINDOW_MS=4*60*60*1000;
+const CHAT_WINDOW_SKEW_MS=2*60*1000;
+function chatMsgVisibleAt(t,now){
+  if(typeof t!=="number"||!isFinite(t)) return true;
+  return t>=now-CHAT_WINDOW_MS-CHAT_WINDOW_SKEW_MS;
+}
+function chatWindowCutoffISO(now){
+  return new Date(now-CHAT_WINDOW_MS-CHAT_WINDOW_SKEW_MS)
+    .toISOString();
+}
+/* 畫面上已顯示的訊息超過 4 小時自動消失：同步移除
+   messages 陣列與 DOM 節點。捲動不跳：在底部維持
+   底部；往上看歷史時補償上方被移除的高度。 */
+function pruneChatWindow(now){
+  now=isFinite(now)?now:Date.now();
+  const before=messages.length;
+  messages=messages.filter(m=>chatMsgVisibleAt(m&&m.t,now));
+  let removedH=0, removed=0;
+  if(msgsEl){
+    const prevTop=msgsEl.scrollTop;
+    const atBottom=msgsEl.scrollHeight-prevTop
+      -msgsEl.clientHeight<60;
+    Array.from(msgsEl.children).forEach(div=>{
+      if(chatMsgVisibleAt(div._chatT,now)) return;
+      if(div.offsetTop+div.offsetHeight<=prevTop)
+        removedH+=div.offsetHeight;
+      div.remove(); removed++;
+    });
+    if(removed){
+      if(atBottom) msgsEl.scrollTop=msgsEl.scrollHeight;
+      else if(removedH)
+        msgsEl.scrollTop=Math.max(0,prevTop-removedH);
+    }
+  }
+  if(removed||messages.length!==before) saveChatSnapshot();
+  return removed;
+}
+/* 每 60 秒檢查一次（不每秒重繪）；切回分頁立刻檢查，
+   背景期間到期的訊息回來就消失、不重播。 */
+setInterval(()=>pruneChatWindow(),60000);
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden) pruneChatWindow();
+});
+messages=messages.filter(m=>chatMsgVisibleAt(m&&m.t,Date.now()));
 /* Unread count for the collapsed 「聊天」pill: only other people's
    live chat/sticker messages count (never my own, never system or
    status notices, never history loaded on entry). Each one bumps
@@ -26,7 +75,8 @@ function saveChatSnapshot(){
       -msgsEl.clientHeight<60;
     sessionStorage.setItem(CHAT_SNAP_KEY,JSON.stringify({
       letter:myIdentity.letter,at:Date.now(),
-      msgs:messages.slice().sort((a,b)=>(a.t||0)-(b.t||0))
+      msgs:messages.filter(m=>chatMsgVisibleAt(m.t,Date.now()))
+        .slice().sort((a,b)=>(a.t||0)-(b.t||0))
         .slice(-100).map(m=>({
         from:m.from,name:m.name,text:m.text,t:m.t,
         sys:!!m.sys,sysKind:m.sysKind||null,
@@ -54,7 +104,9 @@ function restoreChatSnapshot(letter){
       sessionStorage.getItem(CHAT_SNAP_KEY)||"null");
     if(!s) return false;
     if(s.letter!==letter){ clearChatSnapshot(); return false; }
-    messages=Array.isArray(s.msgs)?s.msgs.slice(-100):[];
+    messages=(Array.isArray(s.msgs)?s.msgs:[])
+      .filter(m=>chatMsgVisibleAt(m&&m.t,Date.now()))
+      .slice(-100);
     chatSnapRestored={
       scrollTop:+s.scrollTop||0,atBottom:!!s.atBottom,
       draftFocused:!!s.draftFocused,
@@ -482,6 +534,7 @@ function renderMsg(m,opts){
       +'<span class="chat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="'+palAlpha(PALETTE.lavender,.35)+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>'
       +"<time>· "+time+"</time></p>"+bodyHtml+"</div>";
   }
+  div._chatT=isFinite(m.t)?m.t:null; /* s145 prune 依此判定 */
   msgsEl.appendChild(div);
   if(!opts.noScroll&&(opts.forceScroll||nearBottom))
     msgsEl.scrollTop=msgsEl.scrollHeight;

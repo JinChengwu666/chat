@@ -774,6 +774,12 @@ Net=(function(){
       if(seenMsgIds.has(r.msg_id)) return null;
       seenMsgIds.add(r.msg_id);
     }
+    /* s145 呈現窗：超過 4 小時的訊息不畫（歷史與延遲
+       到達的即時訊息都套用）；沒有 created_at 的保留，
+       不誤刪剛送出尚未回填的訊息。 */
+    if(r.created_at
+      &&!chatMsgVisibleAt(new Date(r.created_at).getTime(),
+        Date.now())) return null;
     const m=rowToMsg(r);
     messages.push(m);
     if(messages.length>140) messages=messages.slice(-140);
@@ -797,6 +803,7 @@ Net=(function(){
     if(historyLoading||(historyLoaded&&!force)
       ||!client||!authSession) return;
     historyLoading=true;
+    pruneChatWindow(); /* 重連補載前先清掉已逾 4 小時的 */
     /* 重載快照已畫出的訊息先登記去重，歷史合併不重複 */
     messages.forEach(m=>{
       if(m.msg_id) seenMsgIds.add(m.msg_id);
@@ -804,9 +811,10 @@ Net=(function(){
     try{
       const {data,error}=await client.from("messages")
         .select("msg_id,client_id,name,text,kind,sticker,status,color,created_at")
+        .gte("created_at",chatWindowCutoffISO(Date.now()))
         .order("created_at",{ascending:false}).limit(100);
       if(error) throw error;
-      const rows=(data||[]).slice().reverse(); /* 最近 100 則 */
+      const rows=(data||[]).slice().reverse(); /* 最近 4 小時內、最多 100 則 */
       historyLoaded=true;
       if(!rows.length){
         if(!messages.length)

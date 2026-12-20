@@ -107,7 +107,7 @@ function treeLoadImgs(){
     if(treeImgs[s.id]) return;
     const img=new Image(); img.decoding="async";
     treeImgs[s.id]=img;
-    fetch("assets/tree/"+s.id+".webp.txt?v=20261220s144")
+    fetch("assets/tree/"+s.id+".webp.txt?v=20261220s145")
       .then(r=>{ if(!r.ok) throw new Error(r.status);
         return r.text(); })
       .then(t=>{ img.src="data:image/webp;base64,"+t.trim(); })
