@@ -707,8 +707,10 @@ function renderOnline(){
        roomLocked，標示與參觀鈕即時跟著變；上鎖只擋
        新訪客，房內的人留下來 */
     const locked=c.isMe?!!myRoomLocked:!!c.roomLocked;
+    /* s151：自己那列在別人房也顯示「個人房」，
+       別人參觀中仍顯示「參觀中」（純顯示文字） */
     const roomTag=!inRoom?(locked?"🔒 已鎖定":"")
-      :visiting?"參觀中"
+      :visiting?(c.isMe?"個人房":"參觀中")
       :locked?"個人房 🔒":"個人房";
     /* 真人（有 uid）可參觀他的個人房；用名單序號對應角色，
        不把 uid 寫進 DOM */
