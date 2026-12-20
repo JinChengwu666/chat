@@ -278,6 +278,9 @@ function enterLobby(name,opts){
      後端對帳（重登／換裝置還在；SQL 未跑維持本機） */
   loadRoomLockCache(identity.letter);
   fetchMyRoomLock();
+  /* s151 好友名單＋在線心跳（後端 friends.sql 定案；
+     SQL 未跑只在名單裡提示未啟用，不擋進大廳） */
+  if(typeof initFriends==="function") initFriends();
   renderOnline(); refreshLabels();
   if(!quiet) ac();
   setTimeout(()=>{ initTone(); initJoystick(); },2800);

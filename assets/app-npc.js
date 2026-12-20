@@ -232,13 +232,15 @@ function npcScenePeople(sceneValue){
   chars.forEach(c=>{
     if(isNpcChar(c)) return;
     if(c.isMe){
-      if(presenceRoomValue()===sceneValue)
+      if(sceneRoomValue()===sceneValue)
         people.push({uid:myIdentity.uid||null,char:c});
       return;
     }
     if(!c.remote||!c.uid) return;
-    const theirs=c.roomValue||(c.inRoom?"room:":"hall");
-    if(theirs===sceneValue) people.push({uid:c.uid,char:c});
+    /* 房內成員只認 inMyScene（房頻道辨認），presence
+       粗狀態推不出誰跟誰同房 */
+    const inScene=sceneValue==="hall"?!c.inRoom:!!c.inMyScene;
+    if(inScene) people.push({uid:c.uid,char:c});
   });
   return people;
 }

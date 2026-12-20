@@ -107,7 +107,7 @@ function treeLoadImgs(){
     if(treeImgs[s.id]) return;
     const img=new Image(); img.decoding="async";
     treeImgs[s.id]=img;
-    fetch("assets/tree/"+s.id+".webp.txt?v=20261221s150")
+    fetch("assets/tree/"+s.id+".webp.txt?v=20261221s151")
       .then(r=>{ if(!r.ok) throw new Error(r.status);
         return r.text(); })
       .then(t=>{ img.src="data:image/webp;base64,"+t.trim(); })
@@ -442,7 +442,7 @@ async function treeWater(){
         setBackpackData(r.coins,r.items,r.owned_slimes);
       /* 同房同步：只播階段與動畫，不帶獎勵金額 */
       if(ONLINE&&Net&&Net.sendTree)
-        Net.sendTree({room:presenceRoomValue(),
+        Net.sendTree({room:sceneRoomValue(),
           ownerUid,stage:r.stage,water_count:r.water_count,
           fruited});
       if(fruited){
@@ -493,7 +493,7 @@ async function treeWater(){
 function treeReceive(p){
   if(!p||typeof inPersonalRoom!=="function"
      ||!inPersonalRoom()) return;
-  if(p.room!==presenceRoomValue()) return;
+  if(p.room!==sceneRoomValue()) return;
   if(p.ownerUid!==currentRoomOwnerUid()) return;
   treeFetchFor=p.ownerUid;
   treeApplyState(p.ownerUid,p.stage,p.water_count,

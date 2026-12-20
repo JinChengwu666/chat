@@ -3,8 +3,10 @@
    同一熱區）開留言簿：每間房一本、留言永存資料庫、
    最新在最上面，每則顯示留言者暱稱與系統時間
    「2026/12/21  02:20」（台北時間，資料庫 created_at
-   為準）。後端 assets/guestbook.sql 定案：上鎖房只有
-   房主能讀寫、暱稱以 members 為準、200 字上限、
+   為準）。後端 assets/guestbook.sql＋friends.sql 定案：
+   上鎖房房主與 admitted 訪客能讀寫、好友離線未上鎖
+   房可進來留言、非好友離線擋下、暱稱以 members
+   為準、200 字上限、
    5 秒防刷、房主／留言者可刪。SQL 未跑只提示
    「留言簿尚未啟用」，不假裝留言成功。 */
 "use strict";
@@ -181,7 +183,8 @@ async function guestbookLoad(more){
 }
 function guestbookErrText(err){
   return {
-    locked:"房間已上鎖，只有房主能看這本留言簿 🔒",
+    locked:"房間已上鎖，只有房主與房內訪客能看這本留言簿 🔒",
+    offline:"房主目前離線，只有好友能進來留言 🌙",
     invalid:"這間房找不到房主，先回大廳再進來試試。",
     not_approved:"登入狀態已失效，請重新登入。",
     empty:"先寫點什麼再留言吧。",

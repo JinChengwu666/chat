@@ -59,6 +59,21 @@ function openPersonPop(c,x,y){
     kb.hidden=!showKick;
     kb.style.display=showKick?"":"none";
   }
+  /* s151 好友：右鍵真人夥伴顯示加好友／接受邀請／
+     解除好友（app-friends friendPopState 判定文字），
+     自己與 NPC 不顯示；全站鎖右鍵不變，自訂選單照常 */
+  const fbtn=$("#friendPopBtn");
+  if(fbtn){
+    const fst=(typeof friendPopState==="function")
+      ?friendPopState(c):null;
+    fbtn.hidden=!fst;
+    fbtn.style.display=fst?"":"none";
+    if(fst){
+      fbtn.innerHTML='<i data-lucide="'+fst.icon+'"></i>'
+        +'<span id="friendPopLabel">'+fst.label+"</span>";
+      refreshIcons();
+    }
+  }
   const ag=$("#atkGrid");
   if(ag) ag.style.display=(c.isMe||isNpc)?"none":"";
   placePop($("#personPop"),x,y);
@@ -71,6 +86,9 @@ $$("#personPop [data-pact]").forEach(b=>b.onclick=()=>{
   }
   else if(act==="kick-guest"){
     if(typeof kickRoomGuest==="function") kickRoomGuest(c);
+  }
+  else if(act==="friend"){
+    if(typeof friendPopAction==="function") friendPopAction(c);
   }
   else if(act.indexOf("atk-")===0){ tryAttack(act.slice(4),c); }
   else if(act==="follow"){

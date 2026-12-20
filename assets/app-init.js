@@ -45,7 +45,7 @@ window.__lobby={chars,me,pan,supportAt,collidesAt,findPath,goStand,walkBesideSur
   inPersonalRoom,enterPersonalRoom,exitPersonalRoom,enterVisitRoom,isVisitingRoom,
   toggleRoomLock,roomLockedFor,get myRoomLocked(){ return myRoomLocked; },
   get roomMode(){ return roomMode; },
-  serializePersonalRoomState,presenceRoomValue,
+  serializePersonalRoomState,presenceRoomValue,sceneRoomValue,
   tryAttack,nearestTarget,projectiles,get atkChase(){return atkChase;},setMyStatus,
   startFollow,cancelFollow,get followTarget(){return followTarget;},
   applyStatusChange,notifyStatusChange,
