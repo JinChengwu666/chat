@@ -113,11 +113,14 @@
       <button type="button" id="roomLockBtn" hidden
         aria-pressed="false" title="上鎖後別人不能參觀你的個人房"
         aria-label="上鎖個人房，別人不能參觀"><i data-lucide="lock-open"></i><span class="tl">上鎖</span></button>
-      <!-- s142 回我的房間：只在參觀他人個人房時顯示
-           （app-room.js syncMyRoomBtn 控制），一鍵直回
-           自己個人房，不用先回大廳；自己房／大廳不顯示 -->
+      <!-- s142 離開參觀：只在參觀他人個人房時顯示
+           （app-room.js syncMyRoomBtn 控制），點開選單
+           自己選回我的房間或回大廳；自己房／大廳不顯示 -->
       <button type="button" id="myRoomBtn" hidden
-        title="直接回我的個人房" aria-label="回我的房間"><i data-lucide="house"></i><span class="tl">回我的房間</span></button>
+        aria-haspopup="menu" aria-expanded="false"
+        aria-controls="visitLeavePop"
+        title="離開參觀，選擇回我的房間或回大廳"
+        aria-label="離開參觀"><i data-lucide="door-open"></i><span class="tl">離開</span><i data-lucide="chevron-up"></i></button>
       <div id="zoomStack" aria-label="場景縮放">
         <button class="toolbtn" id="zoomIn" aria-label="放大場景" title="放大（雙擊場景回到預設大小）"><i data-lucide="plus"></i></button>
         <button class="toolbtn" id="zoomOut" aria-label="縮小場景" title="縮小（雙擊場景回到預設大小）"><i data-lucide="minus"></i></button>
@@ -472,6 +475,15 @@
   <h3 id="treePopName">盆栽</h3>
   <p id="treePopInfo" style="margin:4px 2px 10px;font-size:13px;opacity:.85;white-space:nowrap;font-variant-numeric:tabular-nums"></p>
   <button class="pbtn" id="treeWaterBtn"><i data-lucide="droplets"></i><span id="treeWaterLabel">澆水</span></button>
+</div>
+
+<!-- s142 離開參觀選單：參觀他人房底部「離開」鈕點開，
+     自己選回我的房間或回大廳（app-room.js）；點選單外
+     或 Esc 由既有 .pop 機制關閉 -->
+<div class="pop" id="visitLeavePop" role="menu" aria-label="離開參觀選單">
+  <h3>離開參觀</h3>
+  <button type="button" class="pbtn" role="menuitem" data-leave="my-room">🏠 回我的房間</button>
+  <button type="button" class="pbtn" role="menuitem" data-leave="hall">🛋️ 回大廳</button>
 </div>
 
 <!-- excel -->

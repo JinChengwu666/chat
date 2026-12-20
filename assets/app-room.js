@@ -285,12 +285,20 @@ function syncRoomLockBtn(){
     +(myRoomLocked?"已鎖定・解鎖":"上鎖")+"</span>";
   refreshIcons();
 }
-/* s142 回我的房間鈕：只在參觀他人房時顯示，自己房
-   （有上鎖鈕）與大廳（工具列有個人房鈕）不顯示。 */
+/* s142 離開參觀鈕：只在參觀他人房時顯示，自己房
+   （有上鎖鈕）與大廳（工具列有個人房鈕）不顯示；
+   不在參觀時離開選單一併關閉（切場景／登出重置）。 */
+function closeVisitLeavePop(){
+  const pop=$("#visitLeavePop");
+  if(pop) pop.classList.remove("show");
+  const b=$("#myRoomBtn");
+  if(b) b.setAttribute("aria-expanded","false");
+}
 function syncMyRoomBtn(){
   const b=$("#myRoomBtn"); if(!b) return;
   b.hidden=!isVisitingRoom();
   b.style.display=isVisitingRoom()?"":"none";
+  if(!isVisitingRoom()) closeVisitLeavePop();
 }
 /* 套用自己的鎖定狀態：按鈕、在線名單、presence 一起更新，
    別人畫面的參觀鈕立刻跟著變。 */
@@ -886,14 +894,39 @@ function onRemoteRoomChange(c,prevValue){
   if(selectedChar===c){ selectedChar=null; hidePops(); }
 }
 $("#roomLockBtn").onclick=()=>{ ac(); toggleRoomLock(); };
-/* s142：參觀中一鍵直回自己房，走既有 enterPersonalRoom
-   場景切換（leaveSceneSnapshot 不覆蓋大廳快照、
-   finishSceneSwitch 同步房頻道退舊房進自己房＋
-   presence＋位置，在線人數隨 presence 更新） */
+/* s142：參觀中點「離開」開小選單，自己選回我的房間
+   或回大廳。兩條都走既有場景切換（enterPersonalRoom／
+   exitPersonalRoom：leaveSceneSnapshot 不覆蓋大廳快照、
+   finishSceneSwitch／exit 同步 s141 房頻道退舊房＋
+   presence＋位置，在線人數隨 presence 更新）。
+   選單是既有 .pop：點選單外（app-ui pointerdown）或
+   Esc（app-actions panelOpen）都會關閉；按鈕 pointerdown
+   擋冒泡，免得點外面關閉先跑、click 又把選單重開，
+   再點一次按鈕就能收起。 */
+$("#myRoomBtn").addEventListener("pointerdown",e=>{
+  e.stopPropagation();
+});
 $("#myRoomBtn").onclick=()=>{
   if(!isVisitingRoom()) return;
-  ac(); enterPersonalRoom();
+  const pop=$("#visitLeavePop"); if(!pop) return;
+  ac();
+  if(pop.classList.contains("show")){
+    closeVisitLeavePop(); SFX.pop(); return;
+  }
+  hidePops();
+  const r=$("#myRoomBtn").getBoundingClientRect();
+  placePop(pop,r.left+r.width/2,r.top);
+  $("#myRoomBtn").setAttribute("aria-expanded","true");
+  SFX.pop();
 };
+$$("#visitLeavePop [data-leave]").forEach(b=>b.onclick=()=>{
+  if(!isVisitingRoom()){ closeVisitLeavePop(); return; }
+  const dest=b.dataset.leave;
+  hidePops(); closeVisitLeavePop();
+  ac();
+  if(dest==="my-room") enterPersonalRoom();
+  else if(dest==="hall") exitPersonalRoom();
+});
 $("#roomBtn").onclick=()=>{
   if(!inHall()) return;
   ac();

@@ -3,6 +3,9 @@
 /* ================= UI actions ================= */
 function hidePops(){
   $$(".pop").forEach(p=>p.classList.remove("show"));
+  /* s142 離開參觀選單被點外面／Esc 關掉時，展開狀態跟著收 */
+  const lb=$("#myRoomBtn");
+  if(lb) lb.setAttribute("aria-expanded","false");
   /* 道具暗底面板的選取狀態也一起清掉（app-panels.js 定義） */
   if(typeof hideItemPop==="function") hideItemPop();
 }

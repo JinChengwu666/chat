@@ -97,8 +97,9 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
    app-room.js 控制），置於場景底部中央（房內聊天輸入列
    已隱藏，不擋走動熱區）；未鎖白底「上鎖」、已鎖玫瑰紅
    實底「已鎖定・解鎖」，狀態一眼分明。
-   s142「回我的房間」鈕共用同一膠囊樣式與位置，只在
-   參觀他人房時顯示，兩顆永遠不會同時出現。 */
+   s142「離開」鈕共用同一膠囊樣式與位置，只在
+   參觀他人房時顯示，兩顆永遠不會同時出現；點開
+   #visitLeavePop 小選單選回我的房間／回大廳。 */
 #roomLockBtn,#myRoomBtn{position:absolute;left:50%;z-index:12;
   transform:translateX(-50%);
   bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
@@ -124,6 +125,15 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
 @media (max-width:820px){
   #roomLockBtn,#myRoomBtn{min-height:42px;padding:8px 16px;font-size:13px}
 }
+/* s142 離開參觀選單：.pop 玻璃底共用，選項比照人物
+   右鍵選單 #personPop .pbtn（app-chat.css） */
+#visitLeavePop{width:210px}
+#visitLeavePop h3{margin:2px 4px 9px;font-size:15px;font-weight:900}
+#visitLeavePop .pbtn{display:flex;width:100%;align-items:center;gap:9px;min-height:44px;padding:8px 12px;
+  border-radius:16px;font-weight:800;font-size:14px;text-align:left;
+  transition:background .15s,transform .12s}
+#visitLeavePop .pbtn:hover{background:color-mix(in srgb,var(--pal-snow-white) 70%,transparent)}
+#visitLeavePop .pbtn:active{transform:scale(.97)}
 /* 在線名單鎖定中的參觀鈕：灰底鎖頭，點了提示房間已鎖定 */
 #online .visit-btn.locked{
   background:color-mix(in srgb,var(--pal-deep-wood) 22%,var(--pal-snow-white));

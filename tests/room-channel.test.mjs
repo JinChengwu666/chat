@@ -89,19 +89,46 @@ const index = read("index.html");
 assert.ok(index.includes("20261220s142"), "版本戳 s142");
 assert.ok(!index.includes("20261220s141"), "無 s141 殘留");
 
-/* --- s142 回我的房間鈕 --- */
-assert.ok(index.includes('id="myRoomBtn"'), "回我的房間鈕存在");
-assert.ok(index.includes("回我的房間"), "按鈕文字定版");
+/* --- s142 離開參觀鈕＋二選一選單 --- */
+assert.ok(index.includes('id="myRoomBtn"'), "離開參觀鈕存在");
+assert.ok(index.includes('<span class="tl">離開</span>'),
+  "按鈕文字定版「離開」");
+assert.ok(index.includes('id="visitLeavePop"'), "離開選單存在");
+assert.ok(index.includes('class="pop" id="visitLeavePop"'),
+  "選單走既有 .pop（點外面／Esc 關閉）");
+assert.ok(index.includes('data-leave="my-room">🏠 回我的房間'),
+  "選項一：回我的房間");
+assert.ok(index.includes('data-leave="hall">🛋️ 回大廳'),
+  "選項二：回大廳");
+assert.ok(index.includes('aria-haspopup="menu"')
+  && index.includes('aria-controls="visitLeavePop"'),
+  "按鈕宣告選單關係");
 assert.ok(room.includes("function syncMyRoomBtn()"));
 assert.ok(room.includes("b.hidden=!isVisitingRoom()"),
   "只在參觀他人房顯示，自己房／大廳不顯示");
 assert.ok(room.includes("syncMyRoomBtn();"),
   "syncRoomChrome 同步顯示狀態");
+assert.ok(room.includes("if(!isVisitingRoom()) closeVisitLeavePop();"),
+  "不在參觀時選單一併關閉");
 assert.ok(room.includes('$("#myRoomBtn").onclick'));
 assert.ok(room.includes("if(!isVisitingRoom()) return;"),
   "非參觀狀態點擊不動作");
-assert.ok(/myRoomBtn[\s\S]{0,400}enterPersonalRoom\(\)/.test(room),
-  "一鍵走既有 enterPersonalRoom 場景切換");
+assert.ok(room.includes('placePop(pop,r.left+r.width/2,r.top)'),
+  "選單開在按鈕上方");
+assert.ok(room.includes('e.stopPropagation()'),
+  "按鈕 pointerdown 擋冒泡，再點一次可收起選單");
+assert.ok(room.includes('$$("#visitLeavePop [data-leave]")'),
+  "選項點擊接線");
+assert.ok(/dest==="my-room"\) enterPersonalRoom\(\)/.test(room),
+  "回我的房間走既有 enterPersonalRoom 場景切換");
+assert.ok(/dest==="hall"\) exitPersonalRoom\(\)/.test(room),
+  "回大廳走既有 exitPersonalRoom 場景切換");
+const ui = read("assets/app-ui.js");
+assert.ok(ui.includes('lb.setAttribute("aria-expanded","false")'),
+  "hidePops（點外面／Esc）同步收起展開狀態");
+const roomCss = read("assets/app-room.css");
+assert.ok(roomCss.includes("#visitLeavePop .pbtn"),
+  "選單選項樣式比照右鍵選單");
 /* enterPersonalRoom 不擋參觀狀態（只擋已在自己房／未進大廳），
    finishSceneSwitch 同步房頻道＋presence，切換退舊房進自己房 */
 assert.ok(room.includes("if(inOwnRoom()||!inHall()) return false;"));
