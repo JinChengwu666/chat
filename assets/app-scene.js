@@ -63,7 +63,7 @@ const worldLimit=pad=>ROOM.x-(pad===undefined?.32:pad);
 /* Hall coordinates arriving over the network are always hall-sized,
    even while I am looking at my personal room. */
 const hallLimit=pad=>HALL_ROOM.x-(pad===undefined?.32:pad);
-const CHAR_SCALE=0.485; /* s73 生物顯示減半、高約 0.96S：名牌泡泡／狀態徽章跟著縮，標籤錨腳底跟隨不錯位 */
+const CHAR_SCALE=0.679; /* s75 生物放大 1.4 倍、高約 1.34S：名牌泡泡／狀態徽章跟著等比放大，標籤錨腳底跟隨不錯位 */
 /* Camera pan (screen px offset from the fitted full-bleed centre) and the
    active scene drag / pinch, declared early so computeView can clamp pan. */
 const pan={x:0,y:0};

@@ -305,7 +305,7 @@ function pxImgReady(img){
   return !!(img&&img.complete&&img.naturalWidth>0);
 }
 
-/* ================= 生物角色（s72 全面改版，s73 高清像素） =================
+/* ================= 生物角色（s72 全面改版，s73 高清像素，s74 手腳一體式小擺動） =================
    舊人物（生圖像素骨骼）全部刪除，角色改為程式繪製
    的生物：史萊姆／毛球小精靈／貓耳糰子／幽靈小夥伴／
    小企鵝／小熊貓／小狐狸／小章魚／小機器人／小蘑菇人／
@@ -417,89 +417,94 @@ function crPose(c,dt){
   else if(R.wave>0.3||R.dance>0.3||R.clap>0.3||R.cheer>0.3)
     expr="happy";
   else if(R.sit>0.6&&expr==="normal") expr="sleepy";
-  /* 小手角度目標（0＝垂放外側，正＝往外往上舉） */
+  /* 小手擺幅目標（s74 一體式小擺動：0＝垂放身體兩側
+     下半部，正＝小幅往上擺、負＝小幅往下擺；全部
+     收斂在約 -0.5..0.9，不再大角度轉動舉到臉邊，
+     手永遠留在身體兩側下半部上下小擺） */
   const ph=c.walkPhase||0;
   let armL=Math.sin(t*2.2)*0.08*amp;
   let armR=-Math.sin(t*2.2)*0.08*amp;
   if(R.move>0.03){
-    const sw=Math.sin(ph)*(0.55+0.4*R.run)*amp;
+    const sw=Math.sin(ph)*(0.34+0.18*R.run)*amp;
     armL=crLerp(armL,-sw,R.move);
     armR=crLerp(armR,sw,R.move);
   }
   if(c.isMe&&typeof atkChase!=="undefined"&&atkChase){
-    armR=1.5; armL=-0.4; /* 追人時揮著小手跑 */
+    armR=0.72; armL=-0.32; /* 追人時小手小幅擺著跑 */
   }
   let clap=R.clap, grab=0, kickExt=0, slapArc=0, poopHand=false;
-  if(R.sit>0.03){ armL=crLerp(armL,0.3,R.sit);
-    armR=crLerp(armR,0.3,R.sit); }
-  if(R.bow>0.03){ armL=crLerp(armL,-0.35,R.bow);
-    armR=crLerp(armR,-0.35,R.bow); }
-  if(R.shrug>0.03){ armL=crLerp(armL,1.4,R.shrug);
-    armR=crLerp(armR,1.4,R.shrug); }
-  if(R.stretch>0.03){ armL=crLerp(armL,2.9,R.stretch);
-    armR=crLerp(armR,2.9,R.stretch); }
+  if(R.sit>0.03){ armL=crLerp(armL,0.18,R.sit);
+    armR=crLerp(armR,0.18,R.sit); }
+  if(R.bow>0.03){ armL=crLerp(armL,-0.28,R.bow);
+    armR=crLerp(armR,-0.28,R.bow); }
+  if(R.shrug>0.03){ armL=crLerp(armL,0.62,R.shrug);
+    armR=crLerp(armR,0.62,R.shrug); }
+  if(R.stretch>0.03){ armL=crLerp(armL,0.8,R.stretch);
+    armR=crLerp(armR,0.8,R.stretch); }
   if(R.cheer>0.03){
-    const a=2.55+Math.sin(t*9)*0.3*amp;
+    const a=0.74+Math.sin(t*9)*0.16*amp;
     armL=crLerp(armL,a,R.cheer); armR=crLerp(armR,a,R.cheer);
   }
   if(R.dance>0.03){
-    armL=crLerp(armL,1.7+Math.sin(t*7.5)*0.85*amp,R.dance);
-    armR=crLerp(armR,1.7+Math.cos(t*7.5)*0.85*amp,R.dance);
+    armL=crLerp(armL,0.55+Math.sin(t*7.5)*0.38*amp,R.dance);
+    armR=crLerp(armR,0.55+Math.cos(t*7.5)*0.38*amp,R.dance);
   }
   if(R.wave>0.03){
-    armR=crLerp(armR,2.55+Math.sin(t*11)*0.5*amp,R.wave);
-    armL=crLerp(armL,0.35,R.wave);
+    armR=crLerp(armR,0.74+Math.sin(t*11)*0.2*amp,R.wave);
+    armL=crLerp(armL,0.15,R.wave);
   }
   if(c.fightT>0){
     const b=Math.sin(t*12);
-    armR=1.3+Math.max(0,b)*1.3*amp;
-    armL=1.3+Math.max(0,-b)*1.3*amp;
+    armR=0.42+Math.max(0,b)*0.38*amp;
+    armL=0.42+Math.max(0,-b)*0.38*amp;
   }
   if(R.air>0.03){
-    armL=crLerp(armL,1.95+Math.sin(t*15)*0.25*amp,R.air);
-    armR=crLerp(armR,1.95-Math.sin(t*15)*0.25*amp,R.air);
+    armL=crLerp(armL,0.72+Math.sin(t*15)*0.16*amp,R.air);
+    armR=crLerp(armR,0.72-Math.sin(t*15)*0.16*amp,R.air);
   }
   if(R.hurt>0.03){
-    armL=crLerp(armL,1.25,R.hurt);
-    armR=crLerp(armR,1.25,R.hurt);
+    armL=crLerp(armL,0.58,R.hurt);
+    armR=crLerp(armR,0.58,R.hurt);
   }
-  if(expr==="think"&&!act&&!struggle) armR=2.0;
+  if(expr==="think"&&!act&&!struggle) armR=0.66;
   if(expr==="shy"&&!act&&!struggle) clap=Math.max(clap,0.55);
   if(act){
     const p=crClamp((elapsed-act.start)/act.dur,0,1);
     const s=Math.sin(Math.PI*p);
     if(act.kind==="slap"){
-      armR=p<0.35?2.45*crSmooth(0,0.35,p)
-        :p<0.55?2.45-3.55*crSmooth(0.35,0.55,p)
-        :-1.1*(1-crSmooth(0.55,1,p));
-      armL=0.55*s;
+      armR=p<0.35?0.85*crSmooth(0,0.35,p)
+        :p<0.55?0.85-1.35*crSmooth(0.35,0.55,p)
+        :-0.5*(1-crSmooth(0.55,1,p));
+      armL=0.3*s;
       if(p>0.3&&p<0.75) slapArc=p;
     }else if(act.kind==="kick"){
-      armL=1.15*s; armR=1.15*s;
+      armL=0.5*s; armR=0.5*s;
       kickExt=p<0.3?-0.25*crSmooth(0,0.3,p)
         :p<0.52?crLerp(-0.25,1,crSmooth(0.3,0.52,p))
         :1-crSmooth(0.52,1,p);
       if(p>0.26&&p<0.78) slapArc=p;
     }else if(act.kind==="poop"){
-      armR=p<0.32?2.95*crSmooth(0,0.32,p)
-        :p<0.46?2.95-2.3*crSmooth(0.32,0.46,p)
-        :0.65*(1-crSmooth(0.46,1,p));
-      armL=0.5*s;
+      armR=p<0.32?0.88*crSmooth(0,0.32,p)
+        :p<0.46?0.88-0.75*crSmooth(0.32,0.46,p)
+        :0.13*(1-crSmooth(0.46,1,p));
+      armL=0.28*s;
       poopHand=p<0.42;
     }else if(act.kind==="throw"){
       const e=p*act.dur;
       if(e<0.38){ grab=crSmooth(0,0.38,e); }
-      else if(e<1.6){ armL=1.55+Math.sin(t*11)*0.3*amp;
-        armR=1.55+Math.cos(t*11)*0.3*amp; }
+      else if(e<1.6){ armL=0.62+Math.sin(t*11)*0.16*amp;
+        armR=0.62+Math.cos(t*11)*0.16*amp; }
       else{ const a=1-crSmooth(1.6,act.dur,e);
-        armL=2.3*a; armR=2.3*a; }
+        armL=0.8*a; armR=0.8*a; }
     }
   }
   if(struggle){
     const f=(13+crClamp(c.grabSpeed||0,0,26)*0.4)*amp;
-    armL=2.15+Math.sin(t*f)*0.95*amp;
-    armR=2.15+Math.cos(t*f*1.13)*0.95*amp;
+    armL=0.6+Math.sin(t*f)*0.34*amp;
+    armR=0.6+Math.cos(t*f*1.13)*0.34*amp;
   }
+  armL=crClamp(armL,-0.55,0.95);
+  armR=crClamp(armR,-0.55,0.95);
   const kArm=1-Math.exp(-((act||struggle)?30:17)*dt);
   R.armL+=(armL-R.armL)*kArm;
   R.armR+=(armR-R.armR)*kArm;
@@ -541,15 +546,15 @@ function crPose(c,dt){
     +0.34*R.bow*(view==="side"?dir:1)
     -dir*0.22*R.hurt;
   if(act&&(act.kind==="slap"||act.kind==="poop"))
-    lean+=dir*0.26*Math.sin(Math.PI
+    lean+=dir*0.18*Math.sin(Math.PI
       *crClamp((elapsed-act.start)/act.dur,0,1));
   if(act&&act.kind==="kick")
-    lean-=dir*0.16*Math.sin(Math.PI
+    lean-=dir*0.12*Math.sin(Math.PI
       *crClamp((elapsed-act.start)/act.dur,0,1));
   if(act&&act.kind==="throw"){
     const e=(elapsed-act.start);
-    lean+=e<0.38?dir*0.2*crSmooth(0,0.38,e)
-      :e<1.6?dir*0.24+Math.sin(t*11)*0.1*amp:dir*0.1;
+    lean+=e<0.38?dir*0.15*crSmooth(0,0.38,e)
+      :e<1.6?dir*0.18+Math.sin(t*11)*0.07*amp:dir*0.08;
   }
   if(struggle) lean+=Math.sin(t*13)*0.16*amp;
   if(expr==="dizzy") lean+=Math.sin(t*4.5)*0.13*amp;
@@ -577,8 +582,12 @@ function crGrad(g,def,cx,cy,rx,ry){
   return gr;
 }
 function crStroke(g,def,w){
-  g.strokeStyle=def.dark; g.lineWidth=w||0.03;
+  /* s75 不要黑色描邊：部位邊線淡化變細，
+     只留柔和的同色系分界 */
+  g.save(); g.globalAlpha*=0.38;
+  g.strokeStyle=def.dark; g.lineWidth=(w||0.03)*0.7;
   g.lineJoin="round"; g.lineCap="round"; g.stroke();
+  g.restore();
 }
 /* 圓潤形體路徑：橢圓半徑以正弦調變出果凍／毛球感，
    flat＝底部壓平（史萊姆／糰子坐地感） */
@@ -618,8 +627,9 @@ function crCapsule(g,x1,y1,x2,y2,w,fill,def){
 }
 function crLimb(g,x1,y1,x2,y2,w,fill,def){
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
-  g.strokeStyle=def.dark; g.lineWidth=w+0.045;
-  g.lineCap="round"; g.stroke();
+  g.save(); g.globalAlpha*=0.4;
+  g.strokeStyle=def.dark; g.lineWidth=w+0.03;
+  g.lineCap="round"; g.stroke(); g.restore();
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
   g.strokeStyle=fill; g.lineWidth=w; g.stroke();
 }
@@ -988,51 +998,54 @@ function crAccessory(g,P,fx,faceS){
   }
 }
 
-/* ---- 小手／小腳 ---- */
+/* ---- 小手／小腳（s74 一體式小擺動） ----
+   手腳跟身體一體：根部藏在身體裡面（肢體先畫、
+   身體後畫蓋住根部），手只錨在身體兩側下半部，
+   依擺幅小幅度上下擺＋一點點外擺，不繞肩大角度
+   轉動，手不會舉到臉邊、不會拚到臉上。手掌／
+   爪尖在身體後畫，壓著身體邊緣，看起來像從
+   身體長出來的一體小手。像素風／比例／色調不變。 */
 function crShoulder(P,side){
   const k=P.def.kind, sh=P.sh;
-  const y=k==="snowman"?-0.62:k==="octopus"?-0.38
-    :k==="penguin"?-0.52:k==="mushroom"?-0.34:sh.cy+0.08;
-  return [side*sh.rx*0.84,y];
+  const y=k==="snowman"?-0.52:k==="octopus"?-0.34
+    :k==="penguin"?-0.44:k==="mushroom"?-0.3:sh.cy+0.14;
+  return [side*sh.rx*0.45,y]; /* 根部在身體裡面 */
 }
 function crHandPos(P,side){
   const sh=P.sh;
-  const len={stub:0.30,bump:0.26,flipper:0.36,
-    tentacle:0.40,metal:0.30,stick:0.38}[sh.arm]||0.3;
-  const a=side<0?P.armL:P.armR;
+  const a=crClamp(side<0?P.armL:P.armR,-0.55,0.95);
   const [sx,sy]=crShoulder(P,side);
-  let hx=sx+side*Math.sin(a+0.32)*len;
-  let hy=sy+Math.cos(a+0.32)*len;
-  if(P.clap>0.02){ /* 拍手／害羞：雙手到胸前 */
-    const osc=Math.abs(Math.sin(P.t*16))*0.09;
-    hx=crLerp(hx,side*(0.07+osc),P.clap);
-    hy=crLerp(hy,sh.cy+0.14,P.clap);
+  /* 型態差異只留一點外伸／下垂，位置一律在
+     身體兩側下半部：擺幅只換算成小幅上下移 */
+  const out={stub:0.01,bump:-0.01,flipper:0.03,
+    tentacle:0.05,metal:0.01,stick:0.05}[sh.arm]||0.01;
+  const drop={stub:0,bump:0.01,flipper:0.02,
+    tentacle:0.05,metal:0,stick:0.04}[sh.arm]||0;
+  let hx=side*(sh.rx*1.04+out+Math.max(0,a)*0.045);
+  let hy=sy+0.17+drop-a*0.13;
+  /* 保險：手不高于身體中心、不進到臉的範圍 */
+  hy=Math.max(hy,sh.cy-0.02);
+  if(P.clap>0.02){ /* 拍手／害羞：雙掌貼在肚子前小拍 */
+    const osc=Math.abs(Math.sin(P.t*16))*0.07;
+    hx=crLerp(hx,side*(0.08+osc),P.clap);
+    hy=crLerp(hy,sh.cy+0.2,P.clap);
   }
-  if(P.grab>0.02){ /* V 抓：雙手往前抓 */
+  if(P.grab>0.02){ /* V 抓：雙掌往前低抓 */
     hx=crLerp(hx,side*0.17,P.grab);
-    hy=crLerp(hy,sh.cy+0.2,P.grab);
+    hy=crLerp(hy,sh.cy+0.24,P.grab);
   }
   return [hx,hy,sx,sy];
 }
-function crArm(g,P,side,far){
+/* 肢體段：在身體之前畫，根部被身體蓋住藏起來 */
+function crArmLimb(g,P,side,far){
   const def=P.def, sh=P.sh;
   const [hx,hy,sx,sy]=crHandPos(P,side);
   const col=far?def.dark:def.c;
   g.save();
   if(far) g.globalAlpha=0.75;
-  if(sh.arm==="flipper"){
-    const ang=Math.atan2(hy-sy,hx-sx);
-    g.translate((sx+hx)/2,(sy+hy)/2); g.rotate(ang);
-    g.beginPath();
-    g.moveTo(-0.2,0);
-    g.quadraticCurveTo(0.05,-0.11,0.24,0.01);
-    g.quadraticCurveTo(0.05,0.1,-0.2,0);
-    g.closePath();
-    g.fillStyle=far?def.dark:def.c; g.fill();
-    crStroke(g,def,0.024);
-  }else if(sh.arm==="tentacle"){
-    const mx=(sx+hx)/2+side*0.09;
-    const my=(sy+hy)/2+Math.sin(P.t*6+side*2)*0.03*P.amp;
+  if(sh.arm==="tentacle"){
+    const mx=(sx+hx)/2+side*0.07;
+    const my=(sy+hy)/2+Math.sin(P.t*6+side*2)*0.02*P.amp;
     g.beginPath(); g.moveTo(sx,sy);
     g.quadraticCurveTo(mx,my,hx,hy);
     g.strokeStyle=def.dark; g.lineWidth=0.165;
@@ -1040,32 +1053,63 @@ function crArm(g,P,side,far){
     g.beginPath(); g.moveTo(sx,sy);
     g.quadraticCurveTo(mx,my,hx,hy);
     g.strokeStyle=col; g.lineWidth=0.125; g.stroke();
+  }else if(sh.arm==="stick"){
+    crLimb(g,sx,sy,hx,hy,0.045,"#8a5a2b",
+      {dark:"#6b4423"});
+  }else if(sh.arm==="metal"){
+    crLimb(g,sx,sy,hx,hy,0.1,far?"#8a927e":"#b8bfa8",def);
+  }else if(sh.arm==="stub"){
+    crLimb(g,sx,sy,hx,hy,0.115,col,def);
+  }
+  /* flipper／bump 是整片貼在身體側邊的一體小手，
+     不畫肢體段，整片在 crArmTip 錨在手位小擺 */
+  g.restore();
+  return [hx,hy];
+}
+/* 手掌／爪尖：在身體之後畫，壓著身體邊緣 */
+function crArmTip(g,P,side,far){
+  const def=P.def, sh=P.sh;
+  const [hx,hy,sx,sy]=crHandPos(P,side);
+  const a=crClamp(side<0?P.armL:P.armR,-0.55,0.95);
+  const col=far?def.dark:def.c;
+  g.save();
+  if(far) g.globalAlpha=0.75;
+  if(sh.arm==="flipper"){
+    /* 鰭片錨在身體側邊，只小角度上下拍 */
+    g.translate(hx,hy); g.scale(side,1);
+    g.rotate(1.02-a*0.42);
+    g.beginPath();
+    g.moveTo(-0.2,0);
+    g.quadraticCurveTo(0.05,-0.11,0.24,0.01);
+    g.quadraticCurveTo(0.05,0.1,-0.2,0);
+    g.closePath();
+    g.fillStyle=col; g.fill();
+    crStroke(g,def,0.024);
+  }else if(sh.arm==="tentacle"){
+    const mx=(sx+hx)/2+side*0.07;
+    const my=(sy+hy)/2+Math.sin(P.t*6+side*2)*0.02*P.amp;
     g.fillStyle=def.belly;
-    [0.45,0.7,0.92].forEach(u=>{
+    [0.72,0.92].forEach(u=>{
       const x=crLerp(crLerp(sx,mx,u),crLerp(mx,hx,u),u);
       const y=crLerp(crLerp(sy,my,u),crLerp(my,hy,u),u);
       g.beginPath(); g.arc(x,y,0.026,0,7); g.fill();
     });
+    crEll(g,hx,hy,0.062,0.062,0,col,def,0.02);
   }else if(sh.arm==="stick"){
-    crLimb(g,sx,sy,hx,hy,0.045,"#8a5a2b",
-      {dark:"#6b4423"});
     g.strokeStyle="#8a5a2b"; g.lineWidth=0.038;
     g.lineCap="round";
     g.beginPath();
-    g.moveTo(hx,hy); g.lineTo(hx+side*0.09,hy-0.07);
-    g.moveTo(hx,hy); g.lineTo(hx+side*0.1,hy+0.045);
+    g.moveTo(hx,hy); g.lineTo(hx+side*0.08,hy-0.05);
+    g.moveTo(hx,hy); g.lineTo(hx+side*0.09,hy+0.04);
     g.stroke();
   }else if(sh.arm==="metal"){
-    crLimb(g,sx,sy,hx,hy,0.1,far?"#8a927e":"#b8bfa8",def);
-    crEll(g,sx,sy,0.075,0.075,0,def.accent,def,0.02);
     crEll(g,hx,hy,0.07,0.07,0,"#eef0e2",def,0.02);
   }else if(sh.arm==="bump"){
-    const ang=Math.atan2(hy-sy,hx-sx);
-    g.translate((sx+hx)/2,(sy+hy)/2); g.rotate(ang);
+    g.translate(hx,hy);
+    g.rotate(side*(0.38-a*0.3));
     crEll(g,0,0,0.17,0.105,0,col,def,0.024);
     crHighlight(g,-0.05,-0.04,0.07,0.03,-0.4,0.4);
-  }else{ /* stub 小手 */
-    crLimb(g,sx,sy,hx,hy,0.115,col,def);
+  }else{ /* stub 小手掌 */
     crEll(g,hx,hy,0.078,0.078,0,
       def.kind==="cat"||def.kind==="dog"
         ||def.kind==="fox"||def.kind==="redpanda"
@@ -1088,33 +1132,34 @@ function crFeet(g,P){
     let x=side*0.19, y=-0.035, rx=0.13, ry=0.062, rot=0;
     if(def.kind==="rabbit") rx=0.165;
     if(P.view==="side") x=side*0.13+P.dir*0.03;
-    y-=step*(0.09+0.07*P.run)*P.move*P.amp;
+    y-=step*(0.05+0.035*P.run)*P.move*P.amp;
     x+=P.view==="side"
-      ?P.dir*Math.cos(ph)*(side<0?1:-1)*0.07*P.move:0;
+      ?P.dir*Math.cos(ph)*(side<0?1:-1)*0.045*P.move:0;
     if(P.sit>0.02){
       x=crLerp(x,side*0.31,P.sit);
       y=crLerp(y,-0.045,P.sit);
       rx*=1+0.25*P.sit; ry*=1+0.3*P.sit;
-      rot=side*0.35*P.sit;
+      rot=side*0.22*P.sit;
     }
     if(P.air>0.02){
-      y=crLerp(y,-0.15,P.air);
+      y=crLerp(y,-0.11,P.air);
       x=crLerp(x,side*0.16,P.air);
-      rot=side*0.3*P.air;
+      rot=side*0.2*P.air;
     }
     if(P.struggle>0.02){
       const kick=Math.sin(P.t*17+(side<0?0:Math.PI));
-      y-=Math.max(0,kick)*0.13*P.struggle;
-      x+=side*Math.abs(kick)*0.05*P.struggle;
+      y-=Math.max(0,kick)*0.08*P.struggle;
+      x+=side*Math.abs(kick)*0.035*P.struggle;
     }
     if(sh.feet) crEll(g,x,y,rx,ry,rot,footCol,def,0.024);
   });
-  /* X 踢：腳掌（或身體凸起）往前伸出 */
+  /* X 踢：小腳往側下方小伸（根部藏身體裡，
+     不高踢、不大角度），腳掌只到身體側邊低處 */
   if(P.kickExt>0.02){
     const e=P.kickExt, dir=P.dir;
-    const x=dir*(0.24+0.42*e), y=-0.1-0.24*e;
-    crLimb(g,dir*0.14,-0.12,x,y,0.13,def.c,def);
-    crEll(g,x+dir*0.07,y,0.17,0.11,dir*-0.35,
+    const x=dir*(0.26+0.26*e), y=-0.08-0.13*e;
+    crLimb(g,dir*0.16,-0.1,x,y,0.13,def.c,def);
+    crEll(g,x+dir*0.05,y,0.15,0.1,dir*-0.22,
       sh.feet?footCol:def.light,def,0.026);
   }
 }
@@ -1665,9 +1710,10 @@ function crBody(g,P){
 /* ---- 生物主繪製：原點腳底、單位 u ----
    s73 高清像素風：先把同一套程式繪製（動作／表情／
    配件完全不變）畫進低解析離屏畫布，再以最近鄰放大
-   貼回，邊緣呈像素格；貼回前以剪影八方向偏移墊出
-   暖棕像素描邊、右下偏移墊像素陰影，最後整體降飽和
-   加暖色（saturate/sepia），融入暖木像素背景。
+   貼回，邊緣呈像素格；s75 周圍黑描邊去除，改柔和
+   投影（shadowBlur 暖棕半透明、微微右下偏移），
+   最後整體提飽和提亮（s76 鮮豔明亮可愛，只留
+   一點暖色），融入暖木像素背景但不灰暗。
    像素密度隨顯示尺寸調整（目標像素約 3.2 畫布 px），
    場景減半尺寸下仍看得出像素格、放大預覽不糊。 */
 function crDrawVector(g,P){
@@ -1680,16 +1726,24 @@ function crDrawVector(g,P){
   const fx=side?P.dir*0.12:P.fx*0.035;
   crTail(g,P);
   crFeet(g,P);
-  if(side) crArm(g,P,-P.dir,true); /* 遠側小手在身體後 */
+  /* 一體式小手：肢體段先畫、身體蓋住根部；
+     手掌後畫壓著身體邊緣上下小擺 */
+  if(side){
+    crArmLimb(g,P,-P.dir,true); /* 遠側小手在身體後 */
+    crArmLimb(g,P,P.dir,false);
+  }else{
+    crArmLimb(g,P,-1,false);
+    crArmLimb(g,P,1,false);
+  }
   crBody(g,P);
-  /* 近側／雙手在身體前 */
   let handR=null;
   if(side){
-    const h=crArm(g,P,P.dir,false);
+    crArmTip(g,P,-P.dir,true);
+    const h=crArmTip(g,P,P.dir,false);
     if(P.dir>0) handR=h;
   }else{
-    crArm(g,P,-1,false);
-    handR=crArm(g,P,1,false);
+    crArmTip(g,P,-1,false);
+    handR=crArmTip(g,P,1,false);
   }
   if(!back&&def.kind!=="robot")
     crFace(g,P,fx,sh.cy,1);
@@ -1703,10 +1757,10 @@ function crDrawVector(g,P){
     g.lineWidth=0.045; g.lineCap="round";
     g.beginPath();
     if(P.actKind==="kick")
-      g.arc(0,-0.18,0.72,-0.5,0.55);
+      g.arc(0,-0.14,0.55,-0.45,0.45);
     else
-      g.arc(P.dir*0.08,-0.5,0.56,
-        P.dir>0?-2.2:-0.9,P.dir>0?-0.4:-2.7);
+      g.arc(P.dir*0.3,-0.32,0.4,
+        P.dir>0?-1.9:-1.2,P.dir>0?-0.5:-2.6);
     g.stroke();
     g.restore();
   }
@@ -1715,12 +1769,12 @@ function crDrawVector(g,P){
     g.save();
     g.font="0.34px sans-serif";
     g.textAlign="center"; g.textBaseline="middle";
-    g.fillText("💩",handR[0],handR[1]-0.1);
+    g.fillText("💩",handR[0]+0.06,handR[1]-0.08);
     g.restore();
   }
   g.restore();
 }
-const CR_PX={main:null,sil:null,density:0};
+const CR_PX={main:null,density:0};
 function crPxCanvas(key,w,h){
   let cv=CR_PX[key];
   if(!cv){ cv=document.createElement("canvas"); CR_PX[key]=cv; }
@@ -1742,31 +1796,16 @@ function crDraw(g,P){
   og.setTransform(density,0,0,density,
     -bx*density,-by*density);
   crDrawVector(og,P);
-  /* 剪影：暖棕色，描邊與陰影共用 */
-  const sil=crPxCanvas("sil",w,h), sg=sil.getContext("2d");
-  sg.setTransform(1,0,0,1,0,0);
-  sg.globalCompositeOperation="source-over";
-  sg.clearRect(0,0,w,h);
-  sg.drawImage(off,0,0);
-  sg.globalCompositeOperation="source-in";
-  sg.fillStyle="rgba(62,42,28,.94)";
-  sg.fillRect(0,0,w,h);
-  sg.globalCompositeOperation="source-over";
-  const px=1/density;
   g.save();
   g.imageSmoothingEnabled=false;
-  /* 像素陰影：右下偏移的半透明剪影 */
-  g.globalAlpha=0.30;
-  g.drawImage(sil,bx+px*1.6,by+px*2.2,bw,bh);
-  /* 像素描邊：八方向各偏移一格 */
-  g.globalAlpha=0.9;
-  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
-    if(!i&&!j) continue;
-    g.drawImage(sil,bx+i*px,by+j*px,bw,bh);
-  }
-  /* 本體：降飽和＋暖色，融入暖木背景 */
-  g.globalAlpha=1;
-  try{ g.filter="saturate(.82) sepia(.16) contrast(1.02) brightness(.995)"; }catch(e){}
+  /* s75 柔和陰影：不畫周圍黑描邊，本體貼回時
+     帶暖棕半透明投影、微微往右下，邊緣自然暈開 */
+  g.shadowColor="rgba(74,52,34,.32)";
+  g.shadowBlur=Math.max(4,scale*0.07);
+  g.shadowOffsetX=scale*0.018;
+  g.shadowOffsetY=scale*0.035;
+  /* 本體：鮮豔明亮＋一點暖色，融入暖木背景不灰暗 */
+  try{ g.filter="saturate(1.16) sepia(.03) contrast(1.03) brightness(1.06)"; }catch(e){}
   g.drawImage(off,bx,by,bw,bh);
   try{ g.filter="none"; }catch(e){}
   g.restore();
@@ -1989,12 +2028,13 @@ function pxDrawCharSprite(g,c,dt){
   const above=Math.max(0,c.pos.y-shadowY);
   const sp=P(c.pos.x,shadowY+0.02,c.pos.z);
   const shScale=clamp(1-above*0.15,0.42,1);
-  pxShadow(g,sp[0]+S*0.03,sp[1],S*0.26*shScale,0.34*shScale);
+  pxShadow(g,sp[0]+S*0.04,sp[1],S*0.36*shScale,0.34*shScale);
   const p=P(c.pos.x,c.pos.y,c.pos.z);
   const bobY=(c.bob||0)*S*0.7;
-  /* 生物顯示尺寸減半（s73）：全高約 0.96 世界單位
-     （寬約 0.83S），腳底原點不變、踩地板與遮擋照舊 */
-  const hgt=0.96*S;
+  /* 生物顯示尺寸（s73 減半、s75 再放大 1.4 倍）：
+     全高約 1.34 世界單位（寬約 1.16S），腳底原點
+     不變、踩地板與遮擋照舊，名牌泡泡跟著等比 */
+  const hgt=1.34*S;
   g.save();
   g.translate(p[0],p[1]-bobY);
   g.rotate((c.tilt||0)+(c.spin||0));
@@ -2002,7 +2042,7 @@ function pxDrawCharSprite(g,c,dt){
   g.restore();
   if(c.poopT>0){
     g.save();
-    g.font=Math.round(S*0.34)+"px sans-serif";
+    g.font=Math.round(S*0.44)+"px sans-serif";
     g.textAlign="center";
     g.fillText("💩",p[0],p[1]-hgt-S*0.04);
     g.restore();
@@ -2011,10 +2051,10 @@ function pxDrawCharSprite(g,c,dt){
     const tex=fxTexture(pt.type);
     const pr=clamp(pt.t/pt.dur,0,1);
     const fade=pr<0.15?pr/0.15:1-Math.max(0,(pr-0.65)/0.35);
-    /* 特效偏移與大小跟著生物減半（spawn 數值不動） */
-    const pos=P(c.pos.x+((pt.dx||0)+(pt.vx||0)*pt.t)*0.55,
-      c.pos.y+((pt.dy||2)+(pt.vy||0)*pt.t)*0.53,c.pos.z);
-    const size=S*0.34*(pt.s||1)*(1+(pt.grow||0)*pr);
+    /* 特效偏移與大小跟著生物尺寸（spawn 數值不動） */
+    const pos=P(c.pos.x+((pt.dx||0)+(pt.vx||0)*pt.t)*0.77,
+      c.pos.y+((pt.dy||2)+(pt.vy||0)*pt.t)*0.74,c.pos.z);
+    const size=S*0.48*(pt.s||1)*(1+(pt.grow||0)*pr);
     g.save();
     g.globalAlpha=(pt.alpha===undefined?1:pt.alpha)*fade;
     g.translate(pos[0],pos[1]);
@@ -2088,7 +2128,7 @@ function pxCharInFrontOfProp(c,it){
   const nearZ=clamp(c.pos.z,it.z-it.d/2,it.z+it.d/2);
   return (c.pos.x+c.pos.z)-(nearX+nearZ)>=-0.0001;
 }
-/* 生物（約寬 0.83S、高 0.96S，含邊距）與遮擋層
+/* 生物（約寬 1.16S、高 1.34S，含邊距）與遮擋層
    矩形在畫面上是否重疊。不重疊的物件畫前畫後都看不
    出來，不強制順序，避免遠處物件（例如站在沙發旁卻
    被要求排在另一頭花盆前面）與近處物件形成無解的
@@ -2101,8 +2141,8 @@ function pxCharOverlapsProp(c,it,plateRect){
   const py0=plateRect[1]+r[1]*plateRect[3];
   const px1=px0+r[2]*plateRect[2];
   const py1=py0+r[3]*plateRect[3];
-  return p[0]+0.46*S>px0&&p[0]-0.46*S<px1
-    &&p[1]+0.08*S>py0&&p[1]-1.06*S<py1;
+  return p[0]+0.64*S>px0&&p[0]-0.64*S<px1
+    &&p[1]+0.08*S>py0&&p[1]-1.48*S<py1;
 }
 /* 繪製順序：深度排序打底，再用拓撲排序滿足每一對
    「畫面上真的重疊」的人物／家具前後判斷。只對重疊的
