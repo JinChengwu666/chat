@@ -4,10 +4,15 @@
 
 /* 大廳工具列的「個人房」按鈕：比一般工具鈕醒目一點，
    暖玫瑰漸層＋白字；在個人房時同一顆變「返回大廳」。 */
-#roomBtn{position:relative;background:linear-gradient(160deg,var(--pal-peach-pink),var(--pal-rose-red));
+/* s131：個人房鈕飽和度還原（s130 橘黃主按鈕未涵蓋此鈕）。
+   保留原本 160deg 桃粉→玫瑰紅漸層方向與白字圖示，只以
+   oklch 混入紅毯色把淡粉補回飽和玫瑰，不改實色、不重新
+   設計；backdrop-filter 關掉，不讓工具列玻璃覆寫洗淡。 */
+#roomBtn{position:relative;background:linear-gradient(160deg,color-mix(in oklch,var(--pal-peach-pink) 60%,var(--pal-red-carpet)),color-mix(in oklch,var(--pal-rose-red) 52%,var(--pal-red-carpet)));
   color:var(--pal-snow-white);border:1.5px solid color-mix(in srgb,var(--pal-snow-white) 92%,transparent);font-weight:900;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
   box-shadow:0 8px 20px color-mix(in srgb,color-mix(in srgb,var(--pal-rose-red) 55%,var(--pal-red-carpet)) 38%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 85%,transparent)}
-#roomBtn:hover{background:linear-gradient(160deg,color-mix(in srgb,var(--pal-peach-pink) 65%,var(--pal-cream)),color-mix(in srgb,var(--pal-rose-red) 60%,var(--pal-peach-pink)))}
+#roomBtn:hover{background:linear-gradient(160deg,color-mix(in oklch,var(--pal-peach-pink) 72%,var(--pal-red-carpet)),color-mix(in oklch,var(--pal-rose-red) 66%,var(--pal-red-carpet)))}
 #roomBtn:active{transform:scale(.94)}
 #roomBtn .tl{display:inline}
 #roomBadge{display:none;position:absolute;top:-8px;right:-8px;
