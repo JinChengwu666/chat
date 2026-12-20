@@ -197,7 +197,7 @@ Net=(function(){
   function endGrabbedBy(){
     if(!me.grabbedByRemote) return;
     me.grabbedByRemote=null; me.grabbed=false; me.tilt=0;
-    /* 閒置／切走期間被放下：靜靜站好，不補播掉落動畫（s130） */
+    /* 切走／偽裝期間被放下：靜靜站好，不補播掉落動畫（s130） */
     if(hallNotWatching()){
       me.hop=null; me.falling=false;
       me.pos.y=supportAt(me.pos.x,me.pos.z).h;
@@ -220,8 +220,8 @@ Net=(function(){
       me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
         y:clampNum(p.grab.y,0,3.2,1),
         z:clampNum(p.grab.z,-hallLimit(.25),hallLimit(.25),me.pos.z)};
-      /* 閒置／切走時不開始被抓動畫；回來時若還被抓著，
-         下一筆位置廣播會同步目前狀態（s130） */
+      /* 看不到大廳時不開始被抓動畫；回來時若還被抓著，
+         下一筆位置廣播會同步目前狀態（s130／s133） */
       if(!me.grabbedByRemote&&!victimThrow&&!hallNotWatching())
         startGrabbedBy(c);
     }else if(me.grabbedByRemote===c.id&&!p.grab){
@@ -251,9 +251,10 @@ Net=(function(){
       if(seenAttackIds.size>120)
         seenAttackIds.delete(seenAttackIds.values().next().value);
     }
-    /* s130：閒置／切走／失焦／偽裝期間到達，或事件時間
-       已過期的互動，直接丟棄不播放、不排隊、不提示；
-       回來只同步目前位置與狀態，不重播舊 Z/X/C/V */
+    /* s130／s133：真的看不到大廳（切走 hidden／Excel 偽裝）
+       期間到達，或事件時間已過期的互動，直接丟棄不播放、
+       不排隊、不提示；回來只同步目前位置與狀態，不重播舊
+       Z/X/C/V。失焦但畫面可見、久未操作都即時播放（s133） */
     if(attackEventStale(p)) return;
     const a=senderVisible(p); if(!a) return;
     const t=isMyNetId(p.targetId)?me:chars.find(x=>x.id===p.targetId);
@@ -283,7 +284,7 @@ Net=(function(){
       else t.hurtVisualT=0.85;
       return;
     }
-    /* 命中延遲期間若切走／閒置，命中也丟棄不補播 */
+    /* 命中延遲期間若切走／偽裝，命中也丟棄不補播 */
     if(p.kind==="slap") setTimeout(()=>{
       if(!attackEventStale(p)) slapHit(me,a); },220);
     else if(p.kind==="kick") setTimeout(()=>{

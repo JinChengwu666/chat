@@ -333,36 +333,38 @@ function nearestTarget(includeBusy){
      不再誤報附近沒人（s130） */
   return best||(includeBusy?busyBest:null);
 }
-/* ---------- s130：閒置／切走期間的舊互動直接丟棄 ----------
-   A 切到別的分頁／視窗失焦／開著 Excel 偽裝／長時間沒
-   操作時，B 對 A 的 Z/X/C/V 不播放、不排隊、不提示；
-   回來只看目前位置與狀態，不重播早就結束的動作。
-   正在看畫面（浮動小視窗開著也算）時即時互動照常 */
-let lastUserActivityAt=Date.now();
-function noteUserActivity(){ lastUserActivityAt=Date.now(); }
-["pointerdown","pointermove","keydown","wheel","touchstart"]
-  .forEach(ev=>onDocument(ev,noteUserActivity,{passive:true}));
-const ATTACK_IDLE_MS=90000; /* 90 秒沒操作視為閒置不在看 */
+/* ---------- s130／s133：真的沒在看時，舊互動直接丟棄 ----------
+   A 切到別的分頁（hidden）／開著 Excel 偽裝時，B 對 A 的
+   Z/X/C/V 不播放、不排隊、不提示；回來只看目前位置與
+   狀態，不重播早就結束的動作（回來時 clearTransientVisuals
+   清瞬時狀態、act 過期自動收掉、凍結送達的舊事件靠下方
+   時間窗口丟棄）。
+   s133 修根源：s130 誤用通知判定 hallAway()（視窗沒焦點
+   ＝離開）又加 90 秒沒操作＝閒置，結果大廳明明看得到、
+   只是焦點在別的視窗（攻擊者那窗／旁邊工作視窗／第二
+   螢幕），或盯著畫面看超過 90 秒沒碰滑鼠鍵盤，被害者與
+   旁觀者就把四個鍵的廣播全丟棄、完全沒反應，只有攻擊者
+   本機先播的動畫看得到。看得到畫面就即時播放：失焦但
+   可見、長時間沒操作都照常，動作即時播完也不會在回來
+   時重播。 */
 function hallNotWatching(){
-  /* 浮動小視窗開著＝大廳就在眼前看得到，不算失焦／閒置；
-     小視窗本身被隱藏或開著偽裝才算沒在看 */
-  if(floatWin&&!floatWin.closed)
-    return appDoc().hidden
-      ||(typeof excelOpen==="function"&&excelOpen());
+  /* 只認真的看不到大廳：分頁被切走／最小化／鎖屏（hidden）
+     或 Excel 偽裝蓋著。浮動小視窗開著看浮動文件本身，
+     原分頁切走不算。 */
   if(appDoc().hidden) return true;
-  if(typeof hallAway==="function"&&hallAway()) return true;
   if(typeof excelOpen==="function"&&excelOpen()) return true;
-  return Date.now()-lastUserActivityAt>ATTACK_IDLE_MS;
+  return false;
 }
 function attackEventStale(p){
   if(!p||!ATK[p.kind]) return true;
   if(hallNotWatching()) return true;
   /* 事件時間已過期（凍結分頁／重連後才送達的舊廣播）也丟棄；
-     窗口放寬到動畫時長＋4 秒，容忍兩台電腦時鐘小幅誤差，
-     正常即時廣播不會被誤殺 */
+     窗口放寬到動畫時長＋10 秒（s133 由 4 秒放寬）：兩台
+     電腦時鐘差幾秒（攻擊者時鐘較慢）不會誤殺即時廣播，
+     凍結幾分鐘才送達的舊事件照樣丟棄 */
   const at=+p.at;
   if(isFinite(at)&&at>0
-    &&Date.now()-at>ATK[p.kind].dur*1000+4000) return true;
+    &&Date.now()-at>ATK[p.kind].dur*1000+10000) return true;
   return false;
 }
 /* 動畫進度（dt 累計）與真實時間差太多＝中途被隱藏凍結過，
@@ -408,7 +410,6 @@ function noteHallAway(){
 function noteHallBack(){
   const awayMs=hallAwaySince?Date.now()-hallAwaySince:0;
   hallAwaySince=0;
-  noteUserActivity(); /* 切回來本身就是人在看 */
   if(awayMs>2500) clearTransientVisuals();
 }
 document.addEventListener("visibilitychange",()=>{
