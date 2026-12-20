@@ -344,8 +344,6 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
         +(un?esc(e.name):"陌生人")+'">'
         +(e.kind==="npc"
           ?'<span class="dex-npc">NPC</span>':"")
-        +(e.kind==="npc"&&myMetNpcs.has(e.id)
-          ?'<span class="dex-using">已遇過</span>':"")
         +(e.kind!=="npc"&&un&&curId===e.id
           ?'<span class="dex-using">使用中</span>':"")
         +(un
@@ -435,8 +433,6 @@ function renderStyleDetail(){
     +(un?esc(e.name):"？？？")
     +(e.kind==="npc"
       ?' <span class="dex-npc-badge">NPC</span>':"")
-    +(e.kind==="npc"&&myMetNpcs.has(e.id)
-      ?' <span class="dex-npc-badge">已遇過</span>':"")
     +"</h3>"
     +(un
       ?'<span class="dex-trait">'+esc(e.trait)+"</span>":"")
