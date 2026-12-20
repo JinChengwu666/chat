@@ -543,8 +543,8 @@ function refreshSoundBtn(){
 /* 造型（s88 史萊姆素材改走資料庫抓圖）：十隻元素
    史萊姆 water／fire／leaf／angel／dark／earth／
    ice／lightning／forest／galaxy，圖片素材在
-   Supabase 公開儲存空間 slime-assets，網頁讀
-   manifest.json 清單抓圖（見 app-slime.js），
+   同站 assets/slime/，網頁讀 manifest.json
+   清單抓圖（見 app-slime.js），
    不再用程式畫角色。look 存 slime id：
    {slime:"water",creature:0,acc:0,v:3,seed:0}，
    creature 是十隻編號（相容舊欄位／聊天頭像色），

@@ -1,0 +1,174 @@
+{
+  "version": 5,
+  "characters": [
+    {
+      "id": "water",
+      "name": "水史萊姆",
+      "sprite": "sprites/water.png.txt",
+      "idle": "animations/water-idle.webp.txt",
+      "hop": "animations/water-hop.webp.txt",
+      "expressions": [
+        "expressions-core/water-happy.webp.txt",
+        "expressions-core/water-blink.webp.txt",
+        "expressions-core/water-sleep.webp.txt",
+        "expressions-core/water-surprised.webp.txt",
+        "expressions-core/water-angry.webp.txt",
+        "expressions-core/water-heart.webp.txt",
+        "expressions-core/water-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "fire",
+      "name": "火史萊姆",
+      "sprite": "sprites/fire.png.txt",
+      "idle": "animations/fire-idle.webp.txt",
+      "hop": "animations/fire-hop.webp.txt",
+      "expressions": [
+        "expressions-core/fire-happy.webp.txt",
+        "expressions-core/fire-blink.webp.txt",
+        "expressions-core/fire-sleep.webp.txt",
+        "expressions-core/fire-surprised.webp.txt",
+        "expressions-core/fire-angry.webp.txt",
+        "expressions-core/fire-heart.webp.txt",
+        "expressions-core/fire-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "leaf",
+      "name": "葉史萊姆",
+      "sprite": "sprites/leaf.png.txt",
+      "idle": "animations/leaf-idle.webp.txt",
+      "hop": "animations/leaf-hop.webp.txt",
+      "expressions": [
+        "expressions-core/leaf-happy.webp.txt",
+        "expressions-core/leaf-blink.webp.txt",
+        "expressions-core/leaf-sleep.webp.txt",
+        "expressions-core/leaf-surprised.webp.txt",
+        "expressions-core/leaf-angry.webp.txt",
+        "expressions-core/leaf-heart.webp.txt",
+        "expressions-core/leaf-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "angel",
+      "name": "天使史萊姆",
+      "sprite": "sprites/angel.png.txt",
+      "idle": "animations/angel-idle.webp.txt",
+      "hop": "animations/angel-hop.webp.txt",
+      "expressions": [
+        "expressions-core/angel-happy.webp.txt",
+        "expressions-core/angel-blink.webp.txt",
+        "expressions-core/angel-sleep.webp.txt",
+        "expressions-core/angel-surprised.webp.txt",
+        "expressions-core/angel-angry.webp.txt",
+        "expressions-core/angel-heart.webp.txt",
+        "expressions-core/angel-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "dark",
+      "name": "暗黑史萊姆",
+      "sprite": "sprites/dark.png.txt",
+      "idle": "animations/dark-idle.webp.txt",
+      "hop": "animations/dark-hop.webp.txt",
+      "expressions": [
+        "expressions-core/dark-happy.webp.txt",
+        "expressions-core/dark-blink.webp.txt",
+        "expressions-core/dark-sleep.webp.txt",
+        "expressions-core/dark-surprised.webp.txt",
+        "expressions-core/dark-angry.webp.txt",
+        "expressions-core/dark-heart.webp.txt",
+        "expressions-core/dark-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "earth",
+      "name": "土史萊姆",
+      "sprite": "sprites/earth.png.txt",
+      "idle": "animations/earth-idle.webp.txt",
+      "hop": "animations/earth-hop.webp.txt",
+      "expressions": [
+        "expressions-core/earth-happy.webp.txt",
+        "expressions-core/earth-blink.webp.txt",
+        "expressions-core/earth-sleep.webp.txt",
+        "expressions-core/earth-surprised.webp.txt",
+        "expressions-core/earth-angry.webp.txt",
+        "expressions-core/earth-heart.webp.txt",
+        "expressions-core/earth-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "ice",
+      "name": "冰史萊姆",
+      "sprite": "sprites/ice.png.txt",
+      "idle": "animations/ice-idle.webp.txt",
+      "hop": "animations/ice-hop.webp.txt",
+      "expressions": [
+        "expressions-core/ice-happy.webp.txt",
+        "expressions-core/ice-blink.webp.txt",
+        "expressions-core/ice-sleep.webp.txt",
+        "expressions-core/ice-surprised.webp.txt",
+        "expressions-core/ice-angry.webp.txt",
+        "expressions-core/ice-heart.webp.txt",
+        "expressions-core/ice-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "lightning",
+      "name": "雷電史萊姆",
+      "sprite": "sprites/lightning.png.txt",
+      "idle": "animations/lightning-idle.webp.txt",
+      "hop": "animations/lightning-hop.webp.txt",
+      "expressions": [
+        "expressions-core/lightning-happy.webp.txt",
+        "expressions-core/lightning-blink.webp.txt",
+        "expressions-core/lightning-sleep.webp.txt",
+        "expressions-core/lightning-surprised.webp.txt",
+        "expressions-core/lightning-angry.webp.txt",
+        "expressions-core/lightning-heart.webp.txt",
+        "expressions-core/lightning-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "forest",
+      "name": "森林史萊姆",
+      "sprite": "sprites/forest.png.txt",
+      "idle": "animations/forest-idle.webp.txt",
+      "hop": "animations/forest-hop.webp.txt",
+      "expressions": [
+        "expressions-core/forest-happy.webp.txt",
+        "expressions-core/forest-blink.webp.txt",
+        "expressions-core/forest-sleep.webp.txt",
+        "expressions-core/forest-surprised.webp.txt",
+        "expressions-core/forest-angry.webp.txt",
+        "expressions-core/forest-heart.webp.txt",
+        "expressions-core/forest-dizzy.webp.txt"
+      ]
+    },
+    {
+      "id": "galaxy",
+      "name": "星空史萊姆",
+      "sprite": "sprites/galaxy.png.txt",
+      "idle": "animations/galaxy-idle.webp.txt",
+      "hop": "animations/galaxy-hop.webp.txt",
+      "expressions": [
+        "expressions-core/galaxy-happy.webp.txt",
+        "expressions-core/galaxy-blink.webp.txt",
+        "expressions-core/galaxy-sleep.webp.txt",
+        "expressions-core/galaxy-surprised.webp.txt",
+        "expressions-core/galaxy-angry.webp.txt",
+        "expressions-core/galaxy-heart.webp.txt",
+        "expressions-core/galaxy-dizzy.webp.txt"
+      ]
+    }
+  ],
+  "expression_names": [
+    "開心",
+    "眨眼",
+    "睡覺",
+    "驚訝",
+    "生氣",
+    "愛心眼",
+    "暈眩"
+  ]
+}

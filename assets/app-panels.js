@@ -173,15 +173,16 @@ function buildStylePanel(){
     '<div class="opt-section"><h3>元素史萊姆</h3>'
     +notice
     +'<div class="creature-grid">'
-    +list.map(cr=>
-      '<button class="creature-opt'+(cur.slime===cr.id?" sel":"")
+    +list.map(cr=>{
+      const thumb=cr.sprite?slimeImgUrl(cr.sprite):null;
+      return '<button class="creature-opt'+(cur.slime===cr.id?" sel":"")
       +'" data-slime="'+cr.id
       +'" aria-pressed="'+(cur.slime===cr.id?"true":"false")
       +'" aria-label="'+cr.name+'">'
-      +(cr.sprite
-        ?'<img src="'+cr.sprite+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">'
+      +(thumb
+        ?'<img src="'+thumb+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">'
         :'<span class="slime-dot" style="background:'+cr.c+'" aria-hidden="true"></span>')
-      +'<span>'+cr.name+"</span></button>").join("")
+      +'<span>'+cr.name+"</span></button>";}).join("")
     +"</div></div>";
   const retry=$("#slimeRetry");
   if(retry) retry.onclick=()=>{ SFX.pop();

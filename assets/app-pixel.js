@@ -319,7 +319,7 @@ function pxImgReady(img){
 
 /* ================= 史萊姆角色（s88 資料庫抓圖） =================
    十隻元素史萊姆以圖片素材呈現（app-slime.js 讀
-   Supabase slime-assets 的 manifest.json 清單抓圖：
+   同站 assets/slime/manifest.json 清單抓圖：
    idle／hop 動畫、七表情、元素特效疊加），不再用
    程式畫角色；舊七隻生物的程式繪製已全數移除。
    這裡只留場景端入口：pxDrawCreature 把人物狀態

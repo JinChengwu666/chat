@@ -1,8 +1,11 @@
-/* 聊聊基地 — app-slime.js（s89 史萊姆本體資料庫抓圖＋程式粒子特效）
+/* 聊聊基地 — app-slime.js（s91 史萊姆素材改放 GitHub 同站＋程式粒子特效）
    十隻元素史萊姆（water／fire／leaf／angel／dark／
    earth／ice／lightning／forest／galaxy）以圖片素材
-   呈現，不再用程式畫角色。素材放在 Supabase 公開
-   儲存空間 slime-assets，網頁讀 manifest.json 清單
+   呈現，不再用程式畫角色。素材放在同站
+   assets/slime/（單主體版，空間快用完再搬
+   Supabase；推送工具只收文字檔，圖檔比照
+   bin-data 以 base64 文字 .txt 存放、網頁解碼），
+   網頁讀 assets/slime/manifest.json 清單
    抓圖：待機 idle 動畫、移動 hop 動畫、表情圖
    （平常只用開心臉不眨眼，sleep／surprised／
    angry／heart／dizzy 只在 Z/X/C/V 判定、睡覺、
@@ -15,8 +18,7 @@
    造型面板顯示提示與重試，聊天／背包／個人房照常，
    背景每 20 秒自動重抓清單，上傳完成即自動換上。 */
 "use strict";
-const SLIME_MANIFEST_URL=
-  "https://yogskwovfuusroplggvu.supabase.co/storage/v1/object/public/slime-assets/manifest.json";
+const SLIME_MANIFEST_URL="assets/slime/manifest.json";
 const SLIME_EXPR_ORDER=["happy","blink","sleep","surprised",
   "angry","heart","dizzy"];
 /* status: loading（抓清單中）／ready／error（未上傳或抓不到） */
@@ -34,7 +36,8 @@ function slimeDef(look){
 }
 function slimeResolveUrl(path){
   if(!path||typeof path!=="string") return null;
-  try{ return new URL(path,SLIME_MANIFEST_URL).href; }
+  try{ return new URL(path,
+    new URL(SLIME_MANIFEST_URL,document.baseURI)).href; }
   catch(e){ return null; }
 }
 /* 清單格式：{characters:[{id,name,sprite,idle,hop,
@@ -136,6 +139,25 @@ function slimePreloadLook(look){
     if(e.expressions[k]) slimeImg(e.expressions[k]); });
   [e.idle,e.hop].forEach(u=>{ if(u) slimeAnim(u); });
 }
+/* 素材檔是 base64 文字（.png.txt／.webp.txt）：
+   抓回來解碼成 bytes，圖片與動畫共用同一份快取 */
+const _slimeBytesCache=new Map(); /* url -> Promise<Uint8Array> */
+function slimeFetchBytes(url){
+  let p=_slimeBytesCache.get(url);
+  if(!p){
+    p=(async()=>{
+      const res=await fetch(url,{cache:"force-cache"});
+      if(!res.ok) throw new Error("slime asset "+res.status);
+      const bin=atob((await res.text()).trim());
+      const bytes=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+      return bytes;
+    })();
+    p.catch(()=>_slimeBytesCache.delete(url));
+    _slimeBytesCache.set(url,p);
+  }
+  return p;
+}
 /* 圖片抓取：載好才回傳，抓不到回 null（不破圖） */
 function slimeImg(url){
   if(!url) return null;
@@ -143,13 +165,25 @@ function slimeImg(url){
   if(!rec){
     const img=new Image();
     img.decoding="async";
-    rec={img,ok:false,err:false};
+    rec={img,ok:false,err:false,url:null};
     img.onload=()=>{ rec.ok=true; slimeRefreshPanels(); };
     img.onerror=()=>{ rec.err=true; };
-    img.src=url;
     _slimeImgCache.set(url,rec);
+    slimeFetchBytes(url).then(bytes=>{
+      rec.url=URL.createObjectURL(new Blob([bytes],
+        {type:url.includes(".png")?"image/png":"image/webp"}));
+      img.src=rec.url;
+    }).catch(()=>{ rec.err=true; });
   }
   return rec.ok?rec.img:null;
+}
+/* 造型面板縮圖用：解碼好的 object URL，沒好先回 null
+   （載好會 slimeRefreshPanels 自動換上） */
+function slimeImgUrl(url){
+  if(!url) return null;
+  slimeImg(url);
+  const rec=_slimeImgCache.get(url);
+  return rec&&rec.ok?rec.url:null;
 }
 /* 動畫 WebP：用 ImageDecoder 解出影格在畫布逐格播
    （canvas drawImage 對動畫圖多半只畫第一格）。
@@ -169,9 +203,7 @@ function slimeAnim(url){
   }
   (async()=>{
     try{
-      const res=await fetch(url,{cache:"force-cache"});
-      if(!res.ok) throw new Error("anim "+res.status);
-      const buf=await res.arrayBuffer();
+      const buf=(await slimeFetchBytes(url)).buffer;
       const dec=new ImageDecoder({data:buf,type:"image/webp"});
       await dec.tracks.ready;
       const track=dec.tracks.selectedTrack;
