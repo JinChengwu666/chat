@@ -10,8 +10,9 @@
    房內成員彼此由私有房頻道 presence／位置事件辨認
    （c.inMyScene）。s150 上鎖留人＋請離；s155 好友
    已拿掉，房主離線不能新進他的房間留言、上鎖不能
-   新進，進房先經後端 enter_room_visit 核對，見
-   enterVisitRoom。房內成員判定只靠房頻道 presence
+   新進，進房經後端 enter_room_visit 核對（s157
+   先切畫面、核對背景化，被拒回大廳，房頻道與
+   留言簿仍由後端授權把關），見 enterVisitRoom。房內成員判定只靠房頻道 presence
    ＋watchdog 對帳（app-net），不靠大廳 presence、
    好友輪詢或位置事件多層過濾。進個人房
    不中斷聊天連線與通知。所在房間存同分頁 sessionStorage，
@@ -284,6 +285,9 @@ function roomAccessDecision(ctx){
 let visitStayAllowed=false; /* 上鎖前已在房內／後端 admitted */
 let roomKickBusy=false;
 let visitAccessToken=0;
+let pendingVisitAccessOwner=null; /* s157 背景進房核對中
+   的房主：房頻道 epoch 等這支 RPC 帶回，不另打
+   get_room_locked 重複等待（app-net 讀取） */
 function roomLockCacheKey(letter){
   return "lobby_room_locked_"+letter;
 }
@@ -354,6 +358,11 @@ function syncMyRoomBtn(){
 function applyMyRoomLock(locked,opts){
   opts=opts||{};
   myRoomLocked=!!locked;
+  /* s157 解鎖後被請離者可合法再進房：解除請離
+     抑制，他再進來主體照常出現 */
+  if(!myRoomLocked&&ONLINE&&Net
+     &&typeof Net.clearKickedRoomSuppressions==="function")
+    Net.clearKickedRoomSuppressions();
   if(myIdentity.uid)
     knownRoomLocks.set(myIdentity.uid,myRoomLocked);
   saveRoomLockCache();
@@ -410,9 +419,13 @@ async function callSetRoomLocked(target,guestUids){
     throw e;
   }
 }
-/* 房主請離訪客（s150，s156 優化延遲）：點下先即時
-   廣播 roomkick 到目前房頻道，被請離者立刻回大廳並
-   看到提示，不等後端；kick_room_guest 改背景確認，
+/* 房主請離訪客（s150，s156 優化延遲，s157 即時
+   消失）：點下先即時廣播 roomkick 到目前房頻道，
+   被請離者立刻回大廳並看到提示，不等後端；房主
+   畫面同一刻移出他的主體（不等 presence 掉線／
+   換 epoch 寬限，s156 殘影留很久甚至不離開就是
+   缺這步），廣播再補送兩次防漏接；
+   kick_room_guest 改背景確認，
    成功後把他移出名單並換 epoch，再用新 epoch 廣播
    一次給留下的人換新頻道（被請離者若漏收第一則，
    第二則也會送他回大廳；已回大廳的人不在房頻道，
@@ -420,12 +433,14 @@ async function callSetRoomLocked(target,guestUids){
    大廳的人拉回房間；上鎖擋新進的規則不變。後端
    還沒跑 room-kick.sql 時明講未啟用，不假裝安全。 */
 function kickRoomGuest(c){
+  const timingT0=performance.now();
   if(!canKickGuest(c)||roomKickBusy) return;
   roomKickBusy=true;
   const targetUid=c.uid;
   const ownerUid=myIdentity.uid;
   const name=c.name||"訪客";
   const remaining=visitorUidsInMyRoom(targetUid);
+  const broadcastEpoch=myRoomEpoch;
   const broadcast=epoch=>{
     if(ONLINE&&Net&&entered
        &&typeof Net.sendRoomKick==="function")
@@ -435,6 +450,21 @@ function kickRoomGuest(c){
      那裡，被請離者不用等 RPC 就回大廳；不走大廳頻道，
      房外的人不知道誰被請離。 */
   broadcast(myRoomEpoch);
+  /* s157 房主畫面立刻移出被請離者主體，並抑制舊
+     頻道 presence 殘留把他加回；留下的人收到廣播
+     也同樣立刻移出（app-net onRoomKick） */
+  if(ONLINE&&Net&&typeof Net.forgetRoomOccupant==="function")
+    Net.forgetRoomOccupant(targetUid);
+  roomTiming("kick-broadcast-and-ghost-gone",
+    performance.now()-timingT0);
+  /* 廣播補送兩次防漏接：還在自己房、epoch 未換
+     （RPC 未完成）才補送舊頻道；RPC 完成後的新
+     epoch 廣播是另一則，兩邊都不漏 */
+  [450,1200].forEach(ms=>setTimeout(()=>{
+    if(entered&&inOwnRoom()&&myIdentity.uid===ownerUid
+       &&myRoomEpoch===broadcastEpoch)
+      broadcast(broadcastEpoch);
+  },ms));
   SFX.pop();
   showBubble(me,"請"+name+"先回大廳休息 👋",2200);
   if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth
@@ -453,7 +483,9 @@ function kickRoomGuest(c){
     request=rpc("kick_room_guest",
       {p_guest_uid:targetUid,p_guest_uids:remaining},true);
   }catch(e){ request=Promise.reject(e); }
+  const kickRpcT0=performance.now();
   Promise.resolve(request).then(r=>{
+    roomTiming("kick-rpc",performance.now()-kickRpcT0);
     if(!r||!r.ok) throw new Error((r&&r.error)||"kick failed");
     const stillInOwnRoom=entered&&inOwnRoom()
       &&myIdentity.uid===ownerUid;
@@ -978,6 +1010,7 @@ function restoreHallPos(v){
 /* opts.restore：重新整理／自動更新後還原所在房間，
    不跳泡泡提示；opts.pos 是刷新前站的位置 */
 function enterPersonalRoom(opts){
+  const timingT0=performance.now();
   opts=opts||{};
   if(inOwnRoom()||!inHall()) return false;
   leaveSceneSnapshot();
@@ -1001,6 +1034,8 @@ function enterPersonalRoom(opts){
     sceneViews.room=opts.view; persistSceneViews(); }
   finishSceneSwitch(opts.view||sceneViewFor("room")
     ||(roomSaved?roomSaved.view:null));
+  roomTiming("enter-own-room-scene",
+    performance.now()-timingT0);
   saveRoomScene();
   if(!opts.restore) showBubble(me,"回自己的個人房休息一下 🛋️",2200);
   return true;
@@ -1017,46 +1052,73 @@ function enterPersonalRoom(opts){
    登入（deferFetch）先進房畫面，登入後
    verifyVisitLock 再核對去留。 */
 function enterVisitRoom(ownerUid,ownerName,opts){
+  const timingT0=performance.now();
   opts=opts||{};
   if(!inHall()||!ownerUid) return false;
   if(myIdentity.uid&&ownerUid===myIdentity.uid)
     return enterPersonalRoom(opts);
   if(isVisitingRoom()&&currentRoomOwnerUid()===ownerUid)
     return false;
+  /* s157 進房即時呈現：場景先切換，enter_room_visit
+     核對改背景確認，不等 RPC 才切畫面（舊版點參觀
+     要等 1～2 次 RPC 往返才進房，比舊版久的主因）。
+     安全性不降：所有人的單人房是同一張通用場景圖，
+     房內成員／對話走私有房頻道、留言簿走後端 RPC，
+     兩者都由後端授權把關，未核准加入不了、讀不到；
+     核對被拒（上鎖／被請離／房主離線）立刻回大廳
+     並提示。首繪還原 deferFetch 照舊登入後核對。 */
+  let pendingAccess=false;
   if(!opts.accessAllowed&&!opts.deferFetch){
     const knownLocked=roomLockedFor(ownerUid)===true;
+    const stillHere=()=>isVisitingRoom()
+      &&currentRoomOwnerUid()===ownerUid;
     const denied=(access)=>{
       const msg=access==="kicked"
         ?"房主已請你離開，房間解鎖後才能再參觀 👋"
         :access==="offline"
         ?(ownerName||"房主")+"目前離線，房主上線後才能參觀他的個人房 🌙"
         :"房間已鎖定，暫時不能參觀 🔒";
-      if(opts.restore){
-        /* 還原的參觀房進不去：留在大廳，紀錄改回大廳 */
-        if(roomMode==="hall")
-          saveRoomScene({intentional:true});
+      /* 已先進房畫面：回大廳再提示，不默默踢 */
+      if(stillHere()) exitPersonalRoom();
+      else if(opts.restore&&roomMode==="hall")
+        saveRoomScene({intentional:true});
+      if(opts.restore)
         setTimeout(()=>connToast(msg,null,4600),400);
-      }else{
-        connToast(msg,null,4600);
-        SFX.err();
+      else{ connToast(msg,null,4600); SFX.err(); }
+    };
+    const confirmed=()=>{
+      visitStayAllowed=true;
+      if(ONLINE&&Net&&entered
+         &&typeof Net.syncRoomChannel==="function")
+        Net.syncRoomChannel();
+      if(!opts.restore){
+        const ownerHere=chars.some(c=>c.remote&&!c.npcSlime
+          &&c.uid===ownerUid);
+        connToast(ownerHere
+          ?"參觀中：可以自由走動，點書桌上的書可留言 📖"
+          :(ownerName||"房主")
+            +"目前離線；離開後要等房主上線才能再進來 🌙");
       }
     };
-    const proceed=()=>enterVisitRoom(ownerUid,ownerName,
-      Object.assign({},opts,
-        {accessAllowed:true,stayAllowed:true}));
     if(ONLINE&&myIdentity.kind==="member"&&myIdentity.auth
        &&typeof rpc==="function"&&roomLockBackend!==false){
+      pendingAccess=true;
+      pendingVisitAccessOwner=ownerUid;
       const token=++visitAccessToken;
-      const fromMode=roomMode;
-      /* 剛主動離開這間房又立刻點參觀：等後端移除
-         admitted 完成再核對，不靠競態放行 */
+      /* 剛主動離開這間房又立刻點參觀：核對仍等後端
+         移除 admitted 完成（背景等，不擋畫面），
+         不靠競態放行 */
       const waitLeave=(pendingLeaveVisit
         &&pendingLeaveVisit.ownerUid===ownerUid)
         ?pendingLeaveVisit.promise:Promise.resolve();
       const check=async()=>{
+        const rpcT0=performance.now();
         try{
-          return await rpc("enter_room_visit",
+          const r=await rpc("enter_room_visit",
             {p_owner_uid:ownerUid},true);
+          roomTiming("enter-visit-rpc",
+            performance.now()-rpcT0);
+          return r;
         }catch(e){
           if(typeof rpcNotEnabled==="function"
              &&rpcNotEnabled(e)){
@@ -1070,42 +1132,45 @@ function enterVisitRoom(ownerUid,ownerName,opts){
         }
       };
       waitLeave.then(check).then(r=>{
-        if(token!==visitAccessToken||roomMode!==fromMode)
-          return;
+        if(pendingVisitAccessOwner===ownerUid)
+          pendingVisitAccessOwner=null;
+        if(token!==visitAccessToken||!stillHere()) return;
         if(r&&r.ok){
           roomLockBackend=true;
           knownRoomLocks.set(ownerUid,!!r.room_locked);
           noteRoomEpoch(ownerUid,r.room_epoch);
-          if(r.allowed===true){ proceed(); return; }
+          if(r.allowed===true){ confirmed(); return; }
           if(r.allowed===false){ denied(r.access); return; }
           /* 舊後端沒 allowed 欄位：已知上鎖擋下，
              未上鎖照舊參觀 */
           if(r.room_locked){ denied("locked"); return; }
-          proceed(); return;
+          confirmed(); return;
         }
         if(knownLocked) denied("locked");
-        else proceed();
+        else confirmed();
       }).catch(e=>{
+        if(pendingVisitAccessOwner===ownerUid)
+          pendingVisitAccessOwner=null;
         if(typeof rpcNotEnabled==="function"
            &&rpcNotEnabled(e))
           roomLockBackend=false;
-        if(token!==visitAccessToken||roomMode!==fromMode)
-          return;
-        /* 後端連不上：已知上鎖不放行；其餘先進房，
-           verifyVisitLock 與房頻道／留言簿後端仍會
-           把關，改版客戶端也偷不到房內內容 */
+        if(token!==visitAccessToken||!stillHere()) return;
+        /* 後端連不上：已知上鎖不放行；其餘留在房間，
+           房頻道／留言簿後端仍會把關，改版客戶端
+           也偷不到房內內容 */
         if(knownLocked) denied("locked");
-        else proceed();
+        else{ confirmed(); verifyVisitLock(ownerUid,ownerName); }
       });
-      return false;
+    }else if(knownLocked){
+      denied("locked"); return false;
     }
-    if(knownLocked){ denied("locked"); return false; }
   }
   leaveSceneSnapshot();
   /* 未上鎖時進來＝上鎖前已在房內，之後房主上鎖我留下；
-     狀態未知（還原）等 verifyVisitLock 核對再定 */
-  visitStayAllowed=opts.stayAllowed===true
-    ||roomLockedFor(ownerUid)===false;
+     背景核對中先不認定，核准後 confirmed 再定 */
+  visitStayAllowed=!pendingAccess
+    &&(opts.stayAllowed===true
+      ||roomLockedFor(ownerUid)===false);
   visitRoomState=createPersonalRoomState(ownerUid);
   visitScene=ROOM_SCENE;
   visitOwnerName=ownerName||"";
@@ -1115,16 +1180,25 @@ function enterVisitRoom(ownerUid,ownerName,opts){
   if(validSceneView(opts.view)){
     sceneViews.visit=opts.view; persistSceneViews(); }
   finishSceneSwitch(opts.view||sceneViewFor("visit"));
+  roomTiming("enter-visit-scene",
+    performance.now()-timingT0,
+    pendingAccess?"rpc-background":"no-rpc");
   saveRoomScene();
-  verifyVisitLock(ownerUid,visitOwnerName);
+  /* s157 不重複核對：背景 enter_room_visit 已在核對
+     （或 opts.accessAllowed 已核准），不再多打一次
+     get_room_locked；deferFetch 還原登入後另行核對 */
+  if(!pendingAccess&&!opts.accessAllowed)
+    verifyVisitLock(ownerUid,visitOwnerName);
   if(!opts.restore){
     showBubble(me,"來參觀"+visitOwnerName+"的個人房 👋",2400);
-    const ownerHere=chars.some(c=>c.remote&&!c.npcSlime
-      &&c.uid===ownerUid);
-    connToast(ownerHere
-      ?"參觀中：可以自由走動，點書桌上的書可留言 📖"
-      :visitOwnerName+"目前離線；離開後要等房主上線"
-        +"才能再進來 🌙");
+    if(!pendingAccess){
+      const ownerHere=chars.some(c=>c.remote&&!c.npcSlime
+        &&c.uid===ownerUid);
+      connToast(ownerHere
+        ?"參觀中：可以自由走動，點書桌上的書可留言 📖"
+        :visitOwnerName+"目前離線；離開後要等房主上線"
+          +"才能再進來 🌙");
+    }
   }
   return true;
 }
@@ -1187,6 +1261,7 @@ function restoreRoomSceneAfterLogin(){
   }
 }
 function exitPersonalRoom(){
+  const timingT0=performance.now();
   if(!inPersonalRoom()) return false;
   leaveSceneSnapshot();
   roomMode="hall";
@@ -1218,6 +1293,7 @@ function exitPersonalRoom(){
     Net.sendPos(true);
   }
   SFX.pop();
+  roomTiming("exit-room-scene",performance.now()-timingT0);
   try{ sceneEl.focus({preventScroll:true}); }catch(e){}
   return true;
 }

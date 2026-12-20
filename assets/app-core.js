@@ -753,6 +753,23 @@ let myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
 /* per-tab session id（同身分證重複登入踢下線用，client_id 比對） */
 const SESSION_ID="s"+Date.now().toString(36)
   +Math.random().toString(36).slice(2,10);
+/* s157 輕量進出房計時 log：只記 performance.now 差值
+   到記憶體環形陣列＋console，不打網路、不擋畫面、
+   不增加延遲。下次實測進房／離房／參觀／請離後，
+   在瀏覽器主控台篩選 [room-timing] 或讀
+   window.__roomTiming，就能看各等待點實際秒數
+   （場景切換／RPC／頻道加入／presence 成員變化）。 */
+const roomTimingLog=[];
+function roomTiming(event,ms,extra){
+  const entry={at:new Date().toISOString(),event,
+    ms:Math.round(ms),extra:extra||""};
+  roomTimingLog.push(entry);
+  if(roomTimingLog.length>80) roomTimingLog.shift();
+  try{ console.info("[room-timing]",event,
+    entry.ms+"ms",entry.extra); }catch(e){}
+}
+if(typeof window!=="undefined")
+  window.__roomTiming=roomTimingLog;
 
 /* my movement is 1.3x the original speeds (click-to-walk, arrow keys /
    joystick, and attack chase alike); other characters keep the old base

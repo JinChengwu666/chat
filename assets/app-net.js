@@ -28,7 +28,24 @@
      識別、上鎖與 epoch，改版客戶端也推不出配對；
      房內成員彼此由
      私有房頻道 presence／位置事件辨認。
-   - 同房互見自我修復（s154）：在個人房期間每 4 秒
+   - 進出房即時（s157）：參觀先切畫面、進房核對
+     背景化（app-room）；換房頻道拆除舊頻道先送
+     presence leave 且最多等 250ms（舊版等滿
+     1200ms 才加入新頻道，同房互見跟著慢）；舊
+     頻道殘留事件以頻道身分守門丟棄；watchdog
+     每 2 秒校正且不被 epoch 對帳 RPC 阻塞。
+   - 請離即時消失（s157）：房主點請離的同一刻，房主
+     畫面立刻把被請離者主體移出房間（不等他
+     presence 掉線、更不等換 epoch 後 6 秒寬限），並
+     在舊頻道期間抑制他的 presence 殘留把主體加回；
+     換到新 epoch 頻道／解鎖／逾時就解除抑制，之後
+     合法再進房照常出現。寬限校正計時器改綁目前
+     頻道重排，watchdog 每 2 秒也主動校正過期寬限，
+     殘影不會無限期留著。roomkick／roomlock 廣播
+     payload 可偽造、只作觸發：被請離者與留下的人
+     向後端確認 kicked／epoch 已換才離房或移出
+     主體，偽造廣播不生效。
+   - 同房互見自我修復（s154）：在個人房期間每 2 秒
      watchdog 校正房頻道——每 12 秒向後端對帳 epoch
      （錯過上鎖／請離／解鎖通知也換到正確頻道）、
      頻道 errored／未訂閱／topic 對不上就重建（重試
@@ -123,7 +140,7 @@ function roomSendTarget(event,currentTopic,expectedTopic,
 function roomOccupantKept(inside,wasInScene,now,graceUntil){
   /* s155 房內成員只認房頻道 presence 名單：名單有他
      就是同房；換 epoch 頻道期間對方還沒換過來，
-     原本同房的人寬限幾秒不閃消失，watchdog 每 4 秒
+     原本同房的人寬限幾秒不閃消失，watchdog 每 2 秒
      重送 presence＋對帳校正。不再用位置事件保活、
      大廳 presence 或好友狀態多層過濾成員。 */
   if(inside) return true;
@@ -166,12 +183,18 @@ Net=(function(){
   let secureVersion=0, secureProbeAt=0;
   let pinnedRoomOwner=null, pinnedRoomEpoch=null;
   let roomChannel=null, roomTopic=null, roomSubscribed=false;
+  let roomChannelJoinedAt=0; /* s157 presence 計時基準 */
   let occupantOwnerUid=null; /* inMyScene 對應的房主 */
   /* s152 換頻道 presence 寬限截止時刻＋寬限後校正計時器 */
   let roomPresenceGraceUntil=0, roomPresenceRecheckTimer=null;
   /* s154 房頻道 presence 名單（uid 集合）：上鎖登記
      admitted 與獨處判定以它為準，不只靠人物標記 */
   const roomPresenceUids=new Set();
+  /* s157 被請離者抑制名單 uid->{until,topic}：請離
+     當下立刻移出主體；他還在舊頻道 presence 名單
+     殘留期間不准把主體加回。換新 topic／解鎖／
+     逾時解除，合法再進房不受影響。 */
+  const kickedRoomSuppressions=new Map();
   let roomWatchTimer=null, roomEpochCheckAt=0;
   let roomSyncTriggerAt=0;
   let roomSyncToken=0, roomRetryTimer=null, roomRetryCount=0;
@@ -380,8 +403,16 @@ Net=(function(){
     if(roomRetryTimer){ clearTimeout(roomRetryTimer);
       roomRetryTimer=null; }
     if(!ch||!client) return;
+    /* s157 先送 presence leave，房內的人立刻看到我
+       離開；拆除最多等 250ms 就加入新頻道（舊版等
+       滿 1200ms，進房／換 epoch 互見跟著慢一截）。
+       舊頻道殘留事件由接收守門以頻道身分丟棄。 */
+    const teardownT0=performance.now();
+    try{ ch.untrack().catch(()=>{}); }catch(e){}
     try{ await Promise.race([client.removeChannel(ch),
-      new Promise(r=>setTimeout(r,1200))]); }catch(e){}
+      new Promise(r=>setTimeout(r,250))]); }catch(e){}
+    roomTiming("room-channel-teardown",
+      performance.now()-teardownT0);
   }
   function flushPendingRoomSends(){
     const now=Date.now();
@@ -458,6 +489,12 @@ Net=(function(){
       occupantOwnerUid=ownerUid;
     }
     let epoch=effectiveRoomEpoch(ownerUid);
+    if(epoch===undefined
+       &&typeof pendingVisitAccessOwner!=="undefined"
+       &&pendingVisitAccessOwner===ownerUid)
+      return; /* s157 進房核對 RPC 背景進行中，epoch
+         由它帶回後再 sync，不另打 get_room_locked
+         重複等待；核對完成／失敗路徑都會再 sync */
     if(epoch===undefined){
       try{
         const r=await rpc("get_room_locked",
@@ -504,10 +541,16 @@ Net=(function(){
        只有能加入這間房頻道的人看得到，房外推不出
        配對。政策在 room-channel-security.sql
        （presence extension，s155 同步停用好友）。 */
+    const joinT0=performance.now();
     const ch=client.channel(topic,{config:{private:true,
       presence:{key:myNetId()+":"+SESSION_ID},
       broadcast:{self:false}}});
     roomChannel=ch; roomTopic=topic; roomSubscribed=false;
+    /* s157 已換到新 epoch 頻道：被請離者加入不了，
+       舊頻道的抑制解除（主體已移出，寬限不會加回） */
+    kickedRoomSuppressions.forEach((v,uid)=>{
+      if(v.topic!==topic) kickedRoomSuppressions.delete(uid);
+    });
     roomChannelState="joining";
     /* joining watchdog：subscribe 永不回也不 error 時
        視為失敗走重試，不讓 queue 無限等 */
@@ -524,6 +567,9 @@ Net=(function(){
     ch.subscribe(async (status,err)=>{
       if(roomChannel!==ch) return;
       if(status==="SUBSCRIBED"){
+        roomChannelJoinedAt=performance.now();
+        roomTiming("room-channel-join",
+          performance.now()-joinT0,topic);
         roomSubscribed=true; roomChannelState="subscribed";
         roomRetryCount=0;
         roomFailWarned=false;
@@ -626,7 +672,13 @@ Net=(function(){
     const now=Date.now();
     chars.forEach(c=>{
       if(!c.remote||c.npcSlime||!c.uid) return;
-      const inside=uids.has(c.uid);
+      /* s157 被請離者：舊頻道 presence 殘留不算同房，
+         主體請離當下已移出，不被殘留加回；抑制逾時
+         自動解除，之後合法再進房照常出現 */
+      const sup=kickedRoomSuppressions.get(c.uid);
+      if(sup&&now>=sup.until) kickedRoomSuppressions.delete(c.uid);
+      const inside=uids.has(c.uid)
+        &&!(sup&&now<sup.until);
       /* 換頻道寬限內原本同房的人先保留，等對方換進
          新頻道；寬限過了還不在 presence 名單上才清掉 */
       const kept=roomOccupantKept(inside,!!c.inMyScene,
@@ -639,18 +691,46 @@ Net=(function(){
           onRemoteRoomChange(c,c.roomValue);
       }
     });
-    if(changed){ renderOnline(); refreshLabels(); }
+    if(changed){ renderOnline(); refreshLabels();
+      roomTiming("room-presence-members",
+        roomChannelJoinedAt
+          ?performance.now()-roomChannelJoinedAt:0,
+        "since-join occupants="+uids.size); }
     /* 有人靠寬限保留：寬限結束再校正一次，真的離開
-       的人不會無限期殘留 */
-    if(keptByGrace&&!roomPresenceRecheckTimer){
+       的人不會無限期殘留。s157 計時器每次重排並綁
+       目前頻道——舊版綁舊頻道，換 epoch 後計時器
+       失效又沒人重排，殘影就一直留著不離開。 */
+    if(keptByGrace){
+      if(roomPresenceRecheckTimer)
+        clearTimeout(roomPresenceRecheckTimer);
       roomPresenceRecheckTimer=setTimeout(()=>{
         roomPresenceRecheckTimer=null;
-        if(roomChannel===ch&&inPersonalRoom())
-          syncRoomPresence(ch);
+        if(roomChannel&&inPersonalRoom())
+          syncRoomPresence(roomChannel);
       },Math.max(200,recheckAt-Date.now()+200));
     }
   }
+  /* s157 請離當下立刻移出被請離者主體（房主與留下
+     的人都呼叫）：不等 presence 掉線、不等換 epoch
+     寬限；同時抑制舊頻道 presence 殘留加回。 */
+  function forgetRoomOccupant(uid){
+    if(!uid) return;
+    kickedRoomSuppressions.set(uid,
+      {until:Date.now()+15000,topic:roomTopic});
+    roomPresenceUids.delete(uid);
+    const c=chars.find(x=>x.remote&&x.uid===uid);
+    if(c&&c.inMyScene){
+      c.inMyScene=false;
+      if(typeof onRemoteRoomChange==="function")
+        onRemoteRoomChange(c,c.roomValue);
+      renderOnline(); refreshLabels();
+    }
+  }
+  function clearKickedRoomSuppressions(){
+    kickedRoomSuppressions.clear();
+  }
   function clearRoomOccupants(){
+    kickedRoomSuppressions.clear();
     roomPresenceUids.clear();
     roomPresenceGraceUntil=0;
     if(roomPresenceRecheckTimer){
@@ -667,9 +747,15 @@ Net=(function(){
        只靠房頻道 presence（syncRoomPresence），
        位置／對話事件不再另外標記成員，避免多層判定
        互相打架。watchdog 重送 presence 校正漏人。 */
-    const guard=p=>roomEventAccept(via,
-      p&&typeof p.room==="string"&&p.room?p.room:null,
-      secureMode===true,sceneRoomValue());
+    const guard=p=>{
+      /* s157 舊頻道殘留事件丟棄：拆除不等滿後，舊
+         epoch 頻道可能還送來事件，只認目前頻道 */
+      if(via==="room"&&roomChannel!==ch) return false;
+      if(via==="lobby"&&channel!==ch) return false;
+      return roomEventAccept(via,
+        p&&typeof p.room==="string"&&p.room?p.room:null,
+        secureMode===true,sceneRoomValue());
+    };
     ch
       .on("broadcast",{event:"pos"},
         ({payload})=>{ if(guard(payload)) onPos(payload); })
@@ -846,36 +932,123 @@ Net=(function(){
      人不知道誰上鎖。上鎖不趕人：房內訪客留下繼續
      互動（舊後端釘住原頻道、新後端換新頻道），只擋
      新訪客；解鎖解除釘住。 */
-  function onRoomLock(p){
-    const c=senderOf(p); if(!c||!p) return;
-    if(!isVisitingRoom()
-       ||currentRoomOwnerUid()!==c.uid) return;
-    const locked=!!p.locked;
-    knownRoomLocks.set(c.uid,locked);
-    if(typeof p.epoch==="number")
-      noteRoomEpoch(c.uid,p.epoch);
-    if(p.secure) noteSecureVersion2();
-    noteRoomLockTransition(locked);
-    if(typeof onVisitRoomLockTransition==="function")
-      onVisitRoomLockTransition(locked,c.name);
-    syncRoomChannel();
+  /* s157 廣播不作身分證明：roomlock／roomkick 的
+     payload（含 fromUid／epoch）是客戶端自填，房內
+     訪客可偽造房主廣播踢人或假上鎖。收到通知只當
+     「去後端確認」的觸發，後端 get_room_locked
+     證實（kicked／epoch 已換／鎖定狀態）才離房或
+     套用；偽造廣播後端查無此事，一律不生效。
+     房主請離第一則廣播在後端登記完成前送出，
+     確認會短間隔重試到登記完成，總延遲約一次
+     RPC 往返；房主畫面主體移除不受影響、即時。
+     後端 SQL 未啟用（降級模式）才退回信任廣播，
+     與既有未啟用提示一致，不假裝安全。 */
+  let roomTransitionVerifyToken=0;
+  async function backendRoomState(ownerUid){
+    const r=await rpc("get_room_locked",
+      {p_owner_uid:ownerUid},true);
+    if(!r||!r.ok) throw new Error("room state failed");
+    return r;
   }
-  /* 房主請離廣播（s150）：只認房主本人。被請離的是我
-     就回大廳並看到提示；被請離的是別人，我留在房間，
-     epoch 已換就換新頻道繼續同步（被請離者加入不了
-     新頻道，改版客戶端也偷聽不到）。 */
+  function roomBackendUnavailable(e){
+    return typeof rpcNotEnabled==="function"
+      &&rpcNotEnabled(e);
+  }
+  function onRoomLock(p){
+    if(!p||!isVisitingRoom()) return;
+    const c=senderOf(p);
+    const ownerUid=(c&&c.uid)||p.fromUid;
+    if(!ownerUid||currentRoomOwnerUid()!==ownerUid) return;
+    const apply=(locked,epoch)=>{
+      if(!isVisitingRoom()
+         ||currentRoomOwnerUid()!==ownerUid) return;
+      knownRoomLocks.set(ownerUid,locked);
+      if(typeof epoch==="number")
+        noteRoomEpoch(ownerUid,epoch);
+      if(p.secure) noteSecureVersion2();
+      noteRoomLockTransition(locked);
+      if(typeof onVisitRoomLockTransition==="function")
+        onVisitRoomLockTransition(locked,
+          (c&&c.name)||visitOwnerName);
+      syncRoomChannel();
+    };
+    if(typeof rpc!=="function"||!myIdentity.auth){
+      apply(!!p.locked,p.epoch); return;
+    }
+    backendRoomState(ownerUid).then(r=>{
+      /* 只套後端證實的鎖定狀態與 epoch，不信 payload */
+      apply(!!r.room_locked,r.room_epoch);
+    }).catch(e=>{
+      if(roomBackendUnavailable(e)) apply(!!p.locked,p.epoch);
+      /* 其他失敗不套用，watchdog 對帳會校正 */
+    });
+  }
+  /* 房主請離廣播（s150／s157 後端確認）：被請離的
+     是我，後端證實 kicked 才回大廳；被請離的是
+     別人，後端證實 epoch 已換才移出他的主體並
+     換新頻道。偽造廣播兩者都不生效。 */
   function onRoomKick(p){
-    const c=senderOf(p); if(!c||!p||!p.targetUid) return;
-    if(!isVisitingRoom()
-       ||currentRoomOwnerUid()!==c.uid) return;
-    if(typeof p.epoch==="number")
-      noteRoomEpoch(c.uid,p.epoch);
-    if(p.secure) noteSecureVersion2();
-    if(myIdentity.uid&&p.targetUid===myIdentity.uid){
-      leaveVisitRoom("kicked",c.name);
+    if(!p||!p.targetUid||!isVisitingRoom()) return;
+    const c=senderOf(p);
+    const ownerUid=(c&&c.uid)||p.fromUid;
+    if(!ownerUid||currentRoomOwnerUid()!==ownerUid) return;
+    const ownerName=(c&&c.name)||visitOwnerName;
+    const epochBefore=(typeof roomEpochFor==="function")
+      ?roomEpochFor(ownerUid):undefined;
+    const kickT0=performance.now();
+    const leaveAsKicked=()=>{
+      if(!isVisitingRoom()
+         ||currentRoomOwnerUid()!==ownerUid) return;
+      leaveVisitRoom("kicked",ownerName);
+      roomTiming("kick-received-to-hall",
+        performance.now()-kickT0);
+    };
+    const forgetTarget=()=>{
+      if(!isVisitingRoom()
+         ||currentRoomOwnerUid()!==ownerUid) return;
+      forgetRoomOccupant(p.targetUid);
+      syncRoomChannel();
+    };
+    if(typeof rpc!=="function"||!myIdentity.auth){
+      if(p.targetUid===myIdentity.uid) leaveAsKicked();
+      else forgetTarget();
       return;
     }
-    syncRoomChannel();
+    const token=++roomTransitionVerifyToken;
+    const delays=[0,500,1200,2500];
+    const attempt=i=>{
+      if(token!==roomTransitionVerifyToken
+         ||!isVisitingRoom()
+         ||currentRoomOwnerUid()!==ownerUid) return;
+      backendRoomState(ownerUid).then(r=>{
+        if(token!==roomTransitionVerifyToken) return;
+        knownRoomLocks.set(ownerUid,!!r.room_locked);
+        if(p.targetUid===myIdentity.uid){
+          if(r.allowed===false&&r.access==="kicked"){
+            noteRoomEpoch(ownerUid,r.room_epoch);
+            leaveAsKicked(); return;
+          }
+        }else if(typeof r.room_epoch==="number"
+            &&(epochBefore===undefined
+              ||r.room_epoch>epochBefore)){
+          noteRoomEpoch(ownerUid,r.room_epoch);
+          forgetTarget(); return;
+        }
+        /* 後端還沒登記（房主 RPC 進行中）或偽造：
+           短間隔重試，逾時不生效，watchdog 保底 */
+        if(i+1<delays.length)
+          setTimeout(()=>attempt(i+1),delays[i+1]);
+      }).catch(e=>{
+        if(roomBackendUnavailable(e)){
+          if(p.targetUid===myIdentity.uid) leaveAsKicked();
+          else forgetTarget();
+          return;
+        }
+        if(i+1<delays.length)
+          setTimeout(()=>attempt(i+1),delays[i+1]);
+      });
+    };
+    attempt(0);
   }
   function onPos(p){
     const c=senderSameScene(p); if(!c) return;
@@ -1239,7 +1412,7 @@ Net=(function(){
      以前同房看不到對方會永久卡住：錯過上鎖／請離換
      epoch 通知就留在舊 topic、頻道加入失敗重試 5 次
      後停擺、presence track 失敗名單漏人。現在在個人
-     房期間每 4 秒校正一次：每 12 秒向後端對帳 epoch
+     房期間每 2 秒校正一次：每 12 秒向後端對帳 epoch
      （只走 RPC，不廣播去向，房外仍推不出配對），
      頻道對不上／errored／未訂閱就重建，健康時重送
      presence＋位置讓對方重新辨認。被請離但錯過廣播
@@ -1250,9 +1423,13 @@ Net=(function(){
        ||!channel||!subscribed) return;
     const owner=currentRoomOwnerUid();
     if(!owner) return;
+    /* s157 epoch 對帳 RPC 背景跑，不阻塞下面的頻道
+       健康校正／presence 重送（舊版 await RPC 才
+       校正，RPC 慢時自我修復跟著慢） */
     if(Date.now()-roomEpochCheckAt>=12000
        &&myIdentity.auth&&typeof rpc==="function"){
       roomEpochCheckAt=Date.now();
+      (async()=>{
       try{
         const r=await rpc("get_room_locked",
           {p_owner_uid:owner},true);
@@ -1274,8 +1451,14 @@ Net=(function(){
             leaveVisitRoom("kicked",visitOwnerName);
             return;
           }
+          /* epoch 對帳發現換了：立刻換正確頻道，
+             不等下一輪 watchdog */
+          if(roomTopic!==roomChannelTopic(owner,
+               effectiveRoomEpoch(owner)))
+            syncRoomChannel();
         }
       }catch(e){ /* 對帳失敗下輪再試，不中斷同步 */ }
+      })();
     }
     if(!inPersonalRoom()||currentRoomOwnerUid()!==owner)
       return;
@@ -1287,13 +1470,21 @@ Net=(function(){
       syncRoomChannel();
       return;
     }
+    /* s157 寬限已過就主動校正成員：presence sync
+       事件漏接時，真的離開的人最多 4 秒內清掉，
+       不留無限期殘影 */
+    if(Date.now()>=roomPresenceGraceUntil)
+      syncRoomPresence(roomChannel);
     try{ roomChannel.track({uid:myIdentity.uid,
       session:SESSION_ID}); }catch(e){}
     sendPos(true);
   }
   function ensureRoomWatchdog(){
     if(roomWatchTimer) return;
-    roomWatchTimer=setInterval(()=>{ roomWatchTick(); },4000);
+    /* s157 每 2 秒校正（舊版 4 秒）：頻道出錯／
+       殘影清掉的自我修復延遲減半；epoch 對帳仍
+       每 12 秒，不增加後端負擔 */
+    roomWatchTimer=setInterval(()=>{ roomWatchTick(); },2000);
   }
   /* ---------- connect / disconnect / 自動重連 ---------- */
   function clearReconnectTimer(){
@@ -1494,6 +1685,7 @@ Net=(function(){
   }
   return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
     syncRoomChannel,noteRoomLockTransition,noteSecureVersion2,
+    forgetRoomOccupant,clearKickedRoomSuppressions,
     /* s154 房頻道 presence 名單 uid（上鎖登記 admitted
        用，人物標記漏掉的人也算在房內） */
     roomOccupantUids:()=>Array.from(roomPresenceUids)
