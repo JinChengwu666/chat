@@ -312,14 +312,11 @@ function renderStyleDetail(){
   }
   const flipCls=dexFlipIn?" dex-detail-flip":"";
   dexFlipIn=false;
-  /* 說明卡／隨機／完成三個實體節點先收回保管區，
-     重畫後搬到 CG 圖正下方的插槽（節點搬移保留
-     已綁的 onclick／拖曳監聽） */
+  /* 說明卡實體節點先收回保管區，重畫後搬到 CG 圖
+     正下方的插槽（節點搬移保留已綁的拖曳監聽） */
   const holder=$("#styleActions");
   const live=document.querySelector(".style-live");
-  const rand=$("#randomLook");
-  const done=document.querySelector(".style-done-btn");
-  [live,rand,done].forEach(n=>{ if(n&&holder) holder.appendChild(n); });
+  if(live&&holder) holder.appendChild(live);
   box.innerHTML='<div class="dex-detail style-detail'+flipCls
     +'"><div class="dex-detail-side">'
     +'<div class="dex-detail-fig">'+fig+"</div>"
@@ -343,27 +340,10 @@ function renderStyleDetail(){
         +"也能選它當造型。</div>")
     +"</div></div>";
   const slot=$("#styleActionsSlot");
-  if(slot) [live,rand,done].forEach(n=>{ if(n) slot.appendChild(n); });
+  if(slot&&live) slot.appendChild(live);
   dexBindTilt();
 }
 $("#styleBtn").onclick=()=>openStylePanel();
-$("#randomLook").onclick=()=>{
-  /* 隨機換一隻史萊姆（不重複目前這隻），look 存
-     slime id 同步 presence＋身分證，大家即時看到 */
-  const pool=slimePanelList()
-    .filter(cr=>cr.id!==normalizeLook(myLook).slime);
-  const pickSlime=pool[Math.floor(rand(0,pool.length))];
-  if(!pickSlime) return;
-  myLook=normalizeLook(Object.assign({},myLook,{
-    slime:pickSlime.id,v:CREATURE_LOOK_V}));
-  me.look=myLook;
-  styleSelId=pickSlime.id; dexFlipIn=true;
-  rebuildLook(me); buildStylePanel(true,false); renderOnline(); SFX.boing(); confettiBurst(30);
-  slimePreloadLook(myLook);
-  syncMemberProfile();
-  if(ONLINE&&Net) Net.trackPresence();
-  previewHappy();
-};
 /* ================= 造型・圖鑑資料：世界故事＋史萊姆圖鑑 =================
    世界「聊聊界」：大廳是世界的心臟、個人房是每隻
    史萊姆的小窩。每隻史萊姆一筆 DEX_ENTRIES：編號、

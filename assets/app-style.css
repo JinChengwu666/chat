@@ -35,7 +35,6 @@
 .preview-view-btn:hover{color:var(--ink)}
 .preview-view-btn:active{transform:scale(.94)}
 .preview-view-btn.sel{background:var(--pal-snow-white);color:var(--orange-d);box-shadow:0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 16%,transparent)}
-.preview-hint{font-size:12px;font-weight:800;color:color-mix(in srgb,var(--pal-deep-wood) 62%,var(--pal-milk-tea-brown))}
 /* style panel categories: 生物／配件，
    each a clear section in the scrolling options column */
 .opt-section{margin-top:24px;padding-top:16px;border-top:2px dashed var(--line)}
@@ -243,8 +242,7 @@
       linear-gradient(180deg,color-mix(in srgb,var(--pal-mint) 35%,var(--pal-snow-white)) 0%,color-mix(in srgb,var(--pal-lake-teal) 50%,var(--pal-cream)) 76%,color-mix(in srgb,var(--pal-warm-wood) 70%,var(--pal-cream)) 76.5%,color-mix(in srgb,var(--pal-warm-wood) 65%,var(--pal-deep-wood)) 100%)}
   #stylePreview{width:148px;height:196px}
   .preview-side{gap:9px;width:auto;flex:1 1 168px;max-width:248px;padding:12px 10px}
-  .preview-hint{display:none}
-  .style-options-col{flex:1;padding:18px 18px 16px}
+    .style-options-col{flex:1;padding:18px 18px 16px}
 }
 @media (min-width:821px){
   .preview-side{display:flex;flex-direction:column;align-items:center;gap:12px}
