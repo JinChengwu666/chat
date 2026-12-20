@@ -8,7 +8,7 @@
    位置與台詞由同場景第一人主持廣播，主持離開自動交接；
    抓獲禮物、賭博輸贏、每人每次限一次一律後端 RPC 定案，
    SQL 未跑只提示、不發獎、不扣款、不假裝成功。
-   NPC 不做 Z/X/C/V 攻擊與抓取，右鍵只有抓獲／賭博。 */
+   NPC 不做 Z/X/C/V 攻擊、抓取與跟隨，右鍵只有抓獲／賭博。 */
 "use strict";
 
 /* ---------- 純判定（自動測試直接載這份檔驗證） ---------- */
@@ -232,15 +232,13 @@ function npcScenePeople(sceneValue){
   chars.forEach(c=>{
     if(isNpcChar(c)) return;
     if(c.isMe){
-      if(sceneRoomValue()===sceneValue)
+      if(presenceRoomValue()===sceneValue)
         people.push({uid:myIdentity.uid||null,char:c});
       return;
     }
     if(!c.remote||!c.uid) return;
-    /* 房內成員只認 inMyScene（房頻道辨認），presence
-       粗狀態推不出誰跟誰同房 */
-    const inScene=sceneValue==="hall"?!c.inRoom:!!c.inMyScene;
-    if(inScene) people.push({uid:c.uid,char:c});
+    const theirs=c.roomValue||(c.inRoom?"room:":"hall");
+    if(theirs===sceneValue) people.push({uid:c.uid,char:c});
   });
   return people;
 }

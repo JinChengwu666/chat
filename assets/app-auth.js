@@ -278,11 +278,6 @@ function enterLobby(name,opts){
      後端對帳（重登／換裝置還在；SQL 未跑維持本機） */
   loadRoomLockCache(identity.letter);
   fetchMyRoomLock();
-  /* s155 在線心跳（app-room touch_presence）：後端靠它
-     判房主在線，房主離線的房間不能新進；SQL 未跑心跳
-     靜默失敗，不擋進大廳 */
-  if(typeof initPresenceHeartbeat==="function")
-    initPresenceHeartbeat();
   renderOnline(); refreshLabels();
   if(!quiet) ac();
   setTimeout(()=>{ initTone(); initJoystick(); },2800);
@@ -616,7 +611,7 @@ function returnToEntry(msg){
     if(o.id!=="entryOverlay") o.classList.remove("show"); });
   hidePops(); setStatusOpen(false); setStickerOpen(false);
   setHelpOpen(false); closeOnline();
-  me.path=null; me.target=null; me.state="idle";
+  cancelFollow(false); me.path=null; me.target=null; me.state="idle";
   myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
   me.uid=null;
   myName=""; me.name="我";

@@ -63,7 +63,7 @@ const worldLimit=pad=>ROOM.x-(pad===undefined?.32:pad);
 /* Hall coordinates arriving over the network are always hall-sized,
    even while I am looking at my personal room. */
 const hallLimit=pad=>HALL_ROOM.x-(pad===undefined?.32:pad);
-const CHAR_SCALE=0.679; /* s75 生物放大 1.4 倍、高約 1.34S：名牌泡泡／狀態徽章跟著等比放大，標籤錨腳底定位不錯位 */
+const CHAR_SCALE=0.679; /* s75 生物放大 1.4 倍、高約 1.34S：名牌泡泡／狀態徽章跟著等比放大，標籤錨腳底跟隨不錯位 */
 /* Camera pan (screen px offset from the fitted full-bleed centre) and the
    active scene drag / pinch, declared early so computeView can clamp pan. */
 const pan={x:0,y:0};
@@ -71,9 +71,9 @@ let viewBase={ox:0,oy:0,S:40,cx:0,cy:0};
 let sceneDrag=null, pinchState=null;
 const keysDown={};
 let joyVec=null;
-/* path watchdog replan flag: suppresses the unreachable bubble
-   while walkTo is re-issuing my existing target */
-let repathing=false;
+/* follow mode: my character keeps trailing followTarget at a polite
+   distance until I take over (arrows / floor click / attack / menu) */
+let followTarget=null, followPathing=false, followRepath=0;
 /* ---- support surfaces: every furniture top in the room ----
    Each entry is the footprint (world x/z) plus the height of its top face,
    taken from the furniture geometry below. Floor-first rule: walking,
@@ -830,6 +830,7 @@ function removeChar(c){
   const i=chars.indexOf(c); if(i>=0) chars.splice(i,1);
   if(c.labelEl) c.labelEl.remove();
   c.rig=null;
+  if(followTarget===c) cancelFollow(true);
   if(selectedChar===c){ selectedChar=null; hidePops(); }
 }
 /* 英文不公開：名字旁／在線名單／聊天紀錄只顯示暱稱與狀態，

@@ -1159,11 +1159,6 @@ $$(".overlay").forEach(o=>o.addEventListener("pointerdown",e=>{
 $("#leaveBtn").onclick=()=>{ $("#leaveOverlay").classList.add("show"); SFX.pop(); };
 function leaveToEntry(clear,opts){
   const kicked=!!(opts&&opts.kicked); /* 被同身分證的新登入踢下線 */
-  /* s155 登出／被踢先標離線，房主離線不能新進的判定
-     立刻正確，不等 90 秒心跳過期（被踢時贏家還在線，
-     心跳會再標回在線） */
-  if(!kicked&&typeof markPresenceOffline==="function")
-    markPresenceOffline();
   resetPersonalRoom(); /* 登出／被踢：先回大廳狀態再離開 */
   if(typeof clearRoomScene==="function") clearRoomScene();
   if(typeof clearChatSnapshot==="function") clearChatSnapshot();
@@ -1171,6 +1166,7 @@ function leaveToEntry(clear,opts){
   $("#profileOverlay").classList.remove("show");
   $("#leaveOverlay").classList.remove("show");
   closeBackpack();
+  cancelFollow(false);
   if(victimThrow){ victimThrow=null; me.grabbed=false; me.thrownBy=null; }
   me.grabbedByRemote=null; me.grabPos=null;
   if(ONLINE&&Net) Net.disconnect();

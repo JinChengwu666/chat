@@ -21,14 +21,15 @@ let hallMessages=null, roomChatKey=null;
 function chatRoomKey(){
   return (typeof inPersonalRoom==="function"
     &&inPersonalRoom()
-    &&typeof sceneRoomValue==="function")
-    ?sceneRoomValue():null;
+    &&typeof presenceRoomValue==="function")
+    ?presenceRoomValue():null;
 }
 function syncChatTitle(){
   const t=$("#chatTitle"); if(!t) return;
   const people=chars.filter(c=>!c.npcSlime);
   if(roomChatKey){
-    const n=people.filter(c=>c.isMe||c.inMyScene).length;
+    const n=people.filter(c=>c.isMe
+      ||c.roomValue===roomChatKey).length;
     t.textContent="房內對話("+n+")";
   }else t.textContent="大廳聊天室("+people.length+")";
   syncRoomChatNotice();
@@ -699,12 +700,15 @@ function renderOnline(){
        （🍵📝🪑🔕，工作中為彩色鍵盤） */
     const glyph=statusGlyphHTML(key);
     const inRoom=c.isMe?inPersonalRoom():!!c.inRoom;
-    /* s151 隱藏參觀去向：名單只有大廳／個人房兩種
-       狀態，自己房與參觀別人房都顯示個人房，不顯示
-       去誰的房間；上鎖圖示只給房主自己看，參觀鈕
-       點了才由後端告知鎖定進不來。 */
-    const locked=c.isMe?!!myRoomLocked:false;
+    /* room 值指向別人＝正在參觀；指向自己＝在自己個人房 */
+    const visiting=inRoom&&(c.isMe?isVisitingRoom()
+      :!!(c.roomOwner&&c.uid&&c.roomOwner!==c.uid));
+    /* s150 上鎖：自己看 myRoomLocked、別人看 presence
+       roomLocked，標示與參觀鈕即時跟著變；上鎖只擋
+       新訪客，房內的人留下來 */
+    const locked=c.isMe?!!myRoomLocked:!!c.roomLocked;
     const roomTag=!inRoom?(locked?"🔒 已鎖定":"")
+      :visiting?"參觀中"
       :locked?"個人房 🔒":"個人房";
     /* 真人（有 uid）可參觀他的個人房；用名單序號對應角色，
        不把 uid 寫進 DOM */
@@ -712,9 +716,6 @@ function renderOnline(){
       &&!(myIdentity.uid&&c.uid===myIdentity.uid);
     const visitingThis=canVisit&&isVisitingRoom()
       &&currentRoomOwnerUid()===c.uid;
-    /* s155 在線名單只顯示在線的人：沒有加好友／邀請／
-       好友標籤／離線列，參觀鈕用名單序號對應角色，
-       不把 uid 寫進 DOM */
     return '<span class="person-wrap">'
     +'<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+(roomTag?"，"+roomTag:"")+'">'
     +'<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"
@@ -722,9 +723,12 @@ function renderOnline(){
     +glyph+"<small>"+s.label+"</small>"
     +(roomTag?'<small class="room-tag">'+roomTag+"</small>":"")
     +"</button>"
-    +(canVisit?'<button class="visit-btn" data-visit="'+idx
-      +'" aria-label="參觀'+esc(c.name)+'的個人房">'
-      +(visitingThis?"參觀中":"參觀")
+    +(canVisit?'<button class="visit-btn'+(locked&&!visitingThis
+        ?" locked":"")+'" data-visit="'+idx
+      +'" aria-label="'+(locked&&!visitingThis
+        ?esc(c.name)+"的房間已鎖定，不能參觀"
+        :"參觀"+esc(c.name)+"的個人房")+'">'
+      +(visitingThis?"參觀中":locked?"🔒 已鎖定":"參觀")
       +"</button>":"")
     +"</span>";
   }).join("");
@@ -739,9 +743,9 @@ function renderOnline(){
     closeOnline();
     if(!c||!c.uid) return;
     ac();
-    /* 交給 enterVisitRoom 向後端核對——房間上鎖或
-       房主已離線，點了才顯示進不來；admitted
-       房內訪客（刷新／重連）放行留在原房間。
+    /* s150 已鎖定：交給 enterVisitRoom 向後端核對——
+       新訪客顯示房間已鎖定進不來，上鎖前已在房內的
+       admitted 訪客（刷新／重連）放行留在原房間。
        所有進房路徑同一道門。 */
     if(typeof enterVisitRoom==="function")
       enterVisitRoom(c.uid,c.name);

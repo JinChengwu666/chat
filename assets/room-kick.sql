@@ -1,5 +1,5 @@
 -- ============================================================
--- 聊聊基地：個人房上鎖留人＋房主請離訪客（s150，s155 同步停用好友／離線房判定）
+-- 聊聊基地：個人房上鎖留人＋房主請離訪客（s150）
 -- 用法：Supabase 專案左側「SQL Editor」→ New query →
 --       貼上整份 → 按 Run。可重複執行，不刪會員／聊天／
 --       留言，既有上鎖狀態不會被清掉。
@@ -82,133 +82,6 @@ grant select, update on table public.members to service_role;
 --    只登記已核准會員、排除房主本人、排除已被請離的人
 --    （被請離者就算改版客戶端還站在房裡，presence 還在，
 --    上鎖登記也不會把他放回名單）。
--- s155 同步（friends-disable.sql）：在線心跳＋
--- room_access_state 唯一判定（無好友分支），重跑
--- 本檔不會把好友／離線進房規則加回來。
--- ------------------------------------------------------------
--- 1. 欄位與表：last_seen_at（房主在線心跳）、
---    room_guests（s150 名單，先跑本檔也建好）。
---    friendships 舊表不刪資料，但已無任何函數讀它，
---    好友關係不再給進房／留言權限。
--- ------------------------------------------------------------
-alter table public.members
-  add column if not exists room_locked boolean not null default false,
-  add column if not exists room_epoch bigint not null default 0;
-
-do $$
-begin
-  -- 首次加 last_seen_at 才把全員設為當下在線（給舊版
-  -- 客戶端 90 秒更新緩衝）；重跑不重置，避免把已離線
-  -- 的人誤判在線。admitted 登記同理只在首次續期。
-  if not exists (
-    select 1 from information_schema.columns
-     where table_schema = 'public' and table_name = 'members'
-       and column_name = 'last_seen_at') then
-    alter table public.members
-      add column last_seen_at timestamptz;
-    update public.members set last_seen_at = now();
-    if to_regclass('public.room_guests') is not null then
-      update public.room_guests set updated_at = now()
-       where state = 'admitted';
-    end if;
-  end if;
-end;
-$$;
-
-create table if not exists public.room_guests (
-  owner_letter char(1) not null check (owner_letter ~ '^[A-Z]$'),
-  guest_letter char(1) not null check (guest_letter ~ '^[A-Z]$'),
-  state text not null check (state in ('admitted', 'kicked')),
-  updated_at timestamptz not null default now(),
-  primary key (owner_letter, guest_letter),
-  check (owner_letter <> guest_letter)
-);
-alter table public.room_guests enable row level security;
-revoke all on table public.room_guests from anon, authenticated;
-grant select, insert, update, delete on table public.room_guests
-  to service_role;
-
-revoke all on table public.members from anon, authenticated;
-grant select, update on table public.members to service_role;
-
--- ------------------------------------------------------------
--- 2. 內部判定：我是誰／某間房我能不能進（s155 無好友）。
---    room_access_state 是進房、房頻道、留言簿共用的
---    唯一判定，改版客戶端繞不過：
---    owner    房主本人
---    kicked   被請離，擋到解鎖
---    locked   上鎖且不在 admitted 名單，不能新進
---    admitted 上鎖前已在房內，留下（上鎖／請離
---             當下 presence 名單定案，不靠心跳續期）
---    open     未上鎖且房主在線（心跳 90 秒內），開放參觀
---    offline  未上鎖但房主離線，不能新進入留言
--- ------------------------------------------------------------
-create or replace function public.my_member_letter()
-returns char(1)
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select letter from public.members
-   where auth_uid = auth.uid() and approved;
-$$;
-revoke execute on function public.my_member_letter()
-  from public, anon, authenticated;
-grant execute on function public.my_member_letter()
-  to service_role;
-
-create or replace function public.room_access_state(
-  p_owner_letter char(1), p_me_letter char(1))
-returns text
-language plpgsql
-stable
-security definer
-set search_path = public
-as $$
-declare
-  v_locked boolean;
-  v_last_seen timestamptz;
-  v_state text;
-begin
-  if p_owner_letter is null or p_me_letter is null then
-    return 'offline';
-  end if;
-  if p_me_letter = p_owner_letter then
-    return 'owner';
-  end if;
-  select room_locked, last_seen_at into v_locked, v_last_seen
-    from public.members
-   where letter = p_owner_letter and approved;
-  if not found then
-    return 'offline';
-  end if;
-  select state into v_state
-    from public.room_guests
-   where owner_letter = p_owner_letter
-     and guest_letter = p_me_letter;
-  if v_state = 'kicked' then
-    return 'kicked';
-  end if;
-  if v_locked then
-    if v_state = 'admitted' then
-      return 'admitted';
-    end if;
-    return 'locked';
-  end if;
-  if v_last_seen is not null
-     and v_last_seen > now() - interval '90 seconds' then
-    return 'open';
-  end if;
-  return 'offline';
-end;
-$$;
-revoke execute on function public.room_access_state(char(1), char(1))
-  from public, anon, authenticated;
-grant execute on function public.room_access_state(char(1), char(1))
-  to service_role;
-
-
 -- ------------------------------------------------------------
 create or replace function public.room_seed_guests(
   p_owner_letter char(1),
@@ -264,8 +137,24 @@ as $$
        where owner.auth_uid = split_part(p_topic, ':', 2)::uuid
          and owner.approved
          and owner.room_epoch = split_part(p_topic, ':', 3)::bigint
-         and public.room_access_state(owner.letter, me.letter)
-             in ('owner', 'admitted', 'open')
+         and (
+           owner.auth_uid = auth.uid()
+           or (
+             not exists (
+               select 1 from public.room_guests g
+                where g.owner_letter = owner.letter
+                  and g.guest_letter = me.letter
+                  and g.state = 'kicked')
+             and (
+               not owner.room_locked
+               or exists (
+                 select 1 from public.room_guests g
+                  where g.owner_letter = owner.letter
+                    and g.guest_letter = me.letter
+                    and g.state = 'admitted')
+             )
+           )
+         )
     )
     else false
   end;
@@ -275,7 +164,7 @@ revoke execute on function public.can_join_room_channel(text)
 grant execute on function public.can_join_room_channel(text)
   to authenticated, service_role;
 
--- 前端探測：version 4＝s155 好友停用後端已啟用；
+-- 前端探測：version 2＝上鎖留人＋請離後端已啟用；
 -- version 1（舊 room-channel-security.sql）前端會走
 -- 相容路徑（上鎖不換頻道、請離只靠廣播）。
 create or replace function public.room_channel_security_ready()
@@ -288,8 +177,8 @@ as $$
   select case
     when exists (select 1 from public.members
                   where auth_uid = auth.uid() and approved)
-    then jsonb_build_object('ok', true, 'version', 4,
-                            'room_kick', true, 'friends', false)
+    then jsonb_build_object('ok', true, 'version', 2,
+                            'room_kick', true)
     else jsonb_build_object('ok', false, 'error', 'not_approved')
   end;
 $$;
@@ -322,7 +211,7 @@ drop policy if exists "approved members can receive room"
 create policy "approved members can receive room"
   on realtime.messages for select to authenticated
   using (
-    realtime.messages.extension in ('broadcast', 'presence')
+    realtime.messages.extension = 'broadcast'
     and public.can_join_room_channel(realtime.topic())
   );
 drop policy if exists "approved members can send room"
@@ -330,7 +219,7 @@ drop policy if exists "approved members can send room"
 create policy "approved members can send room"
   on realtime.messages for insert to authenticated
   with check (
-    realtime.messages.extension in ('broadcast', 'presence')
+    realtime.messages.extension = 'broadcast'
     and public.can_join_room_channel(realtime.topic())
   );
 drop policy if exists "approved members can receive lobby"
@@ -360,8 +249,8 @@ create policy "approved members can send lobby"
 --    上鎖：epoch +1 換頻道，清單上的人登記 admitted
 --    留下繼續同步；不在清單上的舊 admitted 登記清掉
 --    （事先偷偷把自己登記進來的人也一併清掉）。
---    清單為 null 時沒人留下，舊 admitted 全清（s155
---    不靠心跳續期）。解鎖：清掉 kicked 登記，被請離者可
+--    清單為 null（登入補推本機狀態等非在房情境）時
+--    不動名單。解鎖：清掉 kicked 登記，被請離者可
 --    再參觀；epoch 不換，新訪客加入同一頻道。
 -- ------------------------------------------------------------
 drop function if exists public.set_my_room_locked(boolean);
@@ -390,12 +279,7 @@ begin
   end if;
 
   if p_locked then
-    if p_guest_uids is null then
-      -- s155 沒送在房清單＝沒人留下，舊 admitted 全清，
-      -- 不靠心跳續期、也不留過期登記給人走回來
-      delete from public.room_guests
-       where owner_letter = v_letter and state = 'admitted';
-    else
+    if p_guest_uids is not null then
       -- 不在目前在房清單上的 admitted 登記清掉
       delete from public.room_guests g
        where g.owner_letter = v_letter
@@ -469,15 +353,6 @@ begin
   on conflict (owner_letter, guest_letter)
   do update set state = 'kicked', updated_at = now();
 
-  -- s155 不在留下清單上的舊 admitted 一併清掉，
-  -- 名單只認這次請離當下的在房訪客
-  delete from public.room_guests g
-   where g.owner_letter = v_letter
-     and g.state = 'admitted'
-     and (p_guest_uids is null or not exists (
-       select 1 from public.members m
-        where m.letter = g.guest_letter
-          and m.auth_uid = any (p_guest_uids)));
   -- 留下的人登記 admitted（seed 會排除 kicked，含剛被請離者）
   perform public.room_seed_guests(v_letter, p_guest_uids);
 
@@ -576,10 +451,11 @@ declare
   v_owner char(1);
   v_locked boolean;
   v_epoch bigint;
-  v_last_seen timestamptz;
+  v_state text;
   v_access text;
 begin
-  v_me := public.my_member_letter();
+  select letter into v_me from public.members
+   where auth_uid = auth.uid() and approved;
   if v_me is null then
     return jsonb_build_object('ok', false, 'error', 'not_approved');
   end if;
@@ -587,27 +463,33 @@ begin
     return jsonb_build_object('ok', false, 'error', 'invalid');
   end if;
 
-  select letter, room_locked, room_epoch, last_seen_at
-    into v_owner, v_locked, v_epoch, v_last_seen
+  select letter, room_locked, room_epoch
+    into v_owner, v_locked, v_epoch
     from public.members
    where auth_uid = p_owner_uid and approved;
   if v_owner is null then
     return jsonb_build_object(
       'ok', true, 'room_locked', false, 'room_epoch', 0,
-      'allowed', true, 'access', 'open',
-      'is_friend', false, 'owner_online', false);
+      'allowed', true, 'access', 'open');
   end if;
 
-  v_access := public.room_access_state(v_owner, v_me);
+  select state into v_state from public.room_guests
+   where owner_letter = v_owner and guest_letter = v_me;
+
+  v_access := case
+    when v_me = v_owner then 'owner'
+    when v_state = 'kicked' then 'kicked'
+    when v_locked and v_state is distinct from 'admitted'
+      then 'locked'
+    when v_locked then 'admitted'
+    else 'open'
+  end;
   return jsonb_build_object(
     'ok', true,
     'room_locked', v_locked,
     'room_epoch', v_epoch,
     'allowed', v_access in ('owner', 'admitted', 'open'),
-    'access', v_access,
-    'is_friend', false,
-    'owner_online', v_last_seen is not null
-      and v_last_seen > now() - interval '90 seconds');
+    'access', v_access);
 end;
 $$;
 revoke execute on function public.get_room_locked(uuid)
@@ -668,25 +550,33 @@ begin
   set search_path = public
   as $body$
   declare
-    v_access text;
+    v_locked boolean;
+    v_state text;
+    v_owner char(1);
   begin
-    me_letter := public.my_member_letter();
+    select letter into me_letter from public.members
+     where auth_uid = auth.uid() and approved;
     if me_letter is null then
       err := 'not_approved'; return;
     end if;
-    select letter, nickname
-      into owner_letter, owner_nickname
+    select letter, nickname, room_locked
+      into owner_letter, owner_nickname, v_locked
       from public.members
      where auth_uid = p_owner_uid and approved;
     if owner_letter is null then
       err := 'invalid'; return;
     end if;
-    v_access := public.room_access_state(owner_letter, me_letter);
-    if v_access in ('locked', 'kicked') then
-      err := 'locked'; return;
-    end if;
-    if v_access = 'offline' then
-      err := 'offline'; return;
+    v_owner := owner_letter;
+    if me_letter <> v_owner then
+      select state into v_state from public.room_guests
+       where room_guests.owner_letter = v_owner
+         and room_guests.guest_letter = me_letter;
+      -- 被請離者擋到解鎖；上鎖房只有房主與 admitted
+      -- 房內訪客能讀寫留言簿
+      if v_state = 'kicked'
+         or (v_locked and v_state is distinct from 'admitted') then
+        err := 'locked'; return;
+      end if;
     end if;
     err := null;
   end;
@@ -703,9 +593,11 @@ begin
   declare
     v_me char(1);
     g public.room_guestbook%rowtype;
-    v_access text;
+    v_locked boolean;
+    v_state text;
   begin
-    v_me := public.my_member_letter();
+    select letter into v_me from public.members
+     where auth_uid = auth.uid() and approved;
     if v_me is null then
       return jsonb_build_object('ok', false, 'error', 'not_approved');
     end if;
@@ -713,12 +605,17 @@ begin
     if not found then
       return jsonb_build_object('ok', false, 'error', 'invalid');
     end if;
-    v_access := public.room_access_state(g.owner_letter, v_me);
-    if v_access in ('locked', 'kicked') then
-      return jsonb_build_object('ok', false, 'error', 'locked');
-    end if;
-    if v_access = 'offline' then
-      return jsonb_build_object('ok', false, 'error', 'offline');
+    select room_locked into v_locked from public.members
+     where letter = g.owner_letter;
+    if v_me <> g.owner_letter then
+      select state into v_state from public.room_guests
+       where owner_letter = g.owner_letter
+         and guest_letter = v_me;
+      if v_state = 'kicked'
+         or (coalesce(v_locked, false)
+             and v_state is distinct from 'admitted') then
+        return jsonb_build_object('ok', false, 'error', 'locked');
+      end if;
     end if;
     if v_me <> g.owner_letter and v_me <> g.author_letter then
       return jsonb_build_object('ok', false, 'error', 'forbidden');

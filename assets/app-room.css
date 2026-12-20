@@ -194,10 +194,3 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
   box-shadow:0 4px 0 color-mix(in srgb,var(--pal-deep-wood) 75%,black)}
 #guestbookSend:active{transform:translateY(3px);box-shadow:none}
 #guestbookSend:disabled{opacity:.55;cursor:wait}
-
-/* s155 在線名單：只顯示在線的人，一人一列；好友
-   標籤／邀請鈕／離線灰階樣式已拿掉。面板可捲動，
-   列高一致不擠不亂。 */
-#onlinePanel{width:min(348px,calc(100vw - 28px));
-  max-height:min(72dvh,580px);overflow-y:auto;
-  overscroll-behavior:contain}

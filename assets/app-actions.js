@@ -36,6 +36,9 @@ function setGesture(c,name,ms,sync){
    crosses that surface, drops off its edge, then stays on the floor. */
 function walkTo(c,x,z){
   if(c.isMe&&atkChase&&!chasePathing) cancelChase();
+  /* a fresh walk order from me (floor / furniture click) ends following;
+     follow's own repaths and the path watchdog set followPathing */
+  if(c.isMe&&followTarget&&!followPathing&&!chasePathing) cancelFollow(false);
   const goal=nearestFloorSpot(x,z);
   if(Math.abs(c.pos.y-supportAt(c.pos.x,c.pos.z).h)<.05
      &&Math.hypot(goal.x-c.pos.x,goal.z-c.pos.z)<.14){
@@ -49,7 +52,7 @@ function walkTo(c,x,z){
     c.state="walk";
   }else{
     c.path=null; c.target=null; c.state="idle";
-    if(c.isMe&&!repathing) showBubble(c,"那裡走不過去啦",1400);
+    if(c.isMe&&!followPathing) showBubble(c,"那裡走不過去啦",1400);
   }
   return goal;
 }
@@ -64,6 +67,63 @@ function walkBesideSurface(c,sf,x,z){
 /* Legacy name kept for the verification handle: it walks beside the
    surface now, it does not stand on it. */
 const goStand=walkBesideSurface;
+/* ---------- follow a character ----------
+   Keep ~1.15 units from the target on clean floor (A* routing avoids
+   furniture), repathing as they move — including while they are grabbed,
+   placed on furniture or knocked flying, so I trail to the new spot.
+   Stops when I press arrows / joystick, click the floor, attack, grab
+   myself, or toggle it off in the right-click menu. */
+const FOLLOW_DIST=1.15;
+function followGoalFor(t){
+  let dx=me.pos.x-t.pos.x, dz=me.pos.z-t.pos.z;
+  const d=Math.hypot(dx,dz);
+  if(d<.01){ dx=1; dz=0; } else { dx/=d; dz/=d; }
+  const base=Math.atan2(dz,dx);
+  for(const r of [FOLLOW_DIST,1.45,1.8])
+    for(const off of [0,.55,-.55,1.1,-1.1,1.7,-1.7,Math.PI]){
+      const x=t.pos.x+Math.cos(base+off)*r, z=t.pos.z+Math.sin(base+off)*r;
+      if(isFloorSpot(x,z)) return {x,z};
+    }
+  return nearestFloorSpot(t.pos.x+dx*FOLLOW_DIST,t.pos.z+dz*FOLLOW_DIST);
+}
+function startFollow(c){
+  if(!c||c.isMe||c.npcSlime||!charVisibleInScene(c)) return; /* 同場景才能跟隨；NPC 不跟隨 */
+  followTarget=c; followRepath=0;
+  showBubble(me,"跟著"+c.name+"走～",1500);
+  updateFollow(0);
+  if(ONLINE&&Net) Net.sendPos(true); /* 同步跟隨目標 */
+}
+function cancelFollow(stop){
+  if(!followTarget) return;
+  followTarget=null;
+  if(ONLINE&&Net) Net.sendPos(true);
+  if(stop!==false){
+    me.path=null; me.target=null;
+    if(me.state==="walk") me.state="idle";
+  }
+}
+function updateFollow(dt){
+  const t=followTarget;
+  if(!t) return;
+  if(meInputVector()){ cancelFollow(false); return; } /* I take over */
+  if(me.grabbed||me.hop||me.falling||me.atkT>0||atkChase) return;
+  const dist=Math.hypot(t.pos.x-me.pos.x,t.pos.z-me.pos.z);
+  const settled=!t.grabbed&&!t.thrownBy&&!t.flyingThrow;
+  if(settled&&dist<=FOLLOW_DIST+.18){
+    if(me.path){ me.path=null; me.target=null; me.state="idle"; }
+    faceToward(me,t);
+    return;
+  }
+  followRepath-=dt;
+  if(followRepath>0&&me.path) return;
+  followRepath=.35;
+  const goal=followGoalFor(t);
+  if(me.path&&me.target&&Math.hypot(me.target.x-goal.x,me.target.z-goal.z)<.25)
+    return; /* already heading to about the right spot */
+  followPathing=true;
+  walkTo(me,goal.x,goal.z);
+  followPathing=false;
+}
 function hopOnto(c,tx,tz,ty){
   const d=Math.hypot(tx-c.pos.x,tz-c.pos.z);
   startHop(c,tx,tz,ty,Math.max(.5,(ty-c.pos.y)*.55+d*.18),clamp(.42+d*.16,.45,.9));
@@ -470,6 +530,7 @@ function tryAttack(kind,forced){
      只認同場景的人；右鍵指定到不同場景的人直接擋掉 */
   if(forced&&(forced.npcSlime||!charVisibleInScene(forced)))
     return false; /* NPC 不做 Z/X/C/V 攻擊互動 */
+  cancelFollow(false); /* attacking ends following */
   if(!inHall()||excelOpen()||$(".overlay.show")) return false;
   if(me.grabbed||me.hop||me.falling) return false;
   /* 同場景只要還有人（包含剛被 V 丟出去還在飛的）就
@@ -605,7 +666,7 @@ function playAttackHit(evt,attacker,target,role){
    around the attacker and let go; my own position broadcast shows
    the flight to everyone else */
 function startVictimThrow(a){
-  cancelChase();
+  cancelFollow(false); cancelChase();
   victimThrow={attacker:a,t:0,spinSaid:false,startedAt:Date.now(),
     angle0:Math.atan2(me.pos.z-a.pos.z,me.pos.x-a.pos.x),angle:0};
   victimThrow.angle=victimThrow.angle0;
@@ -999,6 +1060,7 @@ function tryMove(c,nx,nz,dt){
 }
 function stepWorld(dt){
   updateAttacks(dt);
+  updateFollow(dt);
   chars.forEach(c=>{
     let moving=false;
     const prevX=c.pos.x, prevZ=c.pos.z;
@@ -1121,8 +1183,8 @@ function stepWorld(dt){
           c.wpT=(c.wpT||0)+dt;
           if(c.wpT>1.4){
             c.wpT=0; c._wp=null;
-            if(c.target){ repathing=true;
-              walkTo(c,c.target.x,c.target.z); repathing=false; }
+            if(c.target){ followPathing=true;
+              walkTo(c,c.target.x,c.target.z); followPathing=false; }
           }
         }
       }
@@ -1418,6 +1480,7 @@ function pickSurface(e){
   return null;
 }
 function startGrab(c){
+  if(c.isMe) cancelFollow(false); /* grabbing myself ends following */
   if(c.isMe&&(c.atkT>0||atkChase)) cancelAttack();
   if(atkChase&&atkChase.target===c) cancelChase();
   c.grabbed=true; c.grabSpeed=10; c.target=null; c.path=null; c.state="idle";
