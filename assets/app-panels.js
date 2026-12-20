@@ -220,13 +220,19 @@ $("#randomLook").onclick=()=>{
 /* ================= 圖鑑：世界故事＋史萊姆圖鑑 =================
    世界「聊聊界」：大廳是世界的心臟、個人房是每隻
    史萊姆的小窩。每隻史萊姆一筆 DEX_ENTRIES：編號、
-   名稱、發源地、故事背景、人生故事、性格、喜好、
+   名稱、發源地、種族背景、經歷、性格、喜好、
    恐懼、與其他史萊姆的關係；已開通（unlocked）顯示
-   彩色本尊＋CG 卡（精美靜態插畫、日韓系手繪風格、
-   柔和水彩筆觸、清透光影、精緻手繪感，不要像素風
-   不要 CG 動畫；場景即發源地，素材同站
-   assets/slime/cg/*.webp.txt），未開通只顯示黑
-   剪影＋編號＋線索，名稱與
+   彩色本尊＋CG 卡（分層疊加，畫面像整張卡：
+   底層擬人化情境 CG，情境依照每隻的經歷量身
+   打造；中層木質邊框；頂層編號數字、星星水平
+   排列、名牌名稱與發源地由程式疊加，文字以
+   本清單資料為準。十隻皆 layered:true，cg 素材
+   只存情境底層（自整張卡裁出框內情境、去掉
+   名牌區，上角殘留的舊徽章／星星由頂層徽章與
+   星星木牌蓋住）。素材同站
+   assets/slime/cg/*.webp.txt，換圖記得 cg 路徑
+   加 ?v= 版本戳繞快取），未開通
+   只顯示黑剪影＋編號＋線索，名稱與
    故事封印。新增史萊姆往清單加一筆、開通改
    unlocked:true 並補 cg 路徑即可。 */
 const WORLD_STORY={
@@ -249,70 +255,70 @@ const WORLD_STORY={
 };
 const DEX_ENTRIES=[
  {no:1,id:"water",name:"水史萊姆",unlocked:true,trait:"溫和包容・天生的調解者",
-  origin:"泉源湖・湖心泉眼",cg:"assets/slime/cg/water.webp.txt",stars:3,
+  origin:"泉源湖・湖心泉眼",cg:"assets/slime/cg/water.webp.txt?v=20261220s98",stars:3,layered:true,
   story:"水族誕生在聊聊界最清澈的泉源湖。湖心泉眼日夜湧出帶著笑聲的泉水，第一隻水史萊姆就是在泉眼邊凝結成形的，身體裡至今還留著一小圈不停轉動的漩渦。",
   life:"它是第一隻抵達大廳的史萊姆，還幫忙把大廳的水杯一杯杯斟滿。後來每有新族群來到基地，都是它先遞上一杯水、聽對方把話說完，再慢慢介紹大家認識。",
   likes:"泡在溫水裡發呆、聽雨聲、幫大家倒茶",
   fears:"身體被曬到乾掉、大家吵架時被夾在中間",
   relations:"與冰史萊姆是同源的遠親；最照顧怕熱的火史萊姆，夏天總替它留一杯涼水。"},
  {no:2,id:"fire",name:"火史萊姆",unlocked:true,trait:"熱情直率・行動派",
-  origin:"暖爐小屋・熔心山腳的壁爐邊",cg:"assets/slime/cg/fire.webp.txt",stars:3,
+  origin:"暖爐小屋・熔心山腳的壁爐邊",cg:"assets/slime/cg/fire.webp.txt?v=20261220s98",stars:3,layered:true,
   story:"火族守著聊聊界最古老的一顆火種，住在熔心山腳的暖爐小屋。屋裡的壁爐從世界誕生那天起就沒有熄過，大廳壁爐裡的火，正是從這裡分出去的。",
   life:"小時候它太興奮，把小屋的窗簾燒出一個洞，被長老罰守壁爐一整年。守著守著，它學會了控制火候，現在大廳冬天最暖的那個位置，都是它提前去烘熱的。",
   likes:"烤棉花糖、冬天窩在壁爐邊、熱鬧的聚會",
   fears:"被水潑到、火種熄滅、冷場",
   relations:"和水史萊姆是吵不散的好友；把冰史萊姆當需要保護的弟弟，總怕它融化。"},
  {no:3,id:"leaf",name:"葉史萊姆",unlocked:true,trait:"好奇心旺盛・樂天派",
-  origin:"芽芽溪谷・林間小溪邊",cg:"assets/slime/cg/leaf.webp.txt",stars:3,
+  origin:"芽芽溪谷・林間小溪邊",cg:"assets/slime/cg/leaf.webp.txt?v=20261220s98",stars:3,layered:true,
   story:"葉族誕生在芽芽溪谷的林間小溪邊。春天第一片新芽落進溪水，與果凍凝在一起，長成了頭頂冒著小芽的葉史萊姆，身體裡封存著整片森林的綠。",
   life:"它曾沿著溪流一路漂流到大廳，途中收集了三十七種葉子。現在它負責照顧大廳的盆栽，每片新葉子冒出來，它都要拉著大家一起看。",
   likes:"曬太陽、收集形狀特別的葉子、下雨後的泥土味",
   fears:"被蟲咬、秋天掉光頭頂的芽、太久沒曬太陽",
   relations:"森林史萊姆是它的表親，兩隻常一起研究植物；和土史萊姆是種花搭檔。"},
  {no:4,id:"angel",name:"天使史萊姆",unlocked:true,trait:"溫柔體貼・有點迷糊",
-  origin:"雲端宮殿・晨光雲海之上",cg:"assets/slime/cg/angel.webp.txt",stars:5,
+  origin:"雲端宮殿・晨光雲海之上",cg:"assets/slime/cg/angel.webp.txt?v=20261220s98",stars:5,layered:true,
   story:"天使族住在聊聊界最高的雲端宮殿，晨光每天先照到它們的羽毛。傳說只要有人在大廳裡難過，雲端就會飄下一根羽毛，落在那個人肩上。",
   life:"它本來負責在雲端敲晨鐘，卻常常睡過頭，把晨光敲成午光。後來它自願下凡住進大廳，說這樣比較不會錯過大家需要安慰的時候。",
   likes:"羽毛枕頭、熱牛奶、聽別人說心事",
   fears:"打雷、翅膀被弄濕、有人哭卻找不到人安慰",
   relations:"和暗黑史萊姆是意外的知己，一個管白天、一個管夜晚；星空史萊姆常請它幫忙整理圖鑑。"},
  {no:5,id:"dark",name:"暗黑史萊姆",unlocked:true,trait:"安靜害羞・外冷內熱",
-  origin:"夜幕森林・影子井邊",cg:"assets/slime/cg/dark.webp.txt",stars:4,
+  origin:"夜幕森林・影子井邊",cg:"assets/slime/cg/dark.webp.txt?v=20261220s98",stars:4,layered:true,
   story:"暗黑族誕生在夜幕森林深處的影子井。井裡收藏著聊聊界所有的影子與夢，暗黑史萊姆的身體因此染上深紫，還閃著一點一點的夢的碎片。",
   life:"它一度怕大家討厭黑暗，躲在森林裡不敢來大廳。直到天使史萊姆帶著一盞小燈去找它，說「沒有夜晚，星星就看不見了」，它才第一次走進大廳，坐在最角落的沙發上。",
   likes:"深夜的安靜、收集大家的夢、紫色的東西",
   fears:"被誤會成壞人、太刺眼的燈光、影子井乾掉",
   relations:"天使史萊姆是它最信任的朋友；和星空史萊姆常一起守夜看星星。"},
  {no:6,id:"earth",name:"土史萊姆",unlocked:true,trait:"穩重可靠・慢工出細活",
-  origin:"陶土高原・窯燒村",cg:"assets/slime/cg/earth.webp.txt",stars:3,
+  origin:"陶土高原・窯燒村",cg:"assets/slime/cg/earth.webp.txt?v=20261220s98",stars:3,layered:true,
   story:"土族住在陶土高原的窯燒村，全村的房子、杯子與花盆都是它們用身體的陶土捏出來的。大廳的地板與長桌，也出自土族工匠之手。",
   life:"它花了三年捏出一張不會搖晃的長桌，搬進大廳那天，全大廳的史萊姆都趴在桌上吃了一頓飯。它說自己不擅長說話，但桌子會替它招待大家。",
   likes:"捏陶、聞新燒好的陶器味、把東西修好",
   fears:"地震把作品震碎、被催促、雨天變得太軟",
   relations:"葉史萊姆的花盆都由它燒製；和雷電史萊姆一慢一快，卻意外合拍。"},
  {no:7,id:"ice",name:"冰史萊姆",unlocked:true,trait:"冷靜淡定・冷笑話高手",
-  origin:"霜晶湖・冬眠冰窟",cg:"assets/slime/cg/ice.webp.txt",stars:4,
+  origin:"霜晶湖・冬眠冰窟",cg:"assets/slime/cg/ice.webp.txt?v=20261220s98",stars:4,layered:true,
   story:"冰族誕生在霜晶湖底的冬眠冰窟，湖面終年結著一層透明的冰，冰下封存著聊聊界最古老的冬天。冰史萊姆的身體裡，至今還飄著那年冬天的雪。",
   life:"它在大廳最受歡迎的時刻是夏天——大家排隊貼著它降溫，它就一邊冒冷氣一邊講冷笑話。冬天它反而最怕冷，總是第一個躲進個人房的棉被裡。",
   likes:"刨冰、冷笑話、把飲料冰到剛剛好",
   fears:"融化、被火史萊姆熱情擁抱太久、夏天停電",
   relations:"水史萊姆的遠親；火史萊姆總想保護它，它總說自己沒那麼脆弱。"},
  {no:8,id:"lightning",name:"雷電史萊姆",unlocked:true,trait:"急性子・精力充沛",
-  origin:"雷鳴平原・避雷針塔",cg:"assets/slime/cg/lightning.webp.txt",stars:4,
+  origin:"雷鳴平原・避雷針塔",cg:"assets/slime/cg/lightning.webp.txt?v=20261220s98",stars:4,layered:true,
   story:"雷電族誕生在雷鳴平原最高的避雷針塔尖。每一道閃電劈下來，就有一隻雷電史萊姆在塔尖凝結成形，身體裡還留著劈啪作響的電光。",
   life:"它是聊聊界最快的信差，負責把大廳的消息送到各族群。有一次它跑太快，把「開飯了」聽成「開戰了」，嚇得全大廳躲進個人房——從此它學會先聽完再出發。",
   likes:"賽跑、閃電、把事情一口氣做完",
   fears:"被要求慢慢來、電池沒電、打雷時被當成避雷針",
   relations:"土史萊姆是它的煞車，總提醒它慢一點；和星空史萊姆比賽誰先數完星星。"},
  {no:9,id:"forest",name:"森林史萊姆",unlocked:true,trait:"沉穩療癒・植物學家",
-  origin:"千年森・螢火樹洞",cg:"assets/slime/cg/forest.webp.txt",stars:4,
+  origin:"千年森・螢火樹洞",cg:"assets/slime/cg/forest.webp.txt?v=20261220s98",stars:4,layered:true,
   story:"森林族住在千年森最老的那棵樹的樹洞裡，夜裡螢火蟲會繞著它們飛。森林史萊姆身上的小花會隨心情開合，開心時整片身體都開滿花。",
   life:"它走遍聊聊界記錄每一種植物，筆記厚得能當枕頭。來到大廳後，它把窗邊佈置成小森林，讓想家的史萊姆可以坐在那裡聞聞樹的味道。",
   likes:"螢火蟲、雨後的森林、替植物取名字",
   fears:"森林火災、身上的花謝掉、太吵的地方",
   relations:"葉史萊姆的表親，負責教它認植物；暗黑史萊姆常去它的樹洞躲清靜。"},
  {no:10,id:"galaxy",name:"星空史萊姆",unlocked:true,trait:"博學浪漫・圖鑑編纂者",
-  origin:"星塵天文台・銀河屋頂",cg:"assets/slime/cg/galaxy.webp.txt",stars:5,
+  origin:"星塵天文台・銀河屋頂",cg:"assets/slime/cg/galaxy.webp.txt?v=20261220s98",stars:5,layered:true,
   story:"星空族誕生在星塵天文台的銀河屋頂上，身體裡裝著一整條銀河。聊聊界的夜空有幾顆星，它們的身體裡就閃著幾點光。",
   life:"它自願擔任圖鑑的編纂者，跑遍各族群記錄故事與發源地。未開通族群的剪影，就是它先用星塵描下來、等對方抵達再補上顏色的。",
   likes:"觀星、寫圖鑑、收集流星許的願",
@@ -499,6 +505,26 @@ function dexCardFrame(e,def,art,plateName,plateSub,sealed){
     +'<div class="dex-cg-plate"><b>'+esc(plateName)+"</b><span>"
     +esc(plateSub)+"</span></div></div>";
 }
+/* 分層 CG 卡：底層情境 CG（cg 圖）＋中層木質邊框
+   （.dex-layer-frame）＋頂層編號徽章／星星水平排列
+   木牌／名牌（名稱＋發源地），程式疊加成整張卡。
+   星星數取 e.stars、名牌文字取 e.name／e.origin，
+   未來新史萊姆只要補情境圖與一筆資料即可。 */
+function dexLayeredCard(e,def,cg){
+  const n=Math.max(0,Math.min(5,e.stars||3));
+  const el=def||{c:"#c9a86a",dark:"#5d4c3a"};
+  return '<div class="dex-layercard" style="--el:'+el.c
+    +";--el-d:"+el.dark+'">'
+    +'<img class="dex-layer-scene" src="'+cg+'" alt="'
+    +esc(e.name)+' 擬人化情境 CG：'+esc(e.origin)+'">'
+    +'<div class="dex-layer-frame" aria-hidden="true"></div>'
+    +'<span class="dex-layer-no" role="img" aria-label="編號 '
+    +e.no+'">'+e.no+"</span>"
+    +'<span class="dex-layer-stars" role="img" aria-label="稀有度 '
+    +n+' 星">'+"★".repeat(n)+"</span>"
+    +'<div class="dex-layer-plate"><b>'+esc(e.name)+"</b><span>"
+    +esc(e.origin)+"</span></div></div>";
+}
 function dexField(title,body){
   return '<div class="dex-field"><h4>'+title+"</h4><p>"
     +esc(body)+"</p></div>";
@@ -530,15 +556,21 @@ function renderDex(keepScroll){
         "？？？","封印中・等它抵達大廳",true);
     }else{
       const cg=dexCgUrl(e), spr=dexSpriteUrl(e.id);
-      const art=cg?'<img class="dex-cg-img" src="'+cg+'" alt="'
-          +esc(e.name)+' CG 卡：'+esc(e.origin)+'">'
-        :(spr?'<img class="dex-cg-sprite" src="'+spr+'" alt="'
-            +esc(e.name)+'">'
-          :'<span class="dex-dot" style="background:'
-            +(def?def.c:"#ccc")+'" aria-hidden="true"></span>')
-          +'<span class="dex-cg-wait">'
-          +(e.cg?"CG 卡載入中…":"CG 卡製作中")+"</span>";
-      fig=dexCardFrame(e,def,art,e.name,e.origin,false);
+      if(e.layered&&cg){
+        /* 分層疊加：情境底層＋木框中層＋編號／星星／
+           名牌頂層（見 dexLayeredCard） */
+        fig=dexLayeredCard(e,def,cg);
+      }else{
+        const art=cg?'<img class="dex-cg-img" src="'+cg+'" alt="'
+            +esc(e.name)+' CG 卡：'+esc(e.origin)+'">'
+          :(spr?'<img class="dex-cg-sprite" src="'+spr+'" alt="'
+              +esc(e.name)+'">'
+            :'<span class="dex-dot" style="background:'
+              +(def?def.c:"#ccc")+'" aria-hidden="true"></span>')
+            +'<span class="dex-cg-wait">'
+            +(e.cg?"CG 卡載入中…":"CG 卡製作中")+"</span>";
+        fig=dexCardFrame(e,def,art,e.name,e.origin,false);
+      }
     }
     body.innerHTML='<button type="button" class="dex-back" id="dexBack">'
       +'<i data-lucide="chevron-left"></i>回圖鑑</button>'
@@ -548,8 +580,8 @@ function renderDex(keepScroll){
       +(e.unlocked
         ?'<span class="dex-trait">'+esc(e.trait)+"</span>"
           +dexField("發源地",e.origin)
-          +dexField("故事背景",e.story)
-          +dexField("人生故事",e.life)
+          +dexField("種族背景",e.story)
+          +dexField("經歷",e.life)
           +dexField("性格",e.trait)
           +dexField("喜好",e.likes)
           +dexField("恐懼",e.fears)
