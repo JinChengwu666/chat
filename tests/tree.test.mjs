@@ -12,7 +12,7 @@ const src = read("assets/app-tree.js")
   + "\n;globalThis.__tree={TREE_STAGES,TREE_POS,TREE_WATER_MAX,"
   + "TREE_WATER_INTERVAL_MS,TREE_FRUIT_CHANCE,TREE_REWARDS,"
   + "TREE_REWARD_TOTAL,treeAdvance,treeRewardCoins,treeAccrue,"
-  + "treeStageName};";
+  + "treeStageName,treeFormatCountdown,treeWaterText};";
 const ctx = vm.createContext({ console });
 vm.runInContext(src, ctx);
 const T = ctx.__tree;
@@ -107,7 +107,9 @@ assert.ok(!/sendTree\([^)]*reward/.test(treeJs),
   "廣播不帶獎勵金額");
 assert.match(read("assets/app-net.js"), /tree:1/);
 assert.match(read("assets/app-actions.js"), /treeHitTest/);
-assert.match(read("index.html"), /20261220s139/);
+assert.match(read("index.html"), /20261220s140/);
+assert.ok(!/20261220s139/.test(read("index.html")),
+  "版本戳全升 s140");
 assert.match(read("index.html"), /盆栽.*澆水/);
 
 /* --- s139 NPC 圖鑑全顯示、不寫怎麼遇到，市集規則不變 --- */
@@ -117,5 +119,29 @@ assert.ok(!/dexField\("怎麼遇到"/.test(panels),
   "不加怎麼遇到欄位，讓玩家從故事推測");
 assert.match(panels, /已遇過/);
 assert.ok(!/遇過才解鎖 CG/.test(panels), "NPC 不再遇過才解鎖");
+
+/* --- s140 澆水機會定版文字與倒計時，底部晶片移除 --- */
+assert.equal(T.treeWaterText(4, 334),
+  "澆水機會 (4/5)  下次增加時間05:34 (離線可計)");
+assert.equal(T.treeWaterText(0, 600),
+  "澆水機會 (0/5)  下次增加時間10:00 (離線可計)");
+assert.equal(T.treeWaterText(4, 9),
+  "澆水機會 (4/5)  下次增加時間00:09 (離線可計)");
+assert.equal(T.treeWaterText(4, 0),
+  "澆水機會 (4/5)  下次增加時間00:00 (離線可計)");
+assert.equal(T.treeWaterText(5, null),
+  "澆水機會 (5/5) (離線可計)");
+assert.equal(T.treeWaterText(5, 300),
+  "澆水機會 (5/5) (離線可計)");
+assert.equal(T.treeFormatCountdown(null), "--:--");
+assert.equal(T.treeFormatCountdown(59.2), "01:00");
+assert.ok(!/treeWaterChip/.test(read("index.html")),
+  "底部澆水機會晶片已移除");
+assert.ok(!/treeWaterChip/.test(read("assets/app-room.css")),
+  "晶片 CSS 已移除");
+assert.ok(!/treeWaterChip|treeSyncChip/.test(treeJs),
+  "晶片 JS 已移除");
+assert.match(treeJs, /treeSyncPopInfo/);
+assert.match(treeJs, /classList\.contains\("show"\)/);
 
 console.log("tree.test.mjs 全過");

@@ -70,6 +70,22 @@ function treeStageName(stage){
   const s=TREE_STAGES[Math.min(5,Math.max(1,stage|0))-1];
   return s?s.name:"種子";
 }
+/* s140 澆水機會定版文字：XX:XX 為下次累積即時倒計時（分:秒）。
+   滿格不顯示倒計時；秒數未知（後端未回）顯示 --:--。 */
+function treeFormatCountdown(sec){
+  if(sec==null||!isFinite(sec)) return "--:--";
+  sec=Math.max(0,Math.ceil(sec));
+  const m=Math.floor(sec/60),s=sec%60;
+  return String(m).padStart(2,"0")+":"
+    +String(s).padStart(2,"0");
+}
+function treeWaterText(chances,nextInSec){
+  chances=Math.min(TREE_WATER_MAX,Math.max(0,chances|0));
+  if(chances>=TREE_WATER_MAX)
+    return "澆水機會 (5/5) (離線可計)";
+  return "澆水機會 ("+chances+"/5)  下次增加時間"
+    +treeFormatCountdown(nextInSec)+" (離線可計)";
+}
 
 /* ---------- 執行期 ---------- */
 const treeState={ownerUid:null,stage:1,count:0,loaded:false};
@@ -91,7 +107,7 @@ function treeLoadImgs(){
     if(treeImgs[s.id]) return;
     const img=new Image(); img.decoding="async";
     treeImgs[s.id]=img;
-    fetch("assets/tree/"+s.id+".webp.txt?v=20261220s139")
+    fetch("assets/tree/"+s.id+".webp.txt?v=20261220s140")
       .then(r=>{ if(!r.ok) throw new Error(r.status);
         return r.text(); })
       .then(t=>{ img.src="data:image/webp;base64,"+t.trim(); })
@@ -282,26 +298,32 @@ function treeApplyState(ownerUid,stage,count,opts){
       treeState.stage!==prevStage);
 }
 /* ---------- 機會顯示 ---------- */
-function treeSyncChip(){
-  const chip=typeof document!=="undefined"
-    ?document.querySelector("#treeWaterChip"):null;
-  if(!chip) return;
-  const show=typeof inPersonalRoom==="function"
-    &&inPersonalRoom()&&treeMyChances!==null;
-  chip.hidden=!show;
-  chip.style.display=show?"":"none";
-  if(show) chip.textContent="💧 澆水機會 ×"+treeMyChances;
+/* 倒計時以絕對時間推算（後端 next_in_sec 換算的到點時刻），
+   每秒 tick 重算顯示；切分頁被節流、回來也正確，
+   到點由 treeTick 重新查 get_my_water 校正機會數。 */
+function treeNextInSecNow(){
+  if(treeNextAtMs)
+    return Math.max(0,Math.ceil((treeNextAtMs-Date.now())/1000));
+  return treeNextInSec;
 }
 function treeNextText(){
   if(treeMyChances===null) return "";
-  if(treeMyChances>0) return "澆水機會 ×"+treeMyChances;
-  const sec=treeNextAtMs
-    ?Math.max(0,Math.ceil((treeNextAtMs-Date.now())/1000))
-    :treeNextInSec;
-  if(sec==null) return "澆水機會 ×0";
-  const m=Math.floor(sec/60),s=sec%60;
-  return "澆水機會 ×0，下次累積還要 "
-    +(m>0?m+" 分 ":"")+s+" 秒";
+  return treeWaterText(treeMyChances,treeNextInSecNow());
+}
+/* s140：澆水機會只顯示在右鍵盆栽選單（底部晶片已移除）；
+   選單開著時每秒 tick 更新倒計時，到點刷新後機會數與
+   澆水鈕可用狀態一起更新。 */
+function treeSyncPopInfo(){
+  if(typeof document==="undefined") return;
+  const pop=document.querySelector("#treePop");
+  if(!pop||!pop.classList.contains("show")) return;
+  const info=document.querySelector("#treePopInfo");
+  if(info) info.textContent=treeBackendEnabled===false
+    ?"盆栽後端尚未啟用（待管理員跑 tree.sql）"
+    :treeNextText()||"澆水機會載入中…";
+  const btn=document.querySelector("#treeWaterBtn");
+  if(btn) btn.disabled=treeBusy||treeMyChances===0
+    ||treeBackendEnabled===false;
 }
 function treeApplyWater(r){
   if(!r) return;
@@ -310,7 +332,7 @@ function treeApplyWater(r){
     treeNextInSec=r.next_in_sec;
     treeNextAtMs=Date.now()+r.next_in_sec*1000;
   }else{ treeNextInSec=null; treeNextAtMs=0; }
-  treeSyncChip();
+  treeSyncPopInfo();
 }
 function treeWarnBackend(){
   if(treeBackendWarned) return;
@@ -331,7 +353,7 @@ async function treeFetchWater(force){
     if(r&&r.ok){ treeBackendEnabled=true; treeApplyWater(r); }
   }catch(e){
     if(rpcNotEnabled(e)){ treeBackendEnabled=false;
-      treeMyChances=null; treeSyncChip(); }
+      treeMyChances=null; treeSyncPopInfo(); }
   }finally{ waterFetchPending=false; }
 }
 async function treeFetchRoomState(force){
@@ -372,7 +394,7 @@ function treeTick(){
     treeFetchRoomState(false);
     treeFetchWater(false);
   }
-  treeSyncChip();
+  treeSyncPopInfo();
   /* 機會倒數到點自動刷新顯示 */
   if(treeMyChances!==null&&treeMyChances<TREE_WATER_MAX
      &&treeNextAtMs&&Date.now()>=treeNextAtMs)
@@ -386,15 +408,10 @@ function openTreePop(x,y){
   $("#treePopName").textContent=(mine?"我的":"房主的")+"盆栽・"
     +treeStageName(treeState.stage)
     +(treeState.stage<5?"（"+treeState.count+"/2）":"");
-  $("#treePopInfo").textContent=treeBackendEnabled===false
-    ?"盆栽後端尚未啟用（待管理員跑 tree.sql）"
-    :treeNextText()||"澆水機會載入中…";
-  const btn=$("#treeWaterBtn");
-  btn.disabled=treeBusy||treeMyChances===0
-    ||treeBackendEnabled===false;
   $("#treeWaterLabel").textContent=treeBusy?"澆水中…"
     :treeState.stage===5?"澆水（20% 落果）":"澆水";
   placePop(pop,x,y);
+  treeSyncPopInfo();
   treeFetchWater(true);
 }
 async function treeWater(){
@@ -440,8 +457,8 @@ async function treeWater(){
         SFX.pop();
       }else{
         connToast("💧 澆水成功（"+treeStageName(r.stage)
-          +" "+r.water_count+"/2），澆水機會剩 ×"
-          +treeMyChances+"。",null,4200);
+          +" "+r.water_count+"/2），澆水機會剩 ("
+          +treeMyChances+"/5)。",null,4200);
         SFX.pop();
       }
       return;
@@ -464,7 +481,7 @@ async function treeWater(){
   }catch(e){
     if(rpcNotEnabled(e)){
       treeBackendEnabled=false; treeMyChances=null;
-      treeSyncChip(); treeWarnBackend();
+      treeSyncPopInfo(); treeWarnBackend();
     }else{
       connToast("澆水連不上伺服器，請稍後再試；"
         +"沒有確認成功前，不會假裝扣機會或發金幣。",
