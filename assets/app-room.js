@@ -571,6 +571,8 @@ function syncRoomChrome(){
   syncRoomBtn();
   syncRoomLockBtn();
   syncMyRoomBtn();
+  /* s146 聊天面板依場景切換大廳／房內對話 */
+  if(typeof syncChatScene==="function") syncChatScene();
   /* 浮動小視窗標題跟著房間走，未讀數由 refreshUnreadBadge 維護 */
   if(floatWin&&!floatWin.closed&&typeof refreshUnreadBadge==="function")
     refreshUnreadBadge();
@@ -845,6 +847,7 @@ function resetPersonalRoom(){
   visitRoomState=null; visitScene=null; visitOwnerName="";
   if(!inPersonalRoom()){
     hallSaved=null; roomSaved=null;
+    if(typeof syncChatScene==="function") syncChatScene();
     return;
   }
   clearMyInteractions();

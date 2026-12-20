@@ -158,7 +158,7 @@ Net=(function(){
      這裡再擋一層保底。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
     expr:1,wave:1,jump:1,grab:1,gesture:1,attack:1,
-    npc:1,"npc-action":1,tree:1};
+    npc:1,"npc-action":1,tree:1,roomchat:1};
   function othersInMyRoom(){
     const mine=presenceRoomValue();
     return chars.some(c=>c.remote&&!c.npcSlime
@@ -442,7 +442,9 @@ Net=(function(){
       .on("broadcast",{event:"npc-action"},
         ({payload})=>{ if(guard(payload)) onNpcAction(payload); })
       .on("broadcast",{event:"tree"},
-        ({payload})=>{ if(guard(payload)) onTree(payload); });
+        ({payload})=>{ if(guard(payload)) onTree(payload); })
+      .on("broadcast",{event:"roomchat"},
+        ({payload})=>{ if(guard(payload)) onRoomChat(payload); });
     if(via==="lobby") ch
       .on("broadcast",{event:"kick"},
         ({payload})=>onKick(payload))
@@ -733,6 +735,27 @@ Net=(function(){
     if(!p||p.room!==presenceRoomValue()) return;
     if(typeof treeReceive==="function") treeReceive(p);
   }
+  /* s146 房內對話接收：只認同一個房間（room 值對上
+     且寄件者同場景），大廳與別間房一律不收；不寫
+     資料庫、只進這次在房期間的面板紀錄。寄件者
+     名稱／顏色以 presence 人物為準（既有冒充邊界）。 */
+  const seenRoomMsgIds=new Set();
+  function onRoomChat(p){
+    if(!p||!roomChatAccept(presenceRoomValue(),p.room)) return;
+    const c=senderSameScene(p); if(!c) return;
+    if(p.msg_id){
+      if(seenRoomMsgIds.has(p.msg_id)) return;
+      seenRoomMsgIds.add(p.msg_id);
+      if(seenRoomMsgIds.size>300)
+        seenRoomMsgIds.delete(seenRoomMsgIds.values().next().value);
+    }
+    const stk=p.sticker&&stickerById(p.sticker)
+      ?p.sticker:null;
+    addRoomMsg(c.id,c.name,
+      String(p.text||"").slice(0,120),
+      {sticker:stk,color:avatarColor(c),
+       msg_id:p.msg_id||null});
+  }
   function onKick(p){
     if(!p||!entered||myIdentity.kind!=="member") return;
     /* 只被主張較晚的登入踢（claimWins）：同分頁重新
@@ -781,6 +804,22 @@ Net=(function(){
       &&!chatMsgVisibleAt(new Date(r.created_at).getTime(),
         Date.now())) return null;
     const m=rowToMsg(r);
+    /* s146 在房內收到大廳訊息（即時或補載）：進大廳
+       暫存不畫在房內面板，未讀與通知照常，回大廳
+       才看得到，不污染房內對話 */
+    if(typeof roomChatKey!=="undefined"&&roomChatKey){
+      hallMessages=hallMessages||[];
+      hallMessages.push(m);
+      if(hallMessages.length>140)
+        hallMessages=hallMessages.slice(-140);
+      const notified=(live&&!isMyClientId(m.from))
+        ?noteNotifyActivity(m):false;
+      if(live&&!isMyClientId(m.from)&&!m.sys){
+        bumpUnread(); if(!notified) SFX.recv();
+      }
+      if(live) saveChatSnapshot();
+      return null;
+    }
     messages.push(m);
     if(messages.length>140) messages=messages.slice(-140);
     const div=renderMsg(m,opts);
@@ -808,6 +847,10 @@ Net=(function(){
     messages.forEach(m=>{
       if(m.msg_id) seenMsgIds.add(m.msg_id);
     });
+    if(typeof hallMessages!=="undefined"&&hallMessages)
+      hallMessages.forEach(m=>{
+        if(m.msg_id) seenMsgIds.add(m.msg_id);
+      });
     try{
       const {data,error}=await client.from("messages")
         .select("msg_id,client_id,name,text,kind,sticker,status,color,created_at")
@@ -817,7 +860,8 @@ Net=(function(){
       const rows=(data||[]).slice().reverse(); /* 最近 4 小時內、最多 100 則 */
       historyLoaded=true;
       if(!rows.length){
-        if(!messages.length)
+        if(!((typeof roomChatKey!=="undefined"&&roomChatKey)
+             ?(hallMessages||[]).length:messages.length))
           addMsg("sys","",
             "🏠 歡迎來到大廳客廳，點地板可以走動，人物可以抓起來玩",true);
         return;
@@ -833,7 +877,9 @@ Net=(function(){
       const prevTop=msgsEl.scrollTop;
       const atBottom=msgsEl.scrollHeight-prevTop
         -msgsEl.clientHeight<60;
-      const existingT=messages.map(m=>m.t).filter(isFinite);
+      const existingT=((typeof roomChatKey!=="undefined"
+        &&roomChatKey)?(hallMessages||[]):messages)
+        .map(m=>m.t).filter(isFinite);
       const firstT=existingT.length
         ?Math.min.apply(null,existingT):Infinity;
       const prepend=[],append=[];
@@ -849,7 +895,10 @@ Net=(function(){
       /* append（重載期間的新訊息）已由 renderMsg 接在
          下方，順序正確；messages 陣列依時間排好，
          下次重載快照順序不亂 */
-      messages.sort((a,b)=>(a.t||0)-(b.t||0));
+      if(typeof roomChatKey!=="undefined"&&roomChatKey
+         &&hallMessages)
+        hallMessages.sort((a,b)=>(a.t||0)-(b.t||0));
+      else messages.sort((a,b)=>(a.t||0)-(b.t||0));
       if(atBottom) msgsEl.scrollTop=msgsEl.scrollHeight;
       else if(anchor)
         msgsEl.scrollTop=prevTop+(anchor.offsetTop-anchorTop);
@@ -999,6 +1048,10 @@ Net=(function(){
       messages.forEach(m=>{
         if(m.msg_id) seenMsgIds.add(m.msg_id);
       });
+      if(typeof hallMessages!=="undefined"&&hallMessages)
+        hallMessages.forEach(m=>{
+          if(m.msg_id) seenMsgIds.add(m.msg_id);
+        });
       if(channel&&subscribed){
         clearReconnectTimer(); reconnectAttempt=0;
         await trackPresence(); return client;
@@ -1171,7 +1224,12 @@ Net=(function(){
        獨處個人房由 ROOM_PRIVATE_EVENTS 擋下不外流 */
     sendTree:payload=>{ if(payload)
       send("tree",Object.assign({},payload,
-        {room:payload.room||presenceRoomValue()})); }};
+        {room:payload.room||presenceRoomValue()})); },
+    /* s146 房內對話：走房私有頻道 broadcast（獨處由
+       ROOM_PRIVATE_EVENTS 擋下不外流），不寫資料庫 */
+    sendRoomChat:payload=>{ if(payload)
+      send("roomchat",Object.assign({},payload,
+        {room:presenceRoomValue(),at:Date.now()})); }};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
    背景期間 presence sync 本來就照常更新數字，這裡只是

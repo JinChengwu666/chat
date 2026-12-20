@@ -55,7 +55,7 @@ assert.match(chat,
   "prune 同步清 messages 陣列");
 /* 重載快照存／還原都套 4 小時窗，不復活舊訊息 */
 assert.match(chat,
-  /msgs:messages\.filter\(m=>chatMsgVisibleAt\(m\.t,Date\.now\(\)\)\)/,
+  /msgs:\(roomChatKey\?\(hallMessages\|\|\[\]\):messages\)\s*\.filter\(m=>chatMsgVisibleAt\(m\.t,Date\.now\(\)\)\)/,
   "快照只存 4 小時內");
 assert.match(chat,
   /\.filter\(m=>chatMsgVisibleAt\(m&&m\.t,Date\.now\(\)\)\)\s*\.slice\(-100\)/,
@@ -75,9 +75,9 @@ assert.match(net,
 assert.doesNotMatch(net + chat,
   /from\("messages"\)\s*\.delete/, "不刪資料庫訊息");
 
-/* --- 版本戳 s145、無 s144 殘留 --- */
-assert.match(index, /20261220s145/);
-assert.doesNotMatch(index, /20261220s144/);
-assert.match(read("assets/app-tree.js"), /20261220s145/);
+/* --- 版本戳 s146、無 s145 殘留 --- */
+assert.match(index, /20261220s146/);
+assert.doesNotMatch(index, /20261220s145/);
+assert.match(read("assets/app-tree.js"), /20261220s146/);
 
 console.log("chat-window: all passed");

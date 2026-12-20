@@ -22,13 +22,10 @@
   pointer-events:none;box-shadow:0 3px 8px color-mix(in srgb,color-mix(in srgb,var(--pal-red-carpet) 65%,var(--pal-coral-orange)) 45%,transparent)}
 #roomBadge.show{display:grid}
 
-/* 在個人房：大廳聊天面板、聊天浮動鈕與底部輸入列先隱藏
-   （聊天連線與通知照常，未讀數顯示在「返回大廳」按鈕上）。
-   造型／背包／個人資料／通知鈴鐺／音效／離開都留在工具列，
-   Esc 偽裝照常；回大廳時聊天面板恢復進房前的開合狀態。 */
-#app.personal-room #chat,
-#app.personal-room #chatToggle,
-#app.personal-room #composer{display:none!important}
+/* s146 在個人房：聊天面板與底部輸入列照常顯示，內容
+   切成房內對話（app-chat syncChatScene）；大廳未讀數
+   顯示在「返回大廳」按鈕上。面板開合狀態大廳／房內
+   共用同一份，回大廳不跳。 */
 /* 個人房內不顯示角色旁的狀態懸浮泡泡（名字標籤保留）；
    回大廳拿掉 personal-room class 後自動恢復 */
 #app.personal-room .nametag .st-badge{display:none!important}
@@ -37,12 +34,8 @@
   #app.personal-room #joystick.on{display:block!important}
   #roomBtn{padding:6px 11px}
 }
-/* 浮動 PiP 在個人房：只顯示個人房場景＋返回大廳，
-   不顯示大廳聊天／輸入列；回原頁路徑不變（關小視窗
-   或原分頁「返回」）。 */
-body.float-mode #app.personal-room #chat,
-body.float-mode #app.personal-room #chatToggle,
-body.float-mode #app.personal-room #composer{display:none!important}
+/* 浮動 PiP 在個人房：s146 房內對話面板與輸入列照常
+   顯示；回原頁路徑不變（關小視窗或原分頁「返回」）。 */
 body.float-mode #roomBtn{display:inline-flex}
 /* 在線名單的「個人房／參觀中」標示與「參觀」按鈕。
    s80 排版根治：以前名單是 flex-wrap 擠一排，視窗化／浮動
@@ -94,15 +87,15 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
 }
 
 /* s135 單人房上鎖按鈕：只在自己個人房顯示（hidden 由
-   app-room.js 控制），置於場景底部中央（房內聊天輸入列
-   已隱藏，不擋走動熱區）；未鎖白底「上鎖」、已鎖玫瑰紅
+   app-room.js 控制），置於場景底部中央、房內輸入列上方；未鎖白底「上鎖」、已鎖玫瑰紅
    實底「已鎖定・解鎖」，狀態一眼分明。
    s142「離開」鈕共用同一膠囊樣式與位置，只在
    參觀他人房時顯示，兩顆永遠不會同時出現；點開
    #visitLeavePop 小選單選回我的房間／回大廳。 */
 #roomLockBtn,#myRoomBtn{position:absolute;left:50%;z-index:12;
   transform:translateX(-50%);
-  bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  /* s146 房內輸入列在底部中央，上鎖／離開鈕移到它上方 */
+  bottom:calc(94px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   display:inline-flex;align-items:center;gap:7px;
   min-height:44px;padding:9px 20px;border-radius:999px;
   border:1.5px solid color-mix(in srgb,var(--pal-snow-white) 92%,transparent);
@@ -123,7 +116,8 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
     inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 85%,transparent)}
 #roomLockBtn .tl,#myRoomBtn .tl{display:inline}
 @media (max-width:820px){
-  #roomLockBtn,#myRoomBtn{min-height:42px;padding:8px 16px;font-size:13px}
+  #roomLockBtn,#myRoomBtn{min-height:42px;padding:8px 16px;font-size:13px;
+    bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 }
 /* s142 離開參觀選單：.pop 玻璃底共用，選項比照人物
    右鍵選單 #personPop .pbtn（app-chat.css） */

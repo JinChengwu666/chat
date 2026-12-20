@@ -3,6 +3,62 @@
 /* ================= chat ================= */
 let messages=ONLINE?[]:store.get("msgs",[]);
 const msgsEl=$("#msgs");
+/* s146 房內對話：同一面板／輸入框依場景切換。大廳顯示
+   大廳聊天（4 小時窗）；進自己房／參觀他人房切成該房
+   房內對話，只呈現自己這次在房間期間收到的談話——
+   進房空白（不載入進房前別人聊的）、離房清空、再進
+   房重新空白；回大廳恢復大廳紀錄不被污染。房內訊息
+   走 s141 房私有頻道 broadcast，不寫資料庫、不進大廳
+   聊天（app-net roomchat）。messages 永遠是目前畫面
+   那一份；在大廳時 hallMessages=null，在房內時它暫存
+   大廳紀錄（大廳新訊息照常進暫存＋未讀／通知）。 */
+/* s146 pure:start（tests/room-chat.test.mjs 抽測） */
+function roomChatAccept(myRoom,msgRoom){
+  return !!myRoom&&myRoom!=="hall"&&msgRoom===myRoom;
+}
+/* s146 pure:end */
+let hallMessages=null, roomChatKey=null;
+function chatRoomKey(){
+  return (typeof inPersonalRoom==="function"
+    &&inPersonalRoom()
+    &&typeof presenceRoomValue==="function")
+    ?presenceRoomValue():null;
+}
+function syncChatTitle(){
+  const t=$("#chatTitle"); if(!t) return;
+  const people=chars.filter(c=>!c.npcSlime);
+  if(roomChatKey){
+    const n=people.filter(c=>c.isMe
+      ||c.roomValue===roomChatKey).length;
+    t.textContent="房內對話("+n+")";
+  }else t.textContent="大廳聊天室("+people.length+")";
+  const inp=$("#chatInput");
+  if(inp) inp.placeholder=roomChatKey
+    ?"在房內說點什麼…只給同房的人看":"說點什麼吧…";
+}
+function rerenderChat(){
+  if(!msgsEl) return;
+  msgsEl.innerHTML="";
+  messages.forEach(m=>renderMsg(m,{noScroll:true}));
+  msgsEl.scrollTop=msgsEl.scrollHeight;
+}
+/* 場景切換時同步聊天內容：由 app-room syncRoomChrome
+   呼叫（進房／參觀／回大廳／被上鎖請回／登出重置都
+   經過那裡）。同房重複呼叫只更新標題，不清紀錄。 */
+function syncChatScene(){
+  const key=chatRoomKey();
+  if(key===roomChatKey){ syncChatTitle(); return; }
+  if(key){
+    if(!roomChatKey) hallMessages=messages;
+    roomChatKey=key; messages=[]; /* 進房空白 */
+  }else{
+    roomChatKey=null;
+    messages=(hallMessages||[])
+      .filter(m=>chatMsgVisibleAt(m&&m.t,Date.now()));
+    hallMessages=null; /* 房內紀錄離房清空 */
+  }
+  rerenderChat(); syncChatTitle(); refreshUnreadBadge();
+}
 /* s145 聊天呈現窗：面板只呈現最近 4 小時內的訊息。
    只改呈現、不刪資料庫（30 天／5000 則清理不變）。
    以訊息 t（created_at）與本機現在比較；2 分鐘容差
@@ -25,6 +81,8 @@ function pruneChatWindow(now){
   now=isFinite(now)?now:Date.now();
   const before=messages.length;
   messages=messages.filter(m=>chatMsgVisibleAt(m&&m.t,now));
+  if(hallMessages) hallMessages=hallMessages
+    .filter(m=>chatMsgVisibleAt(m&&m.t,now));
   let removedH=0, removed=0;
   if(msgsEl){
     const prevTop=msgsEl.scrollTop;
@@ -57,7 +115,7 @@ messages=messages.filter(m=>chatMsgVisibleAt(m&&m.t,Date.now()));
    status notices, never history loaded on entry). Each one bumps
    the badge and replays the pill's bounce; opening the panel (or
    leaving the hall) clears it. */
-let unreadCount=0, unreadBumpTimer=0;
+let unreadCount=0, roomUnread=0, unreadBumpTimer=0; /* s146 大廳／房內未讀分開計 */
 /* ================= 重載保留聊天（不閃不跳） =================
    重新整理／新版自動更新重載前，把聊天內容（最近 100
    則）、捲動位置、輸入草稿（含游標）與聊天面板開合
@@ -75,7 +133,8 @@ function saveChatSnapshot(){
       -msgsEl.clientHeight<60;
     sessionStorage.setItem(CHAT_SNAP_KEY,JSON.stringify({
       letter:myIdentity.letter,at:Date.now(),
-      msgs:messages.filter(m=>chatMsgVisibleAt(m.t,Date.now()))
+      msgs:(roomChatKey?(hallMessages||[]):messages)
+        .filter(m=>chatMsgVisibleAt(m.t,Date.now()))
         .slice().sort((a,b)=>(a.t||0)-(b.t||0))
         .slice(-100).map(m=>({
         from:m.from,name:m.name,text:m.text,t:m.t,
@@ -266,10 +325,14 @@ function hallAway(){
    不跳）；不在大廳不跳；鈴鐺開啟時，分頁不在前景就
    跳（不管聊天有沒有收起），人在前景只有聊天收起
    時跳，聊天開著看得到不跳 */
-function shouldNotify(){
+function shouldNotify(isRoom){
   if(!notifyOn||!inHall()) return false;
-  /* 在個人房看不到大廳聊天：比照聊天收起，照常跳通知
-     （浮動 PiP 在個人房也一樣，房內沒有聊天面板） */
+  /* s146 房內訊息：面板開著看得到就不跳，收起或分頁
+     不在前景才跳（跟大廳訊息同一規則） */
+  if(isRoom) return hallAway()
+    ||$("#app").classList.contains("chat-collapsed");
+  /* 大廳訊息在個人房看不到（面板是房內對話）：比照
+     聊天收起，照常跳通知 */
   if(inPersonalRoom()) return true;
   if(hallAway()) return true; /* 浮動 PiP 開著時 hallAway 為 false */
   return $("#app").classList.contains("chat-collapsed");
@@ -311,7 +374,7 @@ function notifyParts(m){
    音效提醒，不中斷模式。回傳是否已處理，呼叫端據此
    避免再播一次接收音效。 */
 function noteNotifyActivity(m){
-  if(!shouldNotify()) return false;
+  if(!shouldNotify(!!(m&&m.roomChat))) return false;
   const parts=notifyParts(m);
   if(!parts||!parts.body) return false;
   notifyUnread++; refreshNotifyUnread();
@@ -323,7 +386,8 @@ function noteNotifyActivity(m){
       n.onclick=()=>{
         try{ window.focus(); }catch(e){}
         clearNotifyUnread();
-        if(inPersonalRoom()) exitPersonalRoom(); /* 先回大廳再開聊天 */
+        if(!m.roomChat&&inPersonalRoom())
+          exitPersonalRoom(); /* 大廳訊息先回大廳再開聊天 */
         setChatOpen(true);
         if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
         try{ n.close(); }catch(e){}
@@ -453,10 +517,11 @@ function setNotifyOn(on){
 function refreshUnreadBadge(){
   const t=$("#chatToggle"); if(!t) return;
   const b=t.querySelector(".badge");
-  t.classList.toggle("unread",unreadCount>0);
-  if(b) b.textContent=unreadCount>99?"99+":String(unreadCount||"");
-  const label=unreadCount>0
-    ?"重新開啟聊天室，有 "+unreadCount+" 則未讀訊息":"重新開啟聊天室";
+  const n=roomChatKey?roomUnread:unreadCount;
+  t.classList.toggle("unread",n>0);
+  if(b) b.textContent=n>99?"99+":String(n||"");
+  const label=n>0
+    ?"重新開啟聊天室，有 "+n+" 則未讀訊息":"重新開啟聊天室";
   t.setAttribute("aria-label",label); t.title=label;
   /* 浮動小視窗標題同步未讀數，聊天收合時也看得到；
      在個人房標題改「聊聊基地-房主暱稱的個人房」 */
@@ -472,12 +537,15 @@ function refreshUnreadBadge(){
   }
   if(typeof syncRoomBadge==="function") syncRoomBadge();
 }
-function bumpUnread(){
-  /* 在個人房看不到大廳聊天：未讀照常累計，
-     顯示在「返回大廳」按鈕上（syncRoomBadge） */
-  if(!inPersonalRoom()
+function bumpUnread(isRoom){
+  /* s146 房內訊息面板開著看得到，不累計未讀 */
+  if(isRoom
      &&!$("#app").classList.contains("chat-collapsed")) return;
-  unreadCount++;
+  /* 大廳訊息在個人房看不到：未讀照常累計，
+     顯示在「返回大廳」按鈕上（syncRoomBadge） */
+  if(!isRoom&&!inPersonalRoom()
+     &&!$("#app").classList.contains("chat-collapsed")) return;
+  if(isRoom) roomUnread++; else unreadCount++;
   refreshUnreadBadge();
   const t=$("#chatToggle");
   t.classList.remove("bump"); void t.offsetWidth; /* restart bounce */
@@ -486,7 +554,8 @@ function bumpUnread(){
   unreadBumpTimer=setTimeout(()=>t.classList.remove("bump"),700);
 }
 function clearUnread(){
-  unreadCount=0;
+  /* 只清目前場景那一份：開房內面板不清大廳未讀 */
+  if(roomChatKey) roomUnread=0; else unreadCount=0;
   clearTimeout(unreadBumpTimer);
   const t=$("#chatToggle"); if(t) t.classList.remove("bump");
   refreshUnreadBadge();
@@ -542,6 +611,22 @@ function renderMsg(m,opts){
 }
 function addMsg(from,name,text,sys,extra){
   const m=Object.assign({from,name,text,t:Date.now(),sys:!!sys},extra||{});
+  /* s146 在房內時 addMsg 一律是大廳訊息（系統／狀態／
+     進出通知）：進大廳暫存不畫在房內面板，未讀與通知
+     照常，回大廳才看得到。房內談話走 addRoomMsg。 */
+  if(roomChatKey){
+    hallMessages=hallMessages||[];
+    hallMessages.push(m);
+    if(hallMessages.length>140)
+      hallMessages=hallMessages.slice(-140);
+    if((!sys&&!isMyClientId(from))
+       ||(m.sysKind==="status"&&m.actorId
+          &&!isMyClientId(m.actorId)))
+      m._notified=noteNotifyActivity(m);
+    if(!isMyClientId(from)&&!sys) bumpUnread();
+    saveChatSnapshot();
+    return m;
+  }
   messages.push(m); if(messages.length>140) messages=messages.slice(-140);
   if(!ONLINE) store.set("msgs",messages);
   renderMsg(m,{forceScroll:isMyClientId(from)});
@@ -567,6 +652,26 @@ function addMsg(from,name,text,sys,extra){
   }
   return m;
 }
+/* s146 房內訊息進面板：只存在這次在房期間，離房清空。
+   自己送的泡泡／貼圖由這裡觸發（broadcast 同房限定）；
+   別人送的泡泡／貼圖走既有 bubble／sticker 事件，
+   這裡只進紀錄不重複播泡泡。 */
+function addRoomMsg(from,name,text,extra){
+  const m=Object.assign({from,name,text,t:Date.now(),
+    sys:false,roomChat:true},extra||{});
+  messages.push(m);
+  if(messages.length>140) messages=messages.slice(-140);
+  renderMsg(m,{forceScroll:isMyClientId(from)});
+  if(!isMyClientId(from)){
+    m._notified=noteNotifyActivity(m);
+    bumpUnread(true);
+    if(!m._notified) SFX.recv();
+  }else{
+    const stk=m.sticker?stickerById(m.sticker):null;
+    if(stk) showSticker(me,stk); else showBubble(me,text);
+  }
+  return m;
+}
 function renderOnline(){
   /* 人數先更新、再畫名單：presence sync 是事件驅動（不靠計時器、
      不看 document.hidden），切到背景分頁或閒置時有人進出，
@@ -574,7 +679,7 @@ function renderOnline(){
   const people=chars.map((c,idx)=>({c,idx}))
     .filter(x=>!x.c.npcSlime); /* NPC 不算在線人數、不進名單 */
   $("#onlineCount").textContent=people.length;
-  $("#chatTitle").textContent="大廳聊天室("+people.length+")";
+  syncChatTitle(); /* 大廳／房內標題與人數依場景 */
   $("#online").innerHTML=people.map(({c,idx})=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
     /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
@@ -614,7 +719,6 @@ function renderOnline(){
   }).join("");
   refreshIcons();
   $$("#online [data-mention]").forEach(b=>b.onclick=()=>{
-    if(inPersonalRoom()){ closeOnline(); SFX.pop(); return; }
     const inp=$("#chatInput");
     inp.value=("@"+b.dataset.mention+" "+inp.value).slice(0,120);
     closeOnline(); inp.focus(); SFX.pop();
@@ -677,6 +781,15 @@ function sendChat(text){
      輸入框），連線補上後再按一次送出，不假裝送成功 */
   if(ONLINE&&!entered) return false;
   const mid=ONLINE?newMsgId():null;
+  /* s146 在房內：房內對話，只給同房的人看，走房頻道
+     broadcast，不寫資料庫、不進大廳聊天 */
+  if(roomChatKey){
+    addRoomMsg("me",me.name,text,mid?{msg_id:mid}:null);
+    SFX.send();
+    if(ONLINE&&Net&&Net.sendRoomChat)
+      Net.sendRoomChat({msg_id:mid,text});
+    return true;
+  }
   addMsg("me",me.name,text,false,mid?{msg_id:mid}:null); SFX.send();
   /* bubble reaches everyone via Broadcast (showBubble hook);
      the log line is stored in the messages table */
@@ -696,6 +809,16 @@ function sendSticker(def){
   if(!def) return false;
   if(ONLINE&&!entered) return false; /* 背景驗證中，連線後再送 */
   const mid=ONLINE?newMsgId():null;
+  /* s146 房內貼圖：同房才看得到，不寫資料庫 */
+  if(roomChatKey){
+    addRoomMsg("me",me.name,def.label,
+      mid?{sticker:def.id,msg_id:mid}:{sticker:def.id});
+    SFX.send();
+    if(ONLINE&&Net&&Net.sendRoomChat)
+      Net.sendRoomChat({msg_id:mid,sticker:def.id,
+        text:def.label});
+    return true;
+  }
   addMsg("me",me.name,def.label,false,
     mid?{sticker:def.id,msg_id:mid}:{sticker:def.id});
   SFX.send();
