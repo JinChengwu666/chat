@@ -30,7 +30,6 @@ function setPreviewView(v,instant){
     b.classList.toggle("sel",on);
     b.setAttribute("aria-pressed",on?"true":"false");
   });
-  const lbl=$("#previewViewLabel"); if(lbl) lbl.textContent="待機動畫＋元素特效";
 }
 function updatePreviewSummary(){
   const nm=$("#previewName");
@@ -175,14 +174,16 @@ function buildStylePanel(){
     +'<div class="creature-grid">'
     +list.map(cr=>{
       const thumb=cr.sprite?slimeImgUrl(cr.sprite):null;
+      /* 選擇列表只顯示屬性（水／火／葉…），不帶「史萊姆」 */
+      const label=cr.name.replace(/史萊姆$/,"");
       return '<button class="creature-opt'+(cur.slime===cr.id?" sel":"")
       +'" data-slime="'+cr.id
       +'" aria-pressed="'+(cur.slime===cr.id?"true":"false")
-      +'" aria-label="'+cr.name+'">'
+      +'" aria-label="'+label+'">'
       +(thumb
         ?'<img src="'+thumb+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">'
         :'<span class="slime-dot" style="background:'+cr.c+'" aria-hidden="true"></span>')
-      +'<span>'+cr.name+"</span></button>";}).join("")
+      +'<span>'+label+"</span></button>";}).join("")
     +"</div></div>";
   const retry=$("#slimeRetry");
   if(retry) retry.onclick=()=>{ SFX.pop();
