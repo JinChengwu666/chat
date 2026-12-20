@@ -20,10 +20,18 @@
      廣播帶 room 值、只在同場景之間處理（大廳／自己房／
      參觀房互不干擾）。
    Connection lamp: yellow connecting, green connected, yellow
-   reconnecting/interrupted, red failed — driven by channel status. */
+   reconnecting/interrupted, red failed — driven by channel status.
+   斷線自動重連（s106 預覽）：頻道錯誤／逾時／被關閉時以
+   指數退避重建頻道（1→2→4→8→15→30 秒封頂＋抖動），
+   網路恢復／切回分頁時立刻重試；恢復後重新 track
+   presence（暱稱／狀態／造型／所在房）、補同步在線名單、
+   強制送一次位置與表情、補載斷線期間漏掉的聊天訊息。 */
 Net=(function(){
   let client=null, channel=null, subscribed=false, intentionalClose=false;
-  let historyLoaded=false, posTimer=null, firstSync=true;
+  let channelState=null; /* connecting／subscribed／dropped */
+  let reconnectTimer=null, reconnectAttempt=0, connectInFlight=null;
+  let needsResync=false, everSubscribed=false;
+  let historyLoaded=false, historyLoading=false, posTimer=null, firstSync=true;
   let lastPosSent=0, lastSentKey="", lastExpr="", lastExprAt=0;
   let insertWarned=false, greeted=false;
   const seenMsgIds=new Set();
@@ -322,10 +330,13 @@ Net=(function(){
     if(live) saveChatSnapshot(); /* 重載保留聊天，隨時最新 */
     return div;
   }
-  async function loadHistory(){
-    /* 聊天紀錄只用通行證讀：沒有 Auth session 就不讀 */
-    if(historyLoaded||!client||!authSession) return;
-    historyLoaded=true;
+  async function loadHistory(force){
+    /* 聊天紀錄只用通行證讀：沒有 Auth session 就不讀。
+       force＝斷線恢復後補載：靠 msg_id 去重，只補進
+       斷線期間漏掉的訊息，不重複顯示既有的。 */
+    if(historyLoading||(historyLoaded&&!force)
+      ||!client||!authSession) return;
+    historyLoading=true;
     /* 重載快照已畫出的訊息先登記去重，歷史合併不重複 */
     messages.forEach(m=>{
       if(m.msg_id) seenMsgIds.add(m.msg_id);
@@ -336,6 +347,7 @@ Net=(function(){
         .order("created_at",{ascending:false}).limit(100);
       if(error) throw error;
       const rows=(data||[]).slice().reverse(); /* 最近 100 則 */
+      historyLoaded=true;
       if(!rows.length){
         if(!messages.length)
           addMsg("sys","",
@@ -375,8 +387,10 @@ Net=(function(){
         msgsEl.scrollTop=prevTop+(anchor.offsetTop-anchorTop);
       saveChatSnapshot();
     }catch(e){
-      connToast("聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
-    }
+      connToast(force&&historyLoaded
+        ?"斷線期間的聊天訊息同步失敗，稍後會再試"
+        :"聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
+    }finally{ historyLoading=false; }
   }
   async function insertMsg(m){
     if(m.msg_id) seenMsgIds.add(m.msg_id); /* 自己的回音不重複顯示 */
@@ -426,105 +440,198 @@ Net=(function(){
     lastExpr=expr; lastExprAt=now;
     send("expr",{expr,ms:ms||1600,room:presenceRoomValue()});
   }
-  /* ---------- connect / disconnect ---------- */
-  async function connect(){
-    if(!ONLINE) return null;
-    /* 重載快照已畫出的訊息先登記去重，即時回音不重複 */
-    messages.forEach(m=>{
-      if(m.msg_id) seenMsgIds.add(m.msg_id);
-    });
-    if(channel&&subscribed){ trackPresence(); return client; }
-    if(channel) return client; /* 連線進行中 */
-    /* 只走私有頻道：沒有通行證就不加入任何頻道 */
-    if(!myIdentity.auth||!authSession){
+  /* ---------- connect / disconnect / 自動重連 ---------- */
+  function clearReconnectTimer(){
+    if(reconnectTimer){ clearTimeout(reconnectTimer);
+      reconnectTimer=null; }
+  }
+  /* 指數退避：1→2→4→8→15→30 秒封頂，再加一點抖動，
+     多人同時斷線時不會同一秒一起擠回來。 */
+  function scheduleReconnect(){
+    if(intentionalClose||!entered||!ONLINE) return;
+    needsResync=true; firstSync=true; subscribed=false;
+    if(navigator.onLine===false){
+      /* 離線時不空轉重試：等 online 事件立刻重連 */
+      clearReconnectTimer();
       setConnectionState("failed");
-      connToast("登入通行證已失效，請登出後重新登入","err",5200);
-      return null;
+      return;
     }
-    setConnectionState(navigator.onLine===false?"failed":"connecting");
-    client=await getSbClient();
-    if(!client){
-      setConnectionState("failed");
-      connToast("Supabase 程式載入失敗","err",5200);
-      return null;
+    setConnectionState("interrupted"); /* 黃燈：重連中 */
+    if(reconnectTimer||connectInFlight) return;
+    const base=reconnectAttempt<4
+      ?1000*Math.pow(2,reconnectAttempt)
+      :(reconnectAttempt===4?15000:30000);
+    const delay=base+Math.random()*Math.min(1000,base*0.25);
+    reconnectAttempt++;
+    reconnectTimer=setTimeout(()=>{
+      reconnectTimer=null; connect();
+    },delay);
+  }
+  /* 立刻重試（網路恢復／切回分頁）：已連線就只做狀態
+     校正；退避等待中就取消等待馬上連。 */
+  function retryNow(resetBackoff){
+    if(intentionalClose||!entered||!ONLINE) return;
+    if(channel&&subscribed){
+      trackPresence(); syncPresence(); sendPos(true);
+      return;
     }
-    BackendAdapter.client=client;
-    intentionalClose=false;
-    /* 私有頻道：後端 realtime 政策只放行已核准會員，
-       沒登入的人加入不了、也廣播不了。 */
-    try{ client.realtime.setAuth(authSession.access_token); }
-    catch(e){}
-    /* presence key＝帳號識別＋分頁 SESSION_ID：同瀏覽器
-       兩個分頁（不同帳號或同帳號重複登入）key 都不同，
-       不會被 presence 合併成一筆、一邊下線另一邊的
-       在線狀態跟著亂。 */
-    channel=client.channel("lobby-room",{config:{
-      private:true,presence:{key:myNetId()+":"+SESSION_ID},
-      broadcast:{self:false}}});
-    channel
-      .on("presence",{event:"sync"},syncPresence)
-      .on("broadcast",{event:"pos"},({payload})=>onPos(payload))
-      .on("broadcast",{event:"bubble"},({payload})=>onBubble(payload))
-      .on("broadcast",{event:"sticker"},({payload})=>onSticker(payload))
-      .on("broadcast",{event:"expr"},({payload})=>onExpr(payload))
-      .on("broadcast",{event:"emoji"},({payload})=>onEmoji(payload))
-      .on("broadcast",{event:"wave"},({payload})=>onWave(payload))
-      .on("broadcast",{event:"jump"},({payload})=>onJump(payload))
-      .on("broadcast",{event:"gesture"},({payload})=>onGesture(payload))
-      .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
-      .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
-      .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
-      .on("postgres_changes",
-        {event:"INSERT",schema:"public",table:"messages"},
-        ({new:row})=>renderRow(row,true))
-      .subscribe(async (status,err)=>{
-        if(status==="SUBSCRIBED"){
-          subscribed=true;
-          /* 重載快照淡出門檻：連線補上、presence 即將同步，
-             app-boot 等到這裡才淡出，他人人物不閃 */
-          window.__hallConnected=true;
-          setConnectionState("connected"); /* 綠燈 */
-          await trackPresence();
-          /* 身分證登入：通知同身分證的先前登入者下線 */
-          if(myIdentity.kind==="member")
-            send("kick",{uid:myIdentity.uid,session:SESSION_ID,
-              loginAt:myIdentity.loginAt||0});
-          loadHistory();
-          sendPos(true);
-          if(entered&&!greeted&&!inPersonalRoom()){ greeted=true;
-            wave(me); showBubble(me,"我來啦 👋",2600); }
-        }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
-          subscribed=false; firstSync=true;
-          setConnectionState("interrupted"); /* 黃燈：重連中 */
-          if(err&&/private|unauthor|permission|policy/i
-              .test(String(err.message||err)))
-            connToast("即時頻道連不上，請稍後重新整理再試；"
-              +"一直失敗請聯絡管理員","warn",6200);
-        }else if(status==="CLOSED"){
-          subscribed=false;
-          if(!intentionalClose) setConnectionState("failed"); /* 紅燈 */
-        }
+    if(resetBackoff) reconnectAttempt=0;
+    clearReconnectTimer();
+    connect();
+  }
+  async function teardownChannel(){
+    const ch=channel; channel=null; channelState=null;
+    subscribed=false;
+    if(!ch) return;
+    try{ await Promise.race([ch.untrack(),
+      new Promise(r=>setTimeout(r,1200))]); }catch(e){}
+    try{ if(client) await Promise.race([client.removeChannel(ch),
+      new Promise(r=>setTimeout(r,1500))]); }catch(e){}
+  }
+  /* 恢復後同步狀態：presence 重新登記（暱稱／狀態／造型／
+     所在房都在 payload 裡）、在線名單校正、位置與表情
+     強制重送、補載漏掉的聊天。presence sync 事件本來
+     就會在訂閱後觸發，這裡再延遲校正一次保險（名單
+     還沒到齊時不跑，免得把大家誤判離線）。 */
+  async function resyncAfterReconnect(ch,recovered){
+    await trackPresence();
+    if(myIdentity.kind==="member")
+      send("kick",{uid:myIdentity.uid,session:SESSION_ID,
+        loginAt:myIdentity.loginAt||0});
+    loadHistory(recovered);
+    lastSentKey=""; lastExpr=""; lastExprAt=0;
+    sendPos(true);
+    if(me.expr&&me.expr!=="normal"&&me.exprT>0.2)
+      sendExpr(me.expr,Math.round(me.exprT*1000));
+    setTimeout(()=>{
+      if(channel===ch&&subscribed
+        &&Object.keys(ch.presenceState()||{}).length)
+        syncPresence();
+    },1200);
+  }
+  function connect(){
+    if(!ONLINE) return Promise.resolve(null);
+    if(connectInFlight) return connectInFlight;
+    connectInFlight=(async()=>{
+      /* 重載快照已畫出的訊息先登記去重，即時回音不重複 */
+      messages.forEach(m=>{
+        if(m.msg_id) seenMsgIds.add(m.msg_id);
       });
-    if(!posTimer) posTimer=setInterval(()=>sendPos(false),100);
-    return client;
+      if(channel&&subscribed){
+        clearReconnectTimer(); reconnectAttempt=0;
+        await trackPresence(); return client;
+      }
+      if(channel&&channelState==="connecting") return client;
+      /* 舊頻道已錯誤／逾時／被關閉：拆掉重建，不再卡在
+         「channel 還在就直接返回」的連線失敗狀態 */
+      if(channel) await teardownChannel();
+      if(intentionalClose||!entered) return null;
+      /* 只走私有頻道：沒有通行證就不加入任何頻道（不重試，
+         通行證失效走 sessionExpired 回入口） */
+      if(!myIdentity.auth||!authSession){
+        setConnectionState("failed");
+        connToast("登入通行證已失效，請登出後重新登入","err",5200);
+        return null;
+      }
+      if(navigator.onLine===false){
+        setConnectionState("failed");
+        needsResync=true; /* online 事件會立刻重連 */
+        return null;
+      }
+      setConnectionState(everSubscribed||needsResync
+        ?"interrupted":"connecting");
+      client=await getSbClient();
+      if(!client){
+        setConnectionState("failed");
+        connToast("Supabase 程式載入失敗","err",5200);
+        return null;
+      }
+      BackendAdapter.client=client;
+      intentionalClose=false;
+      /* 私有頻道：後端 realtime 政策只放行已核准會員，
+         沒登入的人加入不了、也廣播不了。每次重連都用
+         最新通行證（自動續期後 authSession 已更新）。 */
+      try{ client.realtime.setAuth(authSession.access_token); }
+      catch(e){}
+      /* presence key＝帳號識別＋分頁 SESSION_ID：同瀏覽器
+         兩個分頁（不同帳號或同帳號重複登入）key 都不同，
+         不會被 presence 合併成一筆、一邊下線另一邊的
+         在線狀態跟著亂。 */
+      const ch=client.channel("lobby-room",{config:{
+        private:true,presence:{key:myNetId()+":"+SESSION_ID},
+        broadcast:{self:false}}});
+      channel=ch; channelState="connecting";
+      ch
+        .on("presence",{event:"sync"},()=>{
+          if(channel===ch) syncPresence(); })
+        .on("broadcast",{event:"pos"},({payload})=>onPos(payload))
+        .on("broadcast",{event:"bubble"},({payload})=>onBubble(payload))
+        .on("broadcast",{event:"sticker"},({payload})=>onSticker(payload))
+        .on("broadcast",{event:"expr"},({payload})=>onExpr(payload))
+        .on("broadcast",{event:"emoji"},({payload})=>onEmoji(payload))
+        .on("broadcast",{event:"wave"},({payload})=>onWave(payload))
+        .on("broadcast",{event:"jump"},({payload})=>onJump(payload))
+        .on("broadcast",{event:"gesture"},({payload})=>onGesture(payload))
+        .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
+        .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
+        .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
+        .on("postgres_changes",
+          {event:"INSERT",schema:"public",table:"messages"},
+          ({new:row})=>renderRow(row,true))
+        .subscribe(async (status,err)=>{
+          if(channel!==ch) return; /* 已拆掉的舊頻道不算 */
+          if(status==="SUBSCRIBED"){
+            const recovered=needsResync||everSubscribed;
+            subscribed=true; channelState="subscribed";
+            everSubscribed=true; needsResync=false;
+            clearReconnectTimer(); reconnectAttempt=0;
+            /* 重載快照淡出門檻：連線補上、presence 即將同步，
+               app-boot 等到這裡才淡出，他人人物不閃 */
+            window.__hallConnected=true;
+            setConnectionState("connected"); /* 綠燈，恢復時跳提示 */
+            await resyncAfterReconnect(ch,recovered);
+            if(entered&&!greeted&&!inPersonalRoom()){ greeted=true;
+              wave(me); showBubble(me,"我來啦 👋",2600); }
+          }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"
+              ||status==="CLOSED"){
+            subscribed=false; channelState="dropped";
+            if(intentionalClose) return;
+            /* 權限類錯誤只在第一輪提示，退避重試期間不洗版；
+               通行證續期或網路恢復後有機會自己好起來 */
+            if(reconnectAttempt===0&&err
+              &&/private|unauthor|permission|policy/i
+                .test(String(err.message||err)))
+              connToast("即時頻道連不上，正在自動重連；"
+                +"一直失敗請聯絡管理員","warn",6200);
+            scheduleReconnect();
+          }
+        });
+      if(!posTimer) posTimer=setInterval(()=>sendPos(false),100);
+      return client;
+    })();
+    const done=connectInFlight;
+    done.then(()=>{ if(connectInFlight===done)
+      connectInFlight=null; },
+      ()=>{ if(connectInFlight===done) connectInFlight=null; });
+    return done;
   }
   async function disconnect(){
     intentionalClose=true; subscribed=false;
+    clearReconnectTimer(); reconnectAttempt=0;
+    needsResync=false; everSubscribed=false;
     if(posTimer){ clearInterval(posTimer); posTimer=null; }
     chars.filter(c=>c.remote).slice().forEach(removeChar);
     firstSync=true; historyLoaded=false; lastSentKey=""; greeted=false;
-    if(channel){
-      const ch=channel; channel=null;
-      try{ await ch.untrack(); }catch(e){}
-      try{ if(client) await client.removeChannel(ch); }catch(e){}
-    }
+    await teardownChannel();
     renderOnline(); refreshLabels();
   }
   return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
     /* 回到分頁時主動重同步一次 presence：背景期間若被瀏覽器
        凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
        免得空名單誤判）。 */
-    resyncPresence:()=>{ if(channel&&subscribed) syncPresence(); },
+    resyncPresence:()=>{ if(channel&&subscribed) syncPresence();
+      else retryNow(false); },
+    retryNow,
     /* 視覺／互動廣播帶場景 room 值送出：同場景（大廳／
        同一個人房）的人即時看到；攻擊維持大廳限定。 */
     sendBubble:(text,mood,ms)=>{
@@ -553,4 +660,6 @@ document.addEventListener("visibilitychange",()=>{
 });
 window.addEventListener("focus",()=>{ if(Net) Net.resyncPresence(); });
 window.addEventListener("pageshow",()=>{ if(Net) Net.resyncPresence(); });
+/* 網路恢復立刻重連（退避歸零），不等退避計時器 */
+window.addEventListener("online",()=>{ if(Net) Net.retryNow(true); });
 
