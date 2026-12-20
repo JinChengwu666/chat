@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261220s121">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261220s124">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261220s121"></script>
+<script src="assets/app-icon.js?v=20261220s124"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -42,14 +42,14 @@
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s121"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s121">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s121">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s121">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s121">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s121">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s121">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s121">
+<script src="assets/app-boot.js?v=20261220s124"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s124">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s124">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s124">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s124">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s124">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s124">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s124">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -78,7 +78,7 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261220s121"></script>
+      <script src="assets/app-snapshot.js?v=20261220s124"></script>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
@@ -140,13 +140,12 @@
         <span class="coin-pill"><span class="coin-ico" aria-hidden="true">🪙</span>金幣 <span id="coinBalance">0</span></span>
         <span class="bp-used" id="backpackUsed">已用 0 / 30 格</span>
       </div>
-      <div class="bp-hint">可用道具：左鍵點兩下直接使用，或右鍵跳選單選「使用」</div>
       <div class="bp-viewport" id="backpackViewport" aria-label="物品格，可左右滑動換頁">
         <div class="bp-track" id="backpackTrack"></div>
       </div>
       <!-- 可使用道具（召喚券／金幣罐）：點格子選取後在這裡
-           直接使用（左鍵點兩下格子、或右鍵選單選「使用」
-           也一樣），消耗 1 個、後端抽獎、揭曉動畫開獎 -->
+           直接使用 1 個（左鍵點兩下格子也一樣）；右鍵暗底
+           面板可選數量一次使用多個，後端逐個抽獎後揭曉 -->
       <div id="bpUseBar" hidden></div>
       <div id="bpStatus" role="status" aria-live="polite"></div>
       <div class="bp-tabs" id="backpackTabs" role="tablist" aria-label="背包頁籤">
@@ -155,12 +154,26 @@
       </div>
     </div>
 
-    <!-- 道具右鍵自製選單：右鍵點可用道具跳這裡選「使用」，
-         不跳瀏覽器選單（跟右鍵點史萊姆的夥伴選單同款 .pop） -->
-    <div class="pop" id="itemPop" role="menu" aria-label="道具選單">
-      <h3 id="itemPopName">道具</h3>
-      <button type="button" class="pbtn use" id="itemPopUse" role="menuitem">使用</button>
-      <button type="button" class="pbtn" id="itemPopCancel" role="menuitem">取消</button>
+    <!-- 道具右鍵暗底敘述面板：右鍵點可用道具不跳瀏覽器
+         選單，改顯示短敘述並可選一次使用數量；點面板外
+         或按 Esc 關閉。 -->
+    <div class="pop item-pop" id="itemPop" role="dialog" aria-label="道具敘述與使用數量">
+      <div class="item-pop-head">
+        <h3 id="itemPopName">道具</h3>
+        <span class="item-pop-held" id="itemPopHeld"></span>
+        <button type="button" class="item-pop-close" id="itemPopClose" aria-label="關閉">×</button>
+      </div>
+      <p class="item-pop-desc" id="itemPopDesc"></p>
+      <p class="item-pop-note" id="itemPopNote" hidden></p>
+      <div class="item-pop-qty" aria-label="一次使用數量">
+        <button type="button" id="itemPopMinus" aria-label="減少使用數量">−</button>
+        <input id="itemPopQty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="使用數量">
+        <button type="button" id="itemPopPlus" aria-label="增加使用數量">＋</button>
+      </div>
+      <div class="item-pop-actions">
+        <button type="button" class="item-pop-use" id="itemPopUse">使用</button>
+        <button type="button" class="item-pop-cancel" id="itemPopCancel">取消</button>
+      </div>
     </div>
 
     <!-- Long floating composer, centred at the bottom of the screen and
@@ -223,7 +236,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">個人房</kbd></span>上方「個人房」回自己房間休息，大廳聊天與通知照常；房間內按「返回大廳」回來</div>
           <div class="help-row"><span class="keys"><kbd class="wide">通知</kbd></span>鈴鐺長亮＝開啟（預設），不亮＝關閉完全不跳系統通知；開啟時收起聊天或切離分頁，新訊息跳系統通知</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定夥伴互動（走過去再動手）</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">道具</kbd></span>背包可用道具左鍵點兩下直接使用，或右鍵跳選單選「使用」</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">道具</kbd></span>背包可用道具左鍵點兩下使用 1 個；右鍵看暗底敘述並選擇一次使用數量</div>
         </div>
         <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。聊天框是空的時候按鍵直接生效，不用先點地板；框裡有字時照常打字。</p>
       </div>
@@ -494,19 +507,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s121"></script>
-<script src="assets/app-slime.js?v=20261220s121"></script>
-<script src="assets/app-pixel.js?v=20261220s121"></script>
-<script src="assets/app-scene.js?v=20261220s121"></script>
-<script src="assets/app-actions.js?v=20261220s121"></script>
-<script src="assets/app-room.js?v=20261220s121"></script>
-<script src="assets/app-chat.js?v=20261220s121"></script>
-<script src="assets/app-ui.js?v=20261220s121"></script>
-<script src="assets/app-float.js?v=20261220s121"></script>
-<script src="assets/app-panels.js?v=20261220s121"></script>
-<script src="assets/app-net.js?v=20261220s121"></script>
-<script src="assets/app-auth.js?v=20261220s121"></script>
-<script src="assets/app-init.js?v=20261220s121"></script>
-<script src="assets/app-update.js?v=20261220s121"></script>
+<script src="assets/app-core.js?v=20261220s124"></script>
+<script src="assets/app-slime.js?v=20261220s124"></script>
+<script src="assets/app-pixel.js?v=20261220s124"></script>
+<script src="assets/app-scene.js?v=20261220s124"></script>
+<script src="assets/app-actions.js?v=20261220s124"></script>
+<script src="assets/app-room.js?v=20261220s124"></script>
+<script src="assets/app-chat.js?v=20261220s124"></script>
+<script src="assets/app-ui.js?v=20261220s124"></script>
+<script src="assets/app-float.js?v=20261220s124"></script>
+<script src="assets/app-panels.js?v=20261220s124"></script>
+<script src="assets/app-net.js?v=20261220s124"></script>
+<script src="assets/app-auth.js?v=20261220s124"></script>
+<script src="assets/app-init.js?v=20261220s124"></script>
+<script src="assets/app-update.js?v=20261220s124"></script>
 </body>
 </html>

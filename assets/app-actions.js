@@ -1360,6 +1360,14 @@ onDocument("keydown",e=>{
   }
   if(e.key==="Escape"){
     if(e.repeat||e.isComposing) return;
+    /* 道具暗底敘述面板開著時，Esc 先只關它，背包留著 */
+    const itemPop=$("#itemPop");
+    if(itemPop&&itemPop.classList.contains("show")){
+      e.preventDefault();
+      if(typeof hideItemPop==="function") hideItemPop();
+      else itemPop.classList.remove("show");
+      return;
+    }
     const panelOpen=!!$(
         ".pop.show,#onlineWrap.open,#statusWrap.open,#stickerPanel.open,"
         +"#helpPanel.open,#backpackOverlay.show")

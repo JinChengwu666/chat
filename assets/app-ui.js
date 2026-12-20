@@ -1,7 +1,11 @@
 /* 聊聊基地 — app-ui.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
 /* ================= UI actions ================= */
-function hidePops(){ $$(".pop").forEach(p=>p.classList.remove("show")); }
+function hidePops(){
+  $$(".pop").forEach(p=>p.classList.remove("show"));
+  /* 道具暗底面板的選取狀態也一起清掉（app-panels.js 定義） */
+  if(typeof hideItemPop==="function") hideItemPop();
+}
 function placePop(pop,x,y){
   pop.classList.add("show");
   const w=pop.offsetWidth,h=pop.offsetHeight;

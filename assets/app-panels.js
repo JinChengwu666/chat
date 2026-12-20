@@ -786,7 +786,15 @@ function dexLayeredCard(e,def,cg){
    登記方式二選一：往 CG_PARTICLES 加一筆 id，
    或在 DEX_ENTRIES 該筆加 particle:{...}。
    沒登記的新史萊姆自動用元素色圓點緩緩上升，
-   不會沒有特效。減少動態偏好時不啟動。 */
+   不會沒有特效。減少動態偏好時不啟動。
+   全域校正（主人定版）：所有史萊姆的粒子數量與
+   移動速度都只用登記值的 50%（含搖擺位移與旋轉
+   速度），形狀、顏色、方向、大小、透明度與彼此
+   相對差異不變。粒子是固定數量循環移動、沒有
+   生成頻率／生命週期，所以數量減半就是畫面密度
+   減半，不需再校正生成率。 */
+const CG_PARTICLE_COUNT_SCALE=.5;
+const CG_PARTICLE_SPEED_SCALE=.5;
 const CG_PARTICLES={
   water:{shape:"bubble",colors:["#BFE6F7","#7FC8EE","#FFFFFF"],
     dir:"up",speed:[14,34],count:22,size:[3,9],sway:.7,
@@ -907,7 +915,12 @@ function dexParticleCfg(e,def){
     colors:def?[def.light,def.c,def.accent]:["#F4C95D","#FFFFFF"],
     dir:"up",speed:[10,26],count:22,size:[2,5],sway:.6,
     spin:0,alpha:.8,glow:.4,twinkle:.4};
-  return Object.assign(base,CG_PARTICLES[e.id]||{},e.particle||{});
+  const cfg=Object.assign(base,CG_PARTICLES[e.id]||{},e.particle||{});
+  cfg.count=Math.max(1,Math.round(
+    (parseInt(cfg.count,10)||0)*CG_PARTICLE_COUNT_SCALE));
+  cfg.speed=[cfg.speed[0]*CG_PARTICLE_SPEED_SCALE,
+    cfg.speed[1]*CG_PARTICLE_SPEED_SCALE];
+  return cfg;
 }
 function dexStartParticles(e,def){
   const cv=$("#styleDetail .dex-cg-particles");
@@ -924,7 +937,8 @@ function dexStartParticles(e,def){
       r:rnd(cfg.size[0],cfg.size[1]),
       sp:rnd(cfg.speed[0],cfg.speed[1]),
       ph:Math.random()*7,rot:Math.random()*7,
-      spin:cfg.spin*rnd(.5,1.3)*(Math.random()<.5?-1:1),
+      spin:cfg.spin*CG_PARTICLE_SPEED_SCALE
+        *rnd(.5,1.3)*(Math.random()<.5?-1:1),
       c:cfg.colors[Math.floor(Math.random()*cfg.colors.length)],
     }));
   _cgFx={id:e.id,canvas:cv,parts:parts,cfg:cfg,raf:0,last:0};
@@ -964,7 +978,8 @@ function dexParticleLoop(now){
       else { p.x+=Math.sin(t*.7+p.ph)*v*dt*.9;
              p.y+=Math.cos(t*.55+p.ph*1.7)*v*dt*.9; }
       if(cfg.dir!=="float")
-        p.x+=Math.sin(t*1.6+p.ph)*cfg.sway*.0009;
+        p.x+=Math.sin(t*1.6+p.ph)*cfg.sway*.0009
+          *CG_PARTICLE_SPEED_SCALE;
       p.rot+=p.spin*dt;
       if(p.y<-.06){ p.y=1.06; p.x=Math.random(); }
       if(p.y>1.06){ p.y=-.06; p.x=Math.random(); }
@@ -1157,16 +1172,16 @@ $("#profileBtn").onclick=()=>{
    扣款／消耗，後端驗證餘額與數量後原子更新並回傳新值。
    物品結構：{id, name, icon, qty}，一格一筆、最多 30 格。 */
 let backpackPage=0;
-/* 可使用道具（主人定版效果）：左鍵點兩下、右鍵選單
-   選使用、或選取後點使用列，直接消耗 1 個，抽獎在
-   後端 use_item 交易內跑（assets/
+/* 可使用道具（主人定版效果）：左鍵點兩下或選取後點
+   使用列消耗 1 個；右鍵暗底面板可選數量一次使用多個。
+   抽獎在後端 use_item 交易內逐個跑（assets/
    item-use.sql），前端只播揭曉動畫。商城說明共用這份
    desc，改效果敘述改這裡就好。 */
 const USABLE_ITEMS={
   "summon-ticket":{name:"史萊姆召喚券",icon:"🎟️",unit:"張",
-    desc:"隨機召喚一隻尚未擁有的商城史萊姆，越便宜機率越高、越貴越低。消耗 1 張，召喚到就開通。"},
+    desc:"隨機召喚一隻尚未擁有的商城史萊姆"},
   "coin-jar-small":{name:"小型金幣罐",icon:"🏺",unit:"個",
-    desc:"開出 5–25 金幣，越接近 10 機率越高、離 10 越遠越低。消耗 1 個，金幣直接入帳。"},
+    desc:"隨機開啟開出 5–25 金幣"},
 };
 let bpSelItem=null;    /* 背包選取中的可使用道具 id */
 let bpLastClick={id:null,at:0}; /* 左鍵雙擊使用計時 */
@@ -1243,17 +1258,16 @@ function renderBackpack(){
           +(bpSelItem===it.id?" sel":"")+'" data-bp-use="'+it.id+'"'
           +' aria-pressed="'+(bpSelItem===it.id)+'"'
           +' aria-label="'+esc(it.name)+'，持有 '+it.qty+' '
-          +usable.unit+'，左鍵點兩下使用，右鍵選使用"'
-          +' title="左鍵點兩下使用'+esc(it.name)+'，或右鍵選使用">'
-          +'<span class="bp-use-pill" aria-hidden="true">使用</span>'
+          +usable.unit+'，左鍵點兩下使用 1 '+usable.unit
+          +'，右鍵看敘述並選擇數量"'
+          +' title="左鍵點兩下使用 1 '+usable.unit
+          +'，右鍵看敘述並選擇數量">'
           +'<span class="bp-ico" aria-hidden="true">'+esc(it.icon)+'</span>'
-          +'<span class="bp-name">'+esc(it.name)+'</span>'
           +(it.qty>1?'<span class="bp-qty">×'+it.qty+'</span>':"")
           +'</button>'
         :it
         ?'<div class="bp-slot has" title="'+esc(it.name)+'">'
           +'<span class="bp-ico" aria-hidden="true">'+esc(it.icon)+'</span>'
-          +'<span class="bp-name">'+esc(it.name)+'</span>'
           +(it.qty>1?'<span class="bp-qty">×'+it.qty+'</span>':"")
           +'</div>'
         :'<div class="bp-slot empty" aria-label="空格"></div>';
@@ -1294,9 +1308,9 @@ function setBpStatus(msg,kind){
   el.textContent=msg||"";
   el.className=msg?"show "+(kind||"info"):"";
 }
-/* 使用列：選了召喚券／金幣罐才出現，點「使用」直接
-   消耗（跟左鍵點兩下格子、右鍵選單選使用同一條）；
-   交易中按鈕鎖住防連點。 */
+/* 使用列：選了召喚券／金幣罐才出現，點「使用 1 張／個」
+   直接消耗 1 個（跟左鍵點兩下格子同一條）；右鍵暗底
+   面板才選數量一次使用多個。交易中按鈕鎖住防連點。 */
 function renderBpUseBar(){
   const bar=$("#bpUseBar"); if(!bar) return;
   const slot=bpSelItem&&myItems.find(x=>x.id===bpSelItem);
@@ -1306,8 +1320,7 @@ function renderBpUseBar(){
   bar.innerHTML='<div class="bp-use-info">'
     +'<div class="bp-use-name">'+esc(def.icon)+" "+esc(def.name)
     +'<span class="bp-use-qty">持有 ×'+slot.qty+"</span></div>"
-    +'<div class="bp-use-desc">'+esc(def.desc)
-    +'左鍵點兩下格子、或右鍵選「使用」也可直接使用。</div></div>'
+    +'<div class="bp-use-desc">'+esc(def.desc)+"</div></div>"
     +'<div class="bp-use-actions">'
     +'<button type="button" class="shop-buy bp-use-btn" id="bpUseBtn"'
     +(bpUsePending?" disabled":"")+">"
@@ -1458,39 +1471,114 @@ $$("#backpackTabs .bp-tab").forEach(b=>b.onclick=()=>{
   goBackpackPage(parseInt(b.dataset.page,10)||0);
   SFX.pop();
 });
-/* 道具右鍵（或觸控長按）：不跳瀏覽器選單，改跳自製
-   選單選「使用」（跟右鍵點史萊姆的夥伴選單同款）。
-   背包其他地方與整個商城右鍵也擋瀏覽器選單；聊天等
-   其他地方的文字反白複製照常。內容每次重畫，掛在
-   容器上用委派。 */
-let itemPopId=null;
+/* 道具右鍵（或觸控長按）：不跳瀏覽器選單，改跳暗底
+   白字敘述面板，可選一次使用數量（預設 － 1 ＋，
+   確認鈕只寫「使用」）。背包其他地方與整個商城右鍵
+   也擋瀏覽器選單；聊天等其他地方的文字反白複製照常。
+   內容每次重畫，掛在容器上用委派。 */
+let itemPopId=null, itemPopQty=1, itemPopMax=0;
+function itemUseMax(id){
+  const slot=myItems.find(v=>v.id===id);
+  const held=slot?Math.max(0,parseInt(slot.qty,10)||0):0;
+  if(id==="summon-ticket")
+    return Math.min(held,shopSlimes().length);
+  return held;
+}
+function syncItemPopQty(normalizeInput){
+  const input=$("#itemPopQty"), minus=$("#itemPopMinus"),
+    plus=$("#itemPopPlus"), use=$("#itemPopUse");
+  if(!input||!minus||!plus||!use) return;
+  itemPopQty=itemPopMax>0
+    ?clamp(parseInt(itemPopQty,10)||1,1,itemPopMax):0;
+  input.min=itemPopMax>0?"1":"0";
+  input.max=String(itemPopMax);
+  input.disabled=itemPopMax<=0||bpUsePending;
+  if(normalizeInput) input.value=String(itemPopQty);
+  minus.disabled=itemPopMax<=0||bpUsePending||itemPopQty<=1;
+  plus.disabled=itemPopMax<=0||bpUsePending||itemPopQty>=itemPopMax;
+  use.disabled=itemPopMax<=0||bpUsePending;
+  use.textContent="使用";
+}
+function setItemPopQty(qty,normalizeInput){
+  itemPopQty=qty;
+  syncItemPopQty(normalizeInput!==false);
+}
 function hideItemPop(){
-  itemPopId=null;
+  itemPopId=null; itemPopQty=1; itemPopMax=0;
   const m=$("#itemPop"); if(m) m.classList.remove("show");
 }
 function openItemPop(id,x,y){
   const def=USABLE_ITEMS[id]; if(!def) return;
   const m=$("#itemPop"); if(!m) return;
+  if(bpUsePending){
+    hideItemPop();
+    setBpStatus("道具使用中，請等這次用完再選。","info");
+    SFX.err(); return;
+  }
+  const slot=myItems.find(v=>v.id===id);
+  const held=slot?Math.max(0,parseInt(slot.qty,10)||0):0;
+  const unowned=id==="summon-ticket"?shopSlimes().length:null;
   itemPopId=id;
+  itemPopMax=itemUseMax(id);
+  itemPopQty=itemPopMax>0?1:0;
   bpSelItem=id; bpUseConfirm=false; setBpStatus("");
   renderBackpack();
-  const slot=myItems.find(v=>v.id===id);
-  $("#itemPopName").textContent=def.icon+" "+def.name
-    +(slot?" ×"+slot.qty:"");
-  $("#itemPopUse").textContent="使用 1 "+def.unit;
+  $("#itemPopName").textContent=def.icon+" "+def.name;
+  $("#itemPopHeld").textContent="持有 ×"+held;
+  $("#itemPopDesc").textContent=def.desc;
+  const note=$("#itemPopNote");
+  let noteTxt="";
+  if(id==="summon-ticket"&&unowned===0)
+    noteTxt="商城史萊姆都已經擁有了，召喚券不會消耗。";
+  else if(id==="summon-ticket"&&itemPopMax<held)
+    noteTxt="目前還可召喚 "+unowned
+      +" 隻尚未擁有的商城史萊姆，最多一次使用 "
+      +itemPopMax+" 張。";
+  note.textContent=noteTxt;
+  note.hidden=!noteTxt;
   m.classList.add("show");
+  syncItemPopQty(true);
+  /* 貼近被點格子／游標；右邊或下方放不下就翻到另一側，
+     最後再夾回畫面內，窄螢幕也不溢出。 */
   const w=m.offsetWidth,h=m.offsetHeight;
   const vw=appWin().innerWidth,vh=appWin().innerHeight;
-  m.style.left=clamp(x,8,Math.max(8,vw-w-8))+"px";
-  m.style.top=clamp(y,8,Math.max(8,vh-h-8))+"px";
+  let left=x+10, top=y+10;
+  if(left+w>vw-8) left=x-w-10;
+  if(top+h>vh-8) top=y-h-10;
+  m.style.left=clamp(left,8,Math.max(8,vw-w-8))+"px";
+  m.style.top=clamp(top,8,Math.max(8,vh-h-8))+"px";
   SFX.pop();
-  try{ $("#itemPopUse").focus({preventScroll:true}); }catch(_){}
+  try{
+    (itemPopMax>0?$("#itemPopUse"):$("#itemPopClose"))
+      .focus({preventScroll:true});
+  }catch(_){}
 }
+$("#itemPopMinus").onclick=()=>{ setItemPopQty(itemPopQty-1); SFX.pop(); };
+$("#itemPopPlus").onclick=()=>{ setItemPopQty(itemPopQty+1); SFX.pop(); };
+$("#itemPopQty").addEventListener("input",e=>{
+  const v=parseInt(e.target.value,10);
+  itemPopQty=Number.isFinite(v)?v:1;
+  syncItemPopQty(false);
+});
+$("#itemPopQty").addEventListener("change",e=>{
+  setItemPopQty(parseInt(e.target.value,10)||1);
+});
+$("#itemPopQty").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){
+    e.preventDefault();
+    if(itemPopMax>0&&!bpUsePending) $("#itemPopUse").click();
+  }
+});
 $("#itemPopUse").onclick=()=>{
-  const id=itemPopId; hideItemPop();
-  if(id) useBackpackItem(id);
+  const id=itemPopId;
+  syncItemPopQty(true);
+  const qty=itemPopQty;
+  hideItemPop();
+  if(id&&qty>0) useBackpackItem(id,qty);
 };
 $("#itemPopCancel").onclick=()=>{ hideItemPop(); SFX.pop(); };
+$("#itemPopClose").onclick=()=>{ hideItemPop(); SFX.pop(); };
+$("#itemPop").addEventListener("contextmenu",e=>e.preventDefault());
 $("#backpackOverlay").addEventListener("contextmenu",e=>{
   e.preventDefault();
   /* 觸控長按時 pointer capture 在滑動容器上，事件目標
@@ -1589,9 +1677,9 @@ renderBackpack();
    標示。SQL 跑完後自動改走真交易，不用改前端。 */
 const SHOP_ITEMS=[
  {id:"summon-ticket",name:"史萊姆召喚券",icon:"🎟️",price:80,
-  desc:USABLE_ITEMS["summon-ticket"].desc+"買後在背包點它使用。"},
+  desc:USABLE_ITEMS["summon-ticket"].desc},
  {id:"coin-jar-small",name:"小型金幣罐",icon:"🏺",price:12,
-  desc:USABLE_ITEMS["coin-jar-small"].desc+"買後在背包點它使用。"},
+  desc:USABLE_ITEMS["coin-jar-small"].desc},
 ];
 let shopTab="slime", shopConfirmId=null, shopPending=false;
 let shopSim=false; /* 本機預覽模擬中（後端未啟用） */
@@ -1793,8 +1881,11 @@ $$("[data-shop-tab]").forEach(b=>b.onclick=()=>{
 /* ================= 道具使用＋揭曉動畫 =================
    召喚券／金幣罐在背包點選使用：消耗與抽獎在後端
    use_item 單一交易完成（assets/item-use.sql：鎖列驗
-   持有量→消耗 1 個→後端依權重抽→發放），前端拿到
-   結果才播揭曉動畫，改前端或連點都重抽不了。
+   持有量→消耗 1 個→後端依權重抽→發放）。一次使用
+   多個時前端依序呼叫既有 RPC N 次，每次都等後端定案
+   才用下一個；中途失敗就停下，揭曉卡列出已成功的
+   每一隻／每個金額與失敗原因，不假裝全成功。前端
+   拿到全部結果才播揭曉動畫，改前端或連點都重抽不了。
    權重（後端 SQL 與本機模擬同一套）：
    召喚：未擁有商城史萊姆權重 = 1/價格（越貴越低）。
    金幣罐：5–25 金幣權重 = 0.8^|金額-10|（離 10
@@ -1843,19 +1934,99 @@ function simUseItem(id){
   renderBackpack();
   return {ok:true,granted_coins:coins};
 }
-async function useBackpackItem(id){
-  if(bpUsePending||!USABLE_ITEMS[id]) return;
-  bpUsePending=true; renderBpUseBar();
-  const letter=myIdentity.letter;
-  let r, sim=false;
-  if(shopSim||itemUseSim){
-    r=simUseItem(id); sim=true;
-  }else{
-    r=await walletRpc("use_item",{p_item_id:id});
+function itemUseErrorText(error){
+  const msgs={
+    all_owned:"商城的造型史萊姆都已經擁有了，召喚券先留著（沒有消耗）。",
+    insufficient_item:"背包裡沒有足夠的這個道具了。",
+    not_usable:"這個道具不能這樣使用。",
+    not_approved:"登入狀態已失效，請重新登入後再使用。",
+    not_enabled:"道具使用功能尚未啟用。",
+  };
+  return msgs[error]
+    ||"連不上伺服器，請稍後再試；若道具已消耗，結果會在背包／圖鑑裡。";
+}
+/* 單次使用：後端 use_item 一次只處理 1 個，一次使用
+   多個就由 useBackpackItem 依序呼叫這裡 N 次，不必
+   新增 SQL。回應只套用到發起使用的同一張身分證，
+   使用途中登出／換人不會把結果套到下一個人。 */
+async function useItemOnce(id,letter){
+  const sameUser=()=>myIdentity.kind==="member"
+    &&myIdentity.letter===letter;
+  if(shopSim||itemUseSim)
+    return {r:simUseItem(id),sim:true};
+  if(!sameUser()||!myIdentity.auth)
+    return {r:{ok:false,error:"not_approved"},sim:false};
+  try{
+    const r=await rpc("use_item",{p_item_id:id},true);
+    if(r&&Array.isArray(r.items)&&sameUser())
+      setBackpackData(r.coins,r.items,r.owned_slimes);
+    return {r:r||{ok:false,error:"server_error"},sim:false};
+  }catch(e){
     /* 後端未啟用：切預覽模擬示範揭曉，不假裝真用掉 */
-    if(r&&!r.ok&&r.error==="not_enabled"){
-      itemUseSim=true; r=simUseItem(id); sim=true;
+    if(rpcNotEnabled(e)&&sameUser()){
+      itemUseSim=true;
+      return {r:simUseItem(id),sim:true};
     }
+    return {r:{ok:false,error:rpcNotEnabled(e)
+      ?"not_enabled":"offline"},sim:false};
+  }
+}
+async function useBackpackItem(id,qty){
+  const def=USABLE_ITEMS[id];
+  if(bpUsePending||!def) return;
+  const requested=Math.max(1,parseInt(qty,10)||1);
+  const max=itemUseMax(id);
+  if(max<=0){
+    setBpStatus(id==="summon-ticket"&&shopSlimes().length===0
+      ?itemUseErrorText("all_owned")
+      :itemUseErrorText("insufficient_item"),"err");
+    SFX.err(); renderBackpack(); return;
+  }
+  const total=Math.min(requested,max);
+  bpUsePending=true; bpUseConfirm=false;
+  hideItemPop();
+  renderBpUseBar();
+  if(total>1)
+    setBpStatus("使用中…已完成 0 / "+total+" "+def.unit,"info");
+  const letter=myIdentity.letter;
+  const results=[];
+  let failure=null, sim=false;
+  for(let i=0;i<total;i++){
+    if(myIdentity.kind!=="member"||myIdentity.letter!==letter){
+      failure={error:"identity_changed",at:i+1,unknown:false};
+      break;
+    }
+    const once=await useItemOnce(id,letter);
+    sim=sim||once.sim;
+    if(myIdentity.kind!=="member"||myIdentity.letter!==letter){
+      failure={error:"identity_changed",at:i+1,unknown:false};
+      break;
+    }
+    const r=once.r;
+    if(!r||!r.ok){
+      const error=(r&&r.error)||"server_error";
+      failure={error,at:i+1,
+        unknown:!["all_owned","insufficient_item","not_usable",
+          "not_approved","not_enabled"].includes(error)};
+      break;
+    }
+    if(id==="summon-ticket"){
+      if(!r.granted_slime){
+        failure={error:"missing_result",at:i+1,unknown:true};
+        break;
+      }
+      results.push(r.granted_slime);
+    }else{
+      const coins=parseInt(r.granted_coins,10);
+      if(!Number.isFinite(coins)){
+        failure={error:"missing_result",at:i+1,unknown:true};
+        break;
+      }
+      results.push(coins);
+    }
+    if(total>1&&i+1<total)
+      setBpStatus("使用中…已完成 "+(i+1)+" / "+total
+        +" "+def.unit,"info");
   }
   bpUsePending=false; bpUseConfirm=false;
   if(myIdentity.kind!=="member"||myIdentity.letter!==letter)
@@ -1863,29 +2034,33 @@ async function useBackpackItem(id){
   const remain=(myItems.find(x=>x.id===id)||{}).qty||0;
   if(!remain) bpSelItem=null;
   renderBackpack();
-  if(r&&r.ok){
+  if(results.length){
     if(!sim) updateSavedProfile(); /* 快照跟著後端新值 */
     setBpStatus("");
     const simNote=sim?"預覽模擬：道具使用後端（item-use.sql）尚未啟用，"
       +"這次不消耗真道具、不開通真造型、不入真金幣，重新整理還原。":"";
+    let partialNote="";
+    if(failure){
+      const reason=failure.error==="missing_result"
+        ?"伺服器沒有回傳這次結果，請看背包／圖鑑確認。"
+        :itemUseErrorText(failure.error);
+      partialNote="已成功 "+results.length+" / "+total+" "+def.unit
+        +"；第 "+failure.at+" "+def.unit+"停止："+reason
+        +(failure.unknown
+          ?"這次是否已消耗請以背包／圖鑑為準。"
+          :"其餘 "+(total-results.length)+" "+def.unit+"未使用。");
+    }
     if(id==="summon-ticket")
-      openReveal({kind:"summon",slimeId:r.granted_slime,
-        itemId:id,remainQty:remain,simNote});
+      openReveal({kind:"summon",slimeId:results[0],
+        slimeIds:results,itemId:id,remainQty:remain,
+        requested:total,partialNote,simNote});
     else
-      openReveal({kind:"coin-jar",
-        coins:parseInt(r.granted_coins,10)||0,
-        itemId:id,remainQty:remain,simNote});
+      openReveal({kind:"coin-jar",coins:results.reduce((a,b)=>a+b,0),
+        coinAmounts:results,itemId:id,remainQty:remain,
+        requested:total,partialNote,simNote});
     return;
   }
-  const msgs={
-    all_owned:"商城的造型史萊姆都已經擁有了，召喚券先留著（沒有消耗）。",
-    insufficient_item:"背包裡沒有這個道具了。",
-    not_usable:"這個道具不能這樣使用。",
-    not_approved:"登入狀態已失效，請重新登入後再使用。",
-  };
-  setBpStatus(msgs[(r&&r.error)]
-    ||"連不上伺服器，請稍後再試；若道具已消耗，結果會在背包／圖鑑裡。",
-    "err");
+  setBpStatus(itemUseErrorText(failure&&failure.error),"err");
   SFX.err();
 }
 /* 揭曉舞台：先播程式動畫（召喚剪影輪轉／購買剪影
@@ -1900,19 +2075,26 @@ function openReveal(opts){
     &&matchMedia("(prefers-reduced-motion: reduce)").matches;
   const e=opts.slimeId
     ?DEX_ENTRIES.find(x=>x.id===opts.slimeId):null;
+  const slimeIds=Array.isArray(opts.slimeIds)&&opts.slimeIds.length
+    ?opts.slimeIds:(opts.slimeId?[opts.slimeId]:[]);
+  const coinAmounts=Array.isArray(opts.coinAmounts)
+    ?opts.coinAmounts:[];
+  const requested=Math.max(1,parseInt(opts.requested,10)||1);
   ov.classList.add("show");
   SFX.pop();
   /* ---- 動畫段 ---- */
   if(opts.kind==="coin-jar"){
     stage.innerHTML='<div class="reveal-roll">'
       +'<div class="reveal-jar" aria-hidden="true">🏺</div>'
-      +'<div class="reveal-roll-txt">開罐中…</div></div>';
+      +'<div class="reveal-roll-txt">開罐中…'
+      +(requested>1?"（"+requested+" 個）":"")+"</div></div>";
   }else if(opts.kind==="summon"){
     const pool=DEX_ENTRIES.filter(x=>x.kind==="shop"&&x.price);
     let i=Math.floor(Math.random()*pool.length);
     stage.innerHTML='<div class="reveal-roll">'
       +'<div class="reveal-roll-art" id="revealRollArt"></div>'
-      +'<div class="reveal-roll-txt">🎟️ 召喚中…</div></div>';
+      +'<div class="reveal-roll-txt">🎟️ 召喚中…'
+      +(requested>1?"（"+requested+" 張）":"")+"</div></div>";
     const art=$("#revealRollArt");
     const spin=()=>{
       const c=pool[i++%pool.length];
@@ -1935,7 +2117,11 @@ function openReveal(opts){
     revealTimer=revealCycle=revealSkip=null;
     const simNote=opts.simNote
       ?'<div class="reveal-sim-note">'+esc(opts.simNote)+"</div>":"";
-    const again=opts.itemId&&opts.remainQty>0
+    const partialNote=opts.partialNote
+      ?'<div class="reveal-partial-note">'
+        +esc(opts.partialNote)+"</div>":"";
+    const again=opts.itemId&&opts.remainQty>0&&!opts.partialNote
+      &&(opts.kind!=="summon"||shopSlimes().length>0)
       ?'<button type="button" class="shop-buy" id="revealAgain">'
         +(opts.kind==="summon"?"再召喚一張":"再開一個")
         +"（剩 ×"+opts.remainQty+")</button>":"";
@@ -1949,15 +2135,25 @@ function openReveal(opts){
           +Math.round((Math.random()-0.5)*360)
           +'deg;animation-delay:'+(i*35)+'ms">🪙</span>';
       }
+      const coinList=(coinAmounts.length>1||opts.partialNote)
+        ?'<div class="reveal-batch-list reveal-coin-list">'
+          +coinAmounts.map((amount,i)=>
+            '<span class="reveal-coin-item">第 '+(i+1)
+            +" 個 +"+amount+"</span>").join("")
+          +"</div>":"";
       stage.innerHTML='<div class="reveal-result">'
         +'<div class="reveal-burst" aria-hidden="true">'+burst
         +'<span class="reveal-jar-open">🏺</span></div>'
-        +'<div class="reveal-title">開出 '
+        +'<div class="reveal-title">'
+        +(requested>1?"共開出 ":"開出 ")
         +'<span class="reveal-coins-num" id="revealCoinsNum">0</span>'
         +" 金幣！</div>"
-        +'<div class="reveal-sub">目前金幣 '
-        +myCoins.toLocaleString("zh-TW")+"，已入帳。</div>"
-        +simNote
+        +coinList
+        +'<div class="reveal-sub">'
+        +(requested>1?"已開 "+coinAmounts.length+" 個，":"")
+        +"目前金幣 "+myCoins.toLocaleString("zh-TW")
+        +"，已入帳。</div>"
+        +partialNote+simNote
         +'<div class="reveal-actions">'+again
         +'<button type="button" class="shop-cancel" id="revealClose">關閉</button>'
         +"</div></div>";
@@ -1973,6 +2169,38 @@ function openReveal(opts){
         };
         requestAnimationFrame(tick);
       }
+    }else if(opts.kind==="summon"
+        &&(slimeIds.length>1||opts.partialNote)){
+      const slimeList='<div class="reveal-batch-list '
+        +'reveal-slime-grid">'
+        +slimeIds.map(id=>{
+          const entry=DEX_ENTRIES.find(x=>x.id===id);
+          const spr=entry?dexSpriteUrl(entry.id):null;
+          return '<div class="reveal-slime-item">'
+            +(spr?'<img src="'+spr+'" alt="" draggable="false">'
+              :entry?dexSilhouette(entry,entry.shopColor)
+              :'<span aria-hidden="true">🎟️</span>')
+            +'<div class="reveal-slime-name">'
+            +esc(entry?entry.name:"新夥伴")+"</div></div>";
+        }).join("")+"</div>";
+      stage.innerHTML='<div class="reveal-result">'
+        +'<div class="reveal-title">召喚成功！共 '
+        +slimeIds.length+" 隻</div>"
+        +slimeList
+        +'<div class="reveal-sub">都已開通，去「造型・圖鑑」'
+        +"就能選它們當造型、看它們的故事。</div>"
+        +partialNote+simNote
+        +'<div class="reveal-actions">'+again
+        +'<button type="button" class="shop-buy" id="revealDex">去造型・圖鑑</button>'
+        +'<button type="button" class="shop-cancel" id="revealClose">關閉</button>'
+        +"</div></div>";
+      const dexBtn=$("#revealDex");
+      if(dexBtn) dexBtn.onclick=()=>{
+        closeReveal(); closeBackpack();
+        $("#shopOverlay").classList.remove("show");
+        openStylePanel();
+        if(e){ styleSelId=e.id; buildStylePanel(true,false); }
+      };
     }else{
       const spr=e?dexSpriteUrl(e.id):null;
       stage.innerHTML='<div class="reveal-result">'
@@ -1988,7 +2216,7 @@ function openReveal(opts){
           +"<br>發源地："+esc(e.origin)+"</div>":"")
         +'<div class="reveal-sub">已開通，去「造型・圖鑑」'
         +"就能選它當造型、看它的故事。</div>"
-        +simNote
+        +partialNote+simNote
         +'<div class="reveal-actions">'+again
         +'<button type="button" class="shop-buy" id="revealDex">去造型・圖鑑</button>'
         +'<button type="button" class="shop-cancel" id="revealClose">關閉</button>'
