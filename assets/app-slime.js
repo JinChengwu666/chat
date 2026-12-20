@@ -1,12 +1,14 @@
-/* 聊聊基地 — app-slime.js（s88 史萊姆素材改走資料庫抓圖）
+/* 聊聊基地 — app-slime.js（s89 史萊姆本體資料庫抓圖＋程式粒子特效）
    十隻元素史萊姆（water／fire／leaf／angel／dark／
    earth／ice／lightning／forest／galaxy）以圖片素材
    呈現，不再用程式畫角色。素材放在 Supabase 公開
    儲存空間 slime-assets，網頁讀 manifest.json 清單
    抓圖：待機 idle 動畫、移動 hop 動畫、七表情
    （happy／blink／sleep／surprised／angry／heart／
-   dizzy，依狀態與 Z/X/C/V 按鍵切換）、元素特效圖
-   疊加在身體後方。look 存 slime id，經 presence 與
+   dizzy，依狀態與 Z/X/C/V 按鍵切換）。元素特效不用
+   圖、改程式粒子（水泡／火星／落葉／羽毛光圈／紫霧／
+   土石／雪花／電光／花瓣螢火／星塵），待機淡淡、
+   開心爆發、被打散開；清單裡的 effect 圖不再載入。look 存 slime id，經 presence 與
    身分證 avatar 即時同步（見 app-core normalizeLook）。
    素材未上傳或抓不到時不破圖：場景顯示友善佔位、
    造型面板顯示提示與重試，聊天／背包／個人房照常，
@@ -21,7 +23,6 @@ const SlimeAssets={status:"loading",entries:{},order:[],
   error:"",retryTimer:0,notified:false};
 const _slimeImgCache=new Map();   /* url -> {img,ok,err} */
 const _slimeAnimCache=new Map();  /* url -> {frames,total,loading,failed} */
-const _slimeFxCache=new Map();    /* url -> 徑向遮罩後的特效畫布 */
 
 function slimeEntry(id){
   return SlimeAssets.entries[id]||null;
@@ -37,7 +38,8 @@ function slimeResolveUrl(path){
 }
 /* 清單格式：{characters:[{id,name,sprite,idle,hop,
    expressions:[happy,blink,sleep,surprised,angry,heart,
-   dizzy],effect}]}，相對路徑以清單位置為基準；
+   dizzy]}]}，相對路徑以清單位置為基準（effect 欄位
+   忽略，特效改程式粒子）；
    expressions 也接受 {happy:"...",...} 物件寫法 */
 function slimeParseManifest(data){
   const list=data&&Array.isArray(data.characters)
@@ -58,7 +60,6 @@ function slimeParseManifest(data){
       sprite:slimeResolveUrl(ch.sprite),
       idle:slimeResolveUrl(ch.idle),
       hop:slimeResolveUrl(ch.hop),
-      effect:slimeResolveUrl(ch.effect),
       expressions:exprs,
     };
     order.push(ch.id);
@@ -107,7 +108,7 @@ async function loadSlimeManifest(manual){
     SlimeAssets.notified=false;
     ok=true;
     /* 預載十隻單圖（造型面板縮圖）與自己那隻的
-       動畫／表情／特效；其他人的進場才抓，不一次全下 */
+       動畫／表情；其他人的進場才抓，不一次全下 */
     parsed.order.forEach(id=>{
       const e=parsed.entries[id];
       if(e.sprite) slimeImg(e.sprite);
@@ -129,7 +130,7 @@ async function loadSlimeManifest(manual){
 function slimePreloadLook(look){
   const e=slimeEntry(normalizeLook(look).slime);
   if(!e) return;
-  [e.sprite,e.effect].forEach(u=>{ if(u) slimeImg(u); });
+  if(e.sprite) slimeImg(e.sprite);
   SLIME_EXPR_ORDER.forEach(k=>{
     if(e.expressions[k]) slimeImg(e.expressions[k]); });
   [e.idle,e.hop].forEach(u=>{ if(u) slimeAnim(u); });
@@ -214,26 +215,191 @@ function slimeAnimFrame(url,tSec){
   if(rec.failed) return slimeImg(url);
   return null; /* 解碼中：先用表情／單圖頂著 */
 }
-/* 元素特效：徑向遮罩柔邊（星空特效的方形星雲底
-   不會露方角），快取遮罩後畫布 */
-function slimeEffectCanvas(url){
-  const img=slimeImg(url);
-  if(!img) return null;
-  let cv=_slimeFxCache.get(url);
-  if(cv) return cv;
-  cv=document.createElement("canvas");
-  cv.width=cv.height=384;
-  const g=cv.getContext("2d");
-  g.drawImage(img,0,0,384,384);
-  g.globalCompositeOperation="destination-in";
-  const grad=g.createRadialGradient(192,192,90,192,192,192);
-  grad.addColorStop(0,"rgba(0,0,0,1)");
-  grad.addColorStop(0.72,"rgba(0,0,0,0.85)");
-  grad.addColorStop(1,"rgba(0,0,0,0)");
-  g.fillStyle=grad;
-  g.fillRect(0,0,384,384);
-  _slimeFxCache.set(url,cv);
-  return cv;
+/* ---- 元素特效：程式粒子（不再載入 effects 圖）----
+   每隻一種粒子語言，位置由種子＋時間決定（不用存
+   狀態、各人畫面一致）：water 水滴泡泡上飄、fire
+   火苗火星跳動、leaf 葉子花瓣飄落、angel 羽毛＋
+   光圈、dark 紫霧漂移、earth 土石環繞、ice 雪花
+   落下、lightning 電光閃爍、forest 花瓣＋螢火、
+   galaxy 星塵旋轉。mode：0 待機淡淡、1 開心爆發
+   （揮手／愛心眼／跳舞歡呼）、2 被打散開（受擊／
+   暈眩／被抓）。layer 0 畫身體後、1 畫身體前（較淡） */
+const SLIME_FX={
+  water:{motion:"rise",cols:["#7FD1F7","#3FA7E0","#DFF4FF"]},
+  fire:{motion:"rise",cols:["#FFB03A","#F0732A","#FFD94D","#E8481F"]},
+  leaf:{motion:"fall",cols:["#8FD14F","#5FA83C","#F2A0A8","#D8F2C0"]},
+  angel:{motion:"orbit",cols:["#FFFFFF","#FFE9B8","#F4C95D"]},
+  dark:{motion:"drift",cols:["#8B5CC7","#5B338F","#C9A8E8"]},
+  earth:{motion:"orbit",cols:["#B07B4F","#8A5A33","#D9B98A"]},
+  ice:{motion:"fall",cols:["#FFFFFF","#BFE9F7","#8FD1E8"]},
+  lightning:{motion:"flicker",cols:["#FFD94D","#F7C948","#FFF3C4"]},
+  forest:{motion:"fall",cols:["#F2A0A8","#FFE9A8","#8FD14F","#FFD1DC"]},
+  galaxy:{motion:"orbit",cols:["#FFE9A8","#C9BFF2","#FFFFFF","#9F8FE8"]},
+};
+function slimeRand(n){
+  const x=Math.sin(n*127.1+311.7)*43758.5453;
+  return x-Math.floor(x);
+}
+function slimeFxShape(g,kind,s,rot,col,alpha){
+  g.save(); g.rotate(rot); g.globalAlpha=alpha;
+  g.fillStyle=col; g.strokeStyle=col;
+  if(kind==="water"){            /* 泡泡：空心圓＋高光 */
+    g.lineWidth=Math.max(1,s*0.16);
+    g.beginPath(); g.arc(0,0,s,0,6.283); g.stroke();
+    g.globalAlpha=alpha*0.9;
+    g.beginPath(); g.arc(-s*0.35,-s*0.35,s*0.22,0,6.283);
+    g.fill();
+  }else if(kind==="fire"){       /* 火苗：上尖下圓 */
+    g.beginPath();
+    g.moveTo(0,-s*1.7);
+    g.quadraticCurveTo(s*0.95,-s*0.2,s*0.55,s*0.75);
+    g.quadraticCurveTo(0,s*1.15,-s*0.55,s*0.75);
+    g.quadraticCurveTo(-s*0.95,-s*0.2,0,-s*1.7);
+    g.fill();
+  }else if(kind==="leaf"||kind==="forest"){
+    /* 葉子／花瓣：兩弧成瓣＋中脈 */
+    g.beginPath();
+    g.moveTo(0,-s*1.3);
+    g.quadraticCurveTo(s*0.95,0,0,s*1.3);
+    g.quadraticCurveTo(-s*0.95,0,0,-s*1.3);
+    g.fill();
+    g.globalAlpha=alpha*0.55; g.strokeStyle="#FFFFFF";
+    g.lineWidth=Math.max(0.8,s*0.12);
+    g.beginPath(); g.moveTo(0,-s*1.1); g.lineTo(0,s*1.1);
+    g.stroke();
+  }else if(kind==="angel"){      /* 羽毛：長瓣＋羽軸 */
+    g.beginPath();
+    g.moveTo(0,-s*1.7);
+    g.quadraticCurveTo(s*0.75,-s*0.4,s*0.3,s*1.2);
+    g.quadraticCurveTo(0,s*1.55,-s*0.3,s*1.2);
+    g.quadraticCurveTo(-s*0.75,-s*0.4,0,-s*1.7);
+    g.fill();
+    g.globalAlpha=alpha*0.6; g.strokeStyle="#E8C98A";
+    g.lineWidth=Math.max(0.8,s*0.12);
+    g.beginPath(); g.moveTo(0,-s*1.4); g.lineTo(0,s*1.5);
+    g.stroke();
+  }else if(kind==="dark"){       /* 紫霧：柔邊霧團 */
+    const gr=g.createRadialGradient(0,0,0,0,0,s*2.1);
+    gr.addColorStop(0,col); gr.addColorStop(1,"rgba(91,51,143,0)");
+    g.fillStyle=gr;
+    g.beginPath(); g.arc(0,0,s*2.1,0,6.283); g.fill();
+  }else if(kind==="earth"){      /* 土石：不規則小石 */
+    g.beginPath();
+    g.moveTo(-s,-s*0.4); g.lineTo(-s*0.3,-s);
+    g.lineTo(s*0.8,-s*0.7); g.lineTo(s,s*0.35);
+    g.lineTo(s*0.25,s); g.lineTo(-s*0.75,s*0.7);
+    g.closePath(); g.fill();
+  }else if(kind==="ice"){        /* 雪花：六臂 */
+    g.lineWidth=Math.max(1,s*0.18); g.lineCap="round";
+    for(let k=0;k<3;k++){
+      g.save(); g.rotate(k*1.047);
+      g.beginPath(); g.moveTo(0,-s*1.25); g.lineTo(0,s*1.25);
+      g.stroke(); g.restore();
+    }
+    g.beginPath(); g.arc(0,0,s*0.28,0,6.283); g.fill();
+  }else if(kind==="lightning"){  /* 電光：閃電折線 */
+    g.beginPath();
+    g.moveTo(s*0.35,-s*1.6); g.lineTo(-s*0.55,s*0.15);
+    g.lineTo(s*0.05,s*0.15); g.lineTo(-s*0.35,s*1.6);
+    g.lineTo(s*0.65,-s*0.25); g.lineTo(s*0.02,-s*0.25);
+    g.closePath(); g.fill();
+  }else{                          /* galaxy 星塵：四芒星 */
+    g.beginPath();
+    g.moveTo(0,-s*1.5);
+    g.quadraticCurveTo(s*0.22,-s*0.22,s*1.5,0);
+    g.quadraticCurveTo(s*0.22,s*0.22,0,s*1.5);
+    g.quadraticCurveTo(-s*0.22,s*0.22,-s*1.5,0);
+    g.quadraticCurveTo(-s*0.22,-s*0.22,0,-s*1.5);
+    g.fill();
+  }
+  g.restore();
+}
+function slimeDrawParticles(g,def,c,t,hgt,mode,layer,amp){
+  const fx=SLIME_FX[def.kind]||SLIME_FX.water;
+  const count=mode===1?26:(mode===2?22:14);
+  const seedBase=(c.phase||0)*17.3;
+  /* 天使光圈／星空軌道環（只畫後層） */
+  if(layer===0&&(def.kind==="angel"||def.kind==="galaxy")){
+    g.save();
+    const pulse=mode===1?1+0.10*Math.sin(t*7):1;
+    g.globalAlpha=mode===0?0.55:0.9;
+    g.strokeStyle=def.kind==="angel"?"#F4C95D":"#C9BFF2";
+    g.lineWidth=Math.max(1.5,hgt*0.022);
+    g.shadowColor=g.strokeStyle;
+    g.shadowBlur=hgt*0.06;
+    g.beginPath();
+    if(def.kind==="angel")
+      g.ellipse(0,-hgt*1.02,hgt*0.30*pulse,hgt*0.085*pulse,
+        Math.sin(t*1.8)*0.06*amp,0,6.283);
+    else
+      g.ellipse(0,-hgt*0.46,hgt*0.66*pulse,hgt*0.24*pulse,
+        -0.32,0,6.283);
+    g.stroke(); g.restore();
+  }
+  for(let i=0;i<count;i++){
+    if((i%3===0?1:0)!==layer) continue;
+    const r1=slimeRand(seedBase+i*3+1),
+          r2=slimeRand(seedBase+i*3+2),
+          r3=slimeRand(seedBase+i*3+3);
+    const speed=(mode===2?0.85:0.16+r2*0.14)
+      *(amp<1?0.55:1);
+    const p=((t*speed+r1)%1+1)%1;      /* 生命週期 0..1 */
+    const fade=Math.sin(Math.PI*p);     /* 生滅淡入淡出 */
+    let x=0,y=0;
+    const spread=mode===1?1.22:1;
+    if(mode===2){                        /* 被打：向外散開 */
+      const ang=r1*6.283;
+      const dist=(0.30+p*0.55)*hgt;
+      x=Math.cos(ang)*dist;
+      y=-hgt*0.48+Math.sin(ang)*dist*0.8-p*hgt*0.12;
+    }else if(fx.motion==="rise"){        /* 上飄（泡泡／火星） */
+      x=(r1-0.5)*1.15*hgt*spread
+        +Math.sin(t*(1.6+r3)+r1*9)*0.05*hgt*amp;
+      y=-p*hgt*1.12;
+      if(def.kind==="fire")
+        x+=(r1-0.5)*p*hgt*0.5;          /* 火星往外散 */
+    }else if(fx.motion==="fall"){        /* 飄落（葉／雪／瓣） */
+      x=(r1-0.5)*1.3*hgt*spread
+        +Math.sin(t*(1.2+r3*1.6)+r1*9)*0.09*hgt*amp;
+      y=-hgt*1.15+p*hgt*1.18;
+    }else if(fx.motion==="orbit"){       /* 環繞旋轉 */
+      const ang=t*(0.7+r3*0.5)*(amp<1?0.5:1)+r1*6.283;
+      const rad=(0.52+r2*0.22)*hgt*spread;
+      x=Math.cos(ang)*rad;
+      y=-hgt*0.48+Math.sin(ang)*rad*0.42
+        +Math.sin(t*2+r1*9)*0.03*hgt*amp;
+    }else if(fx.motion==="drift"){       /* 紫霧緩漂 */
+      x=(r1-0.5)*1.25*hgt*spread
+        +Math.sin(t*0.7+r1*9)*0.10*hgt*amp;
+      y=-hgt*(0.15+r2*0.85)+Math.cos(t*0.9+r3*9)*0.05*hgt*amp;
+    }else{                               /* 電光閃爍定位 */
+      const ang=r1*6.283, rad=(0.48+r2*0.30)*hgt*spread;
+      x=Math.cos(ang)*rad;
+      y=-hgt*0.5+Math.sin(ang)*rad*0.85;
+    }
+    let alpha=fade*(mode===0?0.5:(mode===1?0.95:0.9));
+    if(fx.motion==="flicker")
+      alpha*=(Math.sin(t*13+i*2.7)>0.25?1:0.12);
+    if(def.kind==="forest"&&i%3===1)
+      alpha*=0.55+0.45*Math.sin(t*3.4+i*1.9);  /* 螢火呼吸 */
+    if(layer===1) alpha*=0.75;
+    const size=hgt*(0.020+r3*0.026)
+      *(mode===1?1.3:1)*(0.7+0.5*fade);
+    const rot=(fx.motion==="fall"||fx.motion==="orbit")
+      ?t*(0.8+r3)*amp+r1*6.283
+      :Math.sin(t*2.4+i)*0.35*amp;
+    const col=fx.cols[i%fx.cols.length];
+    /* 螢火／星塵／電光帶光暈 */
+    if((def.kind==="forest"&&i%3===1)
+        ||def.kind==="galaxy"||def.kind==="lightning"){
+      g.save(); g.globalAlpha=alpha*0.35; g.fillStyle=col;
+      g.beginPath(); g.arc(x,y,size*2.2,0,6.283); g.fill();
+      g.restore();
+    }
+    g.save(); g.translate(x,y);
+    slimeFxShape(g,def.kind,size,rot,col,alpha);
+    g.restore();
+  }
 }
 /* 七表情對應（配合現有按鍵動作）：
    Z 被巴頭 dizzy／X 被踹飛 surprised、落地 dizzy／
@@ -354,19 +520,15 @@ function slimeDrawChar(g,c,dt,hgt){
     g.restore();
     return true;
   };
+  /* 粒子模式：被打散開＞開心爆發＞待機淡淡 */
+  const fxMode=(c.hurtT>0||c.hurtVisualT>0||expr==="dizzy"
+      ||expr==="angry"||c.grabbed||c.thrownBy)?2
+    :((c.waveT>0||expr==="heart"||act
+      ||(c.gestureT>0&&(c.gesture==="dance"
+        ||c.gesture==="clap"||c.gesture==="cheer")))?1:0);
+  slimeDrawParticles(g,def,c,t,hgt,fxMode,0,amp);
   let drawn=false;
   if(entry){
-    /* 元素特效疊在身體後方，呼吸式明暗＋微浮；
-       揮手／攻擊／受擊時更明顯 */
-    const fxCv=entry.effect
-      ?slimeEffectCanvas(entry.effect):null;
-    if(fxCv){
-      const boost=(c.waveT>0||act||c.hurtT>0
-        ||expr==="heart"||expr==="angry")?0.25:0;
-      const a=0.42+boost+0.14*Math.sin(t*2.6)*amp;
-      drawImg(fxCv,1.14,Math.max(0.15,Math.min(0.9,a)),
-        Math.sin(t*1.9)*0.02*hgt*amp);
-    }
     /* 表情優先：特殊表情用表情圖；平常 happy／blink
        用 idle／hop 動畫（blink 瞬間換眨眼圖） */
     if(expr!=="happy"&&expr!=="blink")
@@ -382,6 +544,7 @@ function slimeDrawChar(g,c,dt,hgt){
         ||slimeImg(entry.expressions.happy)
         ||slimeImg(entry.sprite));
   }
+  if(drawn) slimeDrawParticles(g,def,c,t,hgt,fxMode,1,amp);
   if(!drawn){ g.scale(flip,1); /* 佔位文字不鏡像 */
     slimeDrawPlaceholder(g,def,hgt,t); }
   g.restore();
