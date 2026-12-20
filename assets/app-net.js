@@ -71,6 +71,24 @@ function roomEventAccept(via,sceneValue,secure,myScene){
   return !sceneValue||sceneValue==="hall";
 }
 /* s141 pure:end */
+/* s143 pure:start（tests/attack-sync.test.mjs 抽測）
+   抓取權威位置：被抓者分頁 hidden／縮小到工具列時，
+   rAF 凍結、位置計時器被瀏覽器節流，他送出的 pos
+   還是抓取前的舊座標。抓取期間與放下後等 ack 期間，
+   被抓者自己的舊 pos 一律不套用（抓取者拖曳位置為準），
+   否則放下瞬間 stepWorld 改朝 netPos 緩動，人會先跳回
+   原本位置、等被抓者下一筆心跳才回到放下位置。
+   auth={id,holderId,until}：until=Infinity＝還被抓著；
+   放下後 until=放下時刻+寬限。被抓者處理完 drop 後
+   在 pos 帶 ackGrab=grabId，收到才恢復套用他的 pos；
+   舊版沒 ack 或 ack 遺失，寬限過後自動恢復，不凍結。 */
+function grabStalePosDecision(auth,ackGrab,now){
+  if(!auth||!auth.id) return "accept";
+  if(ackGrab&&ackGrab===auth.id) return "accept-clear";
+  if(now>auth.until) return "accept-clear";
+  return "ignore";
+}
+/* s143 pure:end */
 Net=(function(){
   let client=null, channel=null, subscribed=false, intentionalClose=false;
   let channelState=null; /* connecting／subscribed／dropped */
@@ -88,6 +106,9 @@ Net=(function(){
   let roomSyncPromise=null, roomSyncKey=null;
   let probeNullAt=0, probeWarned=false;
   let roomFailWarned=false;
+  /* s143 抓取權威：myGrabSeq 組 grabId；lastGrabAck 是
+     我被放下後要在 pos 帶的 ack（處理完 drop 才設） */
+  let myGrabSeq=0, lastGrabAck=null;
   const pendingRoomSends=[]; /* 頻道加入中先排隊，就緒補送 */
   const seenMsgIds=new Set();
   const EXPRS=["normal","happy","laugh","love","shy","surprised","angry",
@@ -520,6 +541,13 @@ Net=(function(){
     });
     chars.filter(c=>c.remote&&!c.npcSlime&&!seen.has(c.id))
       .forEach(c=>{
+        /* s143：抓取者離線，他抓的人權威進寬限後恢復，
+           不無限期忽略被抓者自己的 pos */
+        chars.forEach(x=>{
+          if(x.grabAuth&&x.grabAuth.holderId===c.id
+            &&x.grabAuth.until===Infinity)
+            x.grabAuth.until=Date.now()+4000;
+        });
         if(me.grabbedByRemote===c.id){
           me.grabbedByRemote=null; me.grabbed=false;
           me.grabPos=null;
@@ -572,14 +600,50 @@ Net=(function(){
   }
   function onPos(p){
     const c=senderSameScene(p); if(!c) return;
-    c.netPos={x:clampNum(p.x,-hallLimit(.25),hallLimit(.25),c.pos.x),
-      y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-hallLimit(.25),hallLimit(.25),c.pos.z)};
-    c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
-    c.netMoving=!!p.moving;
-    c.followId=p.followId||null; /* 他跟隨的目標 */
+    /* s143：寄件者正被抓／剛被放下等 ack 時，他自己的
+       pos 是抓取前舊座標（hidden 節流更明顯），不套用，
+       netPos 維持抓取者拖曳／放下位置，不跳回原位 */
+    const stale=grabStalePosDecision(c.grabAuth,p.ackGrab,
+      Date.now());
+    if(stale==="accept-clear") c.grabAuth=null;
+    if(stale!=="ignore"){
+      c.netPos={x:clampNum(p.x,-hallLimit(.25),hallLimit(.25),c.pos.x),
+        y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-hallLimit(.25),hallLimit(.25),c.pos.z)};
+      c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
+      c.netMoving=!!p.moving;
+      c.followId=p.followId||null; /* 他跟隨的目標 */
+    }else if(sceneDrag&&sceneDrag.mode==="grab"
+      &&sceneDrag.char===c){
+      /* 我正抓著他：netPos 跟著滑鼠拖曳位置走，放下瞬間
+         緩動目標就是放下位置，不是他的舊原位 */
+      c.netPos={x:c.pos.x,y:c.pos.y,z:c.pos.z};
+    }
     if(p.grab&&p.grab.id){ /* 他抓著某人：被抓者掙扎給大家看 */
       const held=chars.find(x=>x.id===p.grab.id);
-      if(held&&held!==me) held.struggleT=0.35;
+      if(held&&held!==me){
+        held.struggleT=0.35;
+        /* 旁觀者也以抓取者的拖曳座標為準：被抓者 hidden
+           時他自己的 pos 停在原位，只靠他廣播會看到人
+           沒被抓走、放下才瞬移 */
+        held.grabAuth={id:p.grab.grabId
+            ||(held.grabAuth&&held.grabAuth.id)
+            ||("legacy:"+c.id),
+          holderId:c.id,until:Infinity};
+        held.netPos={x:clampNum(p.grab.x,-hallLimit(.25),
+            hallLimit(.25),held.pos.x),
+          y:clampNum(p.grab.y,0,3.2,held.pos.y),
+          z:clampNum(p.grab.z,-hallLimit(.25),
+            hallLimit(.25),held.pos.z)};
+        held.netMoving=true;
+      }
+    }else{
+      /* 抓取者 pos 不再帶 grab＝已放下：被他抓的人進入
+         等 ack 寬限，被抓者舊 pos 在寬限內仍不套用 */
+      chars.forEach(x=>{
+        if(x.grabAuth&&x.grabAuth.holderId===c.id
+          &&x.grabAuth.until===Infinity)
+          x.grabAuth.until=Date.now()+4000;
+      });
     }
     if(p.grab&&isMyNetId(p.grab.id)){
       me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
@@ -604,7 +668,14 @@ Net=(function(){
         me.pos.x=clampNum(p.x,-hallLimit(.25),hallLimit(.25),me.pos.x);
         me.pos.z=clampNum(p.z,-hallLimit(.25),hallLimit(.25),me.pos.z);
       }
+      me.grabPos=null;
       endGrabbedBy();
+      /* s143：drop 已處理、位置已是放下位置，立刻 ack＋
+         強制送一次 pos。hidden 時位置計時器被節流到
+         1 秒甚至更久，不主動送，抓取者那邊會先看到我
+         跳回原位；回來時已站在放下位置，不重播被抓。 */
+      if(p.grabId) lastGrabAck=p.grabId;
+      sendPos(true);
     }
   }
   function onAttack(p){
@@ -816,7 +887,10 @@ Net=(function(){
       fx:+me.faceX.toFixed(2),fy:+me.faceY.toFixed(2),
       moving:!!me.moving,
       followId:followTarget?followTarget.id:null,
-      grab:held?{id:held.id,x:+held.pos.x.toFixed(3),
+      ackGrab:lastGrabAck,
+      grab:held?{id:held.id,
+        grabId:held.grabAuth?held.grabAuth.id:null,
+        x:+held.pos.x.toFixed(3),
         y:+held.pos.y.toFixed(3),z:+held.pos.z.toFixed(3)}:null};
     const key=JSON.stringify(payload), now=Date.now();
     if(!force&&key===lastSentKey&&now-lastPosSent<900) return;
@@ -1055,8 +1129,25 @@ Net=(function(){
     sendRoomLock:locked=>{
       send("roomlock",{locked:!!locked,
         room:presenceRoomValue()}); },
+    /* s143：start 組 grabId 並登記權威（until=Infinity，
+       抓取期間被抓者舊 pos 不套用）；drop 沿用同一 id，
+       netPos 先定在放下位置、進入等 ack 寬限（4 秒，
+       舊版沒 ack 也自動恢復），被抓者 ack 後才恢復
+       套用他自己的 pos。 */
     sendGrab:(c,phase)=>{
-      send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z,
+      if(phase==="start"||!c.grabAuth)
+        c.grabAuth={id:SESSION_ID+":grab"+(++myGrabSeq),
+          holderId:myNetId(),until:Infinity};
+      if(phase==="drop"){
+        c.grabAuth.until=Date.now()+4000;
+        c.netPos={x:c.pos.x,
+          y:(typeof supportAt==="function")
+            ?supportAt(c.pos.x,c.pos.z).h:c.pos.y,
+          z:c.pos.z};
+        c.netMoving=false;
+      }
+      send("grab",{targetId:c.id,phase,
+        grabId:c.grabAuth.id,x:c.pos.x,z:c.pos.z,
         room:presenceRoomValue()}); },
     /* s138 NPC：主持者廣播位置／朝向／台詞，互動者廣播
        抓獲道歉／賭博結果台詞；都帶場景 room 值，同場景
@@ -1078,7 +1169,10 @@ Net=(function(){
    背景期間 presence sync 本來就照常更新數字，這裡只是
    補上瀏覽器凍結分頁時可能漏掉的那一次。 */
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden&&Net) Net.resyncPresence();
+  if(!document.hidden&&Net){ Net.resyncPresence();
+    /* s143：hidden 期間被抓／被放下，回來立刻送目前
+       位置（已站在放下位置），不重播舊動作 */
+    Net.sendPos(true); }
 });
 window.addEventListener("focus",()=>{ if(Net) Net.resyncPresence(); });
 window.addEventListener("pageshow",()=>{ if(Net) Net.resyncPresence(); });

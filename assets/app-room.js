@@ -871,6 +871,16 @@ function onRemoteRoomChange(c,prevValue){
      &&c.roomValue!==presenceRoomValue())
     connToast("主人"+c.name+"回大廳了，你還可以繼續參觀個人房");
   if(charVisibleInScene(c)) return;
+  /* s143：他離開我的場景，抓取權威釋放——我抓著他時
+     直接清掉（沒送 drop，他回來 pos 要能套用）；他抓
+     著別人時進寬限後恢復，不凍結被抓者位置 */
+  if(c.grabAuth&&c.grabAuth.holderId===myNetId())
+    c.grabAuth=null;
+  chars.forEach(x=>{
+    if(x.grabAuth&&x.grabAuth.holderId===c.id
+      &&x.grabAuth.until===Infinity)
+      x.grabAuth.until=Date.now()+4000;
+  });
   if(followTarget===c) cancelFollow(true);
   if(atkChase&&atkChase.target===c) cancelChase();
   if(me.atkTarget===c) cancelAttack();

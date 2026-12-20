@@ -86,8 +86,8 @@ assert.ok(room.includes("knownRoomEpochs"));
 assert.ok(room.includes("Net.syncRoomChannel()"),
   "切場景／上鎖同步房頻道");
 const index = read("index.html");
-assert.ok(index.includes("20261220s142"), "版本戳 s142");
-assert.ok(!index.includes("20261220s141"), "無 s141 殘留");
+assert.ok(index.includes("20261220s143"), "版本戳 s143");
+assert.ok(!index.includes("20261220s142"), "無 s142 殘留");
 
 /* --- s142 離開參觀鈕＋二選一選單 --- */
 assert.ok(index.includes('id="myRoomBtn"'), "離開參觀鈕存在");

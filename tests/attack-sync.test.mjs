@@ -470,5 +470,67 @@ console.log("app-net 原始碼守門");
     "app-actions 個人房攻擊禁令已移除");
 }
 
+
+/* ---- s143 抓取權威：hidden 被抓者舊 pos 不拉回原位 ----
+   情境：A 抓 B，B 視窗縮小到工具列（hidden，rAF 凍結、
+   位置計時器節流），B 送出的 pos 還是抓取前舊座標。
+   抓取期間與放下等 ack 期間，A 不套用 B 的舊 pos，
+   netPos 維持拖曳／放下位置；B 處理完 drop 帶 ackGrab
+   送 pos 後才恢復。純判定函數抽自 app-net 真檔。 */
+console.log("s143 抓取權威（hidden 被抓者舊 pos）");
+{
+  const m = NET_SRC.match(
+    /\/\* s143 pure:start[\s\S]*?\*\/([\s\S]*?)\/\* s143 pure:end \*\//);
+  ok(!!m, "app-net 有 s143 純判定段可抽測");
+  const decide = new Function(
+    (m ? m[1] : "") + ";return grabStalePosDecision;")();
+  const t0 = 1000000;
+  /* A 畫面中的 B：原位 (0,0)，被拖到滑鼠位置 (3,2) */
+  const bInA = { pos: { x: 3, y: .55, z: 2 },
+    netPos: { x: 0, y: 0, z: 0 },
+    grabAuth: { id: "sessA:grab1", holderId: "mA",
+      until: Infinity } };
+  /* 抓取中 B hidden 心跳送舊原位 (0,0)、無 ack：忽略，
+     netPos 改跟拖曳位置（onPos 同步），不跳回原位 */
+  ok(decide(bInA.grabAuth, null, t0) === "ignore",
+    "抓取中 hidden 被抓者舊 pos 被忽略");
+  bInA.netPos = { x: bInA.pos.x, y: bInA.pos.y, z: bInA.pos.z };
+  ok(bInA.netPos.x === 3 && bInA.netPos.z === 2,
+    "netPos 維持滑鼠拖曳位置，不回原本位置");
+  /* 放下：netPos 定在放下位置、進 4 秒等 ack 寬限；
+     B 節流心跳又送舊原位，仍忽略，人站放下位置 */
+  bInA.grabAuth.until = t0 + 4000;
+  bInA.netPos = { x: 3, y: 0, z: 2 };
+  ok(decide(bInA.grabAuth, null, t0 + 1000) === "ignore"
+    && bInA.netPos.x === 3 && bInA.netPos.z === 2,
+    "放下後寬限內舊 pos 不把人拉回原位");
+  /* B 處理完 drop、pos 帶 ackGrab：恢復套用並清權威 */
+  ok(decide(bInA.grabAuth, "sessA:grab1", t0 + 1200)
+    === "accept-clear", "ackGrab 對上 grabId 後恢復套用 B 的 pos");
+  /* 別的 grab 的 ack 不能解鎖 */
+  ok(decide(bInA.grabAuth, "sessA:grab99", t0 + 1200)
+    === "ignore", "不相干的 ack 不解除權威");
+  /* 舊版 B 沒 ack：寬限過後自動恢復，不凍結位置 */
+  ok(decide(bInA.grabAuth, null, t0 + 4001)
+    === "accept-clear", "舊版無 ack 寬限過後自動恢復");
+  ok(decide(null, null, t0) === "accept",
+    "沒被抓的人 pos 照常套用");
+  /* 原始碼接線守門 */
+  ok(NET_SRC.includes("grabStalePosDecision(c.grabAuth,p.ackGrab"),
+    "onPos 用權威判定決定是否套用寄件者 pos");
+  ok(NET_SRC.includes("held.netPos={x:clampNum(p.grab.x"),
+    "旁觀者以抓取者拖曳座標更新被抓者 netPos");
+  ok(NET_SRC.includes("ackGrab:lastGrabAck")
+    && NET_SRC.includes("grabId:held.grabAuth?held.grabAuth.id:null"),
+    "pos 帶 ackGrab 與 grab 的 grabId");
+  ok(NET_SRC.includes("if(p.grabId) lastGrabAck=p.grabId;")
+    && /lastGrabAck=p\.grabId;[\s\S]{0,200}sendPos\(true\);/
+      .test(NET_SRC),
+    "被放下處理完立刻 ack＋強制送 pos（不等節流計時器）");
+  ok(NET_SRC.includes('c.grabAuth.until=Date.now()+4000;')
+    && NET_SRC.includes("c.netPos={x:c.pos.x,"),
+    "drop 時 netPos 定在放下位置並進等 ack 寬限");
+}
+
 console.log("\n結果：" + pass + " 通過、" + fail + " 失敗");
 process.exit(fail ? 1 : 0);
