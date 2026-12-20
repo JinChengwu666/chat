@@ -8,6 +8,16 @@ function setExpression(c,expr,ms){
   /* matching head-side effects, throttled per character */
   if(FX_FOR[expr]&&c.fxCool<=0){ spawnFx(c,expr); c.fxCool=.55; }
 }
+/* Z／X／C／V 判定專用表情（app-slime slimeExprFor 讀取）：
+   平常只用開心臉、不眨眼，表情只在判定時切換，時間到
+   自動回開心臉；face2 是第二段（X 被踹 surprised 飛出
+   →落地 dizzy、V 甩出 dizzy）。被抓（V／拖曳）期間由
+   grabbed 狀態顯示 surprised 掙扎，放下即回開心臉，
+   不走這裡。 */
+function setAtkFace(c,face,sec,face2,sec2){
+  c.atkFace=face; c.atkFaceT=sec;
+  c.atkFace2=face2||null; c.atkFace2T=sec2||0;
+}
 /* 肢體動作（坐下／跳舞／拍手／鞠躬…，s66 起由
    app-pixel 骨骼驅動）：貼圖、待機小動作共用入口。
    sync=true 時（我的待機小動作）廣播給同場景的人，
@@ -156,11 +166,13 @@ function landChar(c,impact){
     }
     c.flyingThrow=false; c.hurtT=.9; c.hurtKind="throw";
     setExpression(c,"dizzy",1900); spawnFx(c,"dizzy");
+    setAtkFace(c,"dizzy",1.9);
     showBubble(c,pick(["頭好暈…星星在轉","再也不敢了啦…","飛好遠…"]),1900,"dizzy");
     floatEmoji(c,"💫");
   }
   if(c.kicked){ c.kicked=false; SFX.thud(); burstFx(c,"land",1.4);
-    setExpression(c,"dizzy",1400); /* X 被踹落地：暈眩 */ }
+    setExpression(c,"dizzy",1400); /* X 被踹落地：暈眩 */
+    setAtkFace(c,"dizzy",1.4); }
   if(c.dropFromGrab&&impact>2.4){
     setExpression(c,"dizzy",1400);
     showBubble(c,pick(["哎喲！","頭好暈…","落地啦！","再丟一次嘛"]),1600,"dizzy");
@@ -380,7 +392,9 @@ function startAttack(kind,target,whiff){
      出手—收勢連續播放，搆不到的揮空也完整做完 */
   me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur};
   faceToward(me,target);
-  setExpression(me,"fight",Math.round(ATK[kind].dur*1000));
+  /* 攻擊者開心得意（Z／X／C／V 都一樣），動作走 me.act */
+  setAtkFace(me,"happy",ATK[kind].dur+.6);
+  setExpression(me,"smug",Math.round(ATK[kind].dur*1000));
   if(ONLINE&&Net&&!whiff) Net.sendAttack(kind,target);
   if(whiff){ showBubble(me,"搆不到啦！",1200); SFX.whoosh(); return; }
   if(kind==="slap"){ SFX.whoosh(); showBubble(me,"巴！",750); }
@@ -439,6 +453,7 @@ function slapHit(t,attacker){
   floatEmoji(t,pick(["💫","⭐","💢"]));
   t.hurtT=.78; t.hurtKind="slap"; t.hurtExpr2=null;
   setExpression(t,"dizzy",1400); /* Z 被巴頭：暈眩 */
+  setAtkFace(t,"dizzy",1.4);
   showBubble(t,pick(["哎喲！我的頭！","巴我頭幹嘛啦！","好痛！你等著！","頭好暈…"]),1700,"pain");
   squash(t); knockAway(t,1.7,.3,attacker);
 }
@@ -457,6 +472,7 @@ function kickHit(t,attacker){
   floatEmoji(t,pick(["💢","💫","⭐"]));
   t.hurtT=.85; t.hurtKind="kick"; t.hurtExpr2="dizzy";
   setExpression(t,"surprised",850);
+  setAtkFace(t,"surprised",.85,"dizzy",1.3); /* 飛出驚訝、落地暈眩 */
   showBubble(t,pick(["哇啊——！","飛出去了啦！","我的屁股！","踹我幹嘛！"]),1700,"surprised");
   let dx=t.pos.x-attacker.pos.x, dz=t.pos.z-attacker.pos.z;
   const d=Math.hypot(dx,dz)||1; dx/=d; dz/=d;
@@ -485,11 +501,12 @@ function poopHit(t){
     {dx:rand(-.4,.4),dy:2.15,vx:rand(-.1,.1),vy:rand(.4,.6),
      dur:rand(.9,1.3),s:rand(.9,1.2)});
   if(ONLINE&&t.remote){ t.poopT=3.6; t.hurtVisualT=.8;
-    t.hurtKind="poop";
+    t.hurtKind="poop"; setAtkFace(t,"angry",1.9);
     setExpression(me,"smug",1800); /* 丟中得意 */
     return; }
   t.poopT=3.6; t.hurtT=.7; t.hurtKind="poop"; t.hurtExpr2=null;
   setExpression(t,"angry",1900);
+  setAtkFace(t,"angry",1.9); /* C 被丟中：生氣 */
   showBubble(t,pick(["噁——！大便啦！","臭死了！！","你死定了！","我的頭——！"]),1900,"angry");
   floatEmoji(t,"🤢");
   if(t!==me) setExpression(me,"smug",1800); /* 丟中得意 */
@@ -509,6 +526,8 @@ function throwRelease(t){
   showBubble(t,"哇啊啊啊——！",1600,"scared");
   showBubble(me,"飛吧！",900);
   setExpression(me,"smug",1800); /* 丟出去得意 */
+  setAtkFace(me,"happy",1.2);
+  setAtkFace(t,"dizzy",2.4); /* V 甩出：暈眩（落地再刷新） */
   for(let i=0;i<5;i++) spawnParticle(t,"speed",
     {dx:rand(-.7,.7),dy:rand(.6,1.8),vx:rand(-.6,.6),vy:0,
      dur:rand(.25,.45),s:rand(.9,1.3),alpha:.85});
@@ -557,6 +576,7 @@ function updateAttacks(dt){
       me.path=null; me.target=null; me.state="idle";
       startHop(me,land.x,land.z,0,1.6,.9);
       me.spin=0; tween(me,{spin:Math.PI*3},.9,"power1.in",()=>{ me.spin=0; });
+      setAtkFace(me,"dizzy",2.4); /* 被甩出：暈眩 */
       SFX.throwRelease();
       showBubble(me,"哇啊啊啊——！",1600,"surprised");
     }
@@ -889,8 +909,6 @@ function stepWorld(dt){
     if(c.fightT>0){ c.fightT-=dt;
       if(c.fightT<=0&&!c.grabbed) setExpression(c,"dizzy",950); /* post-scuffle stars */
     }
-    c.blinkT-=dt;
-    if(c.blinkT<-.13) c.blinkT=rand(1.6,4.5);
     if(c.talkT>0) c.talkT-=dt;
     if(c.fxCool>0) c.fxCool-=dt;
     /* action-linked particles, ticked ~7x/s and capped per character:
@@ -966,6 +984,12 @@ function stepWorld(dt){
     if(c.hurtT>0){ c.hurtT-=dt;
       if(c.hurtT<=0&&c.hurtExpr2){ setExpression(c,c.hurtExpr2,1100); c.hurtExpr2=null; } }
     if(c.poopT>0) c.poopT-=dt;
+    if(c.atkFaceT>0){ c.atkFaceT-=dt;
+      if(c.atkFaceT<=0){
+        if(c.atkFace2){ c.atkFace=c.atkFace2; c.atkFaceT=c.atkFace2T;
+          c.atkFace2=null; c.atkFace2T=0; }
+        else c.atkFace=null;
+      } }
     if(c.fx&&c.fx.length){
       c.fx.forEach(p=>p.t+=dt);
       c.fx=c.fx.filter(p=>p.t<p.dur);
@@ -1302,7 +1326,12 @@ $("#zoomOut").onclick=()=>{setZoomAt(zoom/1.18,viewBase.cx,viewBase.cy);SFX.pop(
    of the OS key-repeat rate. While typing in an input, arrows keep their
    normal cursor behaviour. */
 function isTyping(){ const a=appDoc().activeElement;
-  return a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable); }
+  if(!a||!(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable))
+    return false;
+  /* 面板／入口關掉後焦點還留在隱藏的輸入框裡，不算打字：
+     不然按鍵全被吃掉，要先點地板移動史萊姆才恢復 */
+  if(a.getClientRects&&!a.getClientRects().length) return false;
+  return true; }
 const ARROW_KEYS=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
 function meInputVector(){
   if(!inHall()||isTyping()||excelOpen()) return null;
@@ -1340,11 +1369,38 @@ onDocument("keydown",e=>{
       hidePops(); closeOnline(); setStatusOpen(false);
       setStickerOpen(false); setHelpOpen(false); closeStylePanel(); closeBackpack();
       $$(".overlay.show").forEach(o=>{ if(o.id!=="entryOverlay") o.classList.remove("show"); });
+      /* 焦點還給場景，關掉面板後按鍵立刻有反應 */
+      try{ sceneEl.focus({preventScroll:true}); }catch(err){}
     }else if(inHall()){
       e.preventDefault(); toggleExcel(true);
     }
     return; }
-  if(isTyping()||!inHall()) return;
+  if(!inHall()) return;
+  if(isTyping()){
+    /* 聊天框是空的時候，Z／X／C／V、方向鍵、空白鍵是
+       遊戲鍵不是打字：送出訊息後焦點留在空輸入框，以前
+       按鍵全沒反應、要先點地板移動史萊姆才恢復。框裡
+       有字或輸入法組字中照常打字；字母只認 e.key 本身，
+       注音組字（e.key 不是 z／x／c／v）不搶。 */
+    const a=appDoc().activeElement;
+    const chatEmpty=a&&a.id==="chatInput"&&!a.value&&!e.isComposing
+      &&!e.ctrlKey&&!e.metaKey&&!e.altKey;
+    const gameKey=chatEmpty&&(ARROW_KEYS.includes(e.key)
+      ||e.key===" "||/^[zxcv]$/i.test(e.key||""));
+    if(!gameKey) return;
+    try{ sceneEl.focus({preventScroll:true}); }catch(err){}
+    /* 落到下面一般按鍵處理 */
+  }
+  if(e.key==="Enter"&&!$(".overlay.show")){
+    /* 不在打字時按 Enter 回到聊天框（遊戲鍵把焦點
+       帶到場景後，不用再用滑鼠點輸入框）；按鈕聚焦
+       時 Enter 照常按按鈕 */
+    const ae=appDoc().activeElement;
+    if(!(ae&&/BUTTON|A/.test(ae.tagName))){
+      const inp=$("#chatInput");
+      if(inp){ e.preventDefault(); inp.focus(); return; }
+    }
+  }
   if(ARROW_KEYS.includes(e.key)){
     e.preventDefault();
     if(!keysDown[e.key]){
@@ -1359,11 +1415,17 @@ onDocument("keydown",e=>{
      &&!$(".overlay.show")){
     e.preventDefault(); ac(); tryAttack(atkKey); return;
   }
-  if(e.key===" "&&appDoc().activeElement===sceneEl){
+  /* 空白鍵跳躍、Backspace／Delete 停下：不在打字、
+     沒開面板就有效，不要求焦點正好在場景上（自動
+     登入／點過工具列後焦點在 body／按鈕，以前空白鍵
+     沒反應）；按鈕聚焦時空白鍵照常按按鈕 */
+  const ae2=appDoc().activeElement;
+  if(e.key===" "&&!$(".overlay.show")
+     &&!(ae2&&/BUTTON|A/.test(ae2.tagName))){
     e.preventDefault();
-    if(!e.repeat) jump(me);
+    if(!e.repeat){ ac(); jump(me); }
   }
-  else if((e.key==="Backspace"||e.key==="Delete")&&appDoc().activeElement===sceneEl){
+  else if((e.key==="Backspace"||e.key==="Delete")&&!$(".overlay.show")){
     e.preventDefault(); me.target=null; me.path=null;
     showBubble(me,"停下來休息一下",1500); }
 });

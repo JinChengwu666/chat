@@ -69,8 +69,6 @@ function stylePreviewLoop(){
   const now=performance.now();
   const dt=previewLast?Math.min(.05,(now-previewLast)/1000):0;
   previewLast=now;
-  previewChar.blinkT-=dt;
-  if(previewChar.blinkT<-.13) previewChar.blinkT=rand(1.8,4.2);
   if(previewChar.turnT>0) previewChar.turnT=Math.max(0,previewChar.turnT-dt);
   if(previewExprT>0){ previewExprT-=dt;
     if(previewExprT<=0) previewChar.expr="normal"; }

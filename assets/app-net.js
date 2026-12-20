@@ -220,14 +220,21 @@ Net=(function(){
     const a=senderVisible(p); if(!a||!p) return;
     const t=isMyNetId(p.targetId)?me:chars.find(x=>x.id===p.targetId);
     if(!t) return;
-    faceToward(a,t); setExpression(a,"fight",900);
+    faceToward(a,t); setExpression(a,"smug",900);
+    if(ATK[p.kind]) setAtkFace(a,"happy",ATK[p.kind].dur+.6);
     /* 攻擊者骨骼動作在所有畫面連續播放（Z 巴頭手臂
        揮擊／X 踹腿／C 丟擲／V 抓甩），時長與出手端一致 */
     if(ATK[p.kind]) a.act={kind:p.kind,start:elapsed,
       dur:ATK[p.kind].dur};
     if(p.kind==="poop"){ poopRelease(t,a); return; }
     if(t!==me){ /* 第三方也看到受害者反應與掙扎 */
-      if(p.kind==="throw") t.struggleT=1.7;
+      t.hurtKind=p.kind;
+      if(p.kind==="throw"){ t.struggleT=1.7;
+        setAtkFace(t,"surprised",1.7,"dizzy",1.6); }
+      else if(p.kind==="slap"){ t.hurtVisualT=0.85;
+        setAtkFace(t,"dizzy",1.4); }
+      else if(p.kind==="kick"){ t.hurtVisualT=0.85;
+        setAtkFace(t,"surprised",.85,"dizzy",1.3); }
       else t.hurtVisualT=0.85;
       return;
     }

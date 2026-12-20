@@ -3,9 +3,10 @@
    earth／ice／lightning／forest／galaxy）以圖片素材
    呈現，不再用程式畫角色。素材放在 Supabase 公開
    儲存空間 slime-assets，網頁讀 manifest.json 清單
-   抓圖：待機 idle 動畫、移動 hop 動畫、七表情
-   （happy／blink／sleep／surprised／angry／heart／
-   dizzy，依狀態與 Z/X/C/V 按鍵切換）。元素特效不用
+   抓圖：待機 idle 動畫、移動 hop 動畫、表情圖
+   （平常只用開心臉不眨眼，sleep／surprised／
+   angry／heart／dizzy 只在 Z/X/C/V 判定、睡覺、
+   揮手、被抓時切換，見 slimeExprFor）。元素特效不用
    圖、改程式粒子（水泡／火星／落葉／羽毛光圈／紫霧／
    土石／雪花／電光／花瓣螢火／星塵），待機淡淡、
    開心爆發、被打散開；清單裡的 effect 圖不再載入。look 存 slime id，經 presence 與
@@ -401,34 +402,26 @@ function slimeDrawParticles(g,def,c,t,hgt,mode,layer,amp){
     g.restore();
   }
 }
-/* 七表情對應（配合現有按鍵動作）：
-   Z 被巴頭 dizzy／X 被踹飛 surprised、落地 dizzy／
-   C 被丟中 angry／V 被抓 surprised 掙扎／揮手 heart／
-   睡覺 sleep／平常 happy 偶爾 blink。
-   既有表情系統（貼圖／待機／受擊）的 20 種表情
-   一律收斂到這七種，不另外做圖。 */
+/* 表情規則（s90 使用者定版）：平常只用開心臉，
+   不眨眼；表情只在 Z／X／C／V 判定時切換，攻擊者
+   與被攻擊者都有對應表情（動作在 slimeDrawChar 的
+   act／受擊形變）：
+   Z 攻擊者開心得意、被巴 dizzy 壓扁；
+   X 攻擊者開心、被踹 surprised 飛出、落地 dizzy；
+   C 丟者開心、被丟中 angry；
+   V 抓者開心、被抓 surprised 掙扎、甩出 dizzy。
+   判定表情由 setAtkFace 設定、時間到回開心臉。
+   例外保留：睡覺 sleep、揮手 heart；被抓取（V／
+   拖曳抓起放桌椅）期間 surprised 掙扎，放下回
+   開心臉。貼圖／聊天／待機動作的 expr 不換臉。 */
 function slimeExprFor(c){
-  const struggle=!!(c.grabbed||c.thrownBy||c.flyingThrow
+  const struggle=!!(c.grabbed||c.thrownBy
     ||c.struggleT>0);
-  if(struggle) return "surprised";          /* V 被抓／X 飛出去 */
-  if(c.poopT>0) return "angry";             /* C 被丟中 */
-  if((c.hurtT>0||c.hurtVisualT>0)&&c.hurtKind==="slap")
-    return "dizzy";                          /* Z 被巴頭 */
-  if(c.hurtVisualT>0&&c.hurtKind==="kick")
-    return "surprised";                      /* X 被踹（旁觀者畫面） */
-  if(c.waveT>0) return "heart";             /* 揮手打招呼 */
-  switch(c.expr){
-    case "sleepy": return "sleep";
-    case "dizzy": case "pain": return "dizzy";
-    case "angry": case "fight": return "angry";
-    case "surprised": case "scared": case "cry":
-    case "plead": return "surprised";
-    case "love": case "shy": return "heart";
-    case "happy": case "laugh": case "excited":
-    case "smug": case "cool": return "happy";
-    default:
-      return c.blinkT<0?"blink":"happy";    /* 平常開心、偶爾眨眼 */
-  }
+  if(struggle) return "surprised"; /* 被抓掙扎（V／拖曳） */
+  if(c.atkFaceT>0&&c.atkFace) return c.atkFace;
+  if(c.waveT>0) return "heart";    /* 揮手打招呼 */
+  if(c.expr==="sleepy") return "sleep"; /* 睡覺狀態 */
+  return "happy";                  /* 平常只用開心臉 */
 }
 function slimeIsMoving(c){
   return !!(c.moving||c.netMoving)
@@ -465,7 +458,8 @@ function slimeDrawChar(g,c,dt,hgt){
     lift+=Math.abs(Math.sin(t*7))*0.03*hgt*w*amp;
   }
   if(c.hurtT>0||c.hurtVisualT>0){
-    sy*=0.90; sx*=1.07;
+    if(c.hurtKind==="slap"){ sy*=0.80; sx*=1.16; } /* Z 被巴：壓扁 */
+    else{ sy*=0.90; sx*=1.07; }
     lean-=((c.faceX||0)>=0?1:-1)*0.06;
   }
   if(c.grabbed||c.thrownBy){
@@ -529,12 +523,10 @@ function slimeDrawChar(g,c,dt,hgt){
   slimeDrawParticles(g,def,c,t,hgt,fxMode,0,amp);
   let drawn=false;
   if(entry){
-    /* 表情優先：特殊表情用表情圖；平常 happy／blink
-       用 idle／hop 動畫（blink 瞬間換眨眼圖） */
-    if(expr!=="happy"&&expr!=="blink")
+    /* 表情優先：判定／睡覺／揮手／被抓用表情圖；
+       平常開心臉用 idle／hop 動畫，不眨眼 */
+    if(expr!=="happy")
       drawn=drawImg(slimeImg(entry.expressions[expr]));
-    if(!drawn&&expr==="blink"&&!moving)
-      drawn=drawImg(slimeImg(entry.expressions.blink));
     if(!drawn){
       const animUrl=moving?entry.hop:entry.idle;
       drawn=drawImg(slimeAnimFrame(animUrl,t));

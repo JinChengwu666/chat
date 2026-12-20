@@ -46,14 +46,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s89"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s89">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s89">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s89">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s89">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s89">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s89">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s89">
+<script src="assets/app-boot.js?v=20261220s90"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s90">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s90">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s90">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s90">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s90">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s90">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s90">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -200,6 +200,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵</kbd></span>右鍵點史萊姆開選單</div>
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">Enter</kbd></span>回到聊天框打字</div>
           <div class="help-row"><span class="keys"><kbd>Z</kbd></span>巴頭</div>
           <div class="help-row"><span class="keys"><kbd>X</kbd></span>踹人</div>
           <div class="help-row"><span class="keys"><kbd>C</kbd></span>丟大便</div>
@@ -212,7 +213,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">通知</kbd></span>鈴鐺長亮＝開啟（預設），不亮＝關閉完全不跳系統通知；開啟時收起聊天或切離分頁，新訊息跳系統通知</div>
           <div class="help-row"><span class="keys"><kbd class="wide">右鍵選單</kbd></span>指定夥伴互動（走過去再動手）</div>
         </div>
-        <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。</p>
+        <p class="help-note">鍵盤 Z／X／C／V 打最近的人；右鍵選單則指定那個人，走過去再動手。聊天框是空的時候按鍵直接生效，不用先點地板；框裡有字時照常打字。</p>
       </div>
     </form>
   </div>
@@ -432,19 +433,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s89"></script>
-<script src="assets/app-slime.js?v=20261220s89"></script>
-<script src="assets/app-pixel.js?v=20261220s89"></script>
-<script src="assets/app-scene.js?v=20261220s89"></script>
-<script src="assets/app-actions.js?v=20261220s89"></script>
-<script src="assets/app-room.js?v=20261220s89"></script>
-<script src="assets/app-chat.js?v=20261220s89"></script>
-<script src="assets/app-ui.js?v=20261220s89"></script>
-<script src="assets/app-float.js?v=20261220s89"></script>
-<script src="assets/app-panels.js?v=20261220s89"></script>
-<script src="assets/app-net.js?v=20261220s89"></script>
-<script src="assets/app-auth.js?v=20261220s89"></script>
-<script src="assets/app-init.js?v=20261220s89"></script>
-<script src="assets/app-update.js?v=20261220s89"></script>
+<script src="assets/app-core.js?v=20261220s90"></script>
+<script src="assets/app-slime.js?v=20261220s90"></script>
+<script src="assets/app-pixel.js?v=20261220s90"></script>
+<script src="assets/app-scene.js?v=20261220s90"></script>
+<script src="assets/app-actions.js?v=20261220s90"></script>
+<script src="assets/app-room.js?v=20261220s90"></script>
+<script src="assets/app-chat.js?v=20261220s90"></script>
+<script src="assets/app-ui.js?v=20261220s90"></script>
+<script src="assets/app-float.js?v=20261220s90"></script>
+<script src="assets/app-panels.js?v=20261220s90"></script>
+<script src="assets/app-net.js?v=20261220s90"></script>
+<script src="assets/app-auth.js?v=20261220s90"></script>
+<script src="assets/app-init.js?v=20261220s90"></script>
+<script src="assets/app-update.js?v=20261220s90"></script>
 </body>
 </html>

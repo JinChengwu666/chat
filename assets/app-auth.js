@@ -288,7 +288,14 @@ function enterLobby(name,opts){
     setTimeout(()=>{ const c=pick(chars.filter(x=>!x.isMe));
       addMsg(c.id,c.name,pick(["回來啦！想你了","歡迎回來～","剛好在聊你呢哈哈"])); },900);
   }
-  if(!quiet) setTimeout(()=>sceneEl.focus(),350);
+  /* 進大廳就把焦點給場景（自動登入 quiet 也一樣），
+     按鍵立刻有反應、不用先點地板移動史萊姆；聊天
+     草稿還原聚焦中（框裡有字）就不搶 */
+  setTimeout(()=>{
+    const a=appDoc().activeElement;
+    if(a&&a.id==="chatInput"&&a.value) return;
+    try{ sceneEl.focus({preventScroll:true}); }catch(e){}
+  },350);
 }
 function setBusy(btn,busy,label){
   if(!btn) return;
@@ -577,6 +584,9 @@ function showProvisionalHall(saved){
   if(typeof restoreRoomSceneEarly==="function")
     restoreRoomSceneEarly(saved);
   renderOnline(); refreshLabels();
+  /* 首繪直達大廳就先聚焦場景，背景驗證期間按鍵也有
+     反應；聊天草稿焦點由 app-init 最後還原，不被搶 */
+  try{ sceneEl.focus({preventScroll:true}); }catch(e){}
 }
 /* 背景驗證失敗／逾時：這時才回登入口並提示 */
 function returnToEntry(msg){

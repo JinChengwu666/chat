@@ -730,6 +730,7 @@ function makeChar(def,isMe){
     atkKind:null,atkTarget:null,atkT:0,atkDur:0,atkElapsed:0,atkCool:0,atkHitDone:false,atkWhiff:false,
     atkDirX:1,atkDirY:0,atkPhase:null,atkAngle0:0,atkAngle:0,atkSpinDir:1,
     hurtT:0,hurtKind:null,hurtExpr2:null,poopT:0,knockT:0,knockVel:{x:0,z:0},
+    atkFace:null,atkFaceT:0,atkFace2:null,atkFace2T:0,
     thrownBy:null,thrownDirX:1,flyingThrow:false,throwBounced:false,kicked:false,
     talkT:0,fx:[],fxCool:0,fxTick:0,bumpCool:0,
     vy:0,hop:null,falling:false,surface:null,placedOn:null,dropTargetY:null,dropFromGrab:false,
