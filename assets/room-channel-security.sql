@@ -1,10 +1,10 @@
 -- ============================================================
--- 聊聊基地：個人房私有頻道資安＋上鎖留人／請離（s141＋s150，s151 同步好友／離線房判定）
+-- 聊聊基地：個人房私有頻道資安＋上鎖留人／請離（s141＋s150，s155 同步停用好友／離線房判定）
 -- 用法：Supabase 專案左側「SQL Editor」→ New query →
 --       貼上整份 → 按 Run。可重複執行，不刪會員／聊天
 --       紀錄，既有上鎖狀態不會被清掉。
 --
--- 本檔與 assets/room-kick.sql／friends.sql 同一套定義（s151 同步）：
+-- 本檔與 assets/room-kick.sql／friends-disable.sql 同一套定義（s155 同步）：
 -- 跑過 room-kick.sql 就不必再跑這份；重跑這份也不會
 -- 把上鎖留人／請離邏輯蓋回 s141 舊行為。規則與殘餘
 -- 邊界見 room-kick.sql 檔頭，重點：
@@ -15,8 +15,9 @@
 --   只擋新訪客；換 epoch 切掉不在名單上的人。
 -- * 房主請離：被請離者登記 kicked 並換 epoch，改版
 --   客戶端也加入不了新頻道；解鎖清掉 kicked 可再參觀。
--- * room_channel_security_ready() 回 version 3，前端
---   靠它判斷好友／請離後端是否啟用；函數不存在（404）＝
+-- * room_channel_security_ready() 回 version 4（s155
+--   好友停用），前端靠它判斷請離後端是否啟用；
+--   函數不存在（404）＝
 --   尚未啟用，前端提示並暫走相容路徑不白屏。
 --
 -- ⚠️ 之後不要重跑舊版 coins-security.sql／
@@ -56,14 +57,14 @@ grant select, update on table public.members to service_role;
 --    只登記已核准會員、排除房主本人、排除已被請離的人
 --    （被請離者就算改版客戶端還站在房裡，presence 還在，
 --    上鎖登記也不會把他放回名單）。
--- s151 同步（friends.sql）：好友表＋在線心跳＋
--- room_access_state 唯一判定，重跑本檔不回退好友／
--- 離線房規則。規則見 friends.sql 檔頭。
+-- s155 同步（friends-disable.sql）：在線心跳＋
+-- room_access_state 唯一判定（無好友分支），重跑
+-- 本檔不會把好友／離線進房規則加回來。
 -- ------------------------------------------------------------
 -- 1. 欄位與表：last_seen_at（房主在線心跳）、
---    friendships（好友關係，只存身分證英文內部識別，
---    前端碰不到表本身，只能走 RPC）、room_guests
---    （s150 名單，先跑本檔也建好）。
+--    room_guests（s150 名單，先跑本檔也建好）。
+--    friendships 舊表不刪資料，但已無任何函數讀它，
+--    好友關係不再給進房／留言權限。
 -- ------------------------------------------------------------
 alter table public.members
   add column if not exists room_locked boolean not null default false,
@@ -102,37 +103,20 @@ revoke all on table public.room_guests from anon, authenticated;
 grant select, insert, update, delete on table public.room_guests
   to service_role;
 
-create table if not exists public.friendships (
-  letter_a char(1) not null check (letter_a ~ '^[A-Z]$'),
-  letter_b char(1) not null check (letter_b ~ '^[A-Z]$'),
-  requested_by char(1) not null check (requested_by ~ '^[A-Z]$'),
-  state text not null check (state in ('pending', 'accepted')),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  primary key (letter_a, letter_b),
-  check (letter_a < letter_b),
-  check (requested_by = letter_a or requested_by = letter_b)
-);
-alter table public.friendships enable row level security;
-revoke all on table public.friendships from anon, authenticated;
-grant select, insert, update, delete on table public.friendships
-  to service_role;
-
 revoke all on table public.members from anon, authenticated;
 grant select, update on table public.members to service_role;
 
 -- ------------------------------------------------------------
--- 2. 內部判定：我是誰／是不是好友／某間房我能不能進。
+-- 2. 內部判定：我是誰／某間房我能不能進（s155 無好友）。
 --    room_access_state 是進房、房頻道、留言簿共用的
 --    唯一判定，改版客戶端繞不過：
 --    owner    房主本人
---    kicked   被請離，擋到解鎖（好友也一樣）
---    locked   上鎖且不在 admitted 名單（好友也不能新進）
---    admitted 上鎖前已在房內，留下（登記 10 分鐘有效，
---             在房心跳續期）
---    friend   未上鎖的好友（房主在線／離線都能進）
+--    kicked   被請離，擋到解鎖
+--    locked   上鎖且不在 admitted 名單，不能新進
+--    admitted 上鎖前已在房內，留下（上鎖／請離
+--             當下 presence 名單定案，不靠心跳續期）
 --    open     未上鎖且房主在線（心跳 90 秒內），開放參觀
---    offline  未上鎖但房主離線且非好友，不能新進入
+--    offline  未上鎖但房主離線，不能新進入留言
 -- ------------------------------------------------------------
 create or replace function public.my_member_letter()
 returns char(1)
@@ -149,25 +133,6 @@ revoke execute on function public.my_member_letter()
 grant execute on function public.my_member_letter()
   to service_role;
 
-create or replace function public.are_friends(
-  p_a char(1), p_b char(1))
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.friendships f
-     where f.letter_a = least(p_a, p_b)
-       and f.letter_b = greatest(p_a, p_b)
-       and f.state = 'accepted');
-$$;
-revoke execute on function public.are_friends(char(1), char(1))
-  from public, anon, authenticated;
-grant execute on function public.are_friends(char(1), char(1))
-  to service_role;
-
 create or replace function public.room_access_state(
   p_owner_letter char(1), p_me_letter char(1))
 returns text
@@ -180,7 +145,6 @@ declare
   v_locked boolean;
   v_last_seen timestamptz;
   v_state text;
-  v_updated timestamptz;
 begin
   if p_owner_letter is null or p_me_letter is null then
     return 'offline';
@@ -194,7 +158,7 @@ begin
   if not found then
     return 'offline';
   end if;
-  select state, updated_at into v_state, v_updated
+  select state into v_state
     from public.room_guests
    where owner_letter = p_owner_letter
      and guest_letter = p_me_letter;
@@ -202,14 +166,10 @@ begin
     return 'kicked';
   end if;
   if v_locked then
-    if v_state = 'admitted'
-       and v_updated > now() - interval '10 minutes' then
+    if v_state = 'admitted' then
       return 'admitted';
     end if;
     return 'locked';
-  end if;
-  if public.are_friends(p_owner_letter, p_me_letter) then
-    return 'friend';
   end if;
   if v_last_seen is not null
      and v_last_seen > now() - interval '90 seconds' then
@@ -280,7 +240,7 @@ as $$
          and owner.approved
          and owner.room_epoch = split_part(p_topic, ':', 3)::bigint
          and public.room_access_state(owner.letter, me.letter)
-             in ('owner', 'admitted', 'friend', 'open')
+             in ('owner', 'admitted', 'open')
     )
     else false
   end;
@@ -290,7 +250,7 @@ revoke execute on function public.can_join_room_channel(text)
 grant execute on function public.can_join_room_channel(text)
   to authenticated, service_role;
 
--- 前端探測：version 3＝好友＋離線房後端已啟用（s151 同步）；
+-- 前端探測：version 4＝s155 好友停用後端已啟用；
 -- version 1（舊 room-channel-security.sql）前端會走
 -- 相容路徑（上鎖不換頻道、請離只靠廣播）。
 create or replace function public.room_channel_security_ready()
@@ -303,8 +263,8 @@ as $$
   select case
     when exists (select 1 from public.members
                   where auth_uid = auth.uid() and approved)
-    then jsonb_build_object('ok', true, 'version', 3,
-                            'room_kick', true, 'friends', true)
+    then jsonb_build_object('ok', true, 'version', 4,
+                            'room_kick', true, 'friends', false)
     else jsonb_build_object('ok', false, 'error', 'not_approved')
   end;
 $$;
@@ -375,8 +335,8 @@ create policy "approved members can send lobby"
 --    上鎖：epoch +1 換頻道，清單上的人登記 admitted
 --    留下繼續同步；不在清單上的舊 admitted 登記清掉
 --    （事先偷偷把自己登記進來的人也一併清掉）。
---    清單為 null（登入補推本機狀態等非在房情境）時
---    不動名單。解鎖：清掉 kicked 登記，被請離者可
+--    清單為 null 時沒人留下，舊 admitted 全清（s155
+--    不靠心跳續期）。解鎖：清掉 kicked 登記，被請離者可
 --    再參觀；epoch 不換，新訪客加入同一頻道。
 -- ------------------------------------------------------------
 drop function if exists public.set_my_room_locked(boolean);
@@ -405,7 +365,12 @@ begin
   end if;
 
   if p_locked then
-    if p_guest_uids is not null then
+    if p_guest_uids is null then
+      -- s155 沒送在房清單＝沒人留下，舊 admitted 全清，
+      -- 不靠心跳續期、也不留過期登記給人走回來
+      delete from public.room_guests
+       where owner_letter = v_letter and state = 'admitted';
+    else
       -- 不在目前在房清單上的 admitted 登記清掉
       delete from public.room_guests g
        where g.owner_letter = v_letter
@@ -479,6 +444,15 @@ begin
   on conflict (owner_letter, guest_letter)
   do update set state = 'kicked', updated_at = now();
 
+  -- s155 不在留下清單上的舊 admitted 一併清掉，
+  -- 名單只認這次請離當下的在房訪客
+  delete from public.room_guests g
+   where g.owner_letter = v_letter
+     and g.state = 'admitted'
+     and (p_guest_uids is null or not exists (
+       select 1 from public.members m
+        where m.letter = g.guest_letter
+          and m.auth_uid = any (p_guest_uids)));
   -- 留下的人登記 admitted（seed 會排除 kicked，含剛被請離者）
   perform public.room_seed_guests(v_letter, p_guest_uids);
 
@@ -604,9 +578,9 @@ begin
     'ok', true,
     'room_locked', v_locked,
     'room_epoch', v_epoch,
-    'allowed', v_access in ('owner', 'admitted', 'friend', 'open'),
+    'allowed', v_access in ('owner', 'admitted', 'open'),
     'access', v_access,
-    'is_friend', public.are_friends(v_owner, v_me),
+    'is_friend', false,
     'owner_online', v_last_seen is not null
       and v_last_seen > now() - interval '90 seconds');
 end;

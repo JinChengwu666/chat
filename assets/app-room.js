@@ -8,10 +8,12 @@
    上鎖狀態與 epoch，房外的人（改版客戶端也一樣）
    分不出誰在自己房、誰去參觀、去誰的房間；
    房內成員彼此由私有房頻道 presence／位置事件辨認
-   （c.inMyScene）。s150 上鎖留人＋請離、s151 好友
-   離線未上鎖可進房留言、非好友離線不能進、上鎖
-   好友也不能新進，進房先經後端 enter_room_visit 核對，
-   見 enterVisitRoom。進個人房
+   （c.inMyScene）。s150 上鎖留人＋請離；s155 好友
+   已拿掉，房主離線不能新進他的房間留言、上鎖不能
+   新進，進房先經後端 enter_room_visit 核對，見
+   enterVisitRoom。房內成員判定只靠房頻道 presence
+   ＋watchdog 對帳（app-net），不靠大廳 presence、
+   好友輪詢或位置事件多層過濾。進個人房
    不中斷聊天連線與通知。所在房間存同分頁 sessionStorage，
    重新整理留在原房間。 */
 "use strict";
@@ -271,7 +273,7 @@ function roomAccessDecision(ctx){
   if(ctx.allowed===true) return "stay";
   if(ctx.allowed===false){
     if(ctx.access==="kicked") return "leave-kicked";
-    /* s151 房主離線且非好友：不能新進入離線房 */
+    /* s155 房主離線：不能新進入離線房留言 */
     if(ctx.access==="offline") return "leave-offline";
     return "leave-locked";
   }
@@ -373,12 +375,13 @@ function visitorsInMyRoom(){
     &&c.inMyScene); /* 姆德不是訪客，上鎖不趕他 */
 }
 function visitorUidsInMyRoom(exceptUid){
-  const uids=new Set(visitorsInMyRoom().map(c=>c.uid));
-  /* s154 房頻道 presence 名單也算在房內：人物標記
-     還沒跟上的人，上鎖登記 admitted 不漏掉他，
-     他才能換新頻道留下來互看 */
-  if(ONLINE&&Net&&typeof Net.roomOccupantUids==="function")
-    Net.roomOccupantUids().forEach(u=>uids.add(u));
+  /* s155 單一來源：上鎖 admitted 名單只認房頻道
+     presence 名單（人物標記由它衍生，不再兩邊拼湊）；
+     本機 demo 無 Net 時才退回人物標記 */
+  const uids=new Set(
+    ONLINE&&Net&&typeof Net.roomOccupantUids==="function"
+      ?Net.roomOccupantUids()
+      :visitorsInMyRoom().map(c=>c.uid));
   return Array.from(uids).filter(u=>u&&u!==exceptUid
     &&u!==myIdentity.uid);
 }
@@ -479,6 +482,53 @@ function notifyLeaveVisit(ownerUid){
        &&pendingLeaveVisit.promise===promise)
       pendingLeaveVisit=null;
   });
+}
+/* s155 在線心跳（原 app-friends 心跳簡化保留）：
+   每 30 秒 touch_presence 只更新自己的 last_seen，
+   後端靠它判房主在線（90 秒窗）——房主離線的房間
+   不能新進留言。沒有好友輪詢、沒有 admitted 續期：
+   admitted 由上鎖／請離當下的房頻道 presence 名單
+   定案，不靠心跳續命。關分頁／登出盡力標離線，
+   送不到就等 90 秒過期。SQL 未跑心跳靜默失敗、
+   下一輪再試，不擋進大廳、不跳提示。 */
+let presenceTouchTimer=null,presencePagehideWired=false;
+async function touchPresence(online){
+  if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth
+     ||typeof rpc!=="function") return;
+  try{
+    await rpc("touch_presence",{p_online:online!==false},true);
+  }catch(e){ /* 後端未啟用／連不上：下一輪心跳再試 */ }
+}
+function markPresenceOffline(){
+  if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth)
+    return;
+  const token=authSession&&authSession.access_token;
+  if(!token) return;
+  try{
+    fetch(CONFIG.supabase.url+"/rest/v1/rpc/touch_presence",{
+      method:"POST",keepalive:true,
+      headers:{apikey:CONFIG.supabase.anonKey,
+        "Content-Type":"application/json",
+        Authorization:"Bearer "+token},
+      body:JSON.stringify({p_online:false})}).catch(()=>{});
+  }catch(e){}
+}
+function initPresenceHeartbeat(){
+  if(myIdentity.kind!=="member"||!myIdentity.auth) return;
+  touchPresence(true);
+  if(!presenceTouchTimer)
+    presenceTouchTimer=setInterval(()=>{
+      if(entered) touchPresence(true);
+    },30000);
+  if(!presencePagehideWired){
+    presencePagehideWired=true;
+    window.addEventListener("pagehide",()=>{
+      if(entered) markPresenceOffline();
+    });
+    document.addEventListener("visibilitychange",()=>{
+      if(!document.hidden&&entered) touchPresence(true);
+    });
+  }
 }
 async function toggleRoomLock(){
   if(!inOwnRoom()||roomLockBusy) return;
@@ -589,9 +639,9 @@ async function fetchMyRoomLock(){
   return roomLockFetch;
 }
 /* 進別人房後向後端核對一次我能不能留在這間房（s150／
-   s151）：後端 allowed＝admitted／好友／房主在線未上鎖／
+   s155）：後端 allowed＝admitted／房主在線未上鎖／
    房主本人，留下；allowed=false＝被請離、上鎖且不在
-   名單上、或房主離線且非好友，回大廳並明確提示。
+   名單上、或房主離線，回大廳並明確提示。
    舊後端沒 allowed 欄位時：上鎖前已在房內的人留下
    （visitStayAllowed），刷新／還原才進到已上鎖房間的
    人回大廳。SQL 未跑就靠 presence 同判定。 */
@@ -661,7 +711,7 @@ function onVisitRoomLockTransition(locked,ownerName){
   }
   if(typeof renderOnline==="function") renderOnline();
 }
-/* 被請離／進到已上鎖房間／房主離線非好友：回大廳＋
+/* 被請離／進到已上鎖房間／房主離線：回大廳＋
    明確提示，不默默踢 */
 let leavingLockedVisit=false;
 function leaveVisitRoom(reason,ownerName){
@@ -674,7 +724,7 @@ function leaveVisitRoom(reason,ownerName){
       +"可以再參觀 👋",null,5600);
     showBubble(me,"被房主請離了，先回大廳 👋",2800);
   }else if(reason==="offline"){
-    connToast(name+"目前離線，只有好友能進他的個人房留言，"
+    connToast(name+"目前離線，房主上線後才能參觀他的個人房，"
       +"你先回大廳休息 🌙",null,5600);
     showBubble(me,"房主離線，先回大廳 🌙",2600);
   }else{
@@ -934,17 +984,16 @@ function enterPersonalRoom(opts){
   return true;
 }
 /* 參觀別人的個人房：同一張單人房場景圖，自由走動。
-   s151 所有進房路徑（在線名單參觀鈕、好友名單參觀
-   房間、重整還原）都先經後端 enter_room_visit 核對
-   並登記 admitted：房主在線未上鎖開放參觀、好友
-   離線未上鎖可進去留言、非好友離線不能進、上鎖
-   新訪客（含好友）不能進、admitted 房內訪客刷新
-   留在原房間、被請離擋到解鎖。friends.sql 未跑時
-   退回 s150 get_room_locked 判定；連那支也沒有就
-   靠 presence 上鎖狀態（已知上鎖擋下、其餘照舊
-   參觀），不假裝離線保護已啟用。首繪還原還沒登入
-   （deferFetch）先進房畫面，登入後 verifyVisitLock
-   再核對去留。 */
+   s155 所有進房路徑（在線名單參觀鈕、回大廳再進房、
+   重整還原）都先經後端 enter_room_visit 核對並登記
+   admitted：房主在線未上鎖開放參觀並可在留言簿留言、
+   房主離線不能新進、上鎖新訪客不能進、admitted
+   房內訪客刷新留在原房間、被請離擋到解鎖。後端
+   停用 SQL 未跑時退回 get_room_locked 判定；連那支
+   也沒有就靠 presence 上鎖狀態（已知上鎖擋下、其餘
+   照舊參觀），不假裝離線保護已啟用。首繪還原還沒
+   登入（deferFetch）先進房畫面，登入後
+   verifyVisitLock 再核對去留。 */
 function enterVisitRoom(ownerUid,ownerName,opts){
   opts=opts||{};
   if(!inHall()||!ownerUid) return false;
@@ -958,7 +1007,7 @@ function enterVisitRoom(ownerUid,ownerName,opts){
       const msg=access==="kicked"
         ?"房主已請你離開，房間解鎖後才能再參觀 👋"
         :access==="offline"
-        ?(ownerName||"房主")+"目前離線，只有好友能進他的個人房留言 🌙"
+        ?(ownerName||"房主")+"目前離線，房主上線後才能參觀他的個人房 🌙"
         :"房間已鎖定，暫時不能參觀 🔒";
       if(opts.restore){
         /* 還原的參觀房進不去：留在大廳，紀錄改回大廳 */
@@ -989,11 +1038,9 @@ function enterVisitRoom(ownerUid,ownerName,opts){
         }catch(e){
           if(typeof rpcNotEnabled==="function"
              &&rpcNotEnabled(e)){
-            /* friends.sql 未跑：退回 s150 查詢判定
+            /* 後端停用 SQL 未跑：退回查詢判定
                （不登記 admitted，上鎖留人靠房主
-               上鎖當下清單，行為與 s150 相同） */
-            if(typeof friendState!=="undefined")
-              friendState.backend=false;
+               上鎖當下清單） */
             return rpc("get_room_locked",
               {p_owner_uid:ownerUid},true);
           }
@@ -1050,13 +1097,12 @@ function enterVisitRoom(ownerUid,ownerName,opts){
   verifyVisitLock(ownerUid,visitOwnerName);
   if(!opts.restore){
     showBubble(me,"來參觀"+visitOwnerName+"的個人房 👋",2400);
-    /* s151 房主離線的好友房：提醒可以留言給他 */
     const ownerHere=chars.some(c=>c.remote&&!c.npcSlime
       &&c.uid===ownerUid);
     connToast(ownerHere
-      ?"參觀中：可以自由走動；房間裡的家具都固定好了"
-      :visitOwnerName+"目前離線，你可以在書桌留言簿"
-        +"留言給他 📖");
+      ?"參觀中：可以自由走動，點書桌上的書可留言 📖"
+      :visitOwnerName+"目前離線；離開後要等房主上線"
+        +"才能再進來 🌙");
   }
   return true;
 }
@@ -1158,8 +1204,6 @@ function exitPersonalRoom(){
    清除（leaveToEntry），背景驗證失敗保留給同身分手動
    登入還原，換身分登入時核對不上自動清除。 */
 function resetPersonalRoom(){
-  /* s151 登出／被踢／換身分：好友名單不留給下一個人 */
-  if(typeof resetFriendsState==="function") resetFriendsState();
   if(isVisitingRoom()) notifyLeaveVisit(currentRoomOwnerUid());
   visitStayAllowed=false;
   visitRoomState=null; visitScene=null; visitOwnerName="";

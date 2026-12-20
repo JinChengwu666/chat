@@ -712,33 +712,13 @@ function renderOnline(){
       &&!(myIdentity.uid&&c.uid===myIdentity.uid);
     const visitingThis=canVisit&&isVisitingRoom()
       &&currentRoomOwnerUid()===c.uid;
-    /* s151 好友鈕：真人夥伴每人一顆，狀態依後端好友
-       名單（app-friends friendRelation）——加好友／
-       接受邀請／已邀請等待／已是好友；用名單序號
-       對應角色，不把 uid 寫進 DOM */
-    const rel=(canVisit&&typeof friendRelation==="function")
-      ?friendRelation(c.uid):"none";
-    /* s152 好友只在名字旁加「好友」標籤（見下方
-       friendTag），不再另加按鈕、名單不重複列 */
-    const friendBtn=!canVisit?""
-      :rel==="friend"?""
-      :rel==="incoming"
-        ?'<button class="friend-btn accept" data-friend="'+idx
-          +'" aria-label="接受'+esc(c.name)+'的好友邀請" title="接受好友邀請">接受</button>'
-          +'<button class="friend-btn reject" data-friend-reject="'+idx
-          +'" aria-label="拒絕'+esc(c.name)+'的好友邀請" title="拒絕好友邀請">拒絕</button>'
-      :rel==="outgoing"
-        ?'<button class="friend-btn waiting" data-friend="'+idx
-          +'" aria-label="已邀請'+esc(c.name)+'，等待接受" title="已邀請，等待接受">'
-          +'<i data-lucide="clock"></i></button>'
-        :'<button class="friend-btn" data-friend="'+idx
-          +'" aria-label="加'+esc(c.name)+'好友" title="加好友">'
-          +'<i data-lucide="user-plus"></i></button>';
+    /* s155 在線名單只顯示在線的人：沒有加好友／邀請／
+       好友標籤／離線列，參觀鈕用名單序號對應角色，
+       不把 uid 寫進 DOM */
     return '<span class="person-wrap">'
     +'<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+(roomTag?"，"+roomTag:"")+'">'
     +'<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"
     +'<span class="person-name">'+esc(c.name)+(c.isMe?"（我）":"")+"</span>"
-    +(rel==="friend"?'<small class="friend-tag">好友</small>':"")
     +glyph+"<small>"+s.label+"</small>"
     +(roomTag?'<small class="room-tag">'+roomTag+"</small>":"")
     +"</button>"
@@ -746,7 +726,6 @@ function renderOnline(){
       +'" aria-label="參觀'+esc(c.name)+'的個人房">'
       +(visitingThis?"參觀中":"參觀")
       +"</button>":"")
-    +friendBtn
     +"</span>";
   }).join("");
   refreshIcons();
@@ -761,31 +740,12 @@ function renderOnline(){
     if(!c||!c.uid) return;
     ac();
     /* 交給 enterVisitRoom 向後端核對——房間上鎖或
-       房主離線非好友，點了才顯示進不來；admitted
+       房主已離線，點了才顯示進不來；admitted
        房內訪客（刷新／重連）放行留在原房間。
        所有進房路徑同一道門。 */
     if(typeof enterVisitRoom==="function")
       enterVisitRoom(c.uid,c.name);
   });
-  /* s151 好友鈕點擊：送邀請／接受／狀態提示走
-     app-friends，後端定案後名單即時重畫 */
-  $$("#online [data-friend]").forEach(b=>b.onclick=()=>{
-    const c=chars[parseInt(b.dataset.friend,10)];
-    if(!c||!c.uid) return;
-    ac();
-    if(typeof friendButtonAction==="function")
-      friendButtonAction(c);
-  });
-  /* s152 在線列拒絕邀請（去重後邀請列只剩離線邀請者） */
-  $$("#online [data-friend-reject]").forEach(b=>b.onclick=()=>{
-    const c=chars[parseInt(b.dataset.friendReject,10)];
-    if(!c||!c.uid) return;
-    ac();
-    if(typeof friendButtonReject==="function")
-      friendButtonReject(c);
-  });
-  /* s152 單一名單：離線好友／邀請補進同一名單 */
-  if(typeof renderFriends==="function") renderFriends();
   refreshLabels();
 }
 /* no typing indicator anywhere: neither chat text/dots nor a head bubble */
@@ -932,9 +892,6 @@ function setHelpOpen(open){
 let onlinePinned=false;
 function setOnlineOpen(open){
   const w=$("#onlineWrap"); if(!w) return;
-  /* s151 開名單先向後端重抓好友／邀請，看到的是
-     最新狀態（廣播與輪詢之外再保底一次） */
-  if(open&&typeof refreshFriends==="function") refreshFriends();
   w.classList.toggle("open",open);
   $("#onlineToggle").setAttribute("aria-expanded",open?"true":"false");
 }

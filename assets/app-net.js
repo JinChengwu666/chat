@@ -19,11 +19,10 @@
    - 參觀：presence room 指向房主 uid 的人同房可見，位置
      廣播帶 room 值、只在同場景之間處理（大廳／自己房／
      參觀房互不干擾）。
-   - 好友（s151）：邀請／接受／拒絕／解除只走後端
-     RPC＋定期重抓名單，不廣播，房外的人不知道誰跟
-     誰是好友；離線好友房頻道授權由 friends.sql
-     room_access_state 把關（非好友離線、上鎖新訪客
-     加入不了）。
+   - 好友已拿掉（s155）：沒有加好友／邀請／好友
+     輪詢，名單只顯示在線的人；房主離線、上鎖新訪客
+     的房頻道授權由後端 room_access_state 把關
+     （assets/friends-disable.sql），加入不了。
    - 隱藏參觀去向（s151）：presence 只廣播大廳／
      個人房兩種粗狀態（自己房與參觀一樣），不帶房主
      識別、上鎖與 epoch，改版客戶端也推不出配對；
@@ -121,14 +120,13 @@ function roomSendTarget(event,currentTopic,expectedTopic,
     return "current";
   return "queue";
 }
-function roomOccupantKept(inside,wasInScene,now,graceUntil,
-    lastSeenAt){
+function roomOccupantKept(inside,wasInScene,now,graceUntil){
+  /* s155 房內成員只認房頻道 presence 名單：名單有他
+     就是同房；換 epoch 頻道期間對方還沒換過來，
+     原本同房的人寬限幾秒不閃消失，watchdog 每 4 秒
+     重送 presence＋對帳校正。不再用位置事件保活、
+     大廳 presence 或好友狀態多層過濾成員。 */
   if(inside) return true;
-  /* s154 presence 名單暫時漏人（track 失敗／同步延遲）
-     時，最近 3.5 秒收到他的房頻道事件＝人還在房內，
-     先保留不閃消失；事件停了才由寬限校正清掉 */
-  if(typeof lastSeenAt==="number"&&lastSeenAt>0
-     &&now-lastSeenAt<3500) return true;
   return !!(wasInScene&&typeof graceUntil==="number"
     &&now<graceUntil);
 }
@@ -350,7 +348,9 @@ Net=(function(){
           secureProbeAt=Date.now();
           const v=(typeof r.version==="number")?r.version:1;
           if(v>=2) noteSecureVersion2();
-          /* version 3＝s151 好友＋離線房後端已啟用 */
+          /* version 4＝s155 好友停用後端；3＝舊好友版，
+             前端行為相同（無好友入口），SQL 補跑後
+             後端才擋離線進房 */
           secureVersion=Math.max(secureVersion,v);
           return true; }
         probeNullAt=Date.now();
@@ -360,7 +360,7 @@ Net=(function(){
           secureMode=false;
           if(!secureWarned){ secureWarned=true;
             connToast("個人房資安頻道尚未啟用，請管理員跑 "
-              +"friends.sql；啟用前房內活動"
+              +"room-channel-security.sql；啟用前房內活動"
               +"暫停同步，不會外流","warn",6200); }
           return false;
         }
@@ -502,7 +502,8 @@ Net=(function(){
     catch(e){}
     /* 房頻道 presence：房內成員彼此辨認（inMyScene），
        只有能加入這間房頻道的人看得到，房外推不出
-       配對。政策在 friends.sql（presence extension）。 */
+       配對。政策在 room-channel-security.sql
+       （presence extension，s155 同步停用好友）。 */
     const ch=client.channel(topic,{config:{private:true,
       presence:{key:myNetId()+":"+SESSION_ID},
       broadcast:{self:false}}});
@@ -605,10 +606,11 @@ Net=(function(){
       }
     });
   }
-  /* 房內成員辨認：房頻道 presence 名單就是同房的人
-     （房外加入不了頻道，看不到這份名單）。presence
-     政策未啟用（friends.sql 未跑）時，房頻道位置等
-     事件也會標記 inMyScene 保底。 */
+  /* 房內成員辨認（s155 單一來源）：房頻道 presence
+     名單就是同房的人（房外加入不了頻道，看不到這份
+     名單）；watchdog 定期重送 presence＋epoch 對帳
+     校正漏人。不用大廳 presence、位置事件或好友
+     狀態再過濾一層。 */
   function syncRoomPresence(ch){
     if(!inPersonalRoom()) return;
     const state=ch.presenceState()||{};
@@ -625,14 +627,12 @@ Net=(function(){
     chars.forEach(c=>{
       if(!c.remote||c.npcSlime||!c.uid) return;
       const inside=uids.has(c.uid);
-      /* s152 換頻道寬限內原本同房的人先保留，等對方
-         換進新頻道；s154 最近收到房頻道事件的人也
-         先保留；寬限與保活都過了才清掉 */
+      /* 換頻道寬限內原本同房的人先保留，等對方換進
+         新頻道；寬限過了還不在 presence 名單上才清掉 */
       const kept=roomOccupantKept(inside,!!c.inMyScene,
-        now,roomPresenceGraceUntil,c.lastRoomSeenAt||0);
+        now,roomPresenceGraceUntil);
       if(kept&&!inside){ keptByGrace=true;
-        recheckAt=Math.max(recheckAt,roomPresenceGraceUntil,
-          (c.lastRoomSeenAt||0)+3500); }
+        recheckAt=Math.max(recheckAt,roomPresenceGraceUntil); }
       if(!!c.inMyScene!==kept){
         c.inMyScene=kept; changed=true;
         if(!kept&&typeof onRemoteRoomChange==="function")
@@ -663,24 +663,13 @@ Net=(function(){
      kick 只註冊在大廳頻道；roomlock／roomkick 只註冊
      在房頻道，房外的人不知道誰上鎖／請離誰。 */
   function registerBroadcastHandlers(ch,via){
-    const guard=p=>{
-      const ok=roomEventAccept(via,
-        p&&typeof p.room==="string"&&p.room?p.room:null,
-        secureMode===true,sceneRoomValue());
-      /* 房頻道來的事件＝寄件者就在這間房（保底辨認，
-         presence 政策未啟用時也成立） */
-      if(ok&&via==="room"){
-        const c=senderOf(p);
-        if(c){
-          c.lastRoomSeenAt=Date.now(); /* s154 保活 */
-          if(!c.inMyScene){
-            c.inMyScene=true;
-            renderOnline(); refreshLabels();
-          }
-        }
-      }
-      return ok;
-    };
+    /* s155 接收守門只判頻道與場景值；房內成員辨認
+       只靠房頻道 presence（syncRoomPresence），
+       位置／對話事件不再另外標記成員，避免多層判定
+       互相打架。watchdog 重送 presence 校正漏人。 */
+    const guard=p=>roomEventAccept(via,
+      p&&typeof p.room==="string"&&p.room?p.room:null,
+      secureMode===true,sceneRoomValue());
     ch
       .on("broadcast",{event:"pos"},
         ({payload})=>{ if(guard(payload)) onPos(payload); })
@@ -779,7 +768,9 @@ Net=(function(){
     c.roomValue=roomValue;
     c.inRoom=inRoom;
     c.visiting=false; /* 去向不公開，參觀與自己房一樣 */
-    if(!inRoom) c.inMyScene=false;
+    /* s155 大廳 presence 不清房內成員標記：inMyScene
+       只由房頻道 presence 同步設定／清除，大廳粗狀態
+       延遲不會把同房的人濾掉 */
     if(prevRoomValue!==roomValue) onRemoteRoomChange(c,prevRoomValue);
     return c;
   }

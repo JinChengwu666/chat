@@ -22,7 +22,7 @@ onDocument("pointerdown",e=>{
 /* s150 全站鎖右鍵：瀏覽器原生右鍵選單（上一頁、重新
    載入、另存新檔、檢查等）一律不出現，空白處、面板、
    輸入框都一樣。掛在 document 冒泡階段只 preventDefault、
-   不 stopPropagation：場景右鍵（人物選單含請離／好友／攻擊、
+   不 stopPropagation：場景右鍵（人物選單含請離／攻擊、
    NPC 抓獲／賭博、盆栽澆水、留言簿）與背包道具右鍵
    等遊戲自訂處理器先照常跑完開選單，之後才擋下原生
    選單，兩者不會同時跳出。onDocument 會同步掛到浮動
@@ -53,21 +53,8 @@ function openPersonPop(c,x,y){
     kb.hidden=!showKick;
     kb.style.display=showKick?"":"none";
   }
-  /* s151 好友：右鍵真人夥伴顯示加好友／接受邀請／
-     解除好友（app-friends friendPopState 判定文字），
-     自己與 NPC 不顯示；全站鎖右鍵不變，自訂選單照常 */
-  const fbtn=$("#friendPopBtn");
-  if(fbtn){
-    const fst=(typeof friendPopState==="function")
-      ?friendPopState(c):null;
-    fbtn.hidden=!fst;
-    fbtn.style.display=fst?"":"none";
-    if(fst){
-      fbtn.innerHTML='<i data-lucide="'+fst.icon+'"></i>'
-        +'<span id="friendPopLabel">'+fst.label+"</span>";
-      refreshIcons();
-    }
-  }
+  /* s155 右鍵人物選單只有請離（房主限定）／攻擊，
+     好友選項已拿掉；全站鎖右鍵不變，自訂選單照常 */
   const ag=$("#atkGrid");
   if(ag) ag.style.display=(c.isMe||isNpc)?"none":"";
   placePop($("#personPop"),x,y);
@@ -80,9 +67,6 @@ $$("#personPop [data-pact]").forEach(b=>b.onclick=()=>{
   }
   else if(act==="kick-guest"){
     if(typeof kickRoomGuest==="function") kickRoomGuest(c);
-  }
-  else if(act==="friend"){
-    if(typeof friendPopAction==="function") friendPopAction(c);
   }
   else if(act.indexOf("atk-")===0){ tryAttack(act.slice(4),c); }
 });

@@ -278,9 +278,11 @@ function enterLobby(name,opts){
      後端對帳（重登／換裝置還在；SQL 未跑維持本機） */
   loadRoomLockCache(identity.letter);
   fetchMyRoomLock();
-  /* s151 好友名單＋在線心跳（後端 friends.sql 定案；
-     SQL 未跑只在名單裡提示未啟用，不擋進大廳） */
-  if(typeof initFriends==="function") initFriends();
+  /* s155 在線心跳（app-room touch_presence）：後端靠它
+     判房主在線，房主離線的房間不能新進；SQL 未跑心跳
+     靜默失敗，不擋進大廳 */
+  if(typeof initPresenceHeartbeat==="function")
+    initPresenceHeartbeat();
   renderOnline(); refreshLabels();
   if(!quiet) ac();
   setTimeout(()=>{ initTone(); initJoystick(); },2800);

@@ -195,65 +195,9 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
 #guestbookSend:active{transform:translateY(3px);box-shadow:none}
 #guestbookSend:disabled{opacity:.55;cursor:wait}
 
-/* s151 好友系統、s152 單一名單：一人一列不重複，
-   好友名字旁加標籤、離線好友同列灰階＋參觀留言，
-   不分在線夥伴／我的好友兩區。面板加寬一點、可
-   捲動，列高一致不擠不亂；窄視窗暱稱省略、按鈕
-   不換行。名稱字體與在線夥伴同用 person-chip。 */
+/* s155 在線名單：只顯示在線的人，一人一列；好友
+   標籤／邀請鈕／離線灰階樣式已拿掉。面板可捲動，
+   列高一致不擠不亂。 */
 #onlinePanel{width:min(348px,calc(100vw - 28px));
   max-height:min(72dvh,580px);overflow-y:auto;
   overscroll-behavior:contain}
-#friendBadge{display:none;min-width:20px;height:20px;
-  padding:0 5px;border-radius:999px;place-items:center;
-  background:color-mix(in srgb,var(--pal-red-carpet) 65%,var(--pal-coral-orange));
-  border:2px solid var(--pal-snow-white);color:var(--pal-snow-white);
-  font-size:11px;font-weight:900;line-height:1}
-#friendBadge.show{display:grid}
-#online .friend-btn{display:inline-flex;align-items:center;
-  justify-content:center;flex:none;width:38px;min-height:34px;
-  padding:4px 0;border-radius:999px;cursor:pointer;
-  white-space:nowrap;line-height:1;font-family:inherit;
-  font-size:12px;font-weight:900;color:var(--ink);
-  background:color-mix(in srgb,var(--pal-snow-white) 88%,transparent);
-  border:1.5px solid color-mix(in srgb,var(--pal-warm-wood) 45%,transparent);
-  transition:transform .12s,background .15s}
-#online .friend-btn svg.lucide{width:17px;height:17px}
-#online .friend-btn:hover{background:var(--pal-snow-white)}
-#online .friend-btn:active{transform:scale(.94)}
-#online .friend-btn.reject{width:auto;padding:4px 10px}
-#online .friend-btn.accept{width:auto;padding:4px 12px;
-  color:var(--pal-snow-white);border-color:transparent;
-  background:linear-gradient(160deg,var(--pal-peach-pink),var(--pal-rose-red))}
-#online .friend-btn.waiting{opacity:.65}
-/* 好友標籤：名字旁小標籤，與個人房標籤同尺寸 */
-#online .friend-tag{display:inline-block;padding:1px 7px;
-  border-radius:999px;background:color-mix(in srgb,var(--pal-lake-teal) 32%,var(--pal-snow-white));
-  color:color-mix(in srgb,var(--pal-teal-sofa) 80%,black);
-  font-size:10.5px;font-weight:900;vertical-align:1px;
-  white-space:nowrap;word-break:keep-all}
-/* 離線列灰階（離線好友／待處理邀請），參觀入口保留 */
-#online .person-chip.offline{opacity:.72}
-#online .person-chip .ava.offline{filter:grayscale(.8);opacity:.65}
-.friend-sub{flex:none;color:color-mix(in srgb,var(--pal-deep-wood) 65%,var(--pal-milk-tea-brown));
-  font-weight:700;font-size:11px;white-space:nowrap}
-.friend-act{flex:none;min-height:34px;padding:4px 11px;
-  border-radius:999px;cursor:pointer;white-space:nowrap;
-  line-height:1;font-family:inherit;font-size:12px;
-  font-weight:900;color:var(--ink);
-  background:color-mix(in srgb,var(--pal-snow-white) 88%,transparent);
-  border:1.5px solid color-mix(in srgb,var(--pal-warm-wood) 45%,transparent);
-  transition:transform .12s,background .15s}
-.friend-act:hover{background:var(--pal-snow-white)}
-.friend-act:active{transform:scale(.94)}
-.friend-act:disabled{opacity:.55;cursor:wait}
-.friend-act.accept{color:var(--pal-snow-white);
-  border-color:transparent;
-  background:linear-gradient(160deg,var(--pal-peach-pink),var(--pal-rose-red))}
-.friend-act.danger{color:var(--pal-snow-white);
-  border-color:transparent;background:var(--pal-red-carpet)}
-.friend-note{font-size:12.5px;font-weight:700;opacity:.75;
-  line-height:1.55;padding:2px 2px 4px}
-@media (max-width:820px){
-  .friend-sub{display:none}
-  .friend-act{padding:4px 9px}
-}

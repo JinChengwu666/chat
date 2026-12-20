@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261221s154">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261221s155">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261221s154"></script>
+<script src="assets/app-icon.js?v=20261221s155"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -31,7 +31,7 @@
        bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
        app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／生物／隱形碰撞）
        app-actions.js 移動／攻擊／指標／鍵盤（s130：V 後互動接續追打、Z/X/C/V 雙方表情；s133：互動丟棄只認 hidden／偽裝，失焦可見與久未操作照常即時播放；s134：互動硬化——判定成功產生單一事件物件 evtId＋seq，本機／被害者／旁觀者共用 playAttackEvent 播放入口、命中共用 playAttackHit，接收端以 evtId 去重、seq 判新舊不靠跨機時鐘，丟棄只留 hidden／偽裝；s136：個人房內也能攻擊——目標搜尋／右鍵指定／追打／接續出招改認 charVisibleInScene 同場景，自己房與參觀房打同房的人、不同場景打不到）
-       app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原／s150 上鎖留人＋請離：房主上鎖只擋新訪客、房內訪客留下來繼續互動，右鍵訪客可請離單一人回大廳；後端名單授權 assets/room-kick.sql，SQL 未跑時本機保存＋廣播降級）
+       app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原／s150 上鎖留人＋請離：房主上鎖只擋新訪客、房內訪客留下來繼續互動，右鍵訪客可請離單一人回大廳；後端名單授權 assets/room-kick.sql，SQL 未跑時本機保存＋廣播降級；s155 好友已拿掉：在線名單只顯示在線的人，房主離線不能新進他的房間留言，在線心跳 touch_presence 留在本檔，後端停用 assets/friends-disable.sql）
        app-chat.js    聊天／通知／貼圖／在線狀態／重載聊天內容捲動草稿保留（s145 大廳只呈現最近4小時；s146 房內對話：同一面板依場景切換，進房空白、離房清空、只給同房的人看、不寫資料庫）
        app-ui.js      UI 動作／連線燈／聊天面板開合
        app-float.js   浮動子母畫面
@@ -39,21 +39,20 @@
        app-net.js     Supabase 即時連線（s134：攻擊廣播送單一事件物件 evtId／seq／session，atkId 同值相容舊版；接收只對應人物、播放走 playAttackEvent；s136：攻擊廣播帶 room 值、接收改 senderSameScene 同場景過濾，個人房內三邊即時同步、獨處不外流；s150：roomlock 上鎖留人／roomkick 請離廣播，舊後端釘住原頻道、新後端換 epoch 名單授權；s154：房頻道 watchdog 每 4 秒校正＋每 12 秒 epoch 對帳＋presence／位置重送，同房互見自我修復不用重進房）
        app-auth.js    身分證登入／申請／入口
        app-npc.js     NPC 史萊姆（s138：21 怪盜姆德冬夜個人房 35%／22 乞丐老萊整點半點大廳 50%，各出現 6 分鐘、主持廣播位置台詞、右鍵抓獲／賭博後端 RPC 定案，房間上鎖不擋姆德且鎖房優先台詞；assets/npc.sql 未跑只提示不發獎不扣款）
-       app-guestbook.js 留言簿（s147：點個人房書桌上的書開留言簿，每間房一本、留言永存最新在上、系統時間 2026/12/21  02:20，後端 assets/guestbook.sql 定案，上鎖房房主與 admitted 房內訪客能讀寫；SQL 未跑只提示未啟用）
-       app-friends.js 好友系統（s151 邀請接受、s152 單一名單一人一列好友標籤＋離線灰階參觀留言、同房互見修復見 app-net；好友離線未上鎖可進房留言、非好友離線不能進、上鎖好友也不能新進；後端 assets/friends.sql 定案＋在線心跳，SQL 未跑只提示未啟用）
+       app-guestbook.js 留言簿（s147：點個人房書桌上的書開留言簿，每間房一本、留言永存最新在上、系統時間 2026/12/21  02:20，後端 assets/guestbook.sql 定案，房主在線未上鎖的參觀訪客、上鎖房房主與 admitted 房內訪客能讀寫，房主離線不能新進留言；SQL 未跑只提示未啟用）
        app-tree.js    盆栽果樹（s139：個人房固定盆栽五階段、右鍵澆水、機會上限5每10分鐘累積1離線也累積、果樹20%落果金幣給澆水者、後端 assets/tree.sql 定案；程式小動作 sway／落葉／果實微光／澆水晃動水滴／落果彈跳入土）
        app-init.js    初始化
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261221s154"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261221s154">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261221s154">
-<link rel="stylesheet" href="assets/app-style.css?v=20261221s154">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261221s154">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261221s154">
-<link rel="stylesheet" href="assets/app-float.css?v=20261221s154">
-<link rel="stylesheet" href="assets/app-room.css?v=20261221s154">
+<script src="assets/app-boot.js?v=20261221s155"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261221s155">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261221s155">
+<link rel="stylesheet" href="assets/app-style.css?v=20261221s155">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261221s155">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261221s155">
+<link rel="stylesheet" href="assets/app-float.css?v=20261221s155">
+<link rel="stylesheet" href="assets/app-room.css?v=20261221s155">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -82,20 +81,18 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261221s154"></script>
+      <script src="assets/app-snapshot.js?v=20261221s155"></script>
       <div id="labels"></div>
       <div id="guestbookTip" hidden>📖 留言簿</div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
         <div id="onlineWrap">
-          <button type="button" class="chip" id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單"><span class="dot conn-dot"></span><span class="chip-title">聊聊基地-大廳・</span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span><span id="friendBadge" role="status" aria-label=""></span><i data-lucide="chevron-down"></i></button>
-          <div id="onlinePanel" role="menu" aria-label="夥伴名單與好友">
-            <!-- s152 單一名單：一人一列不重複。好友名字旁
-                 加「好友」標籤，離線好友同列灰階顯示並
-                 保留參觀／留言入口，待處理邀請也在同一
-                 名單（app-friends.js 補列）；不再分在線
-                 夥伴／我的好友兩區 -->
-            <div class="online-title">夥伴名單</div>
+          <button type="button" class="chip" id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單"><span class="dot conn-dot"></span><span class="chip-title">聊聊基地-大廳・</span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span><i data-lucide="chevron-down"></i></button>
+          <div id="onlinePanel" role="menu" aria-label="在線名單">
+            <!-- s155 在線名單：只顯示在線的人，一人一列；
+                 好友功能已拿掉，沒有加好友／邀請／好友
+                 標籤／離線名單，房主離線不能進他的房間 -->
+            <div class="online-title">在線夥伴</div>
             <div id="online"></div>
           </div>
         </div>
@@ -251,7 +248,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">請離</kbd></span>房主在自己房間右鍵訪客可請離；上鎖只擋新訪客，房內的人留下來</div>
           <div class="help-row"><span class="keys"><kbd class="wide">盆栽</kbd></span>個人房右鍵盆栽澆水（機會上限 5、每 10 分鐘 +1，果樹落果得金幣）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">留言簿</kbd></span>個人房點書桌上的書，留言永存、最新在最上面</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">好友</kbd></span>在線名單加好友，對方接受才成為好友；好友離線沒上鎖時可進他房間留言，上鎖誰都不能新進</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">參觀</kbd></span>在線名單點「參觀」進夥伴的個人房；好友功能已拿掉，房主離線或房間上鎖時不能新進，房主在線未上鎖時進房可在留言簿留言</div>
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Enter</kbd></span>回到聊天框打字</div>
@@ -433,7 +430,7 @@
 
 <!-- s147 留言簿：點個人房書桌上的書開啟，每間房一本、
      留言永存、最新在最上面，系統時間 2026/12/21  02:20；
-     後端 assets/guestbook.sql，未跑只提示未啟用；s151 好友離線未上鎖房可進來留言 -->
+     後端 assets/guestbook.sql，未跑只提示未啟用；s155 房主離線不能新進留言，在線參觀可留言 -->
 <div class="overlay" id="guestbookOverlay" role="dialog" aria-modal="true" aria-label="留言簿">
   <div class="card guestbook-card">
     <div class="modal-head"><h2><i data-lucide="book-open"></i><span id="guestbookTitle">留言簿</span></h2>
@@ -501,10 +498,6 @@
        （app-ui openPersonPop 依 app-room canKickGuest
        控制），點了只有該訪客回大廳，其他人留下來 -->
   <button class="pbtn" data-pact="kick-guest" id="kickGuestBtn" hidden><i data-lucide="door-open"></i><span>請離</span></button>
-  <!-- s151 好友：右鍵真人夥伴可加好友／接受邀請／
-       解除好友（app-ui openPersonPop 依 app-friends
-       friendPopState 控制文字，NPC 與自己不顯示） -->
-  <button class="pbtn" data-pact="friend" id="friendPopBtn" hidden><i data-lucide="user-plus"></i><span id="friendPopLabel">加好友</span></button>
   <div class="atk-grid" id="atkGrid">
     <button class="abtn" data-pact="atk-slap"><kbd>Z</kbd>巴頭</button>
     <button class="abtn" data-pact="atk-kick"><kbd>X</kbd>踹人</button>
@@ -580,23 +573,22 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261221s154"></script>
-<script src="assets/app-slime.js?v=20261221s154"></script>
-<script src="assets/app-pixel.js?v=20261221s154"></script>
-<script src="assets/app-scene.js?v=20261221s154"></script>
-<script src="assets/app-actions.js?v=20261221s154"></script>
-<script src="assets/app-room.js?v=20261221s154"></script>
-<script src="assets/app-chat.js?v=20261221s154"></script>
-<script src="assets/app-ui.js?v=20261221s154"></script>
-<script src="assets/app-float.js?v=20261221s154"></script>
-<script src="assets/app-panels.js?v=20261221s154"></script>
-<script src="assets/app-net.js?v=20261221s154"></script>
-<script src="assets/app-auth.js?v=20261221s154"></script>
-<script src="assets/app-npc.js?v=20261221s154"></script>
-<script src="assets/app-tree.js?v=20261221s154"></script>
-<script src="assets/app-guestbook.js?v=20261221s154"></script>
-<script src="assets/app-friends.js?v=20261221s154"></script>
-<script src="assets/app-init.js?v=20261221s154"></script>
-<script src="assets/app-update.js?v=20261221s154"></script>
+<script src="assets/app-core.js?v=20261221s155"></script>
+<script src="assets/app-slime.js?v=20261221s155"></script>
+<script src="assets/app-pixel.js?v=20261221s155"></script>
+<script src="assets/app-scene.js?v=20261221s155"></script>
+<script src="assets/app-actions.js?v=20261221s155"></script>
+<script src="assets/app-room.js?v=20261221s155"></script>
+<script src="assets/app-chat.js?v=20261221s155"></script>
+<script src="assets/app-ui.js?v=20261221s155"></script>
+<script src="assets/app-float.js?v=20261221s155"></script>
+<script src="assets/app-panels.js?v=20261221s155"></script>
+<script src="assets/app-net.js?v=20261221s155"></script>
+<script src="assets/app-auth.js?v=20261221s155"></script>
+<script src="assets/app-npc.js?v=20261221s155"></script>
+<script src="assets/app-tree.js?v=20261221s155"></script>
+<script src="assets/app-guestbook.js?v=20261221s155"></script>
+<script src="assets/app-init.js?v=20261221s155"></script>
+<script src="assets/app-update.js?v=20261221s155"></script>
 </body>
 </html>

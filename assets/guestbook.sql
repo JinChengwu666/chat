@@ -1,5 +1,5 @@
 -- ============================================================
--- 聊聊基地：單人房留言簿（s147，s151 同步好友離線留言）
+-- 聊聊基地：單人房留言簿（s147，s155 同步停用好友、離線不能留言）
 --
 -- 用法：Supabase 專案左側「SQL Editor」→ New query →
 --       貼上整份 → 按 Run。可重複執行，不刪會員、聊天、
@@ -16,10 +16,10 @@
 -- 2. 每則留言時間以資料庫 created_at 為準（系統時間），
 --    前端顯示「2026/12/21  02:20」（台北時間）。
 -- 3. 上鎖房只有房主與上鎖前已在房內的 admitted 訪客
---    能讀寫留言簿（s150 上鎖留人，好友也不能新進）；
+--    能讀寫留言簿（s150 上鎖留人，誰都不能新進）；
 --    被房主請離（kicked）的人擋到解鎖為止；未上鎖房
---    房主在線開放參觀留言、房主離線只有好友能進來
---    留言（s151，見 friends.sql room_access_state）。
+--    房主在線開放參觀留言、房主離線不能新進留言
+--    （s155 好友已拿掉，見 room_access_state）。
 --    身分只認通行證 auth.uid()，
 --    留言者暱稱以 members 為準，不信前端送的名字。
 -- 4. 留言上限 200 字、空留言擋下、同一人連續留言
@@ -51,14 +51,14 @@ revoke all on table public.room_guests from anon, authenticated;
 grant select, insert, update, delete on table public.room_guests
   to service_role;
 
--- s151 同步（friends.sql）：好友表＋在線心跳＋
--- room_access_state 唯一判定，重跑本檔不回退好友／
--- 離線房規則。規則見 friends.sql 檔頭。
+-- s155 同步（friends-disable.sql）：在線心跳＋
+-- room_access_state 唯一判定（無好友分支），重跑
+-- 本檔不會把好友／離線進房規則加回來。
 -- ------------------------------------------------------------
 -- 1. 欄位與表：last_seen_at（房主在線心跳）、
---    friendships（好友關係，只存身分證英文內部識別，
---    前端碰不到表本身，只能走 RPC）、room_guests
---    （s150 名單，先跑本檔也建好）。
+--    room_guests（s150 名單，先跑本檔也建好）。
+--    friendships 舊表不刪資料，但已無任何函數讀它，
+--    好友關係不再給進房／留言權限。
 -- ------------------------------------------------------------
 alter table public.members
   add column if not exists room_locked boolean not null default false,
@@ -97,37 +97,20 @@ revoke all on table public.room_guests from anon, authenticated;
 grant select, insert, update, delete on table public.room_guests
   to service_role;
 
-create table if not exists public.friendships (
-  letter_a char(1) not null check (letter_a ~ '^[A-Z]$'),
-  letter_b char(1) not null check (letter_b ~ '^[A-Z]$'),
-  requested_by char(1) not null check (requested_by ~ '^[A-Z]$'),
-  state text not null check (state in ('pending', 'accepted')),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  primary key (letter_a, letter_b),
-  check (letter_a < letter_b),
-  check (requested_by = letter_a or requested_by = letter_b)
-);
-alter table public.friendships enable row level security;
-revoke all on table public.friendships from anon, authenticated;
-grant select, insert, update, delete on table public.friendships
-  to service_role;
-
 revoke all on table public.members from anon, authenticated;
 grant select, update on table public.members to service_role;
 
 -- ------------------------------------------------------------
--- 2. 內部判定：我是誰／是不是好友／某間房我能不能進。
+-- 2. 內部判定：我是誰／某間房我能不能進（s155 無好友）。
 --    room_access_state 是進房、房頻道、留言簿共用的
 --    唯一判定，改版客戶端繞不過：
 --    owner    房主本人
---    kicked   被請離，擋到解鎖（好友也一樣）
---    locked   上鎖且不在 admitted 名單（好友也不能新進）
---    admitted 上鎖前已在房內，留下（登記 10 分鐘有效，
---             在房心跳續期）
---    friend   未上鎖的好友（房主在線／離線都能進）
+--    kicked   被請離，擋到解鎖
+--    locked   上鎖且不在 admitted 名單，不能新進
+--    admitted 上鎖前已在房內，留下（上鎖／請離
+--             當下 presence 名單定案，不靠心跳續期）
 --    open     未上鎖且房主在線（心跳 90 秒內），開放參觀
---    offline  未上鎖但房主離線且非好友，不能新進入
+--    offline  未上鎖但房主離線，不能新進入留言
 -- ------------------------------------------------------------
 create or replace function public.my_member_letter()
 returns char(1)
@@ -144,25 +127,6 @@ revoke execute on function public.my_member_letter()
 grant execute on function public.my_member_letter()
   to service_role;
 
-create or replace function public.are_friends(
-  p_a char(1), p_b char(1))
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.friendships f
-     where f.letter_a = least(p_a, p_b)
-       and f.letter_b = greatest(p_a, p_b)
-       and f.state = 'accepted');
-$$;
-revoke execute on function public.are_friends(char(1), char(1))
-  from public, anon, authenticated;
-grant execute on function public.are_friends(char(1), char(1))
-  to service_role;
-
 create or replace function public.room_access_state(
   p_owner_letter char(1), p_me_letter char(1))
 returns text
@@ -175,7 +139,6 @@ declare
   v_locked boolean;
   v_last_seen timestamptz;
   v_state text;
-  v_updated timestamptz;
 begin
   if p_owner_letter is null or p_me_letter is null then
     return 'offline';
@@ -189,7 +152,7 @@ begin
   if not found then
     return 'offline';
   end if;
-  select state, updated_at into v_state, v_updated
+  select state into v_state
     from public.room_guests
    where owner_letter = p_owner_letter
      and guest_letter = p_me_letter;
@@ -197,14 +160,10 @@ begin
     return 'kicked';
   end if;
   if v_locked then
-    if v_state = 'admitted'
-       and v_updated > now() - interval '10 minutes' then
+    if v_state = 'admitted' then
       return 'admitted';
     end if;
     return 'locked';
-  end if;
-  if public.are_friends(p_owner_letter, p_me_letter) then
-    return 'friend';
   end if;
   if v_last_seen is not null
      and v_last_seen > now() - interval '90 seconds' then
@@ -410,8 +369,8 @@ $$;
 -- ------------------------------------------------------------
 -- 5. delete_guestbook：刪一則留言。
 --    房主可刪自己房任一則；留言者可刪自己寫的。
---    讀寫權限同一條 room_access_state（s151）：
---    上鎖新訪客、被請離者、離線非好友一律擋。
+--    讀寫權限同一條 room_access_state（s155）：
+--    上鎖新訪客、被請離者、房主離線一律擋。
 -- ------------------------------------------------------------
 create or replace function public.delete_guestbook(p_id bigint)
 returns jsonb
