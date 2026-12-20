@@ -1,6 +1,6 @@
 /* 聊聊基地 — app-update.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
-/* ================= 新版自動更新 =================
+/* ================= 新版提醒更新 =================
    拆檔後檢查多檔：每約 5 秒對 index 與全部 assets/app-*
    樣式／程式檔各發一次 HEAD 輕量檢查（只拿標頭、不下載
    內文、不碰 Supabase；HEAD 拿不到版本標頭時退回 GET
@@ -20,40 +20,27 @@
    CDN 各節點 ETag 寫法不同就永遠確認失敗）。檢查請求
    有 10 秒逾時，網路卡住不會把 checking／candidate
    鎖死到永遠不再檢查。
-   有新版不立刻刷：等到安全時機——造型／背包／個人
-   資料／教學等面板與選單都關著、Excel 偽裝沒開、
-   沒在移動／抓人／拖曳／跟隨——且閒置滿 3 秒、安全
-   狀態持續 0.5 秒，提示 0.5 秒後自動重新整理。輸入
-   草稿不擋更新：重載前連聊天內容／捲動／草稿／人物
-   位置／視角一起保留（app-boot／app-chat／app-room
-   快照），刷完原樣還原、舊畫面截圖蓋到新頁載入完成
-   才淡出，不閃不跳。鈴鐺通知開著不擋更新（偏好有存，刷完
-   照舊）；浮動小視窗開著也不永久擋：改成閒置滿 60 秒
-   才刷（刷完小視窗會關、大廳回原分頁，再按浮動即可），
-   浮動視窗裡的操作一樣算活動、不會誤判閒置。
-   背景分頁：遊戲迴圈在分頁隱藏時完全凍結，人物可能
-   卡在走路／跟隨／攻擊狀態永遠不清，所以分頁隱藏時
-   移動類狀態不擋更新（人不在這頁操作）；面板開著、
-   Excel 偽裝仍擋，聊天草稿會保留不擋。
-   系統／他人訊息不產生任何使用者事件，不會重置
-   閒置計時。背景計時器被 Chrome 節流到約
-   每分鐘一次也沒關係：所有判定都用時間戳、任一個
-   計時器醒來都會順手補做過期的檢查，隱藏中確認安全
-   就直接刷、不等提示延遲。
+   有新版不自動重新整理：確認新版後跳出提示按鈕
+   「有新版本，點我重整更新」，玩家自己點了才重整
+   （重載前保留聊天內容／捲動／草稿／人物位置／視角，
+   刷完原樣還原、舊畫面截圖蓋到新頁載入完成才淡出，
+   不閃不跳；浮動小視窗中點按鈕一樣重整、大廳回原
+   分頁，再按浮動即可）。沒點就一直留著提醒、不打斷
+   操作，背景分頁也不會自己刷。
    登入狀態本來就存在 localStorage／sessionStorage，
    刷完直接回原所在房間（大廳／個人房／參觀房）
    不用重登；造型等資料即時存雲端，
    不會丟。同一版本刷過一次就先停：指紋＋時間＋次數
    記在 sessionStorage 與網址 ?_upd= 參數（見 <head>），
-   就算 CDN 還沒同步、刷完仍是舊版，也不會迴圈重刷；
+   就算 CDN 還沒同步、刷完仍是舊版，也不會反覆跳提示；
    但若 10 分鐘後伺服器版本仍比手上這頁新（證明上次
    沒刷到新版），允許再試，同一版最多 3 次。檢查失敗
    （離線、標頭缺失）就安靜跳過，下次檢查再試，絕不因
-   檢查出錯而誤刷。 */
+   檢查出錯而誤跳提示。 */
 (function(){
   if(!/^https?:$/.test(location.protocol)) return;
-  const CHECK_MS=5000, IDLE_MS=3000, FLOAT_IDLE_MS=60000, SAFE_MS=500;
-  const CONFIRM_MS=1000, TOAST_MS=500;
+  const CHECK_MS=5000; /* 閒置時每 5 秒檢查一次新版本 */
+  const CONFIRM_MS=1000;
   const FETCH_TIMEOUT_MS=10000, RETRY_AFTER_MS=600000, MAX_ATTEMPTS=3;
   /* 受檢查的檔案：index 本身＋頁面上所有 app-* 樣式／程式
      （從 DOM 讀，不寫死清單，之後增減檔案自動跟上）。 */
@@ -76,9 +63,8 @@
   let firstNewSig=null; /* 第一次檢查就發現新版時的指紋（快取，
      免得冷卻期間每 5 秒重抓 index 內文比版本戳） */
   const baseLM=Date.parse(document.lastModified||"")||0;
-  let pendingSig=null, candidateSig=null, candidateAt=0, safeSince=0;
-  let reloading=false, toastShown=false, checking=false, lastCheck=0;
-  let lastActivity=Date.now(), composing=false;
+  let pendingSig=null, candidateSig=null, candidateAt=0;
+  let reloading=false, checking=false, lastCheck=0, promptBtn=null;
   /* 已嘗試過的版本：{sig,at,count}。舊版只存指紋字串
      的格式也讀得懂（視為很久以前試過 1 次）。 */
   let attempted={sig:"",at:0,count:0};
@@ -105,56 +91,6 @@
      隱藏。浮動開著時原分頁切走不算離開。 */
   const away=()=>{ try{ return !!appDoc().hidden; }catch(e){
     return !!document.hidden; } };
-  /* 活動只認真人事件；onDocument 讓浮動小視窗裡的操作
-     也算。系統／他人訊息不產生這些事件，不影響閒置。
-     滑鼠移動／拖曳一定要算：舊清單只有 pointerdown，
-     拖曳場景或移滑鼠想位置時只在按下那一刻重置，之後
-     全是 pointermove 不計，3 秒就被誤判閒置被自動更新
-     重載閃一下。pointermove 涵蓋滑鼠／觸控／
-     筆，mousemove／touchmove 當舊瀏覽器備援；移動事件
-     很密，200ms 內只記一次就夠（閒置門檻 3 秒）。 */
-  ["pointerdown","pointermove","pointerup","mousemove",
-   "touchstart","touchmove","keydown","keyup","wheel",
-   "contextmenu","input"]
-    .forEach(t=>onDocument(t,()=>{
-      const now=Date.now();
-      if(now-lastActivity>200) lastActivity=now;
-    },{capture:true,passive:true}));
-  onDocument("compositionstart",
-    ()=>{ composing=true; lastActivity=Date.now(); },true);
-  onDocument("compositionend",
-    ()=>{ composing=false; lastActivity=Date.now(); },true);
-  /* 組字中切走分頁／視窗失焦，compositionend 可能永遠
-     不來，composing 卡住會永久擋更新，離開時先清掉。 */
-  window.addEventListener("blur",()=>{ composing=false; });
-  function busy(){
-    if(floatOpening) return true; /* 開窗搬移中，短暫 */
-    if(excelOpen()) return true; /* 偽裝中絕不刷出大廳 */
-    /* 造型／個人資料／教學…；登入口在已進大廳時若殘留
-       show 只是舊狀態，不擋（還沒進大廳時照擋，保護
-       輸入中的登入資料）。 */
-    if($$(".overlay.show").some(o=>o.id!=="entryOverlay"||!inHall()))
-      return true;
-    if($("#backpackOverlay.show,#helpPanel.open,#stickerPanel.open,"
-      +".pop.show,#onlineWrap.open,#statusWrap.open")) return true;
-    /* 輸入草稿不擋：重載前保留、刷完原樣還原含游標；
-       組字中（composing）仍擋，組字狀態存不下來 */
-    if(composing) return true;
-    /* 以下移動類狀態只在畫面可見時擋：分頁隱藏時遊戲
-       迴圈凍結，這些狀態永遠不會自己清掉（走路走到
-       一半切分頁、跟隨中、被甩中…），若照擋，背景
-       就永遠等不到更新。鈴鐺通知與浮動小視窗不在
-       這裡擋（浮動改用較長閒置，見 tick）。 */
-    if(away()) return false;
-    if(sceneDrag||pinchState||activePointers.size>0) return true;
-    if(Object.keys(keysDown).length) return true;
-    if(joyVec&&Math.hypot(joyVec.x,joyVec.y)>.12) return true;
-    if(atkChase||victimThrow||followTarget) return true;
-    if(me&&(me.moving||me.state==="walk"||me.grabbed||me.thrownBy
-      ||me.hop||me.falling||me.atkT>0)) return true;
-    if(chars.some(c=>c.thrownBy===me)) return true; /* 正在甩人 */
-    return false;
-  }
   /* 單一檔案的標頭指紋；拿不到回 null（該檔這次不判定，
      不因單檔檢查失敗誤判有新版）。 */
   async function fetchHeadSig(path){
@@ -269,12 +205,33 @@
         try{
           const v2=await fetchState();
           if(v2&&v2.changed&&!attemptBlocked(v2)){
-            pendingSig=v2.sig; safeSince=0; toastShown=false;
+            pendingSig=v2.sig; showUpdatePrompt();
           }
         }catch(e){}
         candidateSig=null;
       },CONFIRM_MS);
     }catch(e){}finally{ checking=false; }
+  }
+  /* 新版提示按鈕：跳出來提醒玩家自己點重整，絕不自動
+     重新整理。掛在 #app 裡，浮動小視窗搬移時跟著走；
+     沒點就一直留著，不打斷聊天與操作。 */
+  function showUpdatePrompt(){
+    if(promptBtn||reloading) return;
+    const btn=document.createElement("button");
+    btn.type="button"; btn.id="updatePromptBtn";
+    btn.textContent="✨ 有新版本，點我重整更新";
+    btn.setAttribute("aria-label","有新版本，點我重整更新");
+    btn.style.cssText="position:fixed;left:50%;top:64px;"
+      +"transform:translateX(-50%);z-index:9999;"
+      +"padding:11px 20px;border-radius:999px;border:2px solid #fff;"
+      +"background:#F0732A;color:#fff;font-size:15px;font-weight:900;"
+      +"letter-spacing:.5px;cursor:pointer;white-space:nowrap;"
+      +"box-shadow:0 8px 24px rgba(0,0,0,.28);"
+      +"user-select:none;-webkit-user-select:none;"
+      +"-webkit-tap-highlight-color:transparent";
+    btn.onclick=()=>{ if(!reloading) doReload(); };
+    (document.getElementById("app")||document.body).appendChild(btn);
+    promptBtn=btn;
   }
   function doReload(){
     reloading=true;
@@ -308,43 +265,17 @@
       pendingSig+"-"+Date.now().toString(36));
     location.replace(url.href);
   }
-  function idleEnough(now){
-    if(away()) return true; /* 人不在這頁，閒置成立 */
-    const need=floatOpen()?FLOAT_IDLE_MS:IDLE_MS;
-    return now-lastActivity>=need;
-  }
   function tick(){
-    const now=Date.now();
     /* 背景節流下任一個計時器醒來都順手補檢查，不靠
-       單一 setInterval 準時。 */
-    if(!pendingSig&&now-lastCheck>=CHECK_MS) check();
-    if(!pendingSig||reloading) return;
-    if(busy()||!idleEnough(now)){
-      safeSince=0; toastShown=false; return;
-    }
-    if(!safeSince){ safeSince=now; return; }
-    if(now-safeSince<SAFE_MS||toastShown) return;
-    toastShown=true;
-    if(away()){ doReload(); return; } /* 沒人在看，直接刷 */
-    try{ connToast("有新版本，正在自動更新…","",4000); }catch(e){}
-    setTimeout(()=>{
-      if(reloading||!pendingSig) return;
-      /* 提示期間有任何操作就取消這次，等下一個安全時機 */
-      if(busy()||!idleEnough(Date.now())){
-        safeSince=0; toastShown=false; return;
-      }
-      doReload();
-    },TOAST_MS);
+       單一 setInterval 準時。只檢查、只跳提示按鈕，
+       永遠不自動重新整理。 */
+    if(!pendingSig&&Date.now()-lastCheck>=CHECK_MS) check();
   }
   setTimeout(check,4000);
   setInterval(check,CHECK_MS);
-  /* 判定間隔要夠密，閒置 3 秒＋安全 0.5 秒才不會被
-     計時器粒度拖長（背景被節流時靠時間戳判定）。 */
-  setInterval(tick,250);
+  setInterval(tick,1000);
   document.addEventListener("visibilitychange",()=>{
-    composing=false;
     if(document.hidden) return;
-    lastActivity=Date.now(); /* 回到分頁先給幾秒，不馬上刷 */
     if(Date.now()-lastCheck>CHECK_MS) check();
   });
   window.addEventListener("focus",()=>{
