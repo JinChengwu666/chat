@@ -94,21 +94,23 @@
 #notifyHelpStatus.show{display:block}
 #notifyHelpPrimary:disabled{opacity:.55;cursor:wait}
 /* 通知鈴鐺＝系統通知總開關：工具列只留鈴鐺圖示、無文字；
-   預設開啟長亮（亮橘底＋發光＋實心鈴鐺），按一下關閉
-   變灰暗不亮並記住偏好，關閉時完全不跳系統通知。 */
+   預設開啟長亮（亮橘底＋發光＋實心深棕鈴鐺），按一下關閉
+   回淺色玻璃底並記住偏好，關閉時完全不跳系統通知。
+   關閉時圖示用跟旁邊「浮動」按鈕相同的深棕墨色（--ink），
+   只略降不透明度表示未開啟，線條仍清楚可辨、不淡到看不見。 */
 #miniBtn{position:relative;width:44px;padding:6px 0;justify-content:center;
-  color:color-mix(in srgb,var(--pal-milk-tea-brown) 70%,var(--pal-lavender));transition:transform .12s,background .15s,color .15s,box-shadow .15s}
-#miniBtn svg.lucide{width:20px;height:20px;opacity:.5;
+  color:var(--ink);transition:transform .12s,background .15s,color .15s,box-shadow .15s}
+#miniBtn svg.lucide{width:20px;height:20px;opacity:.82;stroke-width:2.3;
   transition:opacity .15s,filter .15s}
-#miniBtn:hover{color:color-mix(in srgb,var(--pal-deep-wood) 65%,var(--pal-milk-tea-brown))}
-#miniBtn:hover svg.lucide{opacity:.85}
-#miniBtn.on{background:linear-gradient(160deg,var(--pal-warm-yellow),color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)));color:var(--pal-snow-white);
+#miniBtn:hover{color:color-mix(in srgb,var(--pal-deep-wood) 55%,black)}
+#miniBtn:hover svg.lucide{opacity:1}
+#miniBtn.on{background:linear-gradient(160deg,var(--pal-warm-yellow),color-mix(in srgb,var(--pal-coral-orange) 55%,var(--pal-warm-yellow)));color:color-mix(in srgb,var(--pal-deep-wood) 72%,black);
   border-color:color-mix(in srgb,var(--pal-snow-white) 92%,transparent);
   box-shadow:0 0 0 3px color-mix(in srgb,color-mix(in srgb,var(--pal-warm-yellow) 55%,var(--pal-coral-orange)) 45%,transparent),0 0 18px 4px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)) 75%,transparent),
     inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 85%,transparent)}
-#miniBtn.on:hover{background:linear-gradient(160deg,var(--pal-warm-yellow),color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-warm-yellow)));color:var(--pal-snow-white)}
+#miniBtn.on:hover{background:linear-gradient(160deg,var(--pal-warm-yellow),color-mix(in srgb,var(--pal-coral-orange) 50%,var(--pal-warm-yellow)));color:color-mix(in srgb,var(--pal-deep-wood) 72%,black)}
 #miniBtn.on svg.lucide{opacity:1;fill:currentColor;
-  filter:drop-shadow(0 0 5px color-mix(in srgb,var(--pal-snow-white) 95%,transparent))}
+  filter:drop-shadow(0 1px 2px color-mix(in srgb,var(--pal-snow-white) 80%,transparent))}
 #miniBadge{display:none;position:absolute;top:-7px;right:-7px;
   min-width:20px;height:20px;padding:0 5px;
   border:2px solid var(--pal-snow-white);box-shadow:0 3px 8px color-mix(in srgb,color-mix(in srgb,var(--pal-red-carpet) 65%,var(--pal-coral-orange)) 45%,transparent);
