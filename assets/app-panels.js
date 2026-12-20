@@ -257,9 +257,7 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
           :dexSilhouette(e))
         +'<span class="dex-no">'+dexNoTxt(e)+"</span>"
         +'<span class="dex-name">'
-        +(e.unlocked?esc(e.name):"？？？")+"</span>"
-        +'<span class="dex-state">'
-        +(e.unlocked?"已開通":"未開通")+"</span></button>";
+        +(e.unlocked?esc(e.name):"？？？")+"</span></button>";
     }).join("")
     +"</div>";
   const retry=$("#slimeRetry");
@@ -314,8 +312,19 @@ function renderStyleDetail(){
   }
   const flipCls=dexFlipIn?" dex-detail-flip":"";
   dexFlipIn=false;
+  /* 說明卡／隨機／完成三個實體節點先收回保管區，
+     重畫後搬到 CG 圖正下方的插槽（節點搬移保留
+     已綁的 onclick／拖曳監聽） */
+  const holder=$("#styleActions");
+  const live=document.querySelector(".style-live");
+  const rand=$("#randomLook");
+  const done=document.querySelector(".style-done-btn");
+  [live,rand,done].forEach(n=>{ if(n&&holder) holder.appendChild(n); });
   box.innerHTML='<div class="dex-detail style-detail'+flipCls
-    +'"><div class="dex-detail-fig">'+fig+"</div>"
+    +'"><div class="dex-detail-side">'
+    +'<div class="dex-detail-fig">'+fig+"</div>"
+    +'<div class="style-actions-slot" id="styleActionsSlot"></div>'
+    +"</div>"
     +'<div class="dex-detail-main"><h3><span class="dex-no">'
     +dexNoTxt(e)+"</span>"
     +(e.unlocked?esc(e.name):"？？？")+"</h3>"
@@ -328,22 +337,14 @@ function renderStyleDetail(){
         +dexField("喜好",e.likes)
         +dexField("恐懼",e.fears)
         +dexField("與其他史萊姆的關係",e.relations)
-        +(def?'<button type="button" class="bigbtn dex-equip"'
-          +' id="dexEquip"'+(cur?" disabled":"")+">"
-          +(cur?"目前就是這個造型":"換成這個造型")
-          +"</button>":"")
       :'<div class="dex-sealed">這隻史萊姆尚未開通，名稱與故事'
         +"被星塵封印著。<br>線索："+esc(e.clue||"")
         +"<br>等它抵達大廳，剪影就會染上顏色，"
         +"也能選它當造型。</div>")
     +"</div></div>";
+  const slot=$("#styleActionsSlot");
+  if(slot) [live,rand,done].forEach(n=>{ if(n) slot.appendChild(n); });
   dexBindTilt();
-  const equip=$("#dexEquip");
-  if(equip&&!cur) equip.onclick=()=>{
-    equipSlime(e.id);
-    SFX.boing(); confettiBurst(30);
-    buildStylePanel(true,true);
-  };
 }
 $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
