@@ -470,7 +470,7 @@ function poopRelease(t,from){
   if(!t) return;
   const dist=Math.hypot(t.pos.x-from.pos.x,t.pos.z-from.pos.z);
   projectiles.push({t:0,dur:clamp(.42+dist*.13,.45,1.05),
-    sx:from.pos.x+(from.atkDirX||0)*.3,sy:from.pos.y+1.62,sz:from.pos.z,
+    sx:from.pos.x+(from.atkDirX||0)*.3,sy:from.pos.y+0.85,sz:from.pos.z,
     arc:1.05+dist*.16,target:t,rot:rand(0,6)});
   SFX.poopThrow();
 }
@@ -514,7 +514,7 @@ function throwRelease(t){
 }
 function projectilePos(pr,p){
   const t=pr.target;
-  const tx=t.pos.x, tz=t.pos.z, ty=t.pos.y+2.02; /* 生物頭頂 */
+  const tx=t.pos.x, tz=t.pos.z, ty=t.pos.y+1.05; /* 生物頭頂（減半後） */
   return {x:pr.sx+(tx-pr.sx)*p, z:pr.sz+(tz-pr.sz)*p,
           y:pr.sy+(ty-pr.sy)*p+Math.sin(p*Math.PI)*pr.arc};
 }
@@ -533,7 +533,7 @@ function updateAttacks(dt){
       const gz=a.pos.z+Math.sin(vt.angle0)*.95;
       me.pos.x+=(gx-me.pos.x)*Math.min(1,dt*10);
       me.pos.z+=(gz-me.pos.z)*Math.min(1,dt*10);
-      me.pos.y=a.pos.y+1.12*ease;
+      me.pos.y=a.pos.y+0.62*ease;
       faceToward(me,a,true);
     }else if(e<LIFT+SPIN){
       if(!vt.spinSaid){ vt.spinSaid=true; SFX.spinWhoosh();
@@ -543,7 +543,7 @@ function updateAttacks(dt){
       const r=.95+.3*sp;
       me.pos.x=clamp(a.pos.x+Math.cos(vt.angle)*r,-worldLimit(.3),worldLimit(.3));
       me.pos.z=clamp(a.pos.z+Math.sin(vt.angle)*r,-worldLimit(.3),worldLimit(.3));
-      me.pos.y=a.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
+      me.pos.y=a.pos.y+0.62+Math.sin(sp*Math.PI)*.12;
       me.grabSpeed=16+sp*16;
       const dx=me.pos.x-a.pos.x, dz=me.pos.z-a.pos.z;
       const sd=worldToScreenDir(dx,dz), sx=sd.x, sy=sd.y, m=Math.hypot(sx,sy)||1;
@@ -592,7 +592,7 @@ function updateAttacks(dt){
         const gz=me.pos.z+Math.sin(me.atkAngle0)*.95;
         t.pos.x+=(gx-t.pos.x)*Math.min(1,dt*10);
         t.pos.z+=(gz-t.pos.z)*Math.min(1,dt*10);
-        t.pos.y=me.pos.y+1.12*ease;
+        t.pos.y=me.pos.y+0.62*ease;
         faceToward(me,t,true);
       }else if(e<LIFT+SPIN){ /* one full circle, accelerating */
         if(me.atkPhase!=="spin"){ me.atkPhase="spin"; SFX.spinWhoosh();
@@ -602,7 +602,7 @@ function updateAttacks(dt){
         const r=.95+.3*sp;
         t.pos.x=clamp(me.pos.x+Math.cos(me.atkAngle)*r,-worldLimit(.3),worldLimit(.3));
         t.pos.z=clamp(me.pos.z+Math.sin(me.atkAngle)*r,-worldLimit(.3),worldLimit(.3));
-        t.pos.y=me.pos.y+1.12+Math.sin(sp*Math.PI)*.2;
+        t.pos.y=me.pos.y+0.62+Math.sin(sp*Math.PI)*.12;
         t.grabSpeed=16+sp*16;
         faceToward(me,t,true);
         /* target faces outward, body stretched by centrifugal force */
@@ -1082,8 +1082,9 @@ function pickChar(e){
   const sorted=chars.filter(charVisibleInScene)
     .sort((a,b)=>b.pos.z-a.pos.z);
   for(const c of sorted){
-    const q=P(c.pos.x,c.pos.y+1.02,c.pos.z);
-    const dx=(px-q[0])/(0.82*S), dy=(py-q[1])/(1.08*S);
+    const q=P(c.pos.x,c.pos.y+0.52,c.pos.z);
+    const dx=(px-q[0])/Math.max(0.44*S,20),
+      dy=(py-q[1])/Math.max(0.58*S,24);
     if(dx*dx+dy*dy<1) return c;
   }
   return null;
@@ -1126,7 +1127,7 @@ function startGrab(c){
   showBubble(c,pick(["哇啊啊——","哇！被抓起來了","放我下來～","飛起來啦！"]),2200,"surprised");
   SFX.squeak(); toneSqueak();
   if(ONLINE&&Net&&c.remote) Net.sendGrab(c,"start");
-  const gy=Math.max(1.0,supportAt(c.pos.x,c.pos.z).h+.55);
+  const gy=Math.max(0.55,supportAt(c.pos.x,c.pos.z).h+.3);
   tween(c.pos,{y:gy},.3,"back.out(2)");
   tween(c,{sx:1.07,sy:1.07},.25);
 }
@@ -1159,7 +1160,7 @@ sceneEl.addEventListener("pointerdown",e=>{
     (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
   sceneDrag={mode:"pending",char:c,startX:e.clientX,startY:e.clientY,
     pan0:{x:pan.x,y:pan.y},id:e.pointerId,button:e.button,dbl:isDbl,
-    refY:c?Math.max(1.0,c.pos.y):1.0,
+    refY:c?c.pos.y+0.52:0.52,
     threshold:e.pointerType==="touch"?9:6};
 });
 sceneEl.addEventListener("pointermove",e=>{
@@ -1208,7 +1209,7 @@ sceneEl.addEventListener("pointermove",e=>{
       d.char.pos.x=clamp(pt.x,-worldLimit(.25),worldLimit(.25));
       d.char.pos.z=clamp(pt.z,-worldLimit(.25),worldLimit(.25));
       /* hover above whatever is underneath, so the drop target is clear */
-      const gy=Math.max(1.0,supportAt(d.char.pos.x,d.char.pos.z).h+.55);
+      const gy=Math.max(0.55,supportAt(d.char.pos.x,d.char.pos.z).h+.3);
       d.char.pos.y+=(gy-d.char.pos.y)*.35;
     }
   }else if(d.mode==="pan"){

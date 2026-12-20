@@ -458,7 +458,7 @@ function refreshSoundBtn(){
   refreshIcons();
 }
 /* ================= characters data ================= */
-/* 造型（s72 全面改版）：舊人物刪除，角色全換成程式
+/* 造型（s72 全面改版，s73 暖木像素色調）：舊人物刪除，角色全換成程式
    繪製的生物——圓滾滾一顆身體、沒有手腳接點，靠
    彈跳／擠壓／伸展做流暢動態（繪製在 app-pixel.js
    生物段）。「我的造型」只留生物選擇＋配件，髮型／
@@ -472,24 +472,24 @@ function refreshSoundBtn(){
    欄位，依舊髮型／上衣／配件 deterministic 轉成
    一隻生物，登入即是生物、不再出現舊人物。 */
 const CREATURES=[
- {name:"史萊姆",kind:"slime",c:"#5ec96e",light:"#b8f0ae",dark:"#2f7d46",belly:"#d8f7c8",accent:"#3fae5a"},
- {name:"毛球小精靈",kind:"fluff",c:"#f6c9d4",light:"#fff0e6",dark:"#c97f96",belly:"#fff6ec",accent:"#f2a0b5"},
- {name:"貓耳糰子",kind:"catear",c:"#fdf3e3",light:"#ffffff",dark:"#c9a37e",belly:"#ffffff",accent:"#f2a0b5"},
- {name:"幽靈小夥伴",kind:"ghost",c:"#eef2fb",light:"#ffffff",dark:"#9aa8cc",belly:"#ffffff",accent:"#c9d4f2"},
- {name:"小企鵝",kind:"penguin",c:"#3a4a6b",light:"#5a6f96",dark:"#232f47",belly:"#fdfaf2",accent:"#f2994a"},
- {name:"小熊貓",kind:"redpanda",c:"#c96a35",light:"#e89a5a",dark:"#7d3f1e",belly:"#f7e3c8",accent:"#5a3423"},
- {name:"小狐狸",kind:"fox",c:"#ef8f3c",light:"#ffb066",dark:"#b35a1e",belly:"#fff3e0",accent:"#7d4a26"},
- {name:"小章魚",kind:"octopus",c:"#f28bb4",light:"#ffc2d9",dark:"#c25a86",belly:"#ffd9e8",accent:"#e2607a"},
- {name:"小機器人",kind:"robot",c:"#a8c8c0",light:"#e2f2ec",dark:"#5a7d78",belly:"#eef7f2",accent:"#f2b84b"},
- {name:"小蘑菇人",kind:"mushroom",c:"#f7e3c8",light:"#fff6e6",dark:"#c9a37e",belly:"#fffaf0",accent:"#d64541"},
- {name:"小雪人",kind:"snowman",c:"#f4f9fd",light:"#ffffff",dark:"#a8c4d8",belly:"#ffffff",accent:"#ef8f3c"},
- {name:"小火焰精靈",kind:"flame",c:"#f2994a",light:"#ffd166",dark:"#d64541",belly:"#ffe9a8",accent:"#e2603c"},
- {name:"小水滴",kind:"droplet",c:"#5db8e8",light:"#b8e6fb",dark:"#2f7db8",belly:"#d8f2fd",accent:"#3a9bd8"},
- {name:"小星星精靈",kind:"star",c:"#f7c948",light:"#ffe9a8",dark:"#c9932b",belly:"#fff3c8",accent:"#f2994a"},
- {name:"貓咪",kind:"cat",c:"#9aa3ad",light:"#c9d2dc",dark:"#5f6b76",belly:"#f2f5f8",accent:"#f2a0b5"},
- {name:"狗狗",kind:"dog",c:"#e8b87d",light:"#f7dcb8",dark:"#a8733f",belly:"#fff3e0",accent:"#8a5a2b"},
- {name:"兔子",kind:"rabbit",c:"#fdf6f8",light:"#ffffff",dark:"#c9a8b8",belly:"#ffffff",accent:"#f2a0b5"},
- {name:"倉鼠",kind:"hamster",c:"#f2c063",light:"#fbe3ae",dark:"#c9932b",belly:"#fff6e0",accent:"#e8a0a8"},
+ {name:"史萊姆",kind:"slime",c:"#7aa95c",light:"#cfe3a8",dark:"#4a6b3a",belly:"#e6eec8",accent:"#6d9a52"},
+ {name:"毛球小精靈",kind:"fluff",c:"#e8c4b8",light:"#f7e8d8",dark:"#b07a6e",belly:"#fbf0e0",accent:"#d99a8a"},
+ {name:"貓耳糰子",kind:"catear",c:"#f3e6cf",light:"#fbf3e2",dark:"#b08d63",belly:"#fbf3e2",accent:"#d99a8a"},
+ {name:"幽靈小夥伴",kind:"ghost",c:"#e8e4dc",light:"#f7f2e8",dark:"#9a8f7d",belly:"#f7f2e8",accent:"#cbbfa8"},
+ {name:"小企鵝",kind:"penguin",c:"#4a4a52",light:"#6e6a66",dark:"#33302e",belly:"#f5ecd9",accent:"#d98e4a"},
+ {name:"小熊貓",kind:"redpanda",c:"#b96a3f",light:"#d99a68",dark:"#7a4a2c",belly:"#eed9b8",accent:"#5f3d28"},
+ {name:"小狐狸",kind:"fox",c:"#d98a4e",light:"#eab078",dark:"#9a5f30",belly:"#f7e8d0",accent:"#6e4a2e"},
+ {name:"小章魚",kind:"octopus",c:"#d99a94",light:"#eec4b8",dark:"#a86a64",belly:"#f3d9c8",accent:"#c47a6e"},
+ {name:"小機器人",kind:"robot",c:"#a8b0a0",light:"#dde3d2",dark:"#6a7260",belly:"#eef0e2",accent:"#d9a84e"},
+ {name:"小蘑菇人",kind:"mushroom",c:"#eed9b8",light:"#fbf0dc",dark:"#b08d63",belly:"#fbf3e2",accent:"#b85a4a"},
+ {name:"小雪人",kind:"snowman",c:"#f3ede0",light:"#fbf6ea",dark:"#b3a58c",belly:"#fbf6ea",accent:"#d98e4a"},
+ {name:"小火焰精靈",kind:"flame",c:"#d98a4e",light:"#eec27a",dark:"#b85a3a",belly:"#f7dfae",accent:"#c46a3a"},
+ {name:"小水滴",kind:"droplet",c:"#84a8a4",light:"#c2d8cc",dark:"#52736e",belly:"#e2ece0",accent:"#6d948c"},
+ {name:"小星星精靈",kind:"star",c:"#dcb45e",light:"#f0dca0",dark:"#a87f3a",belly:"#f7ecc8",accent:"#d98e4a"},
+ {name:"貓咪",kind:"cat",c:"#a89a8c",light:"#d8ccbc",dark:"#6e6052",belly:"#f3ead9",accent:"#d99a8a"},
+ {name:"狗狗",kind:"dog",c:"#d3a878",light:"#ecd2ac",dark:"#96703f",belly:"#f7e8d0",accent:"#7a5636"},
+ {name:"兔子",kind:"rabbit",c:"#f3e9e0",light:"#fbf6ea",dark:"#b59a8c",belly:"#fbf6ea",accent:"#d99a8a"},
+ {name:"倉鼠",kind:"hamster",c:"#d9ad68",light:"#eed3a0",dark:"#a87f3a",belly:"#f7ecc8",accent:"#d99a8a"},
 ];
 const ACCESSORIES=["無配件","圓框眼鏡","蝴蝶結","星星髮夾","耳機","小花",
   "漁夫帽","髮帶"];
