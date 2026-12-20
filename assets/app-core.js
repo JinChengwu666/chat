@@ -39,7 +39,7 @@ const ONLINE = !!(CONFIG.supabase.url && CONFIG.supabase.anonKey);
    Google 新分頁）為擬真不套色盤。
    筆畫與光影規則（s79）：描邊用細筆畫同色系
    深色（app-pixel.js crInk／crStroke，不純黑
-   不粗）；表面色階紋理＋像素光影，左上高光、
+   不粗）；表面無網格乾淨色階＋像素光影（s82 去抖動），左上高光、
    右下色階陰影，疊四季光線色與家具同光源
    （crLight／crGrad／crPixelShade），像素密度
    與家具一致、高清不模糊。
