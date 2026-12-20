@@ -120,9 +120,9 @@ assert.doesNotMatch(sql, /delete from public\.room_guestbook\s*\n?\s*where creat
   "留言永存不自動清理");
 
 /* --- 版本戳 --- */
-assert.match(index, /20261220s148/);
-assert.match(index, /app-guestbook\.js\?v=20261220s148/);
+assert.match(index, /20261220s149/);
+assert.match(index, /app-guestbook\.js\?v=20261220s149/);
 assert.doesNotMatch(index, /20261220s146/, "無 s146 版本戳殘留");
-assert.match(read("assets/app-tree.js"), /20261220s148/);
+assert.match(read("assets/app-tree.js"), /20261220s149/);
 
 console.log("guestbook tests passed");

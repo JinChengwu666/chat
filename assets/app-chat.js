@@ -32,27 +32,27 @@ function syncChatTitle(){
       ||c.roomValue===roomChatKey).length;
     t.textContent="房內對話("+n+")";
   }else t.textContent="大廳聊天室("+people.length+")";
+  syncRoomChatNotice();
   const inp=$("#chatInput");
   if(inp) inp.placeholder=roomChatKey
     ?"在房內說點什麼…只給同房的人看":"說點什麼吧…";
 }
-/* s148 房內對話提醒系統行：每次進房在列表最上方顯示
-   一行置中灰字，房內訊息接在下方。不進 messages 陣列
-   （不計未讀、不寫 DB、不廣播、不進重載快照），離房
-   rerender 大廳紀錄時自然消失，再進房重新出現。 */
+/* s149 房內對話提醒固定列：固定在面板標題下方、訊息
+   捲動區上方（#roomChatNotice 在 #msgs 之外），訊息再多
+   也不捲走、不遮訊息；回大廳隱藏。浮動 PiP 整個 #app
+   一起搬移，提醒同步。不進 messages 陣列（不計未讀、
+   不寫 DB、不廣播、不進重載快照）。 */
 const ROOM_CHAT_NOTICE=
   "提醒：出房間則無法留存對話紀錄，也看不到進房前對話紀錄。";
-function renderRoomChatNotice(){
-  const div=document.createElement("div");
-  div.className="msg sys room-notice";
-  div.innerHTML='<div class="txt">'+esc(ROOM_CHAT_NOTICE)+"</div>";
-  div._chatT=null; /* s145 prune 不移除提醒行 */
-  msgsEl.appendChild(div);
+function syncRoomChatNotice(){
+  const el=$("#roomChatNotice"); if(!el) return;
+  el.textContent=ROOM_CHAT_NOTICE;
+  el.hidden=!roomChatKey;
 }
 function rerenderChat(){
+  syncRoomChatNotice();
   if(!msgsEl) return;
   msgsEl.innerHTML="";
-  if(roomChatKey) renderRoomChatNotice();
   messages.forEach(m=>renderMsg(m,{noScroll:true}));
   msgsEl.scrollTop=msgsEl.scrollHeight;
 }

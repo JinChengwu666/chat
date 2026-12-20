@@ -93,30 +93,41 @@ assert.match(chat, /t\.textContent="房內對話\("\+n\+"\)"/,
 assert.match(chat, /在房內說點什麼…只給同房的人看/,
   "房內輸入提示");
 
-/* --- s148 房內對話提醒系統行 --- */
+/* --- s149 房內對話提醒固定列（不捲走） --- */
 assert.ok(chat.includes(
   '"提醒：出房間則無法留存對話紀錄，也看不到進房前對話紀錄。"'),
   "提醒文字精確");
+/* 固定列在 index：標題下方、#msgs 捲動區上方、預設隱藏 */
+const noticeAt=index.indexOf('id="roomChatNotice"');
+assert.ok(noticeAt>index.indexOf('id="chatTitle"')
+  && noticeAt<index.indexOf('id="msgs"'),
+  "提醒固定在標題下方、捲動區上方");
+assert.match(index, /<div id="roomChatNotice" hidden><\/div>/,
+  "大廳預設隱藏");
 const rerenderBody = chat.slice(chat.indexOf("function rerenderChat"),
   chat.indexOf("function syncChatScene"));
-assert.ok(rerenderBody.indexOf("if(roomChatKey) renderRoomChatNotice();")
-  > -1
-  && rerenderBody.indexOf("renderRoomChatNotice")
-    < rerenderBody.indexOf("messages.forEach"),
-  "只在房內、列表最上方顯示提醒，訊息接在下方");
+assert.ok(rerenderBody.includes("syncRoomChatNotice();")
+  && !rerenderBody.includes("renderRoomChatNotice"),
+  "提醒不再畫進訊息列表、不會被捲走");
 const noticeBody = chat.slice(
-  chat.indexOf("function renderRoomChatNotice"),
+  chat.indexOf("function syncRoomChatNotice"),
   chat.indexOf("function rerenderChat"));
-assert.match(noticeBody, /msg sys room-notice/, "置中灰字系統行樣式");
+assert.match(noticeBody, /el\.hidden=!roomChatKey/,
+  "只在房內顯示、回大廳隱藏");
+assert.match(noticeBody, /el\.textContent=ROOM_CHAT_NOTICE/,
+  "提醒文字填入固定列");
 assert.doesNotMatch(noticeBody,
-  /messages\.push|bumpUnread|insertMsg|sendRoomChat|saveChatSnapshot/,
-  "提醒不進紀錄、不計未讀、不寫 DB、不廣播");
-assert.match(read("assets/app-chat.css"), /\.msg\.sys\.room-notice/,
-  "提醒行 CSS");
+  /messages\.push|bumpUnread|insertMsg|sendRoomChat|saveChatSnapshot|msgsEl\.appendChild/,
+  "提醒不進紀錄、不計未讀、不寫 DB、不廣播、不進捲動區");
+const chatCss=read("assets/app-chat.css");
+assert.match(chatCss, /#roomChatNotice\{flex:none/,
+  "固定列 flex:none 不捲走不遮訊息");
+assert.match(chatCss, /#roomChatNotice\[hidden\]\{display:none\}/,
+  "隱藏時不佔位、版面不跳");
 
-/* --- 版本戳 s148、無 s145 殘留 --- */
-assert.match(index, /20261220s148/);
-assert.doesNotMatch(index, /20261220s145/);
-assert.match(read("assets/app-tree.js"), /20261220s148/);
+/* --- 版本戳 s149、無 s148 殘留 --- */
+assert.match(index, /20261220s149/);
+assert.doesNotMatch(index, /20261220s148/);
+assert.match(read("assets/app-tree.js"), /20261220s149/);
 
 console.log("room-chat: all passed");
