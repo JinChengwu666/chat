@@ -407,11 +407,15 @@ function refreshUnreadBadge(){
     ?"重新開啟聊天室，有 "+unreadCount+" 則未讀訊息":"重新開啟聊天室";
   t.setAttribute("aria-label",label); t.title=label;
   /* 浮動小視窗標題同步未讀數，聊天收合時也看得到；
-     在個人房標題改個人房 */
+     在個人房標題改「聊聊基地-房主暱稱的個人房」 */
   if(floatWin&&!floatWin.closed){
     try{ floatWin.document.title=(unreadCount>0
       ?"("+(unreadCount>99?"99+":unreadCount)+") ":"")
-      +(inPersonalRoom()?"聊聊基地 · 個人房":"聊聊基地 · 浮動");
+      +(inPersonalRoom()
+        ?"聊聊基地-"+(isVisitingRoom()
+          ?(visitOwnerName||"朋友")
+          :((typeof me!=="undefined"&&me.name)||"我"))+"的個人房"
+        :"聊聊基地 · 浮動");
     }catch(e){}
   }
   if(typeof syncRoomBadge==="function") syncRoomBadge();
@@ -535,7 +539,8 @@ function renderOnline(){
     return '<span class="person-wrap">'
     +'<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+(roomTag?"，"+roomTag:"")+'">'
     +'<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"
-    +esc(c.name)+(c.isMe?"（我）":"")+glyph+"<small>"+s.label+"</small>"
+    +'<span class="person-name">'+esc(c.name)+(c.isMe?"（我）":"")+"</span>"
+    +glyph+"<small>"+s.label+"</small>"
     +(roomTag?'<small class="room-tag">'+roomTag+"</small>":"")
     +"</button>"
     +(canVisit?'<button class="visit-btn" data-visit="'+idx

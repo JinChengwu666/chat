@@ -268,9 +268,13 @@ function syncRoomChrome(){
     app.classList.toggle("visiting-room",isVisitingRoom());
   }
   const title=$(".chip-title");
+  /* 個人房標題一律「聊聊基地-房主暱稱的個人房」：
+     自己房用自己的暱稱、參觀用房主暱稱，不加「參觀」前綴 */
   if(title) title.textContent=isVisitingRoom()
-    ?"聊聊基地-參觀・"+(visitOwnerName||"朋友")+"的個人房・"
-    :inRoom?"聊聊基地-個人房・":"聊聊基地-大廳・";
+    ?"聊聊基地-"+(visitOwnerName||"朋友")+"的個人房・"
+    :inRoom?"聊聊基地-"+((typeof me!=="undefined"&&me.name)||"我")
+      +"的個人房・"
+    :"聊聊基地-大廳・";
   sceneEl.setAttribute("aria-label",isVisitingRoom()
     ?"個人房（參觀中）：點地面走動，方向鍵移動，"
       +"拖曳空白處移動房間，滾輪縮放，雙擊置中"

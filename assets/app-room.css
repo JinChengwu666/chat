@@ -39,12 +39,28 @@ body.float-mode #app.personal-room #chat,
 body.float-mode #app.personal-room #chatToggle,
 body.float-mode #app.personal-room #composer{display:none!important}
 body.float-mode #roomBtn{display:inline-flex}
-/* 在線名單的「個人房／參觀中」標示與「參觀」按鈕 */
-#online .room-tag{display:inline-block;margin-left:5px;padding:1px 7px;
+/* 在線名單的「個人房／參觀中」標示與「參觀」按鈕。
+   s80 排版根治：以前名單是 flex-wrap 擠一排，視窗化／浮動
+   小窗變窄後整組被壓縮，暱稱、狀態、「參觀中」「參觀」
+   橢圓框文字被迫逐字直排。改成一人一列：暱稱橢圓框
+   佔滿剩餘寬（太長只省略暱稱）、狀態與標示不換行不
+   縮小、參觀鈕固定寬靠右對齊，任何視窗寬度都不亂。 */
+#onlinePanel{width:min(308px,calc(100vw - 28px))}
+#onlinePanel #online{flex-direction:column;flex-wrap:nowrap;gap:6px}
+#online .person-wrap{display:flex;align-items:center;gap:6px;
+  width:100%;min-width:0}
+#online .person-chip{flex:1 1 auto;min-width:0;white-space:nowrap}
+#online .person-chip>*{flex:none}
+#online .person-chip .person-name{flex:0 1 auto;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#online .person-chip small{white-space:nowrap}
+#online .room-tag{display:inline-block;padding:1px 7px;
   border-radius:999px;background:color-mix(in srgb,var(--pal-peach-pink) 40%,var(--pal-snow-white));color:var(--pal-red-carpet);
-  font-size:10.5px;font-weight:900;vertical-align:1px}
-#online .person-wrap{display:inline-flex;align-items:center;gap:4px}
-#online .visit-btn{min-height:34px;padding:4px 11px;border-radius:999px;
+  font-size:10.5px;font-weight:900;vertical-align:1px;
+  white-space:nowrap;word-break:keep-all}
+#online .visit-btn{display:inline-flex;align-items:center;justify-content:center;
+  flex:none;min-width:66px;min-height:34px;padding:4px 11px;border-radius:999px;
+  white-space:nowrap;word-break:keep-all;line-height:1;
   border:1.5px solid color-mix(in srgb,var(--pal-snow-white) 92%,transparent);cursor:pointer;
   background:linear-gradient(160deg,var(--pal-peach-pink),var(--pal-rose-red));color:var(--pal-snow-white);
   font-size:12px;font-weight:900;font-family:inherit;
@@ -54,5 +70,20 @@ body.float-mode #roomBtn{display:inline-flex}
 #online .visit-btn:hover{background:linear-gradient(160deg,color-mix(in srgb,var(--pal-peach-pink) 65%,var(--pal-cream)),color-mix(in srgb,var(--pal-rose-red) 60%,var(--pal-peach-pink)))}
 #online .visit-btn:active{transform:scale(.94)}
 @media (max-width:820px){
-  #online .visit-btn{min-height:30px;padding:3px 9px;font-size:11.5px}
+  #online .visit-btn{min-height:34px;padding:4px 10px;font-size:12px}
+  #online .person-chip{min-height:34px}
+  /* 窄視窗也保留狀態與「個人房／參觀中」標示（蓋掉
+     app-chat.css 把 small 藏起來的舊規則），暱稱自己省略 */
+  #online .person-chip small{display:inline}
+}
+/* 個人房標題「聊聊基地-房主暱稱的個人房」在視窗化／浮動
+   小窗與窄視窗也要看得到（大廳維持精簡只顯示人數）；
+   標題太長只省略標題本身，不擠壓工具列、不換行。 */
+#onlineWrap{min-width:0}
+#onlineToggle{max-width:100%}
+#onlineToggle .chip-title{overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;min-width:0}
+body.float-mode #app.personal-room .chip .chip-title{display:inline}
+@media (max-width:820px){
+  #app.personal-room .chip .chip-title{display:inline}
 }

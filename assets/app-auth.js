@@ -516,6 +516,7 @@ function commitProfileNick(){
   }
   if(name===me.name){ endProfNickEdit(PROF_NICK_HINT,true); return; }
   me.name=name; myName=name;
+  if(typeof syncRoomChrome==="function") syncRoomChrome();
   renderOnline(); refreshLabels(); updatePreviewSummary(); renderProfile();
   if(ONLINE&&Net) Net.trackPresence();
   syncMemberProfile();
