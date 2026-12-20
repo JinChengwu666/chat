@@ -202,6 +202,34 @@ function charVisibleInScene(c){
    presence 即時同步照常擋人，補跑 SQL 後登入時自動把
    本機狀態推上後端，不必再推前端。 */
 let myRoomLocked=false;
+/* s141 房頻道 epoch：上鎖時後端 +1，topic 跟著換，
+   上鎖前已加入舊頻道的訪客收不到新事件（授權即時
+   失效）。自己的 epoch 由 RPC／get_my_member 帶回，
+   別人的由 presence roomEpoch／get_room_locked 帶回。 */
+let myRoomEpoch=0;
+const knownRoomEpochs=new Map(); /* ownerUid -> epoch */
+function roomEpochFor(ownerUid){
+  if(!ownerUid) return undefined;
+  if(myIdentity.uid&&ownerUid===myIdentity.uid)
+    return myRoomEpoch;
+  if(knownRoomEpochs.has(ownerUid))
+    return knownRoomEpochs.get(ownerUid);
+  const c=chars.find(x=>x.remote&&x.uid===ownerUid);
+  return c&&typeof c.roomEpoch==="number"
+    ?c.roomEpoch:undefined;
+}
+function noteRoomEpoch(ownerUid,epoch){
+  if(ownerUid&&typeof epoch==="number"&&isFinite(epoch)
+     &&epoch>=0){
+    const e=Math.floor(epoch);
+    const prev=knownRoomEpochs.get(ownerUid);
+    if(prev!==undefined&&e<prev) return; /* epoch 只進不退 */
+    knownRoomEpochs.set(ownerUid,e);
+    if(myIdentity.uid&&ownerUid===myIdentity.uid
+       &&e>myRoomEpoch)
+      myRoomEpoch=e;
+  }
+}
 let roomLockBackend=null; /* null 未確認／true 可用／false SQL 未跑 */
 let roomLockBusy=false;
 let roomLockPending=false; /* 本機改了、還沒推上後端 */
@@ -271,6 +299,10 @@ function applyMyRoomLock(locked,opts){
     if(opts.broadcast&&typeof Net.sendRoomLock==="function")
       Net.sendRoomLock(myRoomLocked);
     Net.trackPresence();
+    /* s141：上鎖 epoch 已換，房頻道跟著換新 topic；
+       解鎖 epoch 不變，sync 會發現 topic 相同不重連 */
+    if(typeof Net.syncRoomChannel==="function")
+      Net.syncRoomChannel();
   }
 }
 function visitorsInMyRoom(){
@@ -310,6 +342,8 @@ async function toggleRoomLock(){
       {p_locked:target},true);
     if(!r||!r.ok) throw new Error((r&&r.error)||"lock failed");
     roomLockBackend=true; roomLockPending=false;
+    /* 先套新 epoch，done() 裡 syncRoomChannel 才換對 topic */
+    noteRoomEpoch(myIdentity.uid,r.room_epoch);
     done();
   }catch(e){
     if(typeof rpcNotEnabled==="function"&&rpcNotEnabled(e)){
@@ -338,8 +372,10 @@ async function fetchMyRoomLock(){
       if(roomLockPending){
         const r=await rpc("set_my_room_locked",
           {p_locked:myRoomLocked},true);
+        if(myIdentity.letter!==letter) return;
         if(r&&r.ok){
           roomLockBackend=true; roomLockPending=false;
+          noteRoomEpoch(myIdentity.uid,r.room_epoch);
           applyMyRoomLock(myRoomLocked,{broadcast:true});
           return;
         }
@@ -349,9 +385,19 @@ async function fetchMyRoomLock(){
       if(r&&r.ok&&typeof r.room_locked==="boolean"
          &&myIdentity.letter===letter){
         roomLockBackend=true;
+        noteRoomEpoch(myIdentity.uid,r.room_epoch);
         if(r.room_locked!==myRoomLocked)
           applyMyRoomLock(r.room_locked,{});
-        else saveRoomLockCache();
+        else{
+          saveRoomLockCache();
+          /* epoch 剛對到：presence 廣播正確 epoch、
+             房頻道用正確 topic（狀態沒變也要同步） */
+          if(ONLINE&&Net&&entered){
+            Net.trackPresence();
+            if(typeof Net.syncRoomChannel==="function")
+              Net.syncRoomChannel();
+          }
+        }
       }
     }catch(e){
       if(typeof rpcNotEnabled==="function"&&rpcNotEnabled(e))
@@ -373,12 +419,17 @@ async function verifyVisitLock(ownerUid,ownerName){
     if(r&&r.ok&&typeof r.room_locked==="boolean"){
       roomLockBackend=true;
       knownRoomLocks.set(ownerUid,r.room_locked);
+      noteRoomEpoch(ownerUid,r.room_epoch);
       const c=chars.find(x=>x.remote&&x.uid===ownerUid);
       if(c) c.roomLocked=r.room_locked;
       if(r.room_locked&&isVisitingRoom()
          &&currentRoomOwnerUid()===ownerUid)
         leaveLockedVisitRoom(ownerName);
       else if(typeof renderOnline==="function") renderOnline();
+      /* epoch 剛核對到（或換了）：房頻道用正確 topic 加入 */
+      if(ONLINE&&Net&&entered
+         &&typeof Net.syncRoomChannel==="function")
+        Net.syncRoomChannel();
     }
   }catch(e){
     if(typeof rpcNotEnabled==="function"&&rpcNotEnabled(e))
@@ -535,6 +586,10 @@ function finishSceneSwitch(view){
   applyView(view||null);
   renderOnline(); refreshLabels(); updateLabels();
   if(ONLINE&&Net&&entered){
+    /* s141：先切房頻道（進房加入／回大廳退出），
+       sendPos 在頻道就緒前會排隊、就緒後補送 */
+    if(typeof Net.syncRoomChannel==="function")
+      Net.syncRoomChannel();
     Net.trackPresence();
     Net.sendPos(true);
   }
@@ -721,6 +776,9 @@ function restoreRoomSceneAfterLogin(){
     }else if(isVisitingRoom()
              &&currentRoomOwnerUid()===v.ownerUid){
       saveRoomScene();
+      /* 還原參觀房登入後補核對鎖定（進房時無 auth
+         沒核到、房主離線 presence 也不會來） */
+      verifyVisitLock(v.ownerUid,v.ownerName);
     }else{
       if(inPersonalRoom()) resetPersonalRoom();
       enterVisitRoom(v.ownerUid,v.ownerName,
@@ -754,6 +812,8 @@ function exitPersonalRoom(){
   /* 本人主動回大廳：刷新就留在大廳 */
   renderOnline(); refreshLabels(); updateLabels();
   if(ONLINE&&Net&&entered){
+    if(typeof Net.syncRoomChannel==="function")
+      Net.syncRoomChannel(); /* 回大廳：退出房頻道 */
     Net.trackPresence();
     Net.sendPos(true);
   }
@@ -777,6 +837,7 @@ function resetPersonalRoom(){
   if(hallSaved) restoreMe(hallSaved);
   hallSaved=null; roomSaved=null;
   myRoomLocked=false; roomLockPending=false;
+  myRoomEpoch=0; knownRoomEpochs.clear();
   myRoomState=createPersonalRoomState(null);
   roomScene=ROOM_SCENE;
   syncRoomChrome();

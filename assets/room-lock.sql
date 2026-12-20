@@ -1,5 +1,5 @@
 -- ============================================================
--- 聊聊基地：單人房上鎖（s135）
+-- 聊聊基地：單人房上鎖（s135，s141 加 room_epoch）
 -- 用法：Supabase 專案左側「SQL Editor」→ New query →
 --       貼上整份 → 按 Run。可重複執行，不刪會員／聊天
 --       紀錄，既有上鎖狀態不會被清掉。
@@ -29,7 +29,8 @@
 -- 1. 上鎖欄位
 -- ------------------------------------------------------------
 alter table public.members
-  add column if not exists room_locked boolean not null default false;
+  add column if not exists room_locked boolean not null default false,
+  add column if not exists room_epoch bigint not null default 0;
 
 -- members 本表維持不開放前端直接讀寫（重申一次，防舊 SQL 重跑）
 revoke all on table public.members from anon, authenticated;
@@ -46,6 +47,7 @@ set search_path = public
 as $$
 declare
   v_letter char(1);
+  v_epoch bigint;
 begin
   if p_locked is null then
     return jsonb_build_object('ok', false, 'error', 'invalid');
@@ -57,10 +59,16 @@ begin
     return jsonb_build_object('ok', false, 'error', 'not_approved');
   end if;
 
+  -- s141：上鎖（false→true）時 epoch +1，房頻道 topic
+  -- 跟著換，上鎖前已加入舊頻道的訪客收不到新事件
   update public.members
-     set room_locked = p_locked
-   where letter = v_letter;
-  return jsonb_build_object('ok', true, 'room_locked', p_locked);
+     set room_epoch = room_epoch
+           + case when p_locked and not room_locked then 1 else 0 end,
+         room_locked = p_locked
+   where letter = v_letter
+  returning room_epoch into v_epoch;
+  return jsonb_build_object(
+    'ok', true, 'room_locked', p_locked, 'room_epoch', v_epoch);
 end;
 $$;
 
@@ -81,13 +89,16 @@ set search_path = public
 as $$
 declare
   v_locked boolean;
+  v_epoch bigint;
 begin
-  select room_locked into v_locked from public.members
+  select room_locked, room_epoch into v_locked, v_epoch
+    from public.members
    where auth_uid = auth.uid() and approved;
   if not found then
     return jsonb_build_object('ok', false, 'error', 'not_approved');
   end if;
-  return jsonb_build_object('ok', true, 'room_locked', v_locked);
+  return jsonb_build_object(
+    'ok', true, 'room_locked', v_locked, 'room_epoch', v_epoch);
 end;
 $$;
 
@@ -110,6 +121,7 @@ set search_path = public
 as $$
 declare
   v_locked boolean;
+  v_epoch bigint;
 begin
   if not exists (select 1 from public.members
                   where auth_uid = auth.uid() and approved) then
@@ -119,10 +131,13 @@ begin
     return jsonb_build_object('ok', false, 'error', 'invalid');
   end if;
 
-  select room_locked into v_locked from public.members
+  select room_locked, room_epoch into v_locked, v_epoch
+    from public.members
    where auth_uid = p_owner_uid and approved;
   return jsonb_build_object(
-    'ok', true, 'room_locked', coalesce(v_locked, false));
+    'ok', true,
+    'room_locked', coalesce(v_locked, false),
+    'room_epoch', coalesce(v_epoch, 0));
 end;
 $$;
 
@@ -156,6 +171,7 @@ begin
     'avatar', r.avatar, 'status', r.status,
     'coins', r.coins, 'items', r.items,
     'room_locked', r.room_locked,
+    'room_epoch', r.room_epoch,
     'server_time', extract(epoch from now()));
 end;
 $$;

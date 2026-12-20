@@ -206,6 +206,8 @@ function applyMemberProfile(data){
     data.items!=null?data.items:av.items,data.owned_slimes);
   /* s135 單人房上鎖狀態跟著會員資料回來（後端有帶才套，
      本機 pending 未推上後端時不被舊值蓋掉） */
+  if(typeof data.room_epoch==="number")
+    noteRoomEpoch(myIdentity.uid,data.room_epoch);
   if(typeof data.room_locked==="boolean"&&!roomLockPending)
     applyMyRoomLock(data.room_locked,{});
 }

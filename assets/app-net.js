@@ -22,6 +22,14 @@
    - 上鎖（s135）：presence 帶 roomLocked，別人參觀鈕即時
      變鎖定；房主上鎖另廣播 roomlock，在房訪客收到就溫和
      請回大廳並提示（app-room leaveLockedVisitRoom）。
+   - 私有房頻道（s141 資安大改）：房內事件改走每房一個
+     私有頻道 room:<房主uid>:<epoch>，後端 RLS 政策只
+     放行房主與未上鎖房的已核准會員，上鎖 epoch+1 換
+     topic，舊訂閱即時失效；大廳事件／presence／聊天／
+     kick／roomlock 維持 lobby-room。SQL
+     （assets/room-channel-security.sql）未跑時探測不到
+     ready 函數，提示未啟用並暫走舊共用頻道不白屏，
+     跑完重連自動啟用。詳見該 SQL 檔頭與殘餘邊界。
    Connection lamp: yellow connecting, green connected, yellow
    reconnecting/interrupted, red failed — driven by channel status.
    斷線自動重連（s106 預覽）：頻道錯誤／逾時／被關閉時以
@@ -29,6 +37,40 @@
    網路恢復／切回分頁時立刻重試；恢復後重新 track
    presence（暱稱／狀態／造型／所在房）、補同步在線名單、
    強制送一次位置與表情、補載斷線期間漏掉的聊天訊息。 */
+/* s141 pure:start（tests/room-channel.test.mjs 抽測） */
+function roomChannelTopic(ownerUid,epoch){
+  if(!ownerUid||typeof epoch!=="number"||!isFinite(epoch)
+     ||epoch<0) return null;
+  return "room:"+ownerUid+":"+Math.floor(epoch);
+}
+/* 事件路由：kick／roomlock 是全域通知走大廳；大廳場景
+   走大廳；個人房場景在資安啟用時走房頻道、未啟用
+   （SQL 未跑）暫走舊共用頻道。 */
+function roomEventRoute(event,sceneValue,secure){
+  if(event==="kick"||event==="roomlock") return "lobby";
+  if(!sceneValue||sceneValue==="hall") return "lobby";
+  /* secure 三態：true 房頻道、false SQL 未跑暫走舊
+     共用頻道、null 探測中先排隊不外流 */
+  if(secure===true) return "room";
+  if(secure===false) return "lobby";
+  return "queue";
+}
+/* 接收守門：資安啟用時，房內事件只認房頻道來的
+   （舊版／改版客戶端從共用頻道塞進來的房內事件
+   一律丟棄）；大廳事件只認大廳頻道。 */
+function roomEventAccept(via,sceneValue,secure,myScene){
+  if(!secure) return true;
+  /* 看我目前場景守門，不只看 payload：不帶 room 欄位
+     ＋偽造 presence room 的 lobby 注入，在個人房一律
+     丟棄（kick／roomlock 不走這道門） */
+  if(myScene&&myScene!=="hall"){
+    if(via!=="room") return false;
+    return !sceneValue||sceneValue===myScene;
+  }
+  if(via!=="lobby") return false;
+  return !sceneValue||sceneValue==="hall";
+}
+/* s141 pure:end */
 Net=(function(){
   let client=null, channel=null, subscribed=false, intentionalClose=false;
   let channelState=null; /* connecting／subscribed／dropped */
@@ -37,6 +79,16 @@ Net=(function(){
   let historyLoaded=false, historyLoading=false, posTimer=null, firstSync=true;
   let lastPosSent=0, lastSentKey="", lastExpr="", lastExprAt=0;
   let insertWarned=false, greeted=false;
+  /* s141 房頻道狀態：secureMode null 未探測／true 資安
+     啟用／false SQL 未跑暫走舊路徑 */
+  let secureMode=null, secureProbe=null, secureWarned=false;
+  let roomChannel=null, roomTopic=null, roomSubscribed=false;
+  let roomSyncToken=0, roomRetryTimer=null, roomRetryCount=0;
+  let roomChannelState=null; /* joining／subscribed／errored */
+  let roomSyncPromise=null, roomSyncKey=null;
+  let probeNullAt=0, probeWarned=false;
+  let roomFailWarned=false;
+  const pendingRoomSends=[]; /* 頻道加入中先排隊，就緒補送 */
   const seenMsgIds=new Set();
   const EXPRS=["normal","happy","laugh","love","shy","surprised","angry",
     "cry","dizzy","pain","fight","think","sleepy","cool","plead",
@@ -73,6 +125,7 @@ Net=(function(){
       status:myStatus,look:myLook,x:xy.x,z:xy.z,
       room:presenceRoomValue(),
       roomLocked:!!myRoomLocked,
+      roomEpoch:(typeof myRoomEpoch==="number")?myRoomEpoch:0,
       uid:myIdentity.kind==="member"?myIdentity.uid:null,
       session:SESSION_ID,loginAt:myIdentity.loginAt||0};
   }
@@ -94,9 +147,286 @@ Net=(function(){
     if(!channel||!subscribed) return;
     if(ROOM_PRIVATE_EVENTS[event]&&inPersonalRoom()
       &&!othersInMyRoom()) return;
+    const full=Object.assign({from:myNetId(),
+      fromUid:myIdentity.uid||null},payload||{});
+    const scene=(typeof full.room==="string"&&full.room)
+      ?full.room:presenceRoomValue();
+    const route=roomEventRoute(event,scene,secureMode);
+    if(route==="room"||route==="queue"){
+      /* 房頻道加入中（切場景／上鎖換 epoch）：先排隊，
+         就緒後補送；位置只留最新一筆，逾時丟棄不重播
+         舊動作。頻道還沒開始加入就觸發一次同步。 */
+      const expectedTopic=roomChannelTopic(
+        currentRoomOwnerUid(),
+        (typeof roomEpochFor==="function")
+          ?roomEpochFor(currentRoomOwnerUid()):undefined);
+      if(roomChannel&&roomSubscribed
+         &&roomTopic===expectedTopic){
+        try{ roomChannel.send({type:"broadcast",event,
+          payload:full}); }catch(e){}
+      }else{
+        if(event==="pos"){
+          const i=pendingRoomSends.findIndex(q=>q.event==="pos");
+          if(i>=0) pendingRoomSends.splice(i,1);
+        }
+        pendingRoomSends.push({event,payload:full,at:Date.now()});
+        if(pendingRoomSends.length>40)
+          pendingRoomSends.splice(0,pendingRoomSends.length-40);
+        if(!roomChannel||roomTopic!==expectedTopic)
+          syncRoomChannel();
+      }
+      return;
+    }
     try{ channel.send({type:"broadcast",event,
-      payload:Object.assign({from:myNetId(),
-        fromUid:myIdentity.uid||null},payload||{})}); }catch(e){}
+      payload:full}); }catch(e){}
+  }
+  /* ---------- s141 私有房頻道 ---------- */
+  async function probeSecureMode(){
+    if(secureMode!==null) return secureMode;
+    if(secureProbe) return secureProbe;
+    if(Date.now()-probeNullAt<3000) return null;
+    secureProbe=(async()=>{
+      try{
+        const r=await rpc("room_channel_security_ready",{},true);
+        if(r&&r.ok){ secureMode=true; probeWarned=false;
+          return true; }
+        probeNullAt=Date.now();
+        return null; /* 未核准等：不下結論，下次再探 */
+      }catch(e){
+        if(typeof rpcNotEnabled==="function"&&rpcNotEnabled(e)){
+          secureMode=false;
+          if(!secureWarned){ secureWarned=true;
+            connToast("個人房資安頻道尚未啟用，請管理員跑 "
+              +"room-channel-security.sql；啟用前房內活動"
+              +"暫走舊頻道","warn",6200); }
+          return false;
+        }
+        probeNullAt=Date.now();
+        if(!probeWarned){ probeWarned=true;
+          connToast("個人房資安頻道狀態確認中，房內活動"
+            +"先暫停同步，確認後自動恢復","warn",5200); }
+        return null; /* 不確定：事件排隊不外流，稍後重探 */
+      }finally{ secureProbe=null; }
+    })();
+    return secureProbe;
+  }
+  async function teardownRoomChannel(){
+    const ch=roomChannel;
+    roomChannel=null; roomTopic=null; roomSubscribed=false;
+    roomChannelState=null;
+    if(roomRetryTimer){ clearTimeout(roomRetryTimer);
+      roomRetryTimer=null; }
+    if(!ch||!client) return;
+    try{ await Promise.race([client.removeChannel(ch),
+      new Promise(r=>setTimeout(r,1200))]); }catch(e){}
+  }
+  function flushPendingRoomSends(){
+    const now=Date.now();
+    while(pendingRoomSends.length){
+      const q=pendingRoomSends.shift();
+      if(now-q.at>4000) continue; /* 舊動作不重播 */
+      if(roomChannel&&roomSubscribed)
+        try{ roomChannel.send({type:"broadcast",
+          event:q.event,payload:q.payload}); }catch(e){}
+    }
+  }
+  /* 依目前場景同步房頻道：大廳退出、進房加入該房、
+     上鎖換 epoch 時換 topic。epoch 不知道（參觀還原、
+     presence 未到）先向後端核對再加入；核對到已上鎖
+     且正在參觀就請回大廳。 */
+  function syncRoomChannel(){
+    const owner=inPersonalRoom()?currentRoomOwnerUid():null;
+    const key=(owner||"hall")+":"
+      +((owner&&typeof roomEpochFor==="function")
+        ?String(roomEpochFor(owner)):"");
+    if(roomSyncPromise&&roomSyncKey===key)
+      return roomSyncPromise;
+    roomSyncKey=key;
+    roomSyncPromise=syncRoomChannelInner()
+      .finally(()=>{ if(roomSyncKey===key){
+        roomSyncPromise=null; roomSyncKey=null; } });
+    return roomSyncPromise;
+  }
+  async function syncRoomChannelInner(){
+    const token=++roomSyncToken;
+    if(!client||!subscribed||!entered||intentionalClose)
+      return;
+    if(!inPersonalRoom()){
+      pendingRoomSends.length=0;
+      if(roomChannel) await teardownRoomChannel();
+      return;
+    }
+    const secure=await probeSecureMode();
+    if(token!==roomSyncToken) return;
+    if(secure===null){
+      /* 探測不確定（網路／權限暫時錯誤）：事件留在
+         queue 不外流到共用頻道，3 秒後重探；逾時
+         事件在 flush 時丟棄不重播 */
+      if(!roomRetryTimer)
+        roomRetryTimer=setTimeout(()=>{
+          roomRetryTimer=null; syncRoomChannel(); },3200);
+      return;
+    }
+    if(secure!==true){
+      if(roomChannel) await teardownRoomChannel();
+      /* 確認 SQL 未跑（404）：排隊事件改走舊共用
+         頻道補送，不白屏也不遺失 */
+      const now=Date.now();
+      while(pendingRoomSends.length){
+        const q=pendingRoomSends.shift();
+        if(now-q.at>4000) continue;
+        try{ channel.send({type:"broadcast",event:q.event,
+          payload:q.payload}); }catch(e){}
+      }
+      return;
+    }
+    const ownerUid=currentRoomOwnerUid();
+    if(!ownerUid) return;
+    let epoch=(typeof roomEpochFor==="function")
+      ?roomEpochFor(ownerUid):undefined;
+    if(epoch===undefined){
+      try{
+        const r=await rpc("get_room_locked",
+          {p_owner_uid:ownerUid},true);
+        if(token!==roomSyncToken) return;
+        if(r&&r.ok){
+          noteRoomEpoch(ownerUid,r.room_epoch);
+          knownRoomLocks.set(ownerUid,!!r.room_locked);
+          epoch=roomEpochFor(ownerUid);
+          if(r.room_locked&&isVisitingRoom()
+             &&currentRoomOwnerUid()===ownerUid){
+            leaveLockedVisitRoom(visitOwnerName);
+            return;
+          }
+        }
+      }catch(e){ /* 核對失敗：等 presence 帶 epoch 再同步 */ }
+      if(epoch===undefined) return;
+    }
+    const topic=roomChannelTopic(ownerUid,epoch);
+    if(!topic) return;
+    if(roomChannel&&roomTopic===topic
+       &&roomChannelState!=="errored") return;
+    if(roomChannel&&roomTopic===topic)
+      roomRetryCount=0; /* errored 卡死：手動 sync 重建 */
+    if(roomChannel) await teardownRoomChannel();
+    if(token!==roomSyncToken||!inPersonalRoom()
+       ||currentRoomOwnerUid()!==ownerUid) return;
+    try{ client.realtime.setAuth(authSession.access_token); }
+    catch(e){}
+    const ch=client.channel(topic,{config:{private:true,
+      broadcast:{self:false}}});
+    roomChannel=ch; roomTopic=topic; roomSubscribed=false;
+    roomChannelState="joining";
+    /* joining watchdog：subscribe 永不回也不 error 時
+       視為失敗走重試，不讓 queue 無限等 */
+    setTimeout(()=>{
+      if(roomChannel===ch&&roomChannelState==="joining"){
+        roomChannelState="errored"; roomSubscribed=false;
+        if(inPersonalRoom()) syncRoomChannel();
+      }
+    },8000);
+    registerBroadcastHandlers(ch,"room");
+    ch.subscribe(async (status,err)=>{
+      if(roomChannel!==ch) return;
+      if(status==="SUBSCRIBED"){
+        roomSubscribed=true; roomChannelState="subscribed";
+        roomRetryCount=0;
+        roomFailWarned=false;
+        flushPendingRoomSends();
+        lastSentKey=""; sendPos(true);
+      }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"
+          ||status==="CLOSED"){
+        roomSubscribed=false; roomChannelState="errored";
+        if(intentionalClose||!inPersonalRoom()) return;
+        /* 授權類錯誤可能是管理員回滾了 SQL：重探一次，
+           確認未啟用就走舊路徑，不卡死 */
+        if(err&&/private|unauthor|permission|policy/i
+             .test(String(err.message||err))){
+          secureMode=null; probeNullAt=0;
+          const sec=await probeSecureMode();
+          if(roomChannel!==ch) return;
+          if(sec===false){ syncRoomChannel(); return; }
+        }
+        /* 加入被拒：可能剛上鎖／epoch 換了。先向後端
+           核對，鎖了就請回大廳、epoch 換了就換 topic
+           重加入；都不是才提示並有限次重試。 */
+        let handled=false;
+        try{
+          const r=await rpc("get_room_locked",
+            {p_owner_uid:ownerUid},true);
+          if(roomChannel!==ch) return;
+          if(r&&r.ok){
+            noteRoomEpoch(ownerUid,r.room_epoch);
+            knownRoomLocks.set(ownerUid,!!r.room_locked);
+            if(r.room_locked&&isVisitingRoom()
+               &&currentRoomOwnerUid()===ownerUid){
+              handled=true;
+              leaveLockedVisitRoom(visitOwnerName);
+              return;
+            }
+            if(roomChannelTopic(ownerUid,roomEpochFor(ownerUid))
+               !==topic){
+              handled=true; syncRoomChannel(); return;
+            }
+          }
+        }catch(e){}
+        if(handled||roomChannel!==ch) return;
+        if(!roomFailWarned){ roomFailWarned=true;
+          connToast("個人房頻道連不上，房內活動暫時"
+            +"同步不了，正在自動重連","warn",6200); }
+        if(roomRetryCount<5&&!roomRetryTimer){
+          roomRetryCount++;
+          roomRetryTimer=setTimeout(()=>{
+            roomRetryTimer=null;
+            if(roomChannel===ch){
+              roomChannel=null; roomTopic=null;
+              roomChannelState=null;
+              client.removeChannel(ch).catch(()=>{});
+            }
+            syncRoomChannel();
+          },2000*roomRetryCount);
+        }
+      }
+    });
+  }
+  /* 兩條頻道共用同一組接收處理；via 供 s141 守門，
+     kick／roomlock 只註冊在大廳頻道。 */
+  function registerBroadcastHandlers(ch,via){
+    const guard=p=>roomEventAccept(via,
+      p&&typeof p.room==="string"&&p.room?p.room:null,
+      secureMode===true,presenceRoomValue());
+    ch
+      .on("broadcast",{event:"pos"},
+        ({payload})=>{ if(guard(payload)) onPos(payload); })
+      .on("broadcast",{event:"bubble"},
+        ({payload})=>{ if(guard(payload)) onBubble(payload); })
+      .on("broadcast",{event:"sticker"},
+        ({payload})=>{ if(guard(payload)) onSticker(payload); })
+      .on("broadcast",{event:"expr"},
+        ({payload})=>{ if(guard(payload)) onExpr(payload); })
+      .on("broadcast",{event:"emoji"},
+        ({payload})=>{ if(guard(payload)) onEmoji(payload); })
+      .on("broadcast",{event:"wave"},
+        ({payload})=>{ if(guard(payload)) onWave(payload); })
+      .on("broadcast",{event:"jump"},
+        ({payload})=>{ if(guard(payload)) onJump(payload); })
+      .on("broadcast",{event:"gesture"},
+        ({payload})=>{ if(guard(payload)) onGesture(payload); })
+      .on("broadcast",{event:"attack"},
+        ({payload})=>{ if(guard(payload)) onAttack(payload); })
+      .on("broadcast",{event:"grab"},
+        ({payload})=>{ if(guard(payload)) onGrab(payload); })
+      .on("broadcast",{event:"npc"},
+        ({payload})=>{ if(guard(payload)) onNpcState(payload); })
+      .on("broadcast",{event:"npc-action"},
+        ({payload})=>{ if(guard(payload)) onNpcAction(payload); })
+      .on("broadcast",{event:"tree"},
+        ({payload})=>{ if(guard(payload)) onTree(payload); });
+    if(via==="lobby") ch
+      .on("broadcast",{event:"kick"},
+        ({payload})=>onKick(payload))
+      .on("broadcast",{event:"roomlock"},
+        ({payload})=>onRoomLock(payload));
   }
   async function trackPresence(){
     if(!channel||!subscribed) return;
@@ -149,6 +479,15 @@ Net=(function(){
     c.uid=p.uid; c.session=p.session||null;
     c.roomLocked=!!p.roomLocked;
     knownRoomLocks.set(p.uid,c.roomLocked);
+    if(typeof p.roomEpoch==="number"
+       &&c.roomEpoch!==p.roomEpoch){
+      c.roomEpoch=p.roomEpoch;
+      noteRoomEpoch(p.uid,p.roomEpoch);
+      /* 正在參觀他的房、epoch 剛到或換了：房頻道補加入 */
+      if(isVisitingRoom()&&currentRoomOwnerUid()===p.uid
+         &&secureMode===true)
+        syncRoomChannel();
+    }
     /* 正在參觀的房間被房主上鎖（presence 即時同步）：
        溫和請回大廳並提示；延後一拍避開 presence sync
        迴圈中切場景。roomlock 廣播是另一條即時路徑。 */
@@ -523,6 +862,8 @@ Net=(function(){
     if(intentionalClose||!entered||!ONLINE) return;
     if(channel&&subscribed){
       trackPresence(); syncPresence(); sendPos(true);
+      if(secureMode===false) secureMode=null;
+      syncRoomChannel();
       return;
     }
     if(resetBackoff) reconnectAttempt=0;
@@ -530,6 +871,7 @@ Net=(function(){
     connect();
   }
   async function teardownChannel(){
+    await teardownRoomChannel();
     const ch=channel; channel=null; channelState=null;
     subscribed=false;
     if(!ch) return;
@@ -549,6 +891,10 @@ Net=(function(){
       send("kick",{uid:myIdentity.uid,session:SESSION_ID,
         loginAt:myIdentity.loginAt||0});
     loadHistory(recovered);
+    /* s141：重連後重新探測資安啟用狀態並補加入房頻道
+       （SQL 剛跑完、通行證續期都靠這裡生效） */
+    if(secureMode!==true) secureMode=null;
+    probeSecureMode().then(()=>syncRoomChannel());
     lastSentKey=""; lastExpr=""; lastExprAt=0;
     sendPos(true);
     if(me.expr&&me.expr!=="normal"&&me.exprT>0.2)
@@ -561,6 +907,10 @@ Net=(function(){
   }
   function connect(){
     if(!ONLINE) return Promise.resolve(null);
+    /* 明確呼叫 connect（登入進大廳）就清 intentionalClose：
+       登出後同頁重新登入不用重整也能連；退避重連路徑
+       在 scheduleReconnect／retryNow 已先擋 */
+    if(entered) intentionalClose=false;
     if(connectInFlight) return connectInFlight;
     connectInFlight=(async()=>{
       /* 重載快照已畫出的訊息先登記去重，即時回音不重複 */
@@ -611,24 +961,10 @@ Net=(function(){
         private:true,presence:{key:myNetId()+":"+SESSION_ID},
         broadcast:{self:false}}});
       channel=ch; channelState="connecting";
+      registerBroadcastHandlers(ch,"lobby");
       ch
         .on("presence",{event:"sync"},()=>{
           if(channel===ch) syncPresence(); })
-        .on("broadcast",{event:"pos"},({payload})=>onPos(payload))
-        .on("broadcast",{event:"bubble"},({payload})=>onBubble(payload))
-        .on("broadcast",{event:"sticker"},({payload})=>onSticker(payload))
-        .on("broadcast",{event:"expr"},({payload})=>onExpr(payload))
-        .on("broadcast",{event:"emoji"},({payload})=>onEmoji(payload))
-        .on("broadcast",{event:"wave"},({payload})=>onWave(payload))
-        .on("broadcast",{event:"jump"},({payload})=>onJump(payload))
-        .on("broadcast",{event:"gesture"},({payload})=>onGesture(payload))
-        .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
-        .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
-        .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
-        .on("broadcast",{event:"roomlock"},({payload})=>onRoomLock(payload))
-        .on("broadcast",{event:"npc"},({payload})=>onNpcState(payload))
-        .on("broadcast",{event:"npc-action"},({payload})=>onNpcAction(payload))
-        .on("broadcast",{event:"tree"},({payload})=>onTree(payload))
         .on("postgres_changes",
           {event:"INSERT",schema:"public",table:"messages"},
           ({new:row})=>renderRow(row,true))
@@ -673,6 +1009,8 @@ Net=(function(){
     intentionalClose=true; subscribed=false;
     clearReconnectTimer(); reconnectAttempt=0;
     needsResync=false; everSubscribed=false;
+    secureMode=null; secureWarned=false;
+    pendingRoomSends.length=0;
     if(posTimer){ clearInterval(posTimer); posTimer=null; }
     chars.filter(c=>c.remote).slice().forEach(removeChar);
     firstSync=true; historyLoaded=false; lastSentKey=""; greeted=false;
@@ -680,6 +1018,7 @@ Net=(function(){
     renderOnline(); refreshLabels();
   }
   return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
+    syncRoomChannel,
     /* 回到分頁時主動重同步一次 presence：背景期間若被瀏覽器
        凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
        免得空名單誤判）。 */
