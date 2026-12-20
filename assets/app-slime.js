@@ -144,18 +144,40 @@ function slimePreloadLook(look){
   [e.idle,e.hop].forEach(u=>{ if(u) slimeAnim(u); });
 }
 /* 素材檔是 base64 文字（.png.txt／.webp.txt）：
-   抓回來解碼成 bytes，圖片與動畫共用同一份快取 */
+   抓回來解碼成 bytes，圖片與動畫共用同一份快取。
+   解碼後驗證圖片檔頭（PNG／WebP）：快取拿到舊的
+   錯誤回應（部署傳播中的 404 頁等）時不把壞資料
+   當圖用，改繞過快取重抓一次，情境圖／角色圖
+   才不會莫名不顯示。 */
 const _slimeBytesCache=new Map(); /* url -> Promise<Uint8Array> */
+function slimeDecodeBytes(text){
+  const bin=atob(String(text||"").replace(/\s+/g,""));
+  const bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  const isPng=bytes.length>8&&bytes[0]===0x89
+    &&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47;
+  const isWebp=bytes.length>12
+    &&String.fromCharCode(bytes[0],bytes[1],bytes[2],bytes[3])==="RIFF"
+    &&String.fromCharCode(bytes[8],bytes[9],bytes[10],bytes[11])==="WEBP";
+  if(!isPng&&!isWebp) throw new Error("slime asset not image");
+  return bytes;
+}
 function slimeFetchBytes(url){
   let p=_slimeBytesCache.get(url);
   if(!p){
     p=(async()=>{
-      const res=await fetch(url,{cache:"force-cache"});
-      if(!res.ok) throw new Error("slime asset "+res.status);
-      const bin=atob((await res.text()).trim());
-      const bytes=new Uint8Array(bin.length);
-      for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-      return bytes;
+      try{
+        const res=await fetch(url,{cache:"force-cache"});
+        if(!res.ok) throw new Error("slime asset "+res.status);
+        return slimeDecodeBytes(await res.text());
+      }catch(err){
+        /* 繞過快取重抓一次（帶時間戳、no-store） */
+        const u=new URL(url,document.baseURI);
+        u.searchParams.set("_retry",Date.now().toString(36));
+        const res=await fetch(u.href,{cache:"no-store"});
+        if(!res.ok) throw new Error("slime asset "+res.status);
+        return slimeDecodeBytes(await res.text());
+      }
     })();
     p.catch(()=>_slimeBytesCache.delete(url));
     _slimeBytesCache.set(url,p);

@@ -127,7 +127,7 @@ body.float-mode .chip{display:inline-flex;padding:6px 11px;font-size:12.5px}
 body.float-mode .chip .chip-title,body.float-mode .chip .conn-txt{display:none}
 body.float-mode .toolbox{gap:4px;margin-left:auto}
 body.float-mode #miniBtn,body.float-mode #floatBtn,body.float-mode #styleBtn,
-body.float-mode #backpackBtn,body.float-mode #profileBtn,
+body.float-mode #dexBtn,body.float-mode #backpackBtn,body.float-mode #profileBtn,
 body.float-mode #leaveBtn{display:none}
 body.float-mode #cornerTools{display:none}
 body.float-mode .toolbtn{min-height:36px;padding:5px 11px;font-size:12.5px}

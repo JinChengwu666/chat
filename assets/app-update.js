@@ -1,68 +1,60 @@
 /* 聊聊基地 — app-update.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
 /* ================= 新版提醒更新 =================
-   拆檔後檢查多檔：每約 5 秒對 index 與全部 assets/app-*
-   樣式／程式檔各發一次 HEAD 輕量檢查（只拿標頭、不下載
-   內文、不碰 Supabase；HEAD 拿不到版本標頭時退回 GET
-   只讀標頭、立刻取消內文），任一檔的 ETag／Last-Modified／
-   Content-Length 與載入時基準不同就是有新版——只改某個
-   app-* 檔、沒動 index 也偵測得到。第一次檢查另外 GET
-   一次 index 內文，比對裡面的 ?v= 版本戳與手上這頁載入
-   的版本戳：瀏覽器快取拿到舊 index、伺服器已是新版時，
-   靠版本戳不同立刻判定有新版（不把新版標頭誤記為基準）。
-   推送改版時務必把 index 裡所有 ?v= 一起換新（見
-   index.html 檔頭檔案地圖），版本戳同時負責繞過快取
-   拿到新版 app-* 檔。請求帶
-   cache:"no-store"＋時間戳參數，GitHub Pages 的
-   max-age=600 快取擋不住檢查。先隔幾秒再確認一次仍是
-   新版才成立（部署傳播中各節點版本不一時不誤刷；確認
-   只要求「仍比載入版新」，不要求指紋逐字相同，避免
-   CDN 各節點 ETag 寫法不同就永遠確認失敗）。檢查請求
-   有 10 秒逾時，網路卡住不會把 checking／candidate
-   鎖死到永遠不再檢查。
-   有新版不自動重新整理：確認新版後跳出提示按鈕
+   判定新版只看版本戳、不看檔案標頭：每約 5 秒先對
+   index 發一次 HEAD 輕量檢查，標頭沒變就結束；
+   標頭變了（或第一次檢查）才抓 index 內文，比對
+   裡面 app-* 網址的 ?v= 版本戳與手上這頁載入的
+   版本戳——伺服器版本戳不同才是真的有新版。
+   ETag／Last-Modified／Content-Length 在 CDN 各節點
+   與壓縮方式之間本來就會浮動，舊版拿任一 app-*
+   檔標頭變化當新版會誤跳「有新版本」按鈕（s100
+   修正）；現在標頭浮動但版本戳相同只更新基準、
+   不跳提示。推送改版務必把 index 裡所有 ?v=
+   一起換新（同一組，見 index.html 檔頭檔案地圖），
+   版本戳同時負責繞過快取拿到新版 app-* 檔。
+   請求帶 cache:"no-store"＋時間戳參數，GitHub
+   Pages 的 max-age=600 快取擋不住檢查。先隔幾秒
+   再抓一次內文確認版本戳仍是新版才成立（部署
+   傳播中各節點版本不一時不誤刷）。檢查請求有
+   10 秒逾時，網路卡住不會把 checking／candidate
+   鎖死。檢查失敗（離線、抓不到版本戳）就安靜
+   跳過，下次再試，絕不因檢查出錯誤跳提示。
+   有新版不自動重新整理：確認後跳出提示按鈕
    「有新版本，點我重整更新」，玩家自己點了才重整
-   （重載前保留聊天內容／捲動／草稿／人物位置／視角，
-   刷完原樣還原、舊畫面截圖蓋到新頁載入完成才淡出，
-   不閃不跳；浮動小視窗中點按鈕一樣重整、大廳回原
-   分頁，再按浮動即可）。沒點就一直留著提醒、不打斷
-   操作，背景分頁也不會自己刷。
+   （重載前保留聊天內容／捲動／草稿／人物位置／
+   視角，刷完原樣還原、舊畫面截圖蓋到新頁載入
+   完成才淡出，不閃不跳；浮動小視窗中點按鈕一樣
+   重整、大廳回原分頁，再按浮動即可）。沒點就一直
+   留著提醒、不打斷操作，背景分頁也不會自己刷。
    登入狀態本來就存在 localStorage／sessionStorage，
-   刷完直接回原所在房間（大廳／個人房／參觀房）
-   不用重登；造型等資料即時存雲端，
-   不會丟。同一版本刷過一次就先停：指紋＋時間＋次數
-   記在 sessionStorage 與網址 ?_upd= 參數（見 <head>），
-   就算 CDN 還沒同步、刷完仍是舊版，也不會反覆跳提示；
-   但若 10 分鐘後伺服器版本仍比手上這頁新（證明上次
-   沒刷到新版），允許再試，同一版最多 3 次。檢查失敗
-   （離線、標頭缺失）就安靜跳過，下次檢查再試，絕不因
-   檢查出錯而誤跳提示。 */
+   刷完直接回原所在房間不用重登；造型等資料即時
+   存雲端，不會丟。同一版本刷過一次就先停：版本
+   戳＋時間＋次數記在 sessionStorage 與網址 ?_upd=
+   參數，就算 CDN 還沒同步、刷完仍是舊版，也不會
+   反覆跳提示；但若 10 分鐘後伺服器版本戳仍比
+   手上這頁新（證明上次沒刷到新版），允許再試，
+   同一版最多 3 次。 */
 (function(){
   if(!/^https?:$/.test(location.protocol)) return;
   const CHECK_MS=5000; /* 閒置時每 5 秒檢查一次新版本 */
   const CONFIRM_MS=1000;
   const FETCH_TIMEOUT_MS=10000, RETRY_AFTER_MS=600000, MAX_ATTEMPTS=3;
-  /* 受檢查的檔案：index 本身＋頁面上所有 app-* 樣式／程式
-     （從 DOM 讀，不寫死清單，之後增減檔案自動跟上）。 */
   const INDEX_PATH=new URL(location.href).pathname;
-  const APP_FILES=(()=>{ const seen=new Set(),out=[];
+  /* 手上這頁載入的版本戳集合（index 裡全部 app-*
+     網址的 ?v=，排序後以逗號串接；正常只有一組） */
+  const loadedVers=(()=>{ const vers=new Set();
     document.querySelectorAll(
       'script[src*="assets/app-"],link[rel="stylesheet"][href*="assets/app-"]')
       .forEach(n=>{
         const raw=n.getAttribute("src")||n.getAttribute("href")||"";
-        try{ const p=new URL(raw,location.href).pathname;
-          if(!seen.has(p)){ seen.add(p); out.push(p); } }catch(e){}
+        const m=/[?&]v=([\w-]+)/.exec(raw);
+        if(m) vers.add(m[1]);
       });
-    return out; })();
-  /* 手上這頁載入的版本戳（index 裡 app-* 網址的 ?v=） */
-  const loadedVer=(()=>{ const n=document.querySelector(
-      'script[src*="assets/app-"]');
-    const m=n&&/[?&]v=([\w-]+)/.exec(n.getAttribute("src")||"");
-    return m?m[1]:""; })();
-  let baseSigs=null; /* pathname -> 標頭指紋，第一次檢查建立 */
-  let firstNewSig=null; /* 第一次檢查就發現新版時的指紋（快取，
-     免得冷卻期間每 5 秒重抓 index 內文比版本戳） */
-  const baseLM=Date.parse(document.lastModified||"")||0;
+    return [...vers].sort().join(","); })();
+  let baseIndexSig=null; /* index 標頭指紋基準（只用來
+     決定要不要抓內文比版本戳，不用來判定新版） */
+  let lastServerVer=""; /* 上次抓到的伺服器版本戳 */
   let pendingSig=null, candidateSig=null, candidateAt=0;
   let reloading=false, checking=false, lastCheck=0, promptBtn=null;
   /* 已嘗試過的版本：{sig,at,count}。舊版只存指紋字串
@@ -123,8 +115,8 @@
     }
     return null;
   }
-  /* 伺服器上 index 裡的版本戳（第一次檢查才抓內文；
-     之後靠各檔標頭變化判定，不必每 5 秒下載整頁）。 */
+  /* 伺服器上 index 裡的版本戳集合（index 標頭變了
+     才抓內文，不必每 5 秒下載整頁）。 */
   async function fetchServerVer(){
     const url=new URL(INDEX_PATH,location.href);
     url.searchParams.set("_updchk",Date.now().toString(36));
@@ -145,39 +137,24 @@
     }catch(e){ return null; }
     finally{ if(timer) clearTimeout(timer); }
   }
-  /* 一次完整檢查：index＋全部 app-* 標頭（平行抓）。
-     回 {sig, changed, first}；全部抓不到回 null 安靜跳過。
-     changed 只在「與基準不同」或「第一次檢查就發現伺服器
-     版本戳／index 修改時間比手上這頁新」時成立。 */
-  async function fetchState(){
-    const paths=[INDEX_PATH,...APP_FILES];
-    const heads=await Promise.all(paths.map(fetchHeadSig));
-    const sigs={}; let any=false;
-    paths.forEach((p,i)=>{ if(heads[i]){ sigs[p]=heads[i].sig;
-      any=true; } });
-    if(!any) return null;
-    const sig=hash(paths.map(p=>p+"="+(sigs[p]||"?")).join("|"));
-    if(baseSigs===null){
-      if(firstNewSig) return {sig:firstNewSig,changed:true};
-      /* 第一次檢查：先確認伺服器是不是已經比手上這頁新。
-         版本戳不同（快取拿到舊 index）或 index 修改時間
-         明顯較新，都算有新版，且不把新版記為基準；
-         否則把這次標頭記為基準，之後任一檔變化即新版。 */
-      const serverVer=await fetchServerVer();
-      const idx=heads[0];
-      const newerThanDoc=!!(idx&&baseLM&&idx.lmMs>baseLM+1000);
-      const verDiff=!!(serverVer&&loadedVer
-        &&serverVer.split(",").indexOf(loadedVer)<0);
-      if(newerThanDoc||verDiff){
-        firstNewSig=hash(sig+"|"+(serverVer||""));
-        return {sig:firstNewSig,changed:true};
-      }
-      baseSigs=sigs;
-      return {sig,changed:false};
-    }
-    const changed=paths.some(p=>sigs[p]&&baseSigs[p]
-      &&sigs[p]!==baseSigs[p]);
-    return {sig,changed};
+  /* 一次完整檢查：先 HEAD index，標頭與基準相同就
+     沿用上次的伺服器版本戳判定（不抓內文）；標頭
+     變了／第一次／強制確認時抓內文比版本戳。
+     changed 只在伺服器版本戳與手上這頁不同時成立，
+     標頭浮動（CDN 節點／壓縮差異）不會誤報。
+     抓不到版本戳回 null 安靜跳過。 */
+  async function fetchState(forceBody){
+    if(!loadedVers) return null;
+    const head=await fetchHeadSig(INDEX_PATH);
+    if(!forceBody&&head&&baseIndexSig
+        &&head.sig===baseIndexSig&&lastServerVer)
+      return {sig:lastServerVer,
+        changed:lastServerVer!==loadedVers};
+    const serverVer=await fetchServerVer();
+    if(!serverVer) return null;
+    lastServerVer=serverVer;
+    if(head) baseIndexSig=head.sig;
+    return {sig:serverVer,changed:serverVer!==loadedVers};
   }
   /* 這版刷過了嗎：刷過且還在冷卻期、或已達次數上限，
      就不重刷；冷卻過後伺服器仍比手上這頁新，代表上次
@@ -203,7 +180,8 @@
       candidateSig=v.sig; candidateAt=Date.now();
       setTimeout(async()=>{
         try{
-          const v2=await fetchState();
+          /* 確認時強制重抓內文，不沿用標頭快取判定 */
+          const v2=await fetchState(true);
           if(v2&&v2.changed&&!attemptBlocked(v2)){
             pendingSig=v2.sig; showUpdatePrompt();
           }
