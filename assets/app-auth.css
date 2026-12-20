@@ -9,41 +9,41 @@
    照常直接顯示。 */
 html.hall-boot #entryOverlay{display:none!important}
 .entry-tabs{display:flex;gap:3px;padding:4px;border-radius:999px;margin-bottom:18px;
-  background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.8)}
+  background:color-mix(in srgb,var(--pal-snow-white) 45%,transparent);border:1px solid color-mix(in srgb,var(--pal-snow-white) 80%,transparent)}
 .entry-tab{flex:1;min-height:42px;border-radius:999px;font-weight:900;font-size:14px;
   color:var(--ink2);transition:background .15s,color .15s,transform .12s;white-space:nowrap}
 .entry-tab:hover{color:var(--ink)}
 .entry-tab:active{transform:scale(.96)}
-.entry-tab.sel{background:#fff8ec;color:var(--orange-d);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(90,50,15,.1)}
+.entry-tab.sel{background:color-mix(in srgb,var(--pal-cream) 40%,var(--pal-snow-white));color:var(--orange-d);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 95%,transparent),0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 10%,transparent)}
 .entry-panel{display:none}
 .entry-panel.show{display:block;animation:panelPop .24s cubic-bezier(.34,1.5,.64,1)}
-#entryNote{display:none;background:rgba(255,240,205,.85);color:#8a5a10;font-weight:800;
-  font-size:13.5px;line-height:1.55;border:1px solid rgba(255,255,255,.7);
+#entryNote{display:none;background:color-mix(in srgb,color-mix(in srgb,var(--pal-lemon-yellow) 35%,var(--pal-cream)) 85%,transparent);color:color-mix(in srgb,var(--pal-deep-wood) 80%,var(--pal-warm-yellow));font-weight:800;
+  font-size:13.5px;line-height:1.55;border:1px solid color-mix(in srgb,var(--pal-snow-white) 70%,transparent);
   border-radius:14px;padding:10px 13px;margin-bottom:14px}
 #entryNote.show{display:block}
 .nick-row{display:flex;gap:8px}
 .nick-row input{flex:1;min-width:0}
-.dice-btn{width:50px;height:50px;flex:none;border-radius:16px;background:#fff;
-  border:1px solid rgba(255,255,255,.85);color:var(--orange-d);display:grid;place-items:center;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(90,50,15,.08);
+.dice-btn{width:50px;height:50px;flex:none;border-radius:16px;background:var(--pal-snow-white);
+  border:1px solid color-mix(in srgb,var(--pal-snow-white) 85%,transparent);color:var(--orange-d);display:grid;place-items:center;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 95%,transparent),0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 8%,transparent);
   transition:transform .12s,background .15s}
-.dice-btn:hover{background:#fdf0da}
+.dice-btn:hover{background:color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white))}
 .dice-btn:active{transform:scale(.9) rotate(-8deg)}
 .dice-btn svg.lucide{width:22px;height:22px}
 #idInput{text-transform:uppercase;letter-spacing:6px;font-size:22px;font-weight:900;text-align:center}
 .pin-input{letter-spacing:10px;font-size:22px!important;font-weight:900;text-align:center}
-.letter-box{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.55);
-  border:1px solid rgba(255,255,255,.85);border-radius:20px;padding:14px 16px;margin-bottom:14px}
+.letter-box{display:flex;align-items:center;gap:14px;background:color-mix(in srgb,var(--pal-snow-white) 55%,transparent);
+  border:1px solid color-mix(in srgb,var(--pal-snow-white) 85%,transparent);border-radius:20px;padding:14px 16px;margin-bottom:14px}
 .letter-big{width:72px;height:72px;flex:none;display:grid;place-items:center;border-radius:20px;
-  background:linear-gradient(160deg,#ffb35c,#ef8f3c);color:#fff;font-size:44px;font-weight:900;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 14px rgba(217,111,30,.3)}
+  background:linear-gradient(160deg,color-mix(in srgb,var(--pal-warm-yellow) 55%,var(--pal-coral-orange)),color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)));color:var(--pal-snow-white);font-size:44px;font-weight:900;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 70%,transparent),0 6px 14px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood)) 30%,transparent)}
 .letter-box .lb-txt{flex:1;min-width:0;font-weight:800;font-size:14px;line-height:1.55}
 .letter-box .lb-txt small{display:block;color:var(--ink2);font-weight:700;font-size:12.5px}
-#regRedraw,.redraw-btn{flex:none;min-height:42px;padding:8px 14px;border-radius:999px;background:#fff;
+#regRedraw,.redraw-btn{flex:none;min-height:42px;padding:8px 14px;border-radius:999px;background:var(--pal-snow-white);
   border:1px solid var(--line);font-weight:900;font-size:13.5px;color:var(--orange-d);
   display:inline-flex;align-items:center;gap:6px;transition:transform .12s,background .15s}
-#regRedraw:hover,.redraw-btn:hover{background:#fdf0da}
+#regRedraw:hover,.redraw-btn:hover{background:color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white))}
 #regRedraw:active,.redraw-btn:active{transform:scale(.94)}
 #regRedraw:disabled,.redraw-btn:disabled{opacity:.45;cursor:not-allowed}
 .redraw-btn svg.lucide{width:16px;height:16px}
@@ -51,7 +51,7 @@ html.hall-boot #entryOverlay{display:none!important}
 /* 記住我 */
 .remember-row{display:flex;align-items:center;gap:9px;margin:2px 2px 14px;
   font-weight:800;font-size:14px;color:var(--ink);cursor:pointer;user-select:none;white-space:nowrap}
-.remember-row input{width:20px;height:20px;flex:none;accent-color:#ef8f3c;cursor:pointer}
+.remember-row input{width:20px;height:20px;flex:none;accent-color:color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow));cursor:pointer}
 .remember-row small{color:var(--ink2);font-weight:700;font-size:12px;white-space:normal}
 @media (max-width:520px){
   .remember-row{flex-wrap:wrap;row-gap:3px}
@@ -59,14 +59,14 @@ html.hall-boot #entryOverlay{display:none!important}
 }
 /* 個人資料身分證卡 */
 #profNickRow{display:flex;align-items:center;gap:8px}
-#profNickRow .badge-letter{background:rgba(255,255,255,.92);color:#d96f1e;
+#profNickRow .badge-letter{background:color-mix(in srgb,var(--pal-snow-white) 92%,transparent);color:color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood));
   min-width:22px;height:22px;font-size:13px;border-radius:7px}
 /* 身分證卡片（申請成功跳出） */
 #idCardView{display:none}
 #idCardView.show{display:block;animation:panelPop .3s cubic-bezier(.34,1.5,.64,1)}
-.id-card{border-radius:24px;padding:22px 22px 18px;color:#fff;position:relative;overflow:hidden;
-  background:linear-gradient(140deg,#f5a54a,#ef8f3c 55%,#e2607a);
-  box-shadow:0 12px 26px rgba(217,111,30,.35),inset 0 1px 0 rgba(255,255,255,.65)}
+.id-card{border-radius:24px;padding:22px 22px 18px;color:var(--pal-snow-white);position:relative;overflow:hidden;
+  background:linear-gradient(140deg,color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)),color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)) 55%,var(--pal-rose-red));
+  box-shadow:0 12px 26px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood)) 35%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 65%,transparent)}
 .id-card::after{content:"🛋️";position:absolute;right:14px;bottom:2px;font-size:64px;opacity:.28}
 .id-card .idc-title{font-size:13px;font-weight:900;letter-spacing:4px;opacity:.92}
 .id-card .idc-no{font-size:56px;font-weight:900;letter-spacing:8px;line-height:1.15;margin:6px 0 2px;
@@ -76,56 +76,56 @@ html.hall-boot #entryOverlay{display:none!important}
 .id-warn{font-weight:800;font-size:13.5px;line-height:1.65;color:var(--ink);margin:16px 2px 16px}
 /* 英文徽章只用在自己的個人資料卡 */
 .badge-letter{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;
-  border-radius:6px;background:linear-gradient(160deg,#ffb35c,#ef8f3c);color:#fff;
+  border-radius:6px;background:linear-gradient(160deg,color-mix(in srgb,var(--pal-warm-yellow) 55%,var(--pal-coral-orange)),color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)));color:var(--pal-snow-white);
   font-size:11px;font-weight:900;line-height:1;flex:none}
 /* 個人資料卡：名字旁鉛筆點按就地改暱稱 */
 #profNickBtn{display:inline-flex;align-items:center;gap:7px;color:inherit;
   font:inherit;padding:3px 8px;margin:-3px -8px;border-radius:11px;
   transition:background .15s,transform .12s}
-#profNickBtn:hover{background:rgba(255,255,255,.22)}
+#profNickBtn:hover{background:color-mix(in srgb,var(--pal-snow-white) 22%,transparent)}
 #profNickBtn:active{transform:scale(.96)}
-#profNickBtn:focus-visible{outline-color:#fff}
+#profNickBtn:focus-visible{outline-color:var(--pal-snow-white)}
 #profNickBtn svg.lucide{width:15px;height:15px;opacity:.92;flex:none}
 #profNickBtn[hidden]{display:none}
 #profNickEditor{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 #profNickEditor[hidden]{display:none}
-#profNickEditor input{flex:1;min-width:0;height:38px;border:1.5px solid rgba(255,255,255,.9);
-  border-radius:11px;padding:0 11px;background:rgba(255,255,255,.94);color:var(--ink);
+#profNickEditor input{flex:1;min-width:0;height:38px;border:1.5px solid color-mix(in srgb,var(--pal-snow-white) 90%,transparent);
+  border-radius:11px;padding:0 11px;background:color-mix(in srgb,var(--pal-snow-white) 94%,transparent);color:var(--ink);
   font-size:15px;font-weight:800;outline:none}
-#profNickEditor input:focus{border-color:#fff;background:#fff}
+#profNickEditor input:focus{border-color:var(--pal-snow-white);background:var(--pal-snow-white)}
 #profNickEditor .dice-btn{width:38px;height:38px;flex:none;border-radius:11px;
-  background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.55);color:#fff;
+  background:color-mix(in srgb,var(--pal-snow-white) 28%,transparent);border:1px solid color-mix(in srgb,var(--pal-snow-white) 55%,transparent);color:var(--pal-snow-white);
   box-shadow:none}
-#profNickEditor .dice-btn:hover{background:rgba(255,255,255,.42)}
+#profNickEditor .dice-btn:hover{background:color-mix(in srgb,var(--pal-snow-white) 42%,transparent)}
 #profNickEditor .dice-btn svg.lucide{width:19px;height:19px}
 .prof-nick-save{height:38px;flex:none;padding:0 15px;border-radius:11px;
-  background:#fff;color:#d96f1e;font-weight:900;font-size:14px;
-  box-shadow:0 4px 12px rgba(120,50,0,.25);transition:transform .12s,opacity .15s}
+  background:var(--pal-snow-white);color:color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood));font-weight:900;font-size:14px;
+  box-shadow:0 4px 12px color-mix(in srgb,color-mix(in srgb,var(--pal-deep-wood) 75%,var(--pal-red-carpet)) 25%,transparent);transition:transform .12s,opacity .15s}
 .prof-nick-save:active:not(:disabled){transform:scale(.94)}
 .prof-nick-save:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
 .prof-nick-cancel{width:38px;height:38px;flex:none;border-radius:11px;display:grid;
-  place-items:center;background:rgba(255,255,255,.28);
-  border:1px solid rgba(255,255,255,.55);color:#fff;transition:background .15s,transform .12s}
-.prof-nick-cancel:hover{background:rgba(255,255,255,.42)}
+  place-items:center;background:color-mix(in srgb,var(--pal-snow-white) 28%,transparent);
+  border:1px solid color-mix(in srgb,var(--pal-snow-white) 55%,transparent);color:var(--pal-snow-white);transition:background .15s,transform .12s}
+.prof-nick-cancel:hover{background:color-mix(in srgb,var(--pal-snow-white) 42%,transparent)}
 .prof-nick-cancel:active{transform:scale(.92)}
 .prof-nick-cancel svg.lucide{width:17px;height:17px}
 .prof-nick-hint{font-size:12px;font-weight:700;opacity:.92;margin-top:7px;line-height:1.5}
 /* 個人資料卡：兌換序號（一次性，後端驗證入帳） */
-.redeem-box{margin-top:16px;background:rgba(255,255,255,.55);
-  border:1px solid rgba(255,255,255,.85);border-radius:20px;
+.redeem-box{margin-top:16px;background:color-mix(in srgb,var(--pal-snow-white) 55%,transparent);
+  border:1px solid color-mix(in srgb,var(--pal-snow-white) 85%,transparent);border-radius:20px;
   padding:14px 16px 12px}
 .redeem-box label{display:flex;align-items:center;gap:7px;
   font-weight:900;font-size:14px;margin-bottom:9px;color:var(--ink)}
 .redeem-box label svg.lucide{width:17px;height:17px;color:var(--orange-d)}
 .redeem-row{display:flex;gap:8px}
 #redeemInput{flex:1;min-width:0;height:48px;border:2.5px solid var(--line);
-  border-radius:14px;padding:0 14px;background:#fff;color:var(--ink);
+  border-radius:14px;padding:0 14px;background:var(--pal-snow-white);color:var(--ink);
   font-size:16px;font-weight:800;outline:none}
 #redeemInput:focus{border-color:var(--orange)}
-#redeemInput::placeholder{color:#c4a582;font-weight:700;font-size:14px}
+#redeemInput::placeholder{color:color-mix(in srgb,var(--pal-milk-tea-brown) 75%,var(--pal-cream));font-weight:700;font-size:14px}
 #redeemInput:disabled{opacity:.6}
 #redeemBtn{flex:none;height:48px;padding:0 18px;border-radius:14px;
-  background:linear-gradient(180deg,#ffa04d,var(--orange));color:#fff;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--pal-coral-orange) 42%,var(--pal-warm-yellow)),var(--orange));color:var(--pal-snow-white);
   font-weight:900;font-size:15px;display:inline-flex;align-items:center;
   gap:6px;box-shadow:0 4px 0 var(--orange-d);
   transition:transform .1s,opacity .15s}
@@ -138,9 +138,9 @@ html.hall-boot #entryOverlay{display:none!important}
 .redeem-status{display:none;margin-top:10px;border-radius:12px;
   padding:9px 12px;font-size:13.5px;font-weight:800;line-height:1.55}
 .redeem-status.show{display:block}
-.redeem-status.ok{background:#e4f3dc;color:#3d6b2a}
-.redeem-status.err{background:#ffe1d6;color:#a03d1c}
-.redeem-status.info{background:rgba(255,240,205,.9);color:#8a5a10}
+.redeem-status.ok{background:color-mix(in srgb,var(--pal-mint) 32%,var(--pal-snow-white));color:color-mix(in srgb,var(--pal-teal-sofa) 55%,var(--pal-deep-wood))}
+.redeem-status.err{background:color-mix(in srgb,var(--pal-peach-pink) 40%,var(--pal-cream));color:color-mix(in srgb,var(--pal-red-carpet) 60%,var(--pal-deep-wood))}
+.redeem-status.info{background:color-mix(in srgb,color-mix(in srgb,var(--pal-lemon-yellow) 35%,var(--pal-cream)) 90%,transparent);color:color-mix(in srgb,var(--pal-deep-wood) 80%,var(--pal-warm-yellow))}
 @media (max-width:520px){
   #redeemBtn{padding:0 13px}
   #redeemInput{padding:0 12px}

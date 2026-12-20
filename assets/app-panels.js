@@ -59,7 +59,8 @@ function drawStylePreview(now,dt){
   g.clearRect(0,0,444,696);
   g.save();
   g.translate(222,622);
-  g.fillStyle="rgba(74,56,38,.18)";
+  g.fillStyle=pxShadowColor(
+    CREATURES[normalizeLook(myLook).creature].c,.3);
   g.beginPath(); g.ellipse(0,0,94,24,0,0,7); g.fill();
   g.scale(332,332);
   crDraw(g,crPose(previewChar,dt||0.016));
@@ -160,7 +161,7 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
 })();
 function buildStylePanel(){
   updatePreviewSummary();
-  /* 我的造型只留兩樣：生物選擇＋配件（s72）。
+  /* 我的造型只留生物選擇（s78 配件移除、不開放）。
      髮型／髮色／膚色／眼睛／腮紅／上衣／下身／鞋子
      等舊選項全部刪除。生物格子用同一套程式繪製
      縮圖，選哪隻就立刻換上。 */
@@ -175,14 +176,6 @@ function buildStylePanel(){
       +'" aria-label="'+cr.name+'">'
       +'<canvas width="132" height="132" aria-hidden="true"></canvas>'
       +'<span>'+cr.name+"</span></button>").join("")
-    +"</div></div>"
-    +'<div class="opt-section"><h3>配件</h3>'
-    +'<div class="opts">'
-    +ACCESSORIES.map((name,i)=>
-      '<button class="opt'+(cur.acc===i?" sel":"")
-      +'" data-k="acc" data-v="'+i
-      +'" aria-pressed="'+(cur.acc===i?"true":"false")
-      +'">'+name+"</button>").join("")
     +"</div></div>";
   /* 生物縮圖：與場景同一套繪製 */
   $$("#styleOpts .creature-opt").forEach(b=>{
@@ -206,7 +199,7 @@ $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
   myLook=normalizeLook({
     creature:Math.floor(rand(0,CREATURES.length)),
-    acc:Math.floor(rand(0,ACCESSORIES.length))});
+    acc:0});
   me.look=myLook;
   rebuildLook(me); buildStylePanel(); renderOnline(); SFX.boing(); confettiBurst(30);
   syncMemberProfile();

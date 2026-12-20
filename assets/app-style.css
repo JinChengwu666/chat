@@ -5,19 +5,19 @@
    styling. Inside the panel: options scroll on the left, a large
    live full-body preview stands on the right. */
 #styleOverlay{justify-content:flex-end;align-items:stretch;padding:14px;
-  background:rgba(90,80,60,.12);backdrop-filter:none;-webkit-backdrop-filter:none}
+  background:color-mix(in srgb,color-mix(in srgb,var(--pal-deep-wood) 80%,var(--pal-milk-tea-brown)) 12%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
 #styleOverlay .style-card{width:min(760px,calc(100vw - 28px));
   max-height:none;padding:0;overflow:hidden;display:flex}
 .style-main{display:grid;grid-template-columns:minmax(0,1fr) 254px;width:100%;min-height:0}
 .style-options-col{overflow-y:auto;padding:24px 22px 20px;min-height:0;min-width:0;
-  scrollbar-width:thin;scrollbar-color:#e3c69c transparent}
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-milk-tea-brown)) transparent}
 .style-options-col::-webkit-scrollbar{width:8px}
-.style-options-col::-webkit-scrollbar-thumb{background:#e3c69c;border-radius:99px}
+.style-options-col::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-milk-tea-brown));border-radius:99px}
 .style-preview-col{display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:12px;padding:20px 16px 18px;text-align:center;color:var(--ink);
   background:
-    radial-gradient(90% 55% at 50% 30%,rgba(255,233,187,.20),rgba(255,233,187,0) 70%),
-    linear-gradient(180deg,#dcebe0 0%,#bcd4c6 71%,#c49a63 71.5%,#a97a45 100%)}
+    radial-gradient(90% 55% at 50% 30%,color-mix(in srgb,color-mix(in srgb,var(--pal-lemon-yellow) 45%,var(--pal-cream)) 20%,transparent),color-mix(in srgb,color-mix(in srgb,var(--pal-lemon-yellow) 45%,var(--pal-cream)) 0%,transparent) 70%),
+    linear-gradient(180deg,color-mix(in srgb,var(--pal-mint) 35%,var(--pal-snow-white)) 0%,color-mix(in srgb,var(--pal-lake-teal) 50%,var(--pal-cream)) 71%,color-mix(in srgb,var(--pal-warm-wood) 70%,var(--pal-cream)) 71.5%,color-mix(in srgb,var(--pal-warm-wood) 65%,var(--pal-deep-wood)) 100%)}
 #stylePreview{width:222px;height:348px;max-width:100%;display:block;background-repeat:no-repeat;background-position:50% 100%;background-size:contain;
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 #stylePreview:active{cursor:grabbing}
@@ -25,17 +25,17 @@
 /* 名稱／搭配／方向／提示收進同一張淺色資訊卡，不跨淺綠與棕色的交界 */
 .preview-side{display:flex;flex-direction:column;align-items:center;gap:10px;
   width:100%;max-width:226px;min-width:0;padding:14px 14px 12px;
-  background:#fffaf0;border:1px solid #ecd9bd;border-radius:20px;
-  box-shadow:0 6px 16px rgba(90,56,32,.14)}
+  background:color-mix(in srgb,var(--pal-cream) 30%,var(--pal-snow-white));border:1px solid color-mix(in srgb,var(--pal-cream) 70%,var(--pal-milk-tea-brown));border-radius:20px;
+  box-shadow:0 6px 16px color-mix(in srgb,var(--pal-deep-wood) 14%,transparent)}
 .preview-name{font-weight:900;font-size:16px;letter-spacing:.5px;line-height:1.3;color:var(--ink)}
 .preview-views{display:inline-flex;gap:3px;padding:3px;border-radius:999px;
-  background:#f3e3c8;border:1px solid #e6cfa6}
+  background:color-mix(in srgb,var(--pal-cream) 80%,var(--pal-snow-white));border:1px solid color-mix(in srgb,var(--pal-cream) 60%,var(--pal-milk-tea-brown))}
 .preview-view-btn{min-height:36px;padding:6px 16px;border-radius:999px;
-  font-weight:900;font-size:13.5px;color:#7a5638;transition:background .13s,color .13s,transform .12s}
+  font-weight:900;font-size:13.5px;color:color-mix(in srgb,var(--pal-deep-wood) 70%,var(--pal-milk-tea-brown));transition:background .13s,color .13s,transform .12s}
 .preview-view-btn:hover{color:var(--ink)}
 .preview-view-btn:active{transform:scale(.94)}
-.preview-view-btn.sel{background:#fff;color:var(--orange-d);box-shadow:0 2px 6px rgba(90,56,32,.16)}
-.preview-hint{font-size:12px;font-weight:800;color:#8a6a4f}
+.preview-view-btn.sel{background:var(--pal-snow-white);color:var(--orange-d);box-shadow:0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 16%,transparent)}
+.preview-hint{font-size:12px;font-weight:800;color:color-mix(in srgb,var(--pal-deep-wood) 62%,var(--pal-milk-tea-brown))}
 /* style panel categories: 生物／配件，
    each a clear section in the scrolling options column */
 .opt-section{margin-top:24px;padding-top:16px;border-top:2px dashed var(--line)}
@@ -43,21 +43,21 @@
 .opt-section>h3{margin:0;font-size:16px;font-weight:900;color:var(--ink);
   display:flex;align-items:center;gap:8px}
 .opt-section>h3::after{content:"";flex:1;height:2px;border-radius:2px;
-  background:linear-gradient(90deg,#f5cf9a,transparent)}
+  background:linear-gradient(90deg,color-mix(in srgb,var(--pal-cream) 55%,var(--pal-warm-yellow)),transparent)}
 .opt-section .opt-group{margin-top:12px}
 .opt-section .opt-group h3{font-size:12.5px;letter-spacing:.4px}
 /* 生物選擇格（s72）：縮圖即程式繪製的生物本體 */
 .creature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}
 .creature-opt{display:flex;flex-direction:column;align-items:center;gap:2px;
-  padding:6px 4px 5px;border-radius:18px;background:rgba(255,255,255,.55);
+  padding:6px 4px 5px;border-radius:18px;background:color-mix(in srgb,var(--pal-snow-white) 55%,transparent);
   border:2.5px solid var(--line);font-weight:800;font-size:13px;color:var(--ink);
   transition:all .13s;cursor:pointer}
 .creature-opt canvas{width:54px;height:54px;display:block;image-rendering:pixelated}
-.creature-opt:hover{border-color:#f5cf9a;transform:translateY(-1px)}
+.creature-opt:hover{border-color:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-warm-yellow));transform:translateY(-1px)}
 .creature-opt:active{transform:scale(.95)}
-.creature-opt.sel{background:linear-gradient(160deg,rgba(255,205,150,.85),rgba(255,179,92,.7));
-  border-color:var(--orange);color:#9a4d10;
-  box-shadow:0 4px 12px rgba(217,111,30,.22)}
+.creature-opt.sel{background:linear-gradient(160deg,color-mix(in srgb,color-mix(in srgb,var(--pal-warm-yellow) 50%,var(--pal-cream)) 85%,transparent),color-mix(in srgb,color-mix(in srgb,var(--pal-warm-yellow) 55%,var(--pal-coral-orange)) 70%,transparent));
+  border-color:var(--orange);color:color-mix(in srgb,var(--pal-deep-wood) 78%,var(--pal-coral-orange));
+  box-shadow:0 4px 12px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood)) 22%,transparent)}
 @media (max-width:820px){
   .creature-grid{grid-template-columns:repeat(3,1fr);gap:7px}
   .creature-opt canvas{width:48px;height:48px}
@@ -70,7 +70,7 @@
    (🍵📝🪑🔕; 工作中 = 自繪彩色鍵盤 SVG) */
 .sico{display:inline-flex;line-height:0;flex:none}
 .sico.online-ball{width:16px;height:16px;border-radius:50%;
-  background:#4cc273;box-shadow:none}
+  background:color-mix(in srgb,var(--pal-teal-sofa) 60%,var(--pal-mint));box-shadow:none}
 .status-opt .sico.online-ball{width:18px;height:18px}
 .person-chip .sico.online-ball{width:14px;height:14px}
 .msg.sys .sico.online-ball{width:14px;height:14px;vertical-align:-2px;margin:0 1px}
@@ -79,7 +79,7 @@
 .status-opt .sico.emoji-ico{font-size:17px}
 .person-chip .sico.emoji-ico{font-size:13px}
 .nametag .st-ico .emoji-ico{font-size:clamp(16px,calc(var(--u,52px)*.4),28px);line-height:1}
-/* 工作中：自繪彩色鍵盤（粉紅底座 #ff8fab＋白色鍵帽），取代灰扁的 ⌨️，
+/* 工作中：自繪彩色鍵盤（粉紅底座 var(--pal-peach-pink)＋白色鍵帽），取代灰扁的 ⌨️，
    小尺寸也一眼看得出來；各處共用同一張 inline SVG */
 .sico.kb-ico{align-items:center;vertical-align:-.16em}
 .kb-ico svg{display:block;width:1.5em;height:1em;flex:none}
@@ -89,7 +89,7 @@
 .msg.sys .kb-ico{font-size:14px;margin:0 1px}
 .bubble .kb-ico{font-size:15px;margin-right:2px}
 .nametag .st-ico .kb-ico svg{width:clamp(23px,calc(var(--u,52px)*.54),39px);height:auto;
-  filter:drop-shadow(0 1px 1px rgba(255,255,255,.85))}
+  filter:drop-shadow(0 1px 1px color-mix(in srgb,var(--pal-snow-white) 85%,transparent))}
 /* chat panel fully inside the screen: clear margins on every side,
    bottom edge well above the floating composer, and the message
    scrollbar inset from the rounded corners so nothing looks cut */
@@ -97,10 +97,10 @@
   bottom:calc(108px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   max-height:calc(100dvh - 174px - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 #msgs{padding:14px 8px 16px 14px;margin-right:6px;
-  scroll-padding-bottom:16px;scrollbar-width:thin;scrollbar-color:#e3c69c transparent}
+  scroll-padding-bottom:16px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-milk-tea-brown)) transparent}
 #msgs::-webkit-scrollbar{width:8px}
 #msgs::-webkit-scrollbar-track{background:transparent;margin:14px 0}
-#msgs::-webkit-scrollbar-thumb{background:#e3c69c;border-radius:99px}
+#msgs::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-milk-tea-brown));border-radius:99px}
 #app.mini #chat{right:12px;bottom:100px;max-height:calc(100% - 166px)}
 @media (max-width:820px){
   #chat{left:10px;right:10px;top:auto;max-height:none;
@@ -116,13 +116,13 @@
    with no text label. Sent stickers render large in the chat log
    and pop as a big bubble over the character's head, still moving. */
 #stickerWrap{position:relative;flex:none}
-#stickerBtn{width:48px;height:48px;border-radius:50%;background:#fff;
+#stickerBtn{width:48px;height:48px;border-radius:50%;background:var(--pal-snow-white);
   border:1px solid var(--line);color:var(--orange-d);display:grid;place-items:center;
-  box-shadow:0 2px 6px rgba(90,50,15,.1);transition:transform .12s,background .15s}
-#stickerBtn:hover{background:#fdf0da}
+  box-shadow:0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 10%,transparent);transition:transform .12s,background .15s}
+#stickerBtn:hover{background:color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white))}
 #stickerBtn:active{transform:scale(.92)}
 #stickerBtn svg.lucide{width:22px;height:22px}
-#stickerWrap.open #stickerBtn{background:#ffe9c9}
+#stickerWrap.open #stickerBtn{background:color-mix(in srgb,var(--pal-warm-yellow) 35%,var(--pal-cream))}
 /* 偽裝：送出按鈕旁的漂浮圓形按鈕，墨鏡圖示；
    點擊或按 Esc 進 Excel 偽裝，再按 Esc（或右下 100%）返回 */
 #bossBtn{width:48px;height:48px;flex:none;border-radius:50%;
@@ -137,21 +137,21 @@
 @media (max-width:820px){ #bossBtn{width:46px;height:46px} }
 #stickerPanel{position:absolute;left:50%;bottom:calc(100% + 14px);z-index:20;
   transform:translateX(-50%);width:min(384px,calc(100vw - 24px));
-  background:#fffdf7;border:1px solid var(--line);border-radius:24px;color:var(--ink);
-  box-shadow:0 24px 54px rgba(60,32,5,.34);padding:14px;display:none}
+  background:color-mix(in srgb,var(--pal-cream) 25%,var(--pal-snow-white));border:1px solid var(--line);border-radius:24px;color:var(--ink);
+  box-shadow:0 24px 54px color-mix(in srgb,color-mix(in srgb,var(--pal-deep-wood) 62%,black) 34%,transparent);padding:14px;display:none}
 #stickerPanel.open{display:block;animation:stickerPanelPop .24s cubic-bezier(.34,1.5,.64,1)}
 @keyframes stickerPanelPop{
   from{opacity:0;transform:translateX(-50%) translateY(10px) scale(.96)}}
 .sticker-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .sticker-opt{display:flex;align-items:center;justify-content:center;
-  padding:14px 4px;border-radius:18px;background:var(--sb,#fdf0da);
+  padding:14px 4px;border-radius:18px;background:var(--sb,color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white)));
   transition:transform .12s,filter .13s}
 .sticker-opt:hover{filter:brightness(1.04);transform:translateY(-2px)}
 .sticker-opt:active{transform:scale(.92)}
 .sticker-opt .se{font-size:40px;line-height:1.15}
 /* big sticker in the chat log */
 .msg .sticker-msg{display:inline-flex;align-items:center;justify-content:center;
-  padding:14px 22px;border-radius:22px;background:var(--sb,#fdf0da)}
+  padding:14px 22px;border-radius:22px;background:var(--sb,color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white)))}
 .msg .sticker-msg .se{font-size:64px;line-height:1.15}
 /* big sticker bubble over the head */
 .bubble.sticker-bubble{max-width:120px;padding:8px 14px;border-radius:20px}
@@ -220,8 +220,8 @@
   .style-preview-col{order:-1;flex:none;flex-direction:row;flex-wrap:wrap;
     justify-content:center;column-gap:14px;row-gap:8px;padding:12px 14px 12px;
     background:
-      radial-gradient(80% 90% at 38% 30%,rgba(255,233,187,.20),rgba(255,233,187,0) 70%),
-      linear-gradient(180deg,#dcebe0 0%,#bcd4c6 76%,#c49a63 76.5%,#a97a45 100%)}
+      radial-gradient(80% 90% at 38% 30%,color-mix(in srgb,color-mix(in srgb,var(--pal-lemon-yellow) 45%,var(--pal-cream)) 20%,transparent),color-mix(in srgb,color-mix(in srgb,var(--pal-lemon-yellow) 45%,var(--pal-cream)) 0%,transparent) 70%),
+      linear-gradient(180deg,color-mix(in srgb,var(--pal-mint) 35%,var(--pal-snow-white)) 0%,color-mix(in srgb,var(--pal-lake-teal) 50%,var(--pal-cream)) 76%,color-mix(in srgb,var(--pal-warm-wood) 70%,var(--pal-cream)) 76.5%,color-mix(in srgb,var(--pal-warm-wood) 65%,var(--pal-deep-wood)) 100%)}
   #stylePreview{width:148px;height:196px}
   .preview-side{gap:9px;width:auto;flex:1 1 168px;max-width:248px;padding:12px 10px}
   .preview-hint{display:none}
@@ -236,31 +236,31 @@
    the style card, menus and the toolbar sit on a fine warm border with
    only a whisper of soft, light shadow, matching the light page. */
 :root{
-  --shadow:0 4px 14px rgba(90,70,40,.08);
-  --glass-shadow:0 4px 14px rgba(90,70,40,.08),inset 0 1px 0 rgba(255,255,255,.75);
-  --glass-shadow-dark:0 2px 8px rgba(90,70,40,.07),inset 0 1px 0 rgba(255,255,255,.95);
+  --shadow:0 4px 14px color-mix(in srgb,var(--pal-deep-wood) 8%,transparent);
+  --glass-shadow:0 4px 14px color-mix(in srgb,var(--pal-deep-wood) 8%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 75%,transparent);
+  --glass-shadow-dark:0 2px 8px color-mix(in srgb,var(--pal-deep-wood) 7%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 95%,transparent);
 }
-#app.mini{box-shadow:0 10px 28px rgba(60,45,25,.16)}
+#app.mini{box-shadow:0 10px 28px color-mix(in srgb,color-mix(in srgb,var(--pal-deep-wood) 68%,black) 16%,transparent)}
 #chat,.composer,.card,.pop,#onlinePanel,#statusMenu,#stickerPanel{
-  box-shadow:0 4px 14px rgba(90,70,40,.08)}
-.card,.pop{border:1px solid rgba(236,217,189,.9)}
+  box-shadow:0 4px 14px color-mix(in srgb,var(--pal-deep-wood) 8%,transparent)}
+.card,.pop{border:1px solid color-mix(in srgb,color-mix(in srgb,var(--pal-cream) 70%,var(--pal-milk-tea-brown)) 90%,transparent)}
 .chip,.toolbtn,#cornerTools,.scene-hint,#connToast,#onlineToggle{
-  border-color:rgba(220,205,180,.65);
-  box-shadow:0 2px 8px rgba(90,70,40,.07),inset 0 1px 0 rgba(255,255,255,.95)}
-.bubble{box-shadow:0 3px 10px rgba(90,70,40,.12),inset 0 1px 0 rgba(255,255,255,.95)}
+  border-color:color-mix(in srgb,color-mix(in srgb,var(--pal-cream) 60%,var(--pal-milk-tea-brown)) 65%,transparent);
+  box-shadow:0 2px 8px color-mix(in srgb,var(--pal-deep-wood) 7%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 95%,transparent)}
+.bubble{box-shadow:0 3px 10px color-mix(in srgb,var(--pal-deep-wood) 12%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 95%,transparent)}
 .nametag .st-ico{
-  box-shadow:0 3px 8px rgba(20,40,35,.14),
-    inset 0 2px 5px rgba(255,255,255,.9),
-    inset 0 -7px 12px rgba(170,205,200,.35),
-    inset 3px 0 8px rgba(255,255,255,.35)}
-#joystick{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 3px 10px rgba(90,70,40,.1)}
-#joystick .front{box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(90,70,40,.12)}
-#sendBtn,.bigbtn{box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 3px 8px rgba(217,111,30,.18)}
+  box-shadow:0 3px 8px color-mix(in srgb,color-mix(in srgb,var(--pal-teal-sofa) 48%,black) 14%,transparent),
+    inset 0 2px 5px color-mix(in srgb,var(--pal-snow-white) 90%,transparent),
+    inset 0 -7px 12px color-mix(in srgb,color-mix(in srgb,var(--pal-lake-teal) 60%,var(--pal-cream)) 35%,transparent),
+    inset 3px 0 8px color-mix(in srgb,var(--pal-snow-white) 35%,transparent)}
+#joystick{box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 60%,transparent),0 3px 10px color-mix(in srgb,var(--pal-deep-wood) 10%,transparent)}
+#joystick .front{box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 95%,transparent),0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 12%,transparent)}
+#sendBtn,.bigbtn{box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 75%,transparent),0 3px 8px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood)) 18%,transparent)}
 #statusSel,#chatCollapse,.xbtn,.person-chip,#atBtn,#statusBtn,#stickerBtn,
 .ghostbtn,.opt{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 4px rgba(90,70,40,.06)}
-.swatch{box-shadow:0 2px 6px rgba(90,70,40,.12),inset 0 1px 0 rgba(255,255,255,.6)}
-.swatch.sel{box-shadow:0 0 0 3px rgba(239,143,60,.9),0 2px 6px rgba(90,70,40,.14)}
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 90%,transparent),0 1px 4px color-mix(in srgb,var(--pal-deep-wood) 6%,transparent)}
+.swatch{box-shadow:0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 12%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 60%,transparent)}
+.swatch.sel{box-shadow:0 0 0 3px color-mix(in srgb,color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)) 90%,transparent),0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 14%,transparent)}
 
 /* ---------- key help beside the composer ----------
    Small pill right next to the input; the white teaching card floats
@@ -268,35 +268,35 @@
    Click outside or press the button again to close. */
 .composer{width:min(700px,calc(100% - 32px))}
 #helpWrap{position:relative;flex:none}
-#helpBtn{height:48px;padding:0 13px;border-radius:999px;background:#fff;
+#helpBtn{height:48px;padding:0 13px;border-radius:999px;background:var(--pal-snow-white);
   border:1px solid var(--line);color:var(--ink);display:inline-flex;align-items:center;gap:6px;
   font-weight:900;font-size:13px;white-space:nowrap;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 4px rgba(90,70,40,.06);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 90%,transparent),0 1px 4px color-mix(in srgb,var(--pal-deep-wood) 6%,transparent);
   transition:transform .12s,background .15s}
-#helpBtn:hover{background:#fdf0da}
+#helpBtn:hover{background:color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white))}
 #helpBtn:active{transform:scale(.94)}
 #helpBtn svg.lucide{width:18px;height:18px;color:var(--orange-d)}
-#helpWrap.open #helpBtn{background:#ffe9c9}
+#helpWrap.open #helpBtn{background:color-mix(in srgb,var(--pal-warm-yellow) 35%,var(--pal-cream))}
 #helpPanel{position:absolute;left:50%;bottom:calc(100% + 14px);z-index:20;
   transform:translateX(-50%);width:min(520px,calc(100vw - 24px));
   max-height:calc(100dvh - 130px);overflow-y:auto;
-  background:#fff;border:1px solid var(--line);border-radius:24px;color:var(--ink);
-  box-shadow:0 4px 14px rgba(90,70,40,.08);padding:16px 18px 14px;display:none}
+  background:var(--pal-snow-white);border:1px solid var(--line);border-radius:24px;color:var(--ink);
+  box-shadow:0 4px 14px color-mix(in srgb,var(--pal-deep-wood) 8%,transparent);padding:16px 18px 14px;display:none}
 #helpPanel.open{display:block;animation:stickerPanelPop .24s cubic-bezier(.34,1.5,.64,1)}
 .help-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .help-head h3{margin:0;font-size:16px;font-weight:900;display:flex;align-items:center;gap:7px}
 .help-head h3 svg.lucide{width:19px;height:19px;color:var(--orange-d)}
-#helpClose{width:32px;height:32px;border-radius:50%;background:#fdf0da;
+#helpClose{width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white));
   display:grid;place-items:center;transition:transform .12s}
 #helpClose:active{transform:scale(.9)}
 #helpClose svg.lucide{width:16px;height:16px}
 .help-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px}
 .help-row{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;
-  padding:5px 2px;border-bottom:1px dashed #f1e2c8}
+  padding:5px 2px;border-bottom:1px dashed var(--pal-cream)}
 .help-row .keys{display:inline-flex;gap:3px;flex:none;min-width:86px;justify-content:flex-start}
 kbd{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 7px;
-  background:linear-gradient(180deg,#fffdf7,#fdf0da);border:1px solid #e3c69c;
-  border-bottom:3px solid #e3c69c;border-radius:7px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--pal-cream) 25%,var(--pal-snow-white)),color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white)));border:1px solid color-mix(in srgb,var(--pal-cream) 55%,var(--pal-milk-tea-brown));
+  border-bottom:3px solid color-mix(in srgb,var(--pal-cream) 55%,var(--pal-milk-tea-brown));border-radius:7px;
   font-family:ui-rounded,"PingFang TC","Microsoft JhengHei",system-ui;
   font-size:12px;font-weight:900;color:var(--ink);line-height:1}
 kbd.wide{padding:0 10px}
@@ -317,9 +317,9 @@ kbd.wide{padding:0 10px}
 #personPop .atk-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 #personPop .abtn{display:flex;align-items:center;gap:7px;min-height:42px;padding:7px 10px;
   border-radius:14px;font-weight:800;font-size:13.5px;text-align:left;color:var(--ink);
-  background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.85);
+  background:color-mix(in srgb,var(--pal-snow-white) 55%,transparent);border:1px solid color-mix(in srgb,var(--pal-snow-white) 85%,transparent);
   transition:background .13s,transform .12s}
-#personPop .abtn:hover{background:#ffe9c9}
+#personPop .abtn:hover{background:color-mix(in srgb,var(--pal-warm-yellow) 35%,var(--pal-cream))}
 #personPop .abtn:active{transform:scale(.95)}
 #personPop kbd{min-width:22px;height:22px;font-size:11px;padding:0 5px}
 

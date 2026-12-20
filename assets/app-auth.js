@@ -282,7 +282,7 @@ function enterLobby(name,opts){
   }else if(!messages.length){
     addMsg("sys","","🏠 歡迎來到大廳客廳，點地板可以走動，生物可以抓起來玩",true);
     setTimeout(()=>addMsg("npc1","小葵","歡迎歡迎！沙發還有位置，快來坐 🛋️"),700);
-    setTimeout(()=>addMsg("npc3","咪咪","嗨～我是咪咪，造型在上方可以換生物跟配件喔"),1700);
+    setTimeout(()=>addMsg("npc3","咪咪","嗨～我是咪咪，造型在上方可以換生物喔"),1700);
   } else if(!quiet) {
     addMsg("sys","","✨ "+name+" 回到大廳了",true);
     setTimeout(()=>{ const c=pick(chars.filter(x=>!x.isMe));

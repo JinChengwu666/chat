@@ -32,7 +32,7 @@ Net=(function(){
     "scared","smug","eyeroll","tongue","pout","excited"];
   const clampNum=(v,a,b,d)=>{ v=parseFloat(v);
     return isFinite(v)?clamp(v,a,b):d; };
-  const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
+  const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45);
   function cleanLook(l){ return normalizeLook(l); }
   /* 寄件者對應遠端人物：from 是寄件者的 myNetId()
      （="m"+uid，與遠端人物 id 相同）；fromUid 是保險，

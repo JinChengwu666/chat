@@ -35,7 +35,7 @@
      靠端點的人 x+z 比中心小，舊版會被整件家具蓋住
      切掉身體（2026-12-20 使用者截圖紅色區）。
    - 角色：s72 起舊人物全部刪除，改程式繪製生物
-     （s73 改高清像素風＋暖木色調，顯示尺寸減半；s77 提高渲染解析度細像素銳利邊緣＋家具配色色票不螢光不灰暗）
+     （s73 改高清像素風＋暖木色調，顯示尺寸減半；s78 色盤常數 PALETTE 統一配色＋配件移除＋渲染解析度再提高，像素高清不模糊、不螢光不灰暗）
      （18 種，見下方「生物角色」段）：圓滾滾一顆
      身體沒有接點，彈跳／擠壓／伸展做走跑揮手跳躍
      坐下抓掙扎與 Z打X踢C丟V抓，四方向＋表情 20 種，
@@ -335,7 +335,7 @@ const crSmooth=(a,b,x)=>{ const t=crClamp((x-a)/(b-a),0,1);
   return t*t*(3-2*t); };
 const crLerp=(a,b,t)=>a+(b-a)*t;
 /* 每種生物的形體錨點：cy 身體中心、rx/ry 身體半徑、
-   eyeY/eyeDX 眼睛、mouthY 嘴、topY 配件落點（頭頂）、
+   eyeY/eyeDX 眼睛、mouthY 嘴、topY 頭頂錨點、
    hop 走路彈跳幅度、waddle 搖擺幅度、float 漂浮、
    feet 有無小腳、arm 小手型態 */
 const CR_SHAPE={
@@ -641,7 +641,7 @@ function crTri(g,x1,y1,x2,y2,x3,y3,fill,def){
 }
 function crHighlight(g,x,y,rx,ry,rot,a){
   g.save(); g.globalAlpha=a===undefined?0.42:a;
-  g.fillStyle="#fff6e6";
+  g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.35);
   g.beginPath(); g.ellipse(x,y,rx,ry,rot||-0.5,0,7);
   g.fill(); g.restore();
 }
@@ -664,14 +664,14 @@ function crStarShape(g,cx,cy,R,r,rot){
 /* ---- 表情（20 種）：眼睛＋眉毛＋嘴＋腮紅 ----
    臉中心 (fx,fy)、s＝臉縮放；side 時 far 眼縮小變淡 */
 function crEye(g,x,y,s,style,blink,t,side,inkCol){
-  const ink=inkCol||"#3a2a26";
+  const ink=inkCol||palShade(PALETTE.deepWood,-0.55);
   g.save(); g.translate(x,y); g.scale(s,s);
   g.lineCap="round"; g.lineJoin="round";
   const dot=(dx,dy,r)=>{
     g.fillStyle=ink; g.beginPath();
     g.ellipse(dx||0,dy||0,r||0.032,(r||0.032)*1.25,0,0,7);
     g.fill();
-    g.fillStyle="#fbf6ea"; g.beginPath();
+    g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.45); g.beginPath();
     g.arc((dx||0)-0.011,(dy||0)-0.016,0.011,0,7); g.fill();
   };
   const arc=(up)=>{
@@ -687,13 +687,13 @@ function crEye(g,x,y,s,style,blink,t,side,inkCol){
   }else switch(style){
     case "happy": case "laugh": case "tongue":
       arc(true); break;
-    case "love": crHeart(g,0,0,0.045,"#c46a72"); break;
+    case "love": crHeart(g,0,0,0.045,palMix(PALETTE.roseRed,PALETTE.redCarpet,0.35)); break;
     case "excited":
       crStarShape(g,0,0,0.052,0.024,0);
-      g.fillStyle="#d98e4a"; g.fill(); break;
+      g.fillStyle=palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45); g.fill(); break;
     case "shy": dot(side*0.016,0.02,0.028); break;
     case "surprised": case "scared": {
-      g.fillStyle="#fbf6ea"; g.beginPath();
+      g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.45); g.beginPath();
       g.ellipse(0,0,0.045,0.055,0,0,7); g.fill();
       g.strokeStyle=ink; g.lineWidth=0.014; g.stroke();
       dot(0,style==="scared"?-0.012:0.004,0.02);
@@ -727,7 +727,7 @@ function crEye(g,x,y,s,style,blink,t,side,inkCol){
       break; }
     case "plead": {
       dot(0,-0.008,0.042);
-      g.fillStyle="#fbf6ea"; g.beginPath();
+      g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.45); g.beginPath();
       g.arc(0.016,0.014,0.012,0,7); g.fill();
       break; }
     case "eyeroll": dot(0,-0.03,0.028); break;
@@ -738,15 +738,15 @@ function crEye(g,x,y,s,style,blink,t,side,inkCol){
   g.restore();
 }
 function crMouth(g,x,y,s,expr,talk,t){
-  const ink="#7d4a3a";
+  const ink=palMix(PALETTE.deepWood,PALETTE.redCarpet,0.35);
   g.save(); g.translate(x,y); g.scale(s,s);
   g.lineCap="round"; g.lineJoin="round";
   const open=(w,h,tongue)=>{
     g.beginPath();
     g.moveTo(-w,0); g.quadraticCurveTo(0,h*1.5,w,0);
     g.quadraticCurveTo(0,h*0.35,-w,0); g.closePath();
-    g.fillStyle="#8a4a42"; g.fill();
-    if(tongue){ g.fillStyle="#dda0a4"; g.beginPath();
+    g.fillStyle=palMix(PALETTE.redCarpet,PALETTE.deepWood,0.3); g.fill();
+    if(tongue){ g.fillStyle=palMix(PALETTE.peachPink,PALETTE.roseRed,0.25); g.beginPath();
       g.ellipse(0,h*0.52,w*0.55,h*0.34,0,0,7); g.fill(); }
   };
   const talkOpen=talk?0.5+0.5*Math.sin(t*13):0;
@@ -759,7 +759,7 @@ function crMouth(g,x,y,s,expr,talk,t){
           Math.PI*0.15,Math.PI*0.85); g.stroke(); }
       break;
     case "surprised": case "scared": case "sleepy":
-      g.fillStyle="#8a4a42"; g.beginPath();
+      g.fillStyle=palMix(PALETTE.redCarpet,PALETTE.deepWood,0.3); g.beginPath();
       g.ellipse(0,0.012,0.026,expr==="sleepy"?0.034:0.04,
         0,0,7); g.fill();
       break;
@@ -775,7 +775,7 @@ function crMouth(g,x,y,s,expr,talk,t){
       g.stroke();
       break; }
     case "shy": case "plead":
-      g.fillStyle="#8a4a42"; g.beginPath();
+      g.fillStyle=palMix(PALETTE.redCarpet,PALETTE.deepWood,0.3); g.beginPath();
       g.ellipse(0,0.01,0.018,0.022,0,0,7); g.fill();
       break;
     case "cool": case "smug":
@@ -787,9 +787,9 @@ function crMouth(g,x,y,s,expr,talk,t){
       g.strokeStyle=ink; g.lineWidth=0.02; g.beginPath();
       g.arc(0,-0.014,0.04,Math.PI*0.15,Math.PI*0.85);
       g.stroke();
-      g.fillStyle="#dda0a4"; g.beginPath();
+      g.fillStyle=palMix(PALETTE.peachPink,PALETTE.roseRed,0.25); g.beginPath();
       g.ellipse(0.012,0.045,0.026,0.034,0.15,0,7); g.fill();
-      g.strokeStyle="#c98a8a"; g.lineWidth=0.012; g.stroke();
+      g.strokeStyle=palMix(PALETTE.roseRed,PALETTE.peachPink,0.4); g.lineWidth=0.012; g.stroke();
       break; }
     case "pout":
       g.strokeStyle=ink; g.lineWidth=0.02; g.beginPath();
@@ -822,7 +822,7 @@ function crFace(g,P,fx,fy,faceS){
     ||def.kind==="robot"?0.4:0.32;
   g.save();
   g.globalAlpha=blushA!==undefined?blushA:blushBase;
-  g.fillStyle="#d99a8a";
+  g.fillStyle=palMix(PALETTE.peachPink,PALETTE.roseRed,0.3);
   [-1,1].forEach(s=>{
     if(side&&s===-P.dir) g.globalAlpha*=0.45;
     g.beginPath();
@@ -839,7 +839,7 @@ function crFace(g,P,fx,fy,faceS){
   }
   /* 眉毛（驚訝／委屈／害怕上揚，思考一邊挑） */
   if(["surprised","plead","scared","think"].includes(expr)){
-    g.strokeStyle="#5a4038"; g.lineWidth=0.017*faceS;
+    g.strokeStyle=palShade(PALETTE.deepWood,-0.35); g.lineWidth=0.017*faceS;
     g.lineCap="round";
     [-1,1].forEach(s=>{
       const lift=expr==="think"&&s<0?0.028:0.012;
@@ -861,7 +861,7 @@ function crFace(g,P,fx,fy,faceS){
   });
   /* 哭：淚珠串 */
   if(expr==="cry"){
-    g.fillStyle="rgba(132,168,164,.9)";
+    g.fillStyle=palAlpha(palMix(PALETTE.lakeTeal,PALETTE.skyBlue,0.4),.9);
     [-1,1].forEach(s=>{
       for(let i=0;i<3;i++){
         const yy=eyeY+(0.07+i*0.075)*faceS
@@ -874,7 +874,7 @@ function crFace(g,P,fx,fy,faceS){
     });
   }
   if(expr==="scared"){ /* 冷汗 */
-    g.fillStyle="rgba(194,216,204,.95)";
+    g.fillStyle=palAlpha(palMix(PALETTE.mint,PALETTE.snowWhite,0.45),.95);
     g.beginPath();
     g.ellipse(fx+eyeDX*1.9,eyeY-0.1*faceS,
       0.024*faceS,0.04*faceS,0.35,0,7);
@@ -885,119 +885,6 @@ function crFace(g,P,fx,fy,faceS){
   if(def.kind!=="penguin"&&def.kind!=="robot")
     crMouth(g,fx,mouthY,faceS,expr,P.talk,P.t);
 }
-/* ---- 配件（8 種）：眼鏡／蝴蝶結／星星髮夾／耳機／
-   小花／漁夫帽／髮帶，依頭頂錨點 topY 與眼睛位置
-   落點，四方向都跟著身體擠壓一起動 ---- */
-function crAccessory(g,P,fx,faceS){
-  const acc=P.look.acc;
-  if(!acc) return;
-  const def=P.def, sh=P.sh;
-  const topY=sh.topY, eyeY=sh.eyeY;
-  const side=P.view==="side", back=P.view==="back";
-  const hx=fx; /* 頭頂中心 x（已含側面偏移） */
-  g.lineJoin="round"; g.lineCap="round";
-  if(acc===1){ /* 圓框眼鏡 */
-    if(back) return;
-    const r=0.085*faceS, dx=sh.eyeDX*(side?0.8:1)*faceS;
-    g.strokeStyle="#5a4632"; g.lineWidth=0.02;
-    [-1,1].forEach(s=>{
-      g.beginPath();
-      g.arc(hx+s*dx,eyeY,r,0,7); g.stroke();
-    });
-    g.beginPath();
-    g.moveTo(hx-dx+r*0.7,eyeY-0.01);
-    g.quadraticCurveTo(hx,eyeY-0.035,hx+dx-r*0.7,eyeY-0.01);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(hx-dx-r,eyeY-0.015);
-    g.lineTo(hx-dx-r-0.09,eyeY-0.05);
-    g.moveTo(hx+dx+r,eyeY-0.015);
-    g.lineTo(hx+dx+r+0.09,eyeY-0.05);
-    g.stroke();
-  }else if(acc===2||acc===3||acc===5){
-    /* 蝴蝶結／星星髮夾／小花：頭頂側邊 */
-    const bx=hx+(side?P.dir*0.1:0.21), by=topY+0.045;
-    if(acc===2){
-      g.fillStyle="#c46a72";
-      [-1,1].forEach(s=>{
-        g.beginPath();
-        g.moveTo(bx,by);
-        g.quadraticCurveTo(bx+s*0.13,by-0.085,
-          bx+s*0.145,by+0.005);
-        g.quadraticCurveTo(bx+s*0.13,by+0.09,bx,by);
-        g.closePath(); g.fill();
-        g.strokeStyle="#9a5560"; g.lineWidth=0.018; g.stroke();
-      });
-      crEll(g,bx,by,0.038,0.038,0,"#dda0a4",null);
-      g.strokeStyle="#9a5560"; g.lineWidth=0.018;
-      g.beginPath(); g.arc(bx,by,0.038,0,7); g.stroke();
-    }else if(acc===3){
-      crStarShape(g,bx,by,0.085,0.04,0.3);
-      g.fillStyle="#dcb45e"; g.fill();
-      g.strokeStyle="#a87f3a"; g.lineWidth=0.018; g.stroke();
-      crEll(g,bx,by,0.02,0.02,0,"#f7ecc8",null);
-    }else{
-      for(let i=0;i<5;i++){
-        const a=i/5*Math.PI*2-Math.PI/2;
-        crEll(g,bx+Math.cos(a)*0.052,by+Math.sin(a)*0.052,
-          0.045,0.045,0,"#eac4b8",null);
-      }
-      g.strokeStyle="#c98a8a"; g.lineWidth=0.014;
-      for(let i=0;i<5;i++){
-        const a=i/5*Math.PI*2-Math.PI/2;
-        g.beginPath();
-        g.arc(bx+Math.cos(a)*0.052,by+Math.sin(a)*0.052,
-          0.045,0,7); g.stroke();
-      }
-      crEll(g,bx,by,0.036,0.036,0,"#dcb45e",null);
-    }
-  }else if(acc===4){ /* 耳機 */
-    const r=sh.rx*0.98;
-    g.strokeStyle="#5a4f45"; g.lineWidth=0.045;
-    g.beginPath();
-    g.arc(hx,eyeY+0.02,r,Math.PI*1.08,Math.PI*1.92);
-    g.stroke();
-    [-1,1].forEach(s=>{
-      const ex=hx+s*r*0.97, ey=eyeY+0.03;
-      crEll(g,ex,ey,0.075,0.105,s*0.12,"#6e6154",null);
-      crEll(g,ex-s*0.012,ey,0.045,0.07,s*0.12,"#dda0a4",null);
-    });
-  }else if(acc===6){ /* 漁夫帽 */
-    const by=topY+0.055;
-    g.beginPath();
-    g.ellipse(hx,by,0.42,0.105,0,0,7);
-    g.fillStyle="#d9bc8a"; g.fill();
-    g.strokeStyle="#a8845a"; g.lineWidth=0.024; g.stroke();
-    g.beginPath();
-    g.moveTo(hx-0.26,by-0.01);
-    g.quadraticCurveTo(hx-0.24,by-0.24,hx,by-0.25);
-    g.quadraticCurveTo(hx+0.24,by-0.24,hx+0.26,by-0.01);
-    g.quadraticCurveTo(hx,by+0.045,hx-0.26,by-0.01);
-    g.closePath();
-    g.fillStyle="#ecd9ae"; g.fill();
-    g.strokeStyle="#a8845a"; g.stroke();
-    g.beginPath();
-    g.moveTo(hx-0.255,by-0.055);
-    g.quadraticCurveTo(hx,by-0.005,hx+0.255,by-0.055);
-    g.strokeStyle="#c49a4e"; g.lineWidth=0.045; g.stroke();
-  }else if(acc===7){ /* 髮帶 */
-    const r=sh.rx*1.0;
-    g.strokeStyle="#c46a72"; g.lineWidth=0.075;
-    g.beginPath();
-    g.arc(hx,eyeY+0.06,r,Math.PI*1.14,Math.PI*1.86);
-    g.stroke();
-    g.strokeStyle="rgba(247,239,224,.75)";
-    g.lineWidth=0.02;
-    g.beginPath();
-    g.arc(hx,eyeY+0.06,r,Math.PI*1.3,Math.PI*1.7);
-    g.stroke();
-    if(!back){
-      const bx=hx+(side?P.dir*0.16:0.24), by=topY+0.03;
-      crHeart(g,bx,by,0.045,"#dda0a4");
-    }
-  }
-}
-
 /* ---- 小手／小腳（s74 一體式小擺動） ----
    手腳跟身體一體：根部藏在身體裡面（肢體先畫、
    身體後畫蓋住根部），手只錨在身體兩側下半部，
@@ -1054,10 +941,10 @@ function crArmLimb(g,P,side,far){
     g.quadraticCurveTo(mx,my,hx,hy);
     g.strokeStyle=col; g.lineWidth=0.125; g.stroke();
   }else if(sh.arm==="stick"){
-    crLimb(g,sx,sy,hx,hy,0.045,"#8a5a2b",
-      {dark:"#6b4423"});
+    crLimb(g,sx,sy,hx,hy,0.045,PALETTE.deepWood,
+      {dark:palShade(PALETTE.deepWood,-0.25)});
   }else if(sh.arm==="metal"){
-    crLimb(g,sx,sy,hx,hy,0.1,far?"#8a927e":"#b8bfa8",def);
+    crLimb(g,sx,sy,hx,hy,0.1,far?palMix(PALETTE.mint,PALETTE.milkTeaBrown,0.45):palMix(PALETTE.mint,PALETTE.cream,0.45),def);
   }else if(sh.arm==="stub"){
     crLimb(g,sx,sy,hx,hy,0.115,col,def);
   }
@@ -1096,14 +983,14 @@ function crArmTip(g,P,side,far){
     });
     crEll(g,hx,hy,0.062,0.062,0,col,def,0.02);
   }else if(sh.arm==="stick"){
-    g.strokeStyle="#8a5a2b"; g.lineWidth=0.038;
+    g.strokeStyle=PALETTE.deepWood; g.lineWidth=0.038;
     g.lineCap="round";
     g.beginPath();
     g.moveTo(hx,hy); g.lineTo(hx+side*0.08,hy-0.05);
     g.moveTo(hx,hy); g.lineTo(hx+side*0.09,hy+0.04);
     g.stroke();
   }else if(sh.arm==="metal"){
-    crEll(g,hx,hy,0.07,0.07,0,"#eef0e2",def,0.02);
+    crEll(g,hx,hy,0.07,0.07,0,palMix(PALETTE.snowWhite,PALETTE.mint,0.25),def,0.02);
   }else if(sh.arm==="bump"){
     g.translate(hx,hy);
     g.rotate(side*(0.38-a*0.3));
@@ -1121,10 +1008,10 @@ function crArmTip(g,P,side,far){
 function crFeet(g,P){
   const def=P.def, sh=P.sh;
   if(!sh.feet&&P.kickExt<=0.02) return;
-  const footCol={penguin:"#d98e4a",robot:"#6a7260",
-    star:"#d98e4a",droplet:"#52736e",mushroom:"#a8733f",
-    catear:"#d9a894",fluff:"#d9a894",hamster:"#d9a894",
-    rabbit:"#e8cabb"}[def.kind]||def.dark;
+  const footCol={penguin:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45),robot:palMix(PALETTE.tealSofa,PALETTE.milkTeaBrown,0.35),
+    star:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45),droplet:palMix(PALETTE.lakeTeal,PALETTE.curtainBlue,0.45),mushroom:palShade(PALETTE.warmWood,-0.15),
+    catear:palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45),fluff:palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45),hamster:palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45),
+    rabbit:palMix(PALETTE.cream,PALETTE.peachPink,0.4)}[def.kind]||def.dark;
   const ph=P.phase;
   [-1,1].forEach(side=>{
     const step=side<0?Math.max(0,Math.sin(ph))
@@ -1177,19 +1064,19 @@ function crTail(g,P){
       g.save();
       g.translate(s*0.36,-0.56);
       g.rotate(s*(0.7+flap*(s<0?1:-1)*0.4));
-      crEll(g,s*0.16,0,0.21,0.1,s*0.2,"#fbf6ea",def,0.022);
-      crEll(g,s*0.12,0.055,0.15,0.07,s*0.2,"#f3e2d4",null);
+      crEll(g,s*0.16,0,0.21,0.1,s*0.2,palMix(PALETTE.snowWhite,PALETTE.cream,0.45),def,0.022);
+      crEll(g,s*0.12,0.055,0.15,0.07,s*0.2,palMix(PALETTE.cream,PALETTE.peachPink,0.3),null);
       g.restore();
     });
     return;
   }
   if(k==="star"){ /* 星光暈＋閃爍 */
     const gr=g.createRadialGradient(0,-0.48,0.1,0,-0.48,0.66);
-    gr.addColorStop(0,"rgba(240,220,160,.30)");
-    gr.addColorStop(1,"rgba(240,220,160,0)");
+    gr.addColorStop(0,palAlpha(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),.30));
+    gr.addColorStop(1,palAlpha(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),0));
     g.fillStyle=gr;
     g.beginPath(); g.arc(0,-0.48,0.66,0,7); g.fill();
-    g.fillStyle="rgba(247,236,200,.9)";
+    g.fillStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.4),.9);
     for(let i=0;i<4;i++){
       const a=t*1.4+i*Math.PI/2;
       const x=Math.cos(a)*0.58, y=-0.48+Math.sin(a)*0.5;
@@ -1204,7 +1091,7 @@ function crTail(g,P){
       const x=Math.sin(i*7.3+t*2)*0.34;
       const y=-0.15-u*0.85;
       g.save(); g.globalAlpha=(1-u)*0.8;
-      g.fillStyle=i%2?"#eec27a":"#d98e4a";
+      g.fillStyle=i%2?palMix(PALETTE.warmYellow,PALETTE.cream,0.35):palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45);
       g.beginPath(); g.arc(x,y,0.028*(1-u*0.5),0,7);
       g.fill(); g.restore();
     }
@@ -1252,7 +1139,7 @@ function crTail(g,P){
     g.save(); g.translate(bx,-0.3); g.rotate(rot);
     crEll(g,0,0,0.19,0.38,0,def.c,def,0.028);
     if(k==="fox"){
-      crEll(g,0,0.3,0.17,0.2,0,"#fff3e0",null);
+      crEll(g,0,0.3,0.17,0.2,0,palMix(PALETTE.cream,PALETTE.snowWhite,0.5),null);
     }else{
       g.strokeStyle=def.dark; g.lineWidth=0.07;
       [-0.18,0.02,0.22].forEach(yy=>{
@@ -1269,7 +1156,7 @@ function crTail(g,P){
     if(back||side)
       crEll(g,side?-P.dir*0.34:0,-0.16,
         k==="rabbit"?0.14:0.09,k==="rabbit"?0.14:0.09,
-        0,"#fbf6ea",def,0.022);
+        0,palMix(PALETTE.snowWhite,PALETTE.cream,0.45),def,0.022);
     return;
   }
   if(k==="penguin"&&back){
@@ -1291,7 +1178,7 @@ function crEars(g,P){
       crTri(g,ex-0.13,-0.74,ex+0.13,-0.74,
         ex+s*0.03,-0.74-tall,def.c,def);
       crTri(g,ex-0.07,-0.76,ex+0.07,-0.76,
-        ex+s*0.02,-0.76-tall*0.62,"#eac4b8",null);
+        ex+s*0.02,-0.76-tall*0.62,palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
       if(k==="fox")
         crTri(g,ex+s*0.03-0.055,-0.74-tall*0.72,
           ex+s*0.03+0.055,-0.74-tall*0.72,
@@ -1304,7 +1191,7 @@ function crEars(g,P){
       crEll(g,ex,-0.8,0.13,0.13,0,
         k==="redpanda"?def.belly:def.c,def,0.026);
       crEll(g,ex,-0.8,0.07,0.07,0,
-        k==="redpanda"?def.accent:"#eac4b8",null);
+        k==="redpanda"?def.accent:palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
     });
   }else if(k==="rabbit"){
     [-1,1].forEach(s=>{
@@ -1315,7 +1202,7 @@ function crEars(g,P){
         -(P.view==="side"?P.dir*0.12*P.move:0);
       g.save(); g.translate(ex,-0.76); g.rotate(lean);
       crEll(g,0,-0.17,0.085,0.21,0,def.c,def,0.026);
-      crEll(g,0,-0.17,0.042,0.15,0,"#eac4b8",null);
+      crEll(g,0,-0.17,0.042,0.15,0,palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
       g.restore();
     });
   }else if(k==="dog"){
@@ -1378,14 +1265,14 @@ function crBody(g,P){
     /* 天線（燈號呼吸閃爍） */
     const sway=Math.sin(t*3.4)*0.05*P.amp
       +Math.sin(P.phase)*0.08*P.move;
-    crLimb(g,0,-0.86,sway,-1.04,0.04,"#8a927e",def);
+    crLimb(g,0,-0.86,sway,-1.04,0.04,palMix(PALETTE.mint,PALETTE.milkTeaBrown,0.45),def);
     const lit=0.55+0.45*Math.sin(t*4.2);
     g.save(); g.globalAlpha=0.35+0.4*lit;
-    g.fillStyle="#eec27a";
+    g.fillStyle=palMix(PALETTE.warmYellow,PALETTE.cream,0.35);
     g.beginPath(); g.arc(sway,-1.07,0.085,0,7); g.fill();
     g.restore();
     crEll(g,sway,-1.07,0.055,0.055,0,
-      lit>0.5?"#eec27a":"#d98e4a",def,0.02);
+      lit>0.5?palMix(PALETTE.warmYellow,PALETTE.cream,0.35):palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45),def,0.02);
     /* 耳罩 */
     [-1,1].forEach(s=>{
       if(side&&s===-P.dir) return;
@@ -1400,7 +1287,7 @@ function crBody(g,P){
     g.fillStyle=gr; g.fill(); crStroke(g,def,0.03);
     if(back){
       rr(-0.24,-0.74,0.48,0.44,0.08);
-      g.fillStyle="#a8b09a"; g.fill(); crStroke(g,def,0.022);
+      g.fillStyle=palMix(PALETTE.mint,PALETTE.cream,0.35); g.fill(); crStroke(g,def,0.022);
       g.strokeStyle=def.dark; g.lineWidth=0.03;
       [-0.62,-0.52,-0.42].forEach(yy=>{
         g.beginPath(); g.moveTo(-0.16,yy);
@@ -1412,12 +1299,12 @@ function crBody(g,P){
     /* 螢幕臉 */
     const fx=side?P.dir*0.07:0;
     rr(fx-0.27,-0.78,0.54,0.44,0.13);
-    g.fillStyle="#3a332a"; g.fill();
+    g.fillStyle=palShade(PALETTE.tealSofa,-0.62); g.fill();
     g.strokeStyle=def.dark; g.lineWidth=0.024; g.stroke();
     crHighlight(g,fx-0.14,-0.7,0.12,0.045,-0.45,0.28);
     /* 發光眼睛＋嘴（表情同其他生物，換螢幕色） */
     g.save();
-    g.shadowColor="#f2c979"; g.shadowBlur=0.05;
+    g.shadowColor=PALETTE.warmYellow; g.shadowBlur=0.05;
     const eyeS=0.92;
     [-1,1].forEach(s=>{
       const far=side&&s===-P.dir;
@@ -1425,14 +1312,14 @@ function crBody(g,P){
       /* 以亮色重畫眼睛：先畫深色版再疊亮點太複雜，
          直接用 crEye 後以 screen 合成提亮 */
       crEye(g,fx+s*sh.eyeDX*(side?0.8:1),sh.eyeY,
-        eyeS*(far?0.78:1),P.expr,P.blink,t,s,"#ffe9b8");
+        eyeS*(far?0.78:1),P.expr,P.blink,t,s,palMix(PALETTE.lemonYellow,PALETTE.snowWhite,0.45));
       g.restore();
     });
     g.restore();
     /* 螢幕嘴：亮色線條 */
     g.save();
     g.translate(fx,sh.mouthY); g.scale(0.95,0.95);
-    g.strokeStyle="#f2c979"; g.lineWidth=0.024;
+    g.strokeStyle=PALETTE.warmYellow; g.lineWidth=0.024;
     g.lineCap="round";
     const ex=P.expr;
     g.beginPath();
@@ -1453,7 +1340,7 @@ function crBody(g,P){
     g.restore();
     /* 胸燈 */
     crEll(g,0,-0.2,0.075,0.075,0,def.accent,def,0.02);
-    crHeart(g,0,-0.2,0.038,"#c46a72");
+    crHeart(g,0,-0.2,0.038,palMix(PALETTE.roseRed,PALETTE.redCarpet,0.35));
     return;
   }
   if(k==="mushroom"){
@@ -1472,13 +1359,13 @@ function crBody(g,P){
     g.closePath();
     const gr=g.createRadialGradient(-0.18,capY-0.34,0.08,
       0,capY-0.1,0.62);
-    gr.addColorStop(0,"#d99a84");
+    gr.addColorStop(0,palMix(PALETTE.coralOrange,PALETTE.cream,0.35));
     gr.addColorStop(0.55,def.accent);
-    gr.addColorStop(1,"#8f4a3a");
+    gr.addColorStop(1,palMix(PALETTE.redCarpet,PALETTE.deepWood,0.25));
     g.fillStyle=gr; g.fill();
-    g.strokeStyle="#8f4a3a"; g.lineWidth=0.03;
+    g.strokeStyle=palMix(PALETTE.redCarpet,PALETTE.deepWood,0.25); g.lineWidth=0.03;
     g.lineJoin="round"; g.stroke();
-    g.fillStyle="rgba(255,250,240,.92)";
+    g.fillStyle=palAlpha(PALETTE.snowWhite,.92);
     [[-0.3,-0.82,0.075],[0.05,-0.95,0.09],[0.33,-0.8,0.065],
      [-0.08,-0.72,0.05],[0.22,-0.68,0.042]].forEach(([x,y,r])=>{
       g.beginPath(); g.ellipse(x,y,r,r*0.78,0,0,7); g.fill();
@@ -1493,7 +1380,7 @@ function crBody(g,P){
       crGrad(g,def,0,-0.68,0.275,0.26),def,0.028);
     if(!back){
       /* 煤炭鈕扣 */
-      g.fillStyle="#4a4038";
+      g.fillStyle=palShade(PALETTE.milkTeaBrown,-0.55);
       [-0.36,-0.22].forEach(yy=>{
         g.beginPath(); g.arc(0,yy,0.032,0,7); g.fill();
       });
@@ -1501,10 +1388,10 @@ function crBody(g,P){
       if(side){
         crTri(g,P.dir*0.08,-0.66,P.dir*0.08,-0.56,
           P.dir*0.42,-0.6,def.accent,
-          {dark:"#a86a34"});
+          {dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
       }else{
         crTri(g,-0.045,-0.65,0.045,-0.65,0,-0.46,
-          def.accent,{dark:"#a86a34"});
+          def.accent,{dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
       }
     }
     crHighlight(g,-0.13,-0.82,0.09,0.045,-0.5,0.7);
@@ -1530,12 +1417,12 @@ function crBody(g,P){
       g.quadraticCurveTo(0,-0.05,-0.13,-0.14);
       g.bezierCurveTo(-0.26,-0.3,-0.22,-0.58,tipSway*0.6,-0.82);
       g.closePath();
-      g.fillStyle="rgba(240,220,160,.9)"; g.fill();
+      g.fillStyle=palAlpha(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),.9); g.fill();
     }else{
       crEll(g,0.1,-0.24,0.07,0.09,0,
-        "rgba(247,239,224,.4)",null);
+        palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.4),null);
       crEll(g,-0.14,-0.36,0.04,0.05,0,
-        "rgba(247,239,224,.5)",null);
+        palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.5),null);
     }
     crHighlight(g,-0.15,-0.62,0.09,0.14,-0.35,0.55);
     return;
@@ -1569,7 +1456,7 @@ function crBody(g,P){
     crBlob(g,0,cy,rx,ry,wob,t*2.2,0.72);
     g.fillStyle=crGrad(g,def,0,cy,rx,ry); g.fill();
     crStroke(g,def,0.028);
-    g.fillStyle="rgba(247,239,224,.45)";
+    g.fillStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.45);
     [[-0.22,-0.76,0.05],[0.16,-0.84,0.04],[0.28,-0.66,0.035]]
       .forEach(([x,y,r])=>{
         g.beginPath(); g.arc(x,y,r,0,7); g.fill();
@@ -1585,7 +1472,7 @@ function crBody(g,P){
     g.save(); g.globalAlpha=0.5;
     crEll(g,0.08,-0.3,0.17,0.13,0,def.light,null);
     g.restore();
-    g.fillStyle="rgba(247,239,224,.55)";
+    g.fillStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.55);
     [[-0.2,-0.52,0.04],[0.24,-0.44,0.03],[-0.05,-0.64,0.026]]
       .forEach(([x,y,r])=>{
         g.beginPath(); g.arc(x,y,r,0,7); g.fill();
@@ -1607,22 +1494,22 @@ function crBody(g,P){
       "angry","fight"].includes(P.expr);
     if(side){
       crTri(g,fx+P.dir*0.14,-0.56,fx+P.dir*0.14,-0.44,
-        fx+P.dir*0.38,-0.5,def.accent,{dark:"#a86a34"});
+        fx+P.dir*0.38,-0.5,def.accent,{dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
     }else if(open){
       crTri(g,-0.07,-0.53,0.07,-0.53,0,-0.42,
-        def.accent,{dark:"#a86a34"});
+        def.accent,{dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
       crTri(g,-0.055,-0.44,0.055,-0.44,0,-0.36,
-        "#c98a54",{dark:"#a86a34"});
+        palMix(PALETTE.warmWood,PALETTE.cream,0.25),{dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
     }else{
       crTri(g,-0.075,-0.545,0.075,-0.545,0,-0.435,
-        def.accent,{dark:"#a86a34"});
+        def.accent,{dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
     }
   }
   if(k==="redpanda"&&!back){
     /* 奶油臉罩＋淚紋 */
     const fx=side?P.dir*0.08:0;
     crEll(g,fx,-0.47,0.29,0.25,0,def.belly,null);
-    g.strokeStyle="rgba(90,52,35,.65)"; g.lineWidth=0.026;
+    g.strokeStyle=palAlpha(palShade(PALETTE.deepWood,-0.2),.65); g.lineWidth=0.026;
     g.lineCap="round";
     [-1,1].forEach(s=>{
       g.beginPath();
@@ -1656,16 +1543,16 @@ function crBody(g,P){
   if(k==="dog"&&!back){
     /* 眼罩斑 */
     crEll(g,side?P.dir*0.16:0.17,-0.52,0.13,0.12,0.2,
-      "rgba(168,115,63,.55)",null);
+      palAlpha(PALETTE.warmWood,.55),null);
   }
   if(k==="fluff"){
     /* 頭頂小芽 */
-    g.strokeStyle="#7a9a5e"; g.lineWidth=0.035;
+    g.strokeStyle=palMix(PALETTE.mint,PALETTE.tealSofa,0.45); g.lineWidth=0.035;
     g.lineCap="round";
     g.beginPath(); g.moveTo(0,-0.86);
     g.quadraticCurveTo(0.02,-0.94,0.05,-0.97); g.stroke();
-    crEll(g,0.1,-0.98,0.075,0.04,-0.5,"#93ad6e",null);
-    crEll(g,-0.03,-0.99,0.065,0.036,0.5,"#a8bc7e",null);
+    crEll(g,0.1,-0.98,0.075,0.04,-0.5,palMix(PALETTE.mint,PALETTE.warmYellow,0.25),null);
+    crEll(g,-0.03,-0.99,0.065,0.036,0.5,palMix(PALETTE.mint,PALETTE.lemonYellow,0.35),null);
   }
   crHighlight(g,-rx*0.42,cy-ry*0.52,0.11,0.055,-0.5,0.5);
   /* 鼻子（臉部特徵，背面不畫） */
@@ -1673,18 +1560,18 @@ function crBody(g,P){
     const fx=side?P.dir*0.12:0;
     if(k==="cat"||k==="catear"||k==="rabbit"){
       crTri(g,fx-0.035,-0.42,fx+0.035,-0.42,fx,-0.375,
-        "#c98a8a",null);
+        palMix(PALETTE.roseRed,PALETTE.peachPink,0.4),null);
     }else if(k==="dog"||k==="fox"||k==="redpanda"
         ||k==="hamster"){
       crEll(g,fx+(side?P.dir*0.1:0),-0.41,0.05,0.038,0,
-        "#3a2a26",null);
+        palShade(PALETTE.deepWood,-0.55),null);
       crHighlight(g,fx+(side?P.dir*0.1:0)-0.015,-0.425,
         0.016,0.01,-0.4,0.8);
     }
     if(k==="rabbit"){
       /* 兔牙 */
-      g.fillStyle="#fbf6ea";
-      g.strokeStyle="#b59a8c"; g.lineWidth=0.014;
+      g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.45);
+      g.strokeStyle=palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45); g.lineWidth=0.014;
       g.beginPath();
       g.rect(fx-0.032,-0.325,0.064,0.07);
       g.fill(); g.stroke();
@@ -1693,7 +1580,7 @@ function crBody(g,P){
     }
     if(k==="cat"||k==="catear"){
       /* 鬍鬚 */
-      g.strokeStyle="rgba(90,70,60,.55)";
+      g.strokeStyle=palAlpha(palShade(PALETTE.milkTeaBrown,-0.35),.55);
       g.lineWidth=0.014; g.lineCap="round";
       [-1,1].forEach(s=>{
         if(side&&s===-P.dir) return;
@@ -1709,14 +1596,13 @@ function crBody(g,P){
 }
 /* ---- 生物主繪製：原點腳底、單位 u ----
    s73 高清像素風：先把同一套程式繪製（動作／表情／
-   配件完全不變）畫進離屏畫布，再以最近鄰放大貼回，
-   邊緣呈像素格。s77 提高渲染解析度：像素格目標由
-   約 3.2 畫布 px 細到約 1.7 畫布 px（密度約翻倍、
-   上限 72→208），邊緣銳利不糊；同時拿掉整體
-   saturate/brightness 濾鏡（螢光感來源、也會讓
-   邊緣發糊），顏色直接用 s77 家具配色色票
-   （暖木／青沙發／紅毯／芥末黃，鮮豔明亮不螢光
-   不灰暗、史萊姆柔和葉綠）；周圍黑描邊維持去除，
+   表情完全不變）畫進離屏畫布，再以最近鄰放大貼回，
+   邊緣呈像素格。s78 再提高渲染解析度：像素格約
+   1.55 畫布 px（密度上限 208→256，大預覽也不糊），
+   邊緣銳利不模糊；不套 saturate/brightness 濾鏡
+   （螢光感來源、也會讓邊緣發糊），顏色一律引用
+   app-core.js 色盤常數 PALETTE（鮮豔明亮不螢光
+   不灰暗）；周圍黑描邊維持去除，
    投影只留極淡一層貼地分離感，不再用大 shadowBlur
    糊住輪廓。手腳一體式小擺動與放大 1.4 倍的
    顯示比例（pxDrawCharSprite hgt）全保留不變。 */
@@ -1751,13 +1637,12 @@ function crDrawVector(g,P){
   }
   if(!back&&def.kind!=="robot")
     crFace(g,P,fx,sh.cy,1);
-  crAccessory(g,P,fx,1);
   /* Z 巴／X 踢軌跡弧 */
   if(P.slapArc>0){
     const p=P.slapArc;
     g.save();
-    g.strokeStyle="rgba(255,240,214,"
-      +(0.85*(1-crSmooth(0.58,0.78,p))).toFixed(3)+")";
+    g.strokeStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.5),
+      0.85*(1-crSmooth(0.58,0.78,p)));
     g.lineWidth=0.045; g.lineCap="round";
     g.beginPath();
     if(P.actKind==="kick")
@@ -1789,10 +1674,10 @@ function crDraw(g,P){
   const m=(g.getTransform)?g.getTransform():null;
   const scale=m?Math.hypot(m.a,m.b):0;
   if(!scale||scale<8){ crDrawVector(g,P); return; }
-  /* s77 細像素：密度約翻倍，像素格約 1.7 畫布 px，
-     邊緣銳利；上限拉高讓大預覽也不糊 */
-  const density=Math.max(56,Math.min(208,
-    Math.round(scale/1.7)));
+  /* s78 高清細像素：像素格約 1.55 畫布 px，邊緣
+     銳利不模糊；上限 256 讓大預覽也保持高清 */
+  const density=Math.max(64,Math.min(256,
+    Math.round(scale/1.55)));
   const bx=-1.02, by=-1.38, bw=2.04, bh=1.62;
   const w=Math.ceil(bw*density), h=Math.ceil(bh*density);
   const off=crPxCanvas("main",w,h), og=off.getContext("2d");
@@ -1804,14 +1689,16 @@ function crDraw(g,P){
   crDrawVector(og,P);
   g.save();
   g.imageSmoothingEnabled=false;
-  /* s77：不畫周圍黑描邊；投影只留極淡一層（舊版
+  /* 不畫周圍黑描邊；投影只留極淡一層（舊版
      大 shadowBlur 會糊住輪廓），腳底另有 pxShadow。
-     不再套 saturate/brightness 濾鏡，顏色由色票
-     本身決定（家具配色、不螢光不灰暗） */
-  g.shadowColor="rgba(74,52,34,.16)";
-  g.shadowBlur=Math.max(1.5,scale*0.02);
-  g.shadowOffsetX=scale*0.008;
-  g.shadowOffsetY=scale*0.016;
+     不套 saturate/brightness 濾鏡，顏色由色盤
+     PALETTE 本身決定（不螢光不灰暗） */
+  /* 陰影規則：自身主色加深半透明、不純黑；
+     模糊收極小，像素邊緣高清不糊 */
+  g.shadowColor=pxShadowColor(P.def.c,.28);
+  g.shadowBlur=Math.max(0.8,scale*0.01);
+  g.shadowOffsetX=scale*0.006;
+  g.shadowOffsetY=scale*0.012;
   g.drawImage(off,bx,by,bw,bh);
   g.restore();
 }
@@ -1840,8 +1727,9 @@ function drawCreatureCanvas(g,look,view,expr,t,blink,w,h){
   const u=Math.min(w,h)*0.86;
   g.save();
   g.translate(w/2,h*0.94);
-  /* 地面影子 */
-  g.fillStyle="rgba(74,56,38,.18)";
+  /* 地面影子：生物自身主色加深半透明 */
+  g.fillStyle=pxShadowColor(
+    CREATURES[normalizeLook(look).creature].c,.3);
   g.beginPath();
   g.ellipse(0,0,u*0.34,u*0.09,0,0,7);
   g.fill();
@@ -1959,14 +1847,15 @@ function pxDrawSeasonWindow(g,map,plateRect,night){
         +Math.sin(t*(0.6+sp*0.5)+ph)*(winter?9:10)*unit;
       const y=top+prog*(bot-top);
       if(winter){
-        g.fillStyle="rgba(247,239,224,"
-          +((0.45+0.35*sz)*(1-0.25*night)).toFixed(3)+")";
+        g.fillStyle=palAlpha(PALETTE.snowWhite,
+          (0.45+0.35*sz)*(1-0.25*night));
         g.beginPath();
         g.arc(x,y,(1.6+sz*1.8)*unit,0,7); g.fill();
       }else{
         const blink=0.55+0.45*Math.sin(t*2.2+ph*3);
         const a=(0.08+0.92*night)*blink;
-        const col=i%2?"210,255,180":"255,240,170";
+        const col=i%2?palRGB(PALETTE.mint).join(",")
+          :palRGB(PALETTE.lemonYellow).join(",");
         g.fillStyle="rgba("+col+","+(a*0.16).toFixed(3)+")";
         g.beginPath();
         g.arc(x,y,5*sz*unit,0,7); g.fill();
@@ -1977,9 +1866,9 @@ function pxDrawSeasonWindow(g,map,plateRect,night){
     }
     if(winter){
       pxWindowPath(g,x0,yTL,yTR,x1,yBR,yBL);
-      g.strokeStyle="rgba(235,245,255,.20)";
+      g.strokeStyle=palAlpha(PALETTE.snowWhite,.20);
       g.lineWidth=Math.max(6,16*unit);
-      g.shadowColor="rgba(235,245,255,.55)";
+      g.shadowColor=palAlpha(PALETTE.snowWhite,.55);
       g.shadowBlur=18*unit;
       g.stroke();
       g.shadowBlur=0;
@@ -1999,8 +1888,35 @@ function pxGlow(g,x,y,r,color,alpha){
   g.beginPath(); g.arc(x,y,r,0,7); g.fill();
   g.globalAlpha=1;
 }
-function pxShadow(g,x,y,rx,alpha){
-  g.fillStyle="rgba(43,32,54,"+alpha+")";
+/* 四季陰影（s78）：角色／物件陰影＝自身主色加深
+   半透明，再疊當季光線色，與場景圖家具陰影同
+   光源和諧——夏日暖黃（陽光）、夏夜暖棕（燈火）、
+   冬日冷白（雪光）、冬夜冷藍（月色）。t＝光線色
+   混入比例、a＝陰影濃度倍率（夜晚略深、白天略淡）；
+   四景切換交叉淡入時陰影色同步漸變，不跳色。
+   之後新角色／新物件陰影一律走 pxShadowColor。 */
+const PX_SHADOW_LIGHT={
+  "summer-day":{c:PALETTE.warmYellow,t:0.30,a:0.92},
+  "summer-night":{c:PALETTE.deepWood,t:0.34,a:1.08},
+  "winter-day":{c:PALETTE.snowWhite,t:0.34,a:0.85},
+  "winter-night":{c:palMix(PALETTE.curtainBlue,
+    PALETTE.skyBlue,0.35),t:0.36,a:1.05},
+};
+function pxShadowColor(hex,alpha){
+  const from=PX_SHADOW_LIGHT[PX.fromState]
+    ||PX_SHADOW_LIGHT["summer-night"];
+  const to=PX_SHADOW_LIGHT[PX.state]||from;
+  const p=PX.fade,e=p*p*(3-2*p);
+  const light=palMix(from.c,to.c,e);
+  const t=from.t+(to.t-from.t)*e;
+  const a=from.a+(to.a-from.a)*e;
+  return palAlpha(palMix(palShade(hex,-0.45),light,t),
+    Math.min(1,alpha*a));
+}
+/* 貼地陰影：自身主色加深＋當季光線色（color＝
+   角色／物件主色，未給用深木），不純黑、邊緣銳利 */
+function pxShadow(g,x,y,rx,alpha,color){
+  g.fillStyle=pxShadowColor(color||PALETTE.deepWood,alpha);
   g.beginPath();
   g.ellipse(x,y,rx,rx*0.36,0,0,7);
   g.fill();
@@ -2033,7 +1949,8 @@ function pxDrawCharSprite(g,c,dt){
   const above=Math.max(0,c.pos.y-shadowY);
   const sp=P(c.pos.x,shadowY+0.02,c.pos.z);
   const shScale=clamp(1-above*0.15,0.42,1);
-  pxShadow(g,sp[0]+S*0.04,sp[1],S*0.36*shScale,0.34*shScale);
+  pxShadow(g,sp[0]+S*0.04,sp[1],S*0.36*shScale,0.34*shScale,
+    CREATURES[normalizeLook(c.look).creature].c);
   const p=P(c.pos.x,c.pos.y,c.pos.z);
   const bobY=(c.bob||0)*S*0.7;
   /* 生物顯示尺寸（s73 減半、s75 再放大 1.4 倍）：
@@ -2077,13 +1994,13 @@ function pxDrawLighting(g,night,map){
     map.glows.forEach((gl,i)=>{
       const p=P(gl[0],gl[1],gl[2]);
       const flick=0.92+0.08*Math.sin(elapsed*7+i*2.3);
-      pxGlow(g,p[0],p[1],S*2.7,"255,196,110",
+      pxGlow(g,p[0],p[1],S*2.7,palRGB(PALETTE.warmYellow).join(","),
         0.38*night*flick);
       const fp=P(gl[0],pxTerrainH(gl[0],gl[2],
         map.id==="courtyard")+0.03,gl[2]+0.5);
       g.save();
       g.translate(fp[0],fp[1]); g.scale(1,0.42);
-      pxGlow(g,0,0,S*1.9,"255,196,122",0.24*night*flick);
+      pxGlow(g,0,0,S*1.9,palRGB(PALETTE.warmYellow).join(","),0.24*night*flick);
       g.restore();
     });
     g.restore();
@@ -2091,8 +2008,8 @@ function pxDrawLighting(g,night,map){
   const vg=g.createRadialGradient(viewW/2,viewH*0.46,
     Math.min(viewW,viewH)*0.44,viewW/2,viewH*0.52,
     Math.max(viewW,viewH)*0.8);
-  vg.addColorStop(0,"rgba(30,18,44,0)");
-  vg.addColorStop(1,"rgba(30,18,44,"+(0.12+0.12*night)+")");
+  vg.addColorStop(0,palAlpha(palShade(PALETTE.lavender,-0.78),0));
+  vg.addColorStop(1,palAlpha(palShade(PALETTE.lavender,-0.78),0.12+0.12*night));
   g.fillStyle=vg; g.fillRect(0,0,viewW,viewH);
 }
 function pxDrawAmbient(g,night,dt){
@@ -2111,7 +2028,8 @@ function pxDrawAmbient(g,night,dt){
     if(p.y>1.04){ p.y=-0.04; p.x=Math.random(); }
     const x=p.x*viewW,y=p.y*viewH;
     g.fillStyle="rgba("+(PX.season==="winter"
-      ?"208,228,255":"255,232,150")+","
+      ?palRGB(PALETTE.snowWhite).join(",")
+      :palRGB(PALETTE.lemonYellow).join(","))+","
       +(night>0.5?0.85:0.7)+")";
     const s=p.s*Math.max(1.6,S*0.035);
     g.beginPath(); g.arc(x,y,s,0,7); g.fill();
@@ -2216,7 +2134,7 @@ function pixelDraw(){
      漂浮粒子），只依季節微調冷暖 */
   const bg=g.createLinearGradient(0,0,0,viewH);
   const bgCols=PX.season==="winter"
-    ?["#161c2c","#0b101e"]:["#191a24","#0e1016"];
+    ?[palShade(PALETTE.curtainBlue,-0.7),palShade(PALETTE.curtainBlue,-0.86)]:[palShade(PALETTE.tealSofa,-0.8),palShade(PALETTE.deepWood,-0.88)];
   bg.addColorStop(0,bgCols[0]);
   bg.addColorStop(1,bgCols[1]);
   g.fillStyle=bg; g.fillRect(0,0,viewW,viewH);
@@ -2274,11 +2192,11 @@ function pixelDraw(){
     const mh=pxTerrainH(markerObj.x,markerObj.z,inRoom);
     const p=P(markerObj.x,mh+0.03,markerObj.z);
     const r=S*(0.44+Math.sin(elapsed*8)*0.05);
-    g.strokeStyle="rgba(255,209,102,"+(markerObj.alpha*0.95)+")";
+    g.strokeStyle=palAlpha(PALETTE.warmYellow,markerObj.alpha*0.95);
     g.lineWidth=Math.max(2,S*0.055);
     g.beginPath(); g.ellipse(p[0],p[1],r,r*0.42,0,0,7);
     g.stroke();
-    g.fillStyle="rgba(255,209,102,"+(markerObj.alpha*0.5)+")";
+    g.fillStyle=palAlpha(PALETTE.warmYellow,markerObj.alpha*0.5);
     g.beginPath(); g.ellipse(p[0],p[1],r*0.32,r*0.14,0,0,7);
     g.fill();
   }
@@ -2286,7 +2204,7 @@ function pixelDraw(){
     const p01=clamp(pr.t/pr.dur,0,1);
     const pos=projectilePos(pr,p01);
     const sp=P(pos.x,pxTerrainH(pos.x,pos.z,inRoom)+0.03,pos.z);
-    pxShadow(g,sp[0],sp[1],S*0.18,0.3);
+    pxShadow(g,sp[0],sp[1],S*0.18,0.3,PALETTE.deepWood); /* 投射物主色深木 */
     const p=P(pos.x,pos.y,pos.z);
     g.save();
     g.translate(p[0],p[1]);
@@ -2298,7 +2216,7 @@ function pixelDraw(){
   });
   if(me.atkKind==="throw"&&me.atkPhase==="spin"){
     const p=P(me.pos.x,me.pos.y+0.68,me.pos.z);
-    g.strokeStyle="rgba(247,239,224,.65)";
+    g.strokeStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.65);
     g.lineWidth=Math.max(1.5,S*0.035);
     for(let i=0;i<3;i++){
       g.beginPath();

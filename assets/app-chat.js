@@ -475,7 +475,7 @@ function renderMsg(m,opts){
       : '<div class="txt">'+html+"</div>";
     div.innerHTML='<div class="ava" style="background:'+col+'">'+esc((m.name||"?")[0])+"</div>"+
       '<div class="body"><p class="who" style="--nc:'+col+'"><span class="who-name">'+esc(m.name)+'</span>'
-      +'<span class="chat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="rgba(196,174,214,.35)" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>'
+      +'<span class="chat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="'+palAlpha(PALETTE.lavender,.35)+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>'
       +"<time>· "+time+"</time></p>"+bodyHtml+"</div>";
   }
   msgsEl.appendChild(div);
@@ -586,7 +586,7 @@ function npcReply(userText){
   setTimeout(()=>{
     let text=mentioned?pick(MENTION_REPLIES):pick(REPLIES);
     if(/你好|嗨|哈囉|hi/i.test(userText)) text=pick(["嗨嗨！歡迎來大廳 👋","哈囉～坐啊坐啊","你好你好！"]);
-    else if(/造型|生物|配件/.test(userText)) text="造型在上方「我的造型」可以換生物跟配件喔，我可愛嗎？";
+    else if(/造型|生物|配件/.test(userText)) text="造型在上方「我的造型」可以換生物喔，我可愛嗎？";
     else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在輸入框右邊外面那顆白色半透明圓鈕，按它或按 Esc 就變 Excel，再按 Esc 回來 🤫";
     else if(userText.includes("？")||userText.includes("?")) text=pick(["嗯…我覺得可以欸","好問題，我想想","當然好啊！","我投贊成票 🙋"]);
     const rm=addMsg(c.id,c.name,text); if(!rm._notified) SFX.recv();

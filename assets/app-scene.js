@@ -50,10 +50,10 @@ const isSmallScreen=()=>!floatWin&&(Math.min(innerWidth,innerHeight)<560
    x 65–1654、y 42–1412，個人房 1800x1446 可見 x 106–1695、
    y 79–1374（四景 alpha 輪廓相同）。預設 fit 以可見邊緣
    為準貼齊畫面上下緣，透明邊不算黑底。 */
-const HALL_ROOM={x:8.58,z:8.58,wall:4.6,thick:.68,bg:"#241b14",
+const HALL_ROOM={x:8.58,z:8.58,wall:4.6,thick:.68,bg:palShade(PALETTE.deepWood,-0.72),
   plateW:23.16,plateH:19.524,oyOff:3.36,
   visW:.9238,visH:.9448,visCX:.4997,visCY:.5014};
-const PERSONAL_ROOM={x:6.6,z:6.6,wall:4.3,thick:.68,bg:"#241b14",
+const PERSONAL_ROOM={x:6.6,z:6.6,wall:4.3,thick:.68,bg:palShade(PALETTE.deepWood,-0.72),
   plateW:18.5567,plateH:14.9072,oyOff:2.0722,
   visW:.8828,visH:.8956,visCX:.5003,visCY:.5024};
 let ROOM=HALL_ROOM;
@@ -520,8 +520,10 @@ function drawScene(){
 const _fxTexCache={};
 function fxTexture(type){
   if(_fxTexCache[type]) return _fxTexCache[type];
-  const cv=document.createElement("canvas"); cv.width=cv.height=96;
-  const x=cv.getContext("2d"); x.translate(48,48);
+  /* s78 特效貼圖 192px 高清渲染（原 96 放大會糊），
+     繪製座標不變、整體縮放 2 倍 */
+  const cv=document.createElement("canvas"); cv.width=cv.height=192;
+  const x=cv.getContext("2d"); x.translate(96,96); x.scale(2,2);
   x.lineJoin="round"; x.lineCap="round";
   const heart=()=>{ x.beginPath();
     x.moveTo(0,26); x.bezierCurveTo(-34,2,-26,-26,-10,-26);
@@ -533,7 +535,7 @@ function fxTexture(type){
     x.bezierCurveTo(22,30,12,36,0,36);
     x.bezierCurveTo(-12,36,-22,30,-22,16);
     x.bezierCurveTo(-22,6,-16,-6,0,-30); x.fill();
-    x.fillStyle="rgba(255,255,255,.75)";
+    x.fillStyle=palAlpha(PALETTE.snowWhite,.75);
     x.beginPath(); x.ellipse(-8,14,5,9,-.4,0,7); x.fill(); };
   const star=(c,n,r1,r2)=>{ x.fillStyle=c; x.beginPath();
     for(let i=0;i<n*2;i++){
@@ -543,52 +545,52 @@ function fxTexture(type){
     }
     x.closePath(); x.fill(); };
   switch(type){
-    case "heart": x.fillStyle="#e8567a"; heart(); break;
-    case "tear": drop("#6ab4e8"); break;
-    case "sweat": drop("#9fd4f2"); break;
-    case "star": star("#f2c14e",5,34,15); break;
-    case "sparkle": star("#ffe9a8",4,36,9); break;
-    case "anger": x.strokeStyle="#d94f3d"; x.lineWidth=11;
+    case "heart": x.fillStyle=palMix(PALETTE.roseRed,PALETTE.redCarpet,0.3); heart(); break;
+    case "tear": drop(palMix(PALETTE.skyBlue,PALETTE.curtainBlue,0.25)); break;
+    case "sweat": drop(palMix(PALETTE.skyBlue,PALETTE.snowWhite,0.4)); break;
+    case "star": star(PALETTE.warmYellow,5,34,15); break;
+    case "sparkle": star(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),4,36,9); break;
+    case "anger": x.strokeStyle=PALETTE.redCarpet; x.lineWidth=11;
       [[-22,-22,22,22],[22,-22,-22,22]].forEach(([a,b,c2,d])=>{
         x.beginPath(); x.moveTo(a,b);
         x.quadraticCurveTo(0,0,c2,d); x.stroke(); }); break;
-    case "steam": x.strokeStyle="rgba(220,228,235,.9)"; x.lineWidth=9;
+    case "steam": x.strokeStyle=palAlpha(palMix(PALETTE.snowWhite,PALETTE.skyBlue,0.3),.9); x.lineWidth=9;
       [-14,14].forEach(off=>{ x.beginPath();
         x.moveTo(off,30); x.bezierCurveTo(off-16,8,off+16,-8,off,-30);
         x.stroke(); }); break;
-    case "zzz": x.fillStyle="#8a9ad8";
+    case "zzz": x.fillStyle=palMix(PALETTE.lavender,PALETTE.curtainBlue,0.35);
       x.font="bold 44px sans-serif"; x.textAlign="center";
       x.fillText("Z",-8,16); x.font="bold 30px sans-serif";
       x.fillText("z",20,-12); break;
-    case "note": x.fillStyle="#7a9a5a";
+    case "note": x.fillStyle=palMix(PALETTE.mint,PALETTE.tealSofa,0.45);
       x.font="bold 62px sans-serif"; x.textAlign="center";
       x.fillText("♪",0,24); break;
-    case "exclaim": x.fillStyle="#e8862e";
+    case "exclaim": x.fillStyle=palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45);
       x.font="bold 72px sans-serif"; x.textAlign="center";
       x.fillText("!",0,28); break;
-    case "question": x.fillStyle="#5a8ab8";
+    case "question": x.fillStyle=PALETTE.curtainBlue;
       x.font="bold 64px sans-serif"; x.textAlign="center";
       x.fillText("?",0,26); break;
-    case "dots": x.fillStyle="#9a8a76";
+    case "dots": x.fillStyle=PALETTE.milkTeaBrown;
       [-24,0,24].forEach(off=>{ x.beginPath();
         x.arc(off,8,8,0,7); x.fill(); }); break;
-    case "impact": star("#f28c4e",8,38,16); break;
-    case "speed": x.strokeStyle="rgba(255,255,255,.85)"; x.lineWidth=8;
+    case "impact": star(palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.35),8,38,16); break;
+    case "speed": x.strokeStyle=palAlpha(PALETTE.snowWhite,.85); x.lineWidth=8;
       [-18,0,18].forEach(off=>{ x.beginPath();
         x.moveTo(-34,off); x.lineTo(30,off); x.stroke(); }); break;
-    case "dust": x.fillStyle="rgba(216,196,168,.8)";
+    case "dust": x.fillStyle=palAlpha(palMix(PALETTE.cream,PALETTE.milkTeaBrown,0.4),.8);
       [[-14,8,20],[12,12,24],[0,-4,18]].forEach(([a,b,r])=>{
         x.beginPath(); x.arc(a,b,r,0,7); x.fill(); }); break;
-    case "ring": x.strokeStyle="rgba(255,224,160,.9)"; x.lineWidth=7;
+    case "ring": x.strokeStyle=palAlpha(palMix(PALETTE.warmYellow,PALETTE.cream,0.4),.9); x.lineWidth=7;
       x.beginPath(); x.ellipse(0,0,38,15,0,0,7); x.stroke(); break;
-    case "stink": x.strokeStyle="rgba(140,170,110,.9)"; x.lineWidth=8;
+    case "stink": x.strokeStyle=palAlpha(palMix(PALETTE.mint,PALETTE.tealSofa,0.35),.9); x.lineWidth=8;
       [-16,16].forEach(off=>{ x.beginPath();
         x.moveTo(off,30); x.bezierCurveTo(off+16,8,off-16,-8,off,-30);
         x.stroke(); }); break;
-    case "splat": x.fillStyle="#7a4a26";
+    case "splat": x.fillStyle=PALETTE.deepWood;
       [[0,0,20],[-24,10,11],[24,8,12],[6,-22,10]].forEach(([a,b,r])=>{
         x.beginPath(); x.arc(a,b,r,0,7); x.fill(); }); break;
-    default: star("#ffe9a8",4,32,10);
+    default: star(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),4,32,10);
   }
   _fxTexCache[type]=cv; return cv;
 }
@@ -976,26 +978,26 @@ function floatEmoji(c,emo){
    label only names them for screen readers), each with its own tint,
    looping motion class stk-<id> and matching face mood / effects */
 const STICKERS=[
-  {id:"laugh",emo:"😂",label:"開心大笑",mood:"laugh",bg:"#fff3c9"},
-  {id:"love",emo:"❤️",label:"愛心",mood:"love",bg:"#ffe3ea"},
-  {id:"cry",emo:"😭",label:"哭哭",mood:"cry",bg:"#e1eefb"},
-  {id:"surprised",emo:"😮",label:"驚訝",mood:"surprised",bg:"#ffe9d2"},
-  {id:"angry",emo:"😡",label:"生氣",mood:"angry",bg:"#ffe0d6"},
-  {id:"thumbs",emo:"👍",label:"讚",mood:"happy",bg:"#e4f3d8"},
-  {id:"ok",emo:"👌",label:"OK",mood:"cool",bg:"#e2f2ee"},
-  {id:"fighting",emo:"💪",label:"加油",mood:"fight",bg:"#ffe8c9"},
-  {id:"night",emo:"🌙",label:"晚安",mood:"sleepy",bg:"#e6e2f7"},
-  {id:"thanks",emo:"🙏",label:"謝謝",mood:"plead",bg:"#fdf0da"},
-  {id:"wave",emo:"👋",label:"哈囉",mood:"happy",bg:"#e8f4dc"},
-  {id:"shy",emo:"😳",label:"害羞",mood:"shy",bg:"#ffe9ef"},
-  {id:"scared",emo:"😱",label:"害怕",mood:"scared",bg:"#e3e8f7"},
-  {id:"smug",emo:"😏",label:"得意",mood:"smug",bg:"#fdf0da"},
-  {id:"eyeroll",emo:"🙄",label:"無奈",mood:"eyeroll",bg:"#e8ecef"},
-  {id:"tongue",emo:"😛",label:"吐舌頭",mood:"tongue",bg:"#ffe9ef"},
-  {id:"pout",emo:"🥺",label:"委屈",mood:"pout",bg:"#e1eefb"},
-  {id:"excited",emo:"🤩",label:"興奮",mood:"excited",bg:"#fff3c9"},
-  {id:"dizzy",emo:"😵",label:"暈眩",mood:"dizzy",bg:"#e6e2f7"},
-  {id:"think",emo:"🤔",label:"思考",mood:"think",bg:"#fdf0da"},
+  {id:"laugh",emo:"😂",label:"開心大笑",mood:"laugh",bg:palMix(PALETTE.lemonYellow,PALETTE.cream,0.55)},
+  {id:"love",emo:"❤️",label:"愛心",mood:"love",bg:palMix(PALETTE.peachPink,PALETTE.cream,0.55)},
+  {id:"cry",emo:"😭",label:"哭哭",mood:"cry",bg:palMix(PALETTE.skyBlue,PALETTE.snowWhite,0.55)},
+  {id:"surprised",emo:"😮",label:"驚訝",mood:"surprised",bg:palMix(PALETTE.warmYellow,PALETTE.cream,0.6)},
+  {id:"angry",emo:"😡",label:"生氣",mood:"angry",bg:palMix(PALETTE.coralOrange,PALETTE.cream,0.55)},
+  {id:"thumbs",emo:"👍",label:"讚",mood:"happy",bg:palMix(PALETTE.mint,PALETTE.cream,0.55)},
+  {id:"ok",emo:"👌",label:"OK",mood:"cool",bg:palMix(PALETTE.lakeTeal,PALETTE.snowWhite,0.55)},
+  {id:"fighting",emo:"💪",label:"加油",mood:"fight",bg:palMix(PALETTE.warmYellow,PALETTE.cream,0.5)},
+  {id:"night",emo:"🌙",label:"晚安",mood:"sleepy",bg:palMix(PALETTE.lavender,PALETTE.snowWhite,0.55)},
+  {id:"thanks",emo:"🙏",label:"謝謝",mood:"plead",bg:palMix(PALETTE.cream,PALETTE.snowWhite,0.4)},
+  {id:"wave",emo:"👋",label:"哈囉",mood:"happy",bg:palMix(PALETTE.mint,PALETTE.snowWhite,0.5)},
+  {id:"shy",emo:"😳",label:"害羞",mood:"shy",bg:palMix(PALETTE.peachPink,PALETTE.snowWhite,0.55)},
+  {id:"scared",emo:"😱",label:"害怕",mood:"scared",bg:palMix(PALETTE.lavender,PALETTE.skyBlue,0.5)},
+  {id:"smug",emo:"😏",label:"得意",mood:"smug",bg:palMix(PALETTE.cream,PALETTE.snowWhite,0.4)},
+  {id:"eyeroll",emo:"🙄",label:"無奈",mood:"eyeroll",bg:palMix(PALETTE.snowWhite,PALETTE.lavender,0.35)},
+  {id:"tongue",emo:"😛",label:"吐舌頭",mood:"tongue",bg:palMix(PALETTE.peachPink,PALETTE.snowWhite,0.55)},
+  {id:"pout",emo:"🥺",label:"委屈",mood:"pout",bg:palMix(PALETTE.skyBlue,PALETTE.snowWhite,0.55)},
+  {id:"excited",emo:"🤩",label:"興奮",mood:"excited",bg:palMix(PALETTE.lemonYellow,PALETTE.cream,0.55)},
+  {id:"dizzy",emo:"😵",label:"暈眩",mood:"dizzy",bg:palMix(PALETTE.lavender,PALETTE.snowWhite,0.55)},
+  {id:"think",emo:"🤔",label:"思考",mood:"think",bg:palMix(PALETTE.cream,PALETTE.snowWhite,0.4)},
 ];
 const stickerById=id=>STICKERS.find(s=>s.id===id);
 /* big sticker bubble over the head + matching expression effects */

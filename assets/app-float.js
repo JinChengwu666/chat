@@ -210,7 +210,7 @@ function hideFloatHelp(){ $("#floatHelpOverlay").classList.remove("show"); }
 function syncFloatTheme(doc){
   try{
     doc.documentElement.style.colorScheme="light";
-    [["theme-color","#f7f1e6"],["color-scheme","light"]].forEach(([name,content])=>{
+    [["theme-color",palMix(PALETTE.cream,PALETTE.snowWhite,0.55)],["color-scheme","light"]].forEach(([name,content])=>{
       let m=doc.head.querySelector('meta[name="'+name+'"]');
       if(!m){ m=doc.createElement("meta"); m.name=name; doc.head.appendChild(m); }
       m.content=content;
