@@ -60,7 +60,8 @@ const MODULES={ gsap:"bundled", lucide:"bundled", confetti:"bundled",
    勾記住我 → localStorage，關閉瀏覽器後下次開啟還在；
    沒勾 → sessionStorage，只限同一個分頁，關閉分頁／
    瀏覽器就清除，下次開啟要重新登入。
-   登出／被踢／通行證失效時兩種都清掉。
+   登出／通行證失效時兩種都清掉；被同身分證的新登入
+   踢下線時保留贏家的記住我（見 clearSavedLoginForKick）。
    authSession 是 member-auth 函數發的通行證。 */
 let sbClient=null, sbClientPromise=null, authSession=null;
 const REMEMBER_KEY="lobby_remember"; /* localStorage：記住我 */
@@ -101,7 +102,109 @@ function clearSavedLogin(){
   savedLoginStore=null;
   try{ localStorage.removeItem(REMEMBER_KEY); }catch(e){}
   try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
+  clearTabClaim(); clearKickedFlag();
 }
+/* ---- 同一張身分證只能一處登入：分頁主張（claim）----
+   每個分頁進大廳時主張一個登入時間 myIdentity.loginAt，
+   後主張的踢掉先主張的（presence／kick 廣播／同瀏覽器
+   storage 事件三路判定，見 app-net.js 與下方監聽）。
+   主張時間來源：手動登入／申請用後端 server_time；
+   自動登入（記住我）分兩種——
+   * 同分頁重新整理／自動更新重載：sessionStorage 的
+     分頁主張還在，沿用舊主張時間，不會把別處較新的
+     登入踢下線（重載不是新登入）。
+   * 新分頁／新裝置開啟（sessionStorage 是空的）：用
+     get_my_member 的 server_time 當新主張，踢掉先前
+     那個分頁。舊版自動登入沿用存下的舊 loginAt、兩邊
+     一樣大誰都踢不掉誰，就是雙分頁能同時在線的 bug。
+   複製分頁會連 sessionStorage 一起複製、主張時間相同，
+   用 SESSION_ID（開頭是載入時間）決勝：較晚開的贏，
+   兩邊算出同一個結果，不會互踢或雙留。 */
+const TAB_CLAIM_KEY="lobby_tab_claim"; /* sessionStorage：本分頁主張 */
+const KICKED_KEY="lobby_kicked";       /* sessionStorage：本分頁被踢 */
+function readTabClaim(){
+  try{
+    const v=JSON.parse(sessionStorage.getItem(TAB_CLAIM_KEY)||"null");
+    return (v&&/^[A-Z]$/.test(v.letter||"")&&v.claimAt>0)?v:null;
+  }catch(e){ return null; }
+}
+function writeTabClaim(letter,at){
+  try{ sessionStorage.setItem(TAB_CLAIM_KEY,
+    JSON.stringify({letter,claimAt:at})); }catch(e){}
+}
+function clearTabClaim(){
+  try{ sessionStorage.removeItem(TAB_CLAIM_KEY); }catch(e){}
+}
+function readKickedFlag(){
+  try{
+    const v=JSON.parse(sessionStorage.getItem(KICKED_KEY)||"null");
+    return (v&&/^[A-Z]$/.test(v.letter||""))?v:null;
+  }catch(e){ return null; }
+}
+function clearKickedFlag(){
+  try{ sessionStorage.removeItem(KICKED_KEY); }catch(e){}
+}
+/* 對方的主張是否贏過我：主張時間較晚者贏；相同（複製
+   分頁／同秒登入）比 SESSION_ID，較晚載入的贏。at 為
+   null 是舊版 kick 廣播沒帶時間，視為新登入。 */
+function claimWins(at,session){
+  if(at==null) return true;
+  const mine=myIdentity.loginAt||0;
+  if(at!==mine) return at>mine;
+  return !!session&&session>SESSION_ID;
+}
+/* 進大廳時把主張蓋進存下的登入（claimAt／claimSession）：
+   同瀏覽器的舊分頁靠 storage 事件立刻知道被踢（背景
+   分頁即時頻道被節流也擋不住），被踢方也靠它分辨
+   localStorage 那份是贏家的、不可以清掉。主張比存下的
+   舊（我是輸家、等著被踢）就不蓋，免得蓋掉贏家的章。 */
+function stampSavedClaim(){
+  if(myIdentity.kind!=="member") return;
+  const cur=readCurrentSavedLogin();
+  if(!cur||cur.letter!==myIdentity.letter) return;
+  const at=myIdentity.loginAt||0;
+  const prevAt=cur.claimAt||cur.loginAt||0;
+  if(at<prevAt) return;
+  if(at===prevAt&&cur.claimSession
+     &&cur.claimSession>SESSION_ID) return;
+  cur.claimAt=at; cur.claimSession=SESSION_ID; cur.loginAt=at;
+  writeSavedLogin(cur,cur.store);
+}
+/* 被踢下線時清存下登入：同分頁那份（sessionStorage）
+   一律清；localStorage 那份若已蓋上贏家的章就保留，
+   贏家重新整理還能自動登入（舊版被踢方把贏家的
+   記住我一起清掉，贏家一重新整理就被登出）。
+   另外在同分頁留被踢旗標：被踢分頁重新整理／自動
+   更新重載時停在登入口提示，不自動登入回去搶
+   （手動登入成功會清旗標，並以新主張踢回對方）。 */
+function clearSavedLoginForKick(){
+  const letter=myIdentity.letter;
+  try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
+  const cur=readSavedLoginFrom("local");
+  const winnerSaved=cur&&cur.letter===letter&&cur.claimSession
+    &&cur.claimSession!==SESSION_ID
+    &&claimWins(cur.claimAt||cur.loginAt||0,cur.claimSession);
+  if(!winnerSaved)
+    try{ localStorage.removeItem(REMEMBER_KEY); }catch(e){}
+  savedLoginStore=null;
+  clearTabClaim();
+  try{ sessionStorage.setItem(KICKED_KEY,
+    JSON.stringify({letter,at:Date.now()})); }catch(e){}
+}
+/* 同瀏覽器另一分頁主張了同一張身分證（蓋章寫入
+   localStorage）：這邊立刻下線，不等即時頻道。自己
+   寫入不會觸發自己的 storage 事件；不同身分證的
+   登入互不干擾。 */
+window.addEventListener("storage",e=>{
+  if(e.key!==REMEMBER_KEY||!e.newValue) return;
+  if(!entered||myIdentity.kind!=="member") return;
+  let v=null;
+  try{ v=JSON.parse(e.newValue); }catch(_){ return; }
+  if(!v||v.letter!==myIdentity.letter||!v.claimSession
+     ||v.claimSession===SESSION_ID) return;
+  if(claimWins(v.claimAt||v.loginAt||0,v.claimSession)
+     &&typeof kickedOut==="function") kickedOut();
+});
 /* 背景驗證結束：拿掉 <head> 掛上的 class。成功時大廳
    本來就在畫面上、登入口已關閉，不會閃；失敗時呼叫端
    先把登入口打開再拿掉 class，登入口才露出來。 */
@@ -120,7 +223,8 @@ function endHallBoot(){
 }
 /* 登入／申請成功：存通行證 + 資料快照（不含 4 個數字，
    數字加密存在雲端、登入後取回只放記憶體；
-   登出／被踢／通行證失效時 clearSavedLogin 一併清除）。
+   登出／通行證失效時 clearSavedLogin 一併清除；被踢時
+   走 clearSavedLoginForKick，保留贏家的記住我）。
    remember=true 存 localStorage，false 存 sessionStorage；
    另一種舊的清掉，同一時間只留一份。 */
 function saveSavedLogin(profile,remember){

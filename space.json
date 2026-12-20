@@ -1,0 +1,8 @@
+{
+  "description": "A cozy 2.5D hall chatroom with original movable characters, online presence, reactions, avatar styling, sounds, and an Excel disguise boss key.",
+  "entry": "index.html",
+  "name": "聊聊基地",
+  "platformVersion": 15,
+  "runtime": "static",
+  "slug": "da-ting-liao-tian-shi"
+}

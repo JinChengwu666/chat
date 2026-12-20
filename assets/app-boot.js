@@ -14,11 +14,20 @@
   function saved(store,key){
     try{
       var v=JSON.parse(store.getItem(key)||"null");
-      return !!(v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""));
-    }catch(e){ return false; }
+      return (v&&v.refresh_token&&/^[A-Z]$/.test(v.letter||""))
+        ?v.letter:null;
+    }catch(e){ return null; }
   }
-  if(saved(sessionStorage,"lobby_session")
-     ||saved(localStorage,"lobby_remember")){
+  /* 本分頁被同身分證的新登入踢下線過（lobby_kicked）：
+     不直達大廳，首繪就是登入口＋提示，不自動登入搶回 */
+  var kickedLetter=null;
+  try{
+    var kv=JSON.parse(sessionStorage.getItem("lobby_kicked")||"null");
+    if(kv&&/^[A-Z]$/.test(kv.letter||"")) kickedLetter=kv.letter;
+  }catch(e){}
+  var bootLetter=saved(sessionStorage,"lobby_session")
+    ||saved(localStorage,"lobby_remember");
+  if(bootLetter&&bootLetter!==kickedLetter){
     document.documentElement.classList.add("hall-boot");
     window.__hallBootTimer=setTimeout(function(){
       document.documentElement.classList.remove("hall-boot");

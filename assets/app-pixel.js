@@ -225,7 +225,7 @@ function pxTerrainH(x,z,inRoom){
    程式平行抓取文字檔，某張圖片段到齊就組回 data URL
    餵給先建好的 Image；繪製端 pxImgReady 判斷不變，
    底圖排在最前面幾批，先到先畫。 */
-const PX_BIN_VERSION="20261220s62";
+const PX_BIN_VERSION="20261220s63";
 const PX_BIN_COUNT=24;
 const PX_IMG={};
 const PX_BIN_PARTS={};

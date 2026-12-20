@@ -12,7 +12,16 @@ refreshLabels();
    背景驗證，不出現登入口或任何跳轉頁面；沒有才顯示
    登入口。 */
 const savedBoot=ONLINE?readSavedLogin():null;
-if(savedBoot){
+/* 本分頁先前被同身分證的新登入踢下線：重新整理／
+   自動更新重載停在登入口提示，不自動登入回去搶；
+   要回來就手動打身分證（新主張踢掉對方）。 */
+const kickedBoot=savedBoot?readKickedFlag():null;
+if(savedBoot&&kickedBoot&&kickedBoot.letter===savedBoot.letter){
+  endHallBoot();
+  refreshEntry();
+  $("#entryOverlay").classList.add("show");
+  entryNote("你的身分證已在另一個地方登入，這邊先下線了，請重新登入。");
+}else if(savedBoot){
   showProvisionalHall(savedBoot);
   trySavedLogin(savedBoot);
 }else{

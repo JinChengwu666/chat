@@ -221,7 +221,8 @@ $$(".overlay").forEach(o=>o.addEventListener("pointerdown",e=>{
 
 /* leave */
 $("#leaveBtn").onclick=()=>{ $("#leaveOverlay").classList.add("show"); SFX.pop(); };
-function leaveToEntry(clear){
+function leaveToEntry(clear,opts){
+  const kicked=!!(opts&&opts.kicked); /* 被同身分證的新登入踢下線 */
   resetPersonalRoom(); /* 登出／被踢：先回大廳狀態再離開 */
   if(typeof clearRoomScene==="function") clearRoomScene();
   $("#profileOverlay").classList.remove("show");
@@ -239,12 +240,17 @@ function leaveToEntry(clear){
   provisionalHall=false; provisionalDirty=false;
   savedLoginGen++; /* 背景驗證還在跑也取消，不要登出後又進大廳 */
   autoLoginPending=false;
-  /* 身分證登入狀態清除，4 個數字不留在記憶體；登出／被踢／
-     通行證失效都把兩種存下的登入（記住我＋同分頁）清掉，
-     下次開啟要重新打身分證 */
+  /* 身分證登入狀態清除，4 個數字不留在記憶體；登出／
+     通行證失效把兩種存下的登入（記住我＋同分頁）清掉，
+     下次開啟要重新打身分證。被踢則不同：同瀏覽器贏家
+     的記住我不能清（見 clearSavedLoginForKick），通行
+     證也不註銷——自動登入的兩個分頁共用同一張通行證，
+     註銷會把贏家一起登出；這邊只丟掉記憶體裡的那份。
+     clearSavedLoginForKick 要用 myIdentity，先呼叫再重置。 */
+  if(kicked) clearSavedLoginForKick();
   myIdentity={kind:"none",letter:null,pin:null,uid:null,loginAt:0,auth:false};
-  clearSavedLogin();
-  clearAuthSession(); /* 通行證一併註銷 */
+  if(kicked) authSession=null;
+  else{ clearSavedLogin(); clearAuthSession(); /* 通行證一併註銷 */ }
   me.uid=null;
   myName=""; me.name="我";
   myLook={...DEFAULT_LOOK}; me.look=myLook; rebuildLook(me);
@@ -264,7 +270,10 @@ function leave(clear){
 /* 同一張身分證在別處登入：這邊被踢下線，回到入口並提示 */
 function kickedOut(){
   if(!entered||myIdentity.kind!=="member") return;
-  leaveToEntry(false); /* 同時清掉存下的登入，不會自動登入回去搶 */
+  /* 回登入口並留被踢旗標：重新整理／自動更新重載也
+     停在登入口提示，不自動登入回去搶（手動登入才
+     以新主張踢回對方） */
+  leaveToEntry(false,{kicked:true});
   entryNote("你的身分證已在另一個地方登入，這邊先下線了，請重新登入。");
   SFX.err();
 }

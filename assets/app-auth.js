@@ -253,6 +253,15 @@ function enterLobby(name,opts){
   me.uid=myIdentity.uid;
   me.name=name; myName=name;
   entered=true;
+  /* 主張這張身分證的登入（同身分證只能一處，見
+     app-core 分頁主張）：記在本分頁 sessionStorage
+     （重新整理沿用、不搶別處的新登入），並蓋章進
+     存下的登入讓同瀏覽器舊分頁立刻下線；連線後
+     presence／kick 廣播再踢掉其他裝置的舊登入。
+     手動登入進來也清掉本分頁的被踢旗標。 */
+  writeTabClaim(identity.letter,myIdentity.loginAt);
+  clearKickedFlag();
+  stampSavedClaim();
   provisionalHall=false; /* 背景驗證完成，場景本來就在畫面上 */
   $("#entryOverlay").classList.remove("show");
   /* 重新整理／自動更新前所在房間：連線前先還原完成，
@@ -677,9 +686,19 @@ async function trySavedLogin(saved){
     }
     const nick=dirty?me.name
       :String(profile.nickname||saved.nickname||"大廳成員").slice(0,12);
+    /* 主張時間（同身分證只能一處登入，見 app-core）：
+       同分頁重新整理／自動更新重載沿用本分頁舊主張，
+       不搶別處較新的登入；新分頁／新裝置開啟沒有
+       本分頁主張，用後端 server_time 當新主張，進
+       大廳後踢掉先前那個登入（舊版沿用存下的舊
+       loginAt，雙分頁主張一樣大、誰都踢不掉誰）。 */
+    const tabClaim=readTabClaim();
+    const claimAt=(tabClaim&&tabClaim.letter===saved.letter)
+      ?tabClaim.claimAt
+      :((profile.server_time||0)*1000||Date.now());
     enterLobby(nick,{quiet:true,identity:{kind:"member",
       letter:saved.letter,pin:null,auth:true,
-      loginAt:saved.loginAt||Date.now()}});
+      loginAt:claimAt}});
     fetchMyPinFromCloud(); /* 個人資料卡整組顯示，跨裝置 */
     provisionalDirty=false;
     if(entered){

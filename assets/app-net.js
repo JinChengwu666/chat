@@ -118,12 +118,14 @@ Net=(function(){
     const seen=new Set();
     Object.keys(state).forEach(key=>{
       (state[key]||[]).forEach(meta=>{
-        /* 同一張身分證在別處登入（較晚的 loginAt）：先前這個下線。
-           loginAt 是後端 server_time，不受兩台電腦時鐘差影響。 */
+        /* 同一張身分證在別處登入（主張較晚，見 app-core
+           claimWins）：先前這個下線。主張時間是後端
+           server_time，不受兩台電腦時鐘差影響；主張
+           相同（複製分頁）比 SESSION_ID，較晚開的贏。 */
         if(entered&&myIdentity.kind==="member"&&meta
           &&myIdentity.uid&&meta.uid===myIdentity.uid
           &&meta.session&&meta.session!==SESSION_ID
-          &&(meta.loginAt||0)>(myIdentity.loginAt||0))
+          &&claimWins(meta.loginAt||0,meta.session))
           setTimeout(kickedOut,0);
         const c=upsertRemote(meta); if(c) seen.add(c.id);
       });
@@ -226,11 +228,13 @@ Net=(function(){
   /* 後登入者廣播 kick：同身分證的先前登入者收到就下線（只帶不公開 uid） */
   function onKick(p){
     if(!p||!entered||myIdentity.kind!=="member") return;
-    /* 只被「較晚的登入」踢：自動登入帶的是舊 loginAt，
-       不會把別處較新的登入踢下線；舊版沒帶 loginAt 視為新登入 */
+    /* 只被主張較晚的登入踢（claimWins）：同分頁重新
+       整理沿用舊主張，不會把別處較新的登入踢下線；
+       新分頁／新裝置自動登入是新主張，會踢掉舊的；
+       舊版沒帶 loginAt 視為新登入。 */
     if(myIdentity.uid&&p.uid===myIdentity.uid&&p.session
       &&p.session!==SESSION_ID
-      &&(p.loginAt==null||p.loginAt>(myIdentity.loginAt||0)))
+      &&claimWins(p.loginAt==null?null:p.loginAt,p.session))
       kickedOut();
   }
   function onJump(p){
@@ -367,8 +371,13 @@ Net=(function(){
        沒登入的人加入不了、也廣播不了。 */
     try{ client.realtime.setAuth(authSession.access_token); }
     catch(e){}
+    /* presence key 帶分頁 SESSION_ID：同瀏覽器兩個分頁
+       MY_ID 相同，key 也相同會被 presence 合併成一筆、
+       一邊下線另一邊的在線狀態跟著亂；payload 的 id
+       仍是 MY_ID，其他人看到的仍是同一個人物。 */
     channel=client.channel("lobby-room",{config:{
-      private:true,presence:{key:MY_ID},broadcast:{self:false}}});
+      private:true,presence:{key:MY_ID+":"+SESSION_ID},
+      broadcast:{self:false}}});
     channel
       .on("presence",{event:"sync"},syncPresence)
       .on("broadcast",{event:"pos"},({payload})=>onPos(payload))
