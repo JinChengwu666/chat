@@ -1,8 +1,8 @@
 /* 聊聊基地 — app-panels.js（由 index.html 拆出，載入順序見 index.html，勿調換） */
 "use strict";
-/* style panel + live preview：生物即時預覽
-   （app-pixel.js 同一套程式繪製），正面／側面／背面切換，
-   呼吸／漂浮／揮手都活著動。 */
+/* style panel + live preview：史萊姆即時預覽
+   （app-slime.js 同一套資料庫圖片素材，idle 動畫＋
+   元素特效），換造型時愛心眼揮手。 */
 const previewChar={id:"me",look:myLook,pos:{x:-0.4,y:0,z:3.5},
   faceX:0,faceY:1,face:1,phase:1.3,walkPhase:0,legSwing:0,armSwing:0,
   bob:0,tilt:0,spin:0,sx:1,sy:1,turnT:0,moving:false,grabbed:false,
@@ -30,15 +30,15 @@ function setPreviewView(v,instant){
     b.classList.toggle("sel",on);
     b.setAttribute("aria-pressed",on?"true":"false");
   });
-  const lbl=$("#previewViewLabel"); if(lbl) lbl.textContent=d.label;
+  const lbl=$("#previewViewLabel"); if(lbl) lbl.textContent="待機動畫＋元素特效";
 }
 function updatePreviewSummary(){
   const nm=$("#previewName");
   if(nm) nm.textContent=(me.name||"我")+"・"
-    +CREATURES[normalizeLook(myLook).creature].name;
+    +slimeDef(myLook).name;
 }
 function previewHappy(){
-  previewChar.expr="happy"; previewExprT=.9;
+  previewChar.expr="love"; previewExprT=.9; /* 愛心眼 */
   previewChar.waveT=1.1; /* 換造型時開心揮手 */
 }
 let previewCanvas=null;
@@ -59,11 +59,9 @@ function drawStylePreview(now,dt){
   g.clearRect(0,0,666,1044);
   g.save();
   g.translate(333,933);
-  g.fillStyle=pxShadowColor(
-    CREATURES[normalizeLook(myLook).creature].c,.3);
+  g.fillStyle=pxShadowColor(slimeDef(myLook).c,.3);
   g.beginPath(); g.ellipse(0,0,141,36,0,0,7); g.fill();
-  g.scale(498,498);
-  crDraw(g,crPose(previewChar,dt||0.016));
+  slimeDrawChar(g,previewChar,dt||0.016,460);
   g.restore();
 }
 function stylePreviewLoop(){
@@ -161,47 +159,60 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
 })();
 function buildStylePanel(){
   updatePreviewSummary();
-  /* 我的造型只選七隻生物（s81 定版、配件移除不開放）。
-     髮型／髮色／膚色／眼睛／腮紅／上衣／下身／鞋子
-     等舊選項全部刪除。生物格子用同一套程式繪製
-     縮圖，選哪隻就立刻換上。 */
+  /* 我的造型只選十隻元素史萊姆（s88 資料庫抓圖）。
+     格子用清單的 sprite 單圖；素材未上傳／抓不到時
+     顯示友善提示＋重試，十隻名稱照常可先選，look
+     存 slime id 同步即時，素材一到自動換上不破圖。 */
   const cur=normalizeLook(myLook);
+  const list=slimePanelList();
+  const notice=SlimeAssets.status==="ready"?""
+    :'<div class="slime-notice" role="status">'
+    +(SlimeAssets.status==="error"
+      ?"史萊姆素材還沒上傳或暫時抓不到，先選好喜歡的，素材到齊會自動換上。"
+      :"史萊姆素材載入中…")
+    +'<button type="button" class="slime-retry" id="slimeRetry">重新抓取</button></div>';
   $("#styleOpts").innerHTML=
-    '<div class="opt-section"><h3>生物</h3>'
+    '<div class="opt-section"><h3>元素史萊姆</h3>'
+    +notice
     +'<div class="creature-grid">'
-    +CREATURES.map((cr,i)=>
-      '<button class="creature-opt'+(cur.creature===i?" sel":"")
-      +'" data-k="creature" data-v="'+i
-      +'" aria-pressed="'+(cur.creature===i?"true":"false")
+    +list.map(cr=>
+      '<button class="creature-opt'+(cur.slime===cr.id?" sel":"")
+      +'" data-slime="'+cr.id
+      +'" aria-pressed="'+(cur.slime===cr.id?"true":"false")
       +'" aria-label="'+cr.name+'">'
-      +'<canvas width="198" height="198" aria-hidden="true"></canvas>'
+      +(cr.sprite
+        ?'<img src="'+cr.sprite+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">'
+        :'<span class="slime-dot" style="background:'+cr.c+'" aria-hidden="true"></span>')
       +'<span>'+cr.name+"</span></button>").join("")
     +"</div></div>";
-  /* 生物縮圖：與場景同一套繪製 */
-  $$("#styleOpts .creature-opt").forEach(b=>{
-    const cv=b.querySelector("canvas");
-    if(cv) drawCreatureThumb(cv,
-      {creature:parseInt(b.dataset.v,10),acc:0,v:CREATURE_LOOK_V});
-  });
-  $$("#styleOpts [data-k]").forEach(b=>b.onclick=()=>{
-    const k=b.dataset.k;
+  const retry=$("#slimeRetry");
+  if(retry) retry.onclick=()=>{ SFX.pop();
+    loadSlimeManifest(true); };
+  $$("#styleOpts [data-slime]").forEach(b=>b.onclick=()=>{
     myLook=normalizeLook(Object.assign({},myLook,
-      {[k]:parseInt(b.dataset.v,10),v:CREATURE_LOOK_V}));
+      {slime:b.dataset.slime,v:CREATURE_LOOK_V}));
     me.look=myLook;
     rebuildLook(me); buildStylePanel(); renderOnline(); SFX.pop();
+    slimePreloadLook(myLook);
     syncMemberProfile(); /* 身分證登入者：造型存回身分證 */
     if(ONLINE&&Net) Net.trackPresence();
-    setExpression(me,"happy",900); floatEmoji(me,"✨");
+    setExpression(me,"love",900); floatEmoji(me,"✨");
     previewHappy(); /* preview redraws every frame from myLook */
   });
 }
 $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
-  myLook=normalizeLook({
-    creature:Math.floor(rand(0,CREATURES.length)),
-    acc:0,v:CREATURE_LOOK_V});
+  /* 隨機換一隻史萊姆（不重複目前這隻），look 存
+     slime id 同步 presence＋身分證，大家即時看到 */
+  const pool=slimePanelList()
+    .filter(cr=>cr.id!==normalizeLook(myLook).slime);
+  const pickSlime=pool[Math.floor(rand(0,pool.length))];
+  if(!pickSlime) return;
+  myLook=normalizeLook(Object.assign({},myLook,{
+    slime:pickSlime.id,v:CREATURE_LOOK_V}));
   me.look=myLook;
   rebuildLook(me); buildStylePanel(); renderOnline(); SFX.boing(); confettiBurst(30);
+  slimePreloadLook(myLook);
   syncMemberProfile();
   if(ONLINE&&Net) Net.trackPresence();
   previewHappy();

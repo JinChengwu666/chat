@@ -159,7 +159,8 @@ function landChar(c,impact){
     showBubble(c,pick(["頭好暈…星星在轉","再也不敢了啦…","飛好遠…"]),1900,"dizzy");
     floatEmoji(c,"💫");
   }
-  if(c.kicked){ c.kicked=false; SFX.thud(); burstFx(c,"land",1.4); }
+  if(c.kicked){ c.kicked=false; SFX.thud(); burstFx(c,"land",1.4);
+    setExpression(c,"dizzy",1400); /* X 被踹落地：暈眩 */ }
   if(c.dropFromGrab&&impact>2.4){
     setExpression(c,"dizzy",1400);
     showBubble(c,pick(["哎喲！","頭好暈…","落地啦！","再丟一次嘛"]),1600,"dizzy");
@@ -252,7 +253,7 @@ function squash(c){
   tween(c,{sx:1,sy:1},.45,"elastic.out(1,.45)");
 }
 function wave(c){
-  c.waveT=1.6; setExpression(c,"happy",1600); burstFx(c,"wave");
+  c.waveT=1.6; setExpression(c,"love",1600); burstFx(c,"wave"); /* 揮手：愛心眼 */
   if(c.isMe&&ONLINE&&Net) Net.sendWave();
 }
 function fightPair(a,b){
@@ -375,7 +376,7 @@ function startAttack(kind,target,whiff){
   me.atkKind=kind; me.atkTarget=target; me.atkWhiff=!!whiff;
   me.atkDur=ATK[kind].dur; me.atkT=ATK[kind].dur; me.atkElapsed=0;
   me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
-  /* 生物動作狀態（app-pixel crPose 讀取）：蓄力—
+  /* 史萊姆動作狀態（app-slime slimeDrawChar 讀取）：蓄力—
      出手—收勢連續播放，搆不到的揮空也完整做完 */
   me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur};
   faceToward(me,target);
@@ -436,8 +437,8 @@ function slapHit(t,attacker){
   if(ONLINE&&t.remote){ /* 第三方也看到他抱頭後仰 */
     t.hurtVisualT=.85; t.hurtKind="slap"; return; }
   floatEmoji(t,pick(["💫","⭐","💢"]));
-  t.hurtT=.78; t.hurtKind="slap"; t.hurtExpr2="angry";
-  setExpression(t,"surprised",680);
+  t.hurtT=.78; t.hurtKind="slap"; t.hurtExpr2=null;
+  setExpression(t,"dizzy",1400); /* Z 被巴頭：暈眩 */
   showBubble(t,pick(["哎喲！我的頭！","巴我頭幹嘛啦！","好痛！你等著！","頭好暈…"]),1700,"pain");
   squash(t); knockAway(t,1.7,.3,attacker);
 }

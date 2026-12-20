@@ -30,8 +30,9 @@
        app-float.css  浮動子母畫面／通知教學／鈴鐺
        app-room.css   個人房按鈕／房內隱藏聊天面板與輸入列
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
-       app-pixel.js   高清手繪像素場景＋程式生物（大廳／個人房場景圖／碰撞遮擋／s83 七隻原創像素生物修像像素參考風格（貓咪／兔子／小熊／青蛙／小企鵝／倉鼠／小鴨子，只取通用畫風不複製角色與搭配；每隻衣服＋圍巾＋帽子／頭飾小物件穿身上、明顯腮紅、眼睛雙高光、深棕描邊清楚、色階筆觸、腳下彩色圓影；不要網格、不要平滑貼紙感、不要單色大色塊、不要裸身；渲染密度高、縮放 250% 也高清、邊緣銳利不糊）、色盤常數 PALETTE 統一配色（app-core.js，角色物件背景引用、不螢光不灰暗、四季陰影疊光線色）、表面無網格乾淨色階像素光影（左上高光、右下色階陰影、四季光線色與家具同光源）、顯示減半、手腳一體式小擺動（根部藏身體裡）、放大 1.4 倍比例保留、彈跳擠壓四方向表情動作同步保留、玩家配件選項不開放（服飾為角色內建造型）／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
-       bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（生物程式繪製、無人物圖）（分批每檔 <800KB，app-pixel 抓取組回）
+       app-slime.js   史萊姆素材資料庫抓圖（讀 Supabase slime-assets 的 manifest.json：十隻元素史萊姆 idle／hop 動畫、七表情依狀態與 Z/X/C/V 切換、元素特效疊加；素材未上傳或抓不到顯示友善佔位不破圖、背景自動重抓）
+       app-pixel.js   高清手繪像素場景（大廳／個人房場景圖／碰撞遮擋／史萊姆圖片角色繪製入口／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
+       bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
        app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／生物／隱形碰撞）
        app-actions.js 移動／攻擊／指標／鍵盤
        app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原）
@@ -45,14 +46,14 @@
        app-update.js  新版自動更新（檢查 index＋全部 app-* 檔）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s83"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s83">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s83">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s83">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s83">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s83">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s83">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s83">
+<script src="assets/app-boot.js?v=20261220s88"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s88">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s88">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s88">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s88">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s88">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s88">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s88">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -80,7 +81,7 @@
 <div id="app">
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
-      <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起生物可放到沙發桌椅上，右鍵點生物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
+      <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
       <script>/* 重載保留畫面：解析到這裡就同步蓋上截圖，不等主程式 */(function(){try{var s=JSON.parse(sessionStorage.getItem("lobby_upd_snapshot")||"null");if(!s||!s.img||String(s.img).indexOf("data:image/")!==0||Date.now()-s.at>60000)return;var i=document.createElement("img");i.id="updSnapshot";i.alt="";i.setAttribute("aria-hidden","true");i.decoding="sync";i.src=s.img;document.getElementById("sceneWrap").appendChild(i);}catch(e){}})();</script>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
@@ -195,8 +196,8 @@
         <div class="help-grid">
           <div class="help-row"><span class="keys"><kbd class="wide">拖曳</kbd></span>拖曳移動大廳</div>
           <div class="help-row"><span class="keys"><kbd class="wide">點地板</kbd></span>點地板走動</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">抓生物</kbd></span>放上桌椅</div>
-          <div class="help-row"><span class="keys"><kbd class="wide">右鍵</kbd></span>右鍵點生物開選單</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">抓史萊姆</kbd></span>放上桌椅</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">右鍵</kbd></span>右鍵點史萊姆開選單</div>
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
           <div class="help-row"><span class="keys"><kbd>Z</kbd></span>巴頭</div>
@@ -314,23 +315,18 @@
       <section class="style-options-col" aria-label="造型選項">
         <div class="modal-head"><h2><i data-lucide="palette"></i>我的造型</h2>
           <button class="xbtn" data-close="styleOverlay" aria-label="關閉"><i data-lucide="x"></i></button></div>
-        <p class="sub" style="margin-bottom:0">選一隻生物，點了就立刻換上，造型會自動保存。<br>暱稱請到「個人資料」修改。</p>
+        <p class="sub" style="margin-bottom:0">選一隻元素史萊姆，點了就立刻換上，造型會自動保存。<br>暱稱請到「個人資料」修改。</p>
         <div id="styleOpts"></div>
-        <button class="ghostbtn" id="randomLook"><i data-lucide="dices"></i>隨機搭配</button>
+        <button class="ghostbtn" id="randomLook"><i data-lucide="dices"></i>隨機史萊姆</button>
         <button class="bigbtn" data-close="styleOverlay" style="margin-top:10px"><i data-lucide="check"></i>完成</button>
       </section>
-      <aside class="style-preview-col" aria-label="生物即時預覽">
-        <div id="stylePreview" role="img" aria-label="生物全身預覽，拖曳可轉向"></div>
+      <aside class="style-preview-col" aria-label="史萊姆即時預覽">
+        <div id="stylePreview" role="img" aria-label="史萊姆全身預覽，拖曳可左右轉向"></div>
         <div class="preview-side">
           <div>
-            <div class="preview-name"><span id="previewName">我</span> · <span id="previewViewLabel">正面</span></div>
+            <div class="preview-name"><span id="previewName">我</span> · <span id="previewViewLabel">待機動畫＋元素特效</span></div>
           </div>
-          <div class="preview-views" role="group" aria-label="預覽角度">
-            <button type="button" class="preview-view-btn sel" data-view="front" aria-pressed="true">正面</button>
-            <button type="button" class="preview-view-btn" data-view="side" aria-pressed="false">側面</button>
-            <button type="button" class="preview-view-btn" data-view="back" aria-pressed="false">背面</button>
-          </div>
-          <div class="preview-hint">拖曳生物也可以轉向</div>
+          <div class="preview-hint">拖曳史萊姆可以左右轉向</div>
         </div>
       </aside>
     </div>
@@ -436,18 +432,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s83"></script>
-<script src="assets/app-pixel.js?v=20261220s83"></script>
-<script src="assets/app-scene.js?v=20261220s83"></script>
-<script src="assets/app-actions.js?v=20261220s83"></script>
-<script src="assets/app-room.js?v=20261220s83"></script>
-<script src="assets/app-chat.js?v=20261220s83"></script>
-<script src="assets/app-ui.js?v=20261220s83"></script>
-<script src="assets/app-float.js?v=20261220s83"></script>
-<script src="assets/app-panels.js?v=20261220s83"></script>
-<script src="assets/app-net.js?v=20261220s83"></script>
-<script src="assets/app-auth.js?v=20261220s83"></script>
-<script src="assets/app-init.js?v=20261220s83"></script>
-<script src="assets/app-update.js?v=20261220s83"></script>
+<script src="assets/app-core.js?v=20261220s88"></script>
+<script src="assets/app-slime.js?v=20261220s88"></script>
+<script src="assets/app-pixel.js?v=20261220s88"></script>
+<script src="assets/app-scene.js?v=20261220s88"></script>
+<script src="assets/app-actions.js?v=20261220s88"></script>
+<script src="assets/app-room.js?v=20261220s88"></script>
+<script src="assets/app-chat.js?v=20261220s88"></script>
+<script src="assets/app-ui.js?v=20261220s88"></script>
+<script src="assets/app-float.js?v=20261220s88"></script>
+<script src="assets/app-panels.js?v=20261220s88"></script>
+<script src="assets/app-net.js?v=20261220s88"></script>
+<script src="assets/app-auth.js?v=20261220s88"></script>
+<script src="assets/app-init.js?v=20261220s88"></script>
+<script src="assets/app-update.js?v=20261220s88"></script>
 </body>
 </html>

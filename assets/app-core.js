@@ -540,68 +540,78 @@ function refreshSoundBtn(){
   refreshIcons();
 }
 /* ================= characters data ================= */
-/* 造型（s83 七隻服飾定版，s78 色盤常數 PALETTE 統一配色）：
-   只留 7 隻原創像素生物——貓咪／兔子／小熊／
-   青蛙／小企鵝／倉鼠／小鴨子（像素可愛風，只取
-   參考圖通用畫風，造型與服飾搭配原創不複製）。
-   每隻內建衣服＋圍巾＋帽子／頭飾小物件穿身上
-   （app-pixel.js CR_OUTFIT），明顯腮紅、眼睛雙
-   高光、深棕描邊清楚、色階筆觸、腳下彩色圓影；
-   不要網格、不要平滑貼紙感、不要單色大色塊、
-   不要裸身。程式光影＋四季陰影、手腳一體小
-   擺動、表情動作同步全保留，縮放 250% 高清晰。
-   「我的造型」只選這 7 隻、玩家配件選項不開放
-   （服飾是角色內建造型）。look 存
-   {creature,acc:0,v:2}，outfit 是
-   生物主色（聊天頭像色／訊息色相容欄位，由
-   normalizeLook 依生物重算，不接受外部指定）。
-   v:2 是七隻版編號標記：沒有 v 的舊存檔／舊版
-   presence 是舊 18 種編號，依 OLD18_TO_7 對應到
-   最接近的一隻（貓耳糰子／狐狸→貓咪、幽靈／雪人
-   →兔子、熊貓／狗狗→小熊、史萊姆／章魚／蘑菇人
-   →青蛙、企鵝／機器人→小企鵝、毛球／倉鼠→倉鼠、
-   火焰／水滴／星星→小鴨子），登入即是七隻之一，
-   之後存回都帶 v:2 不再二次轉換。舊人物存檔沒有
-   creature 欄位，依舊髮型／上衣 deterministic
-   對應七隻之一。 */
-const CREATURES=[
- {name:"貓咪",kind:"cat",c:palMix(PALETTE.warmWood,PALETTE.cream,0.35),light:PALETTE.cream,dark:palMix(PALETTE.deepWood,PALETTE.milkTeaBrown,0.35),belly:palMix(PALETTE.cream,PALETTE.snowWhite,0.35),accent:PALETTE.peachPink},
- {name:"兔子",kind:"rabbit",c:palMix(PALETTE.snowWhite,PALETTE.peachPink,0.32),light:PALETTE.snowWhite,dark:palMix(PALETTE.roseRed,PALETTE.peachPink,0.35),belly:PALETTE.snowWhite,accent:PALETTE.peachPink},
- {name:"小熊",kind:"bear",c:palMix(PALETTE.warmWood,PALETTE.milkTeaBrown,0.25),light:palMix(PALETTE.milkTeaBrown,PALETTE.cream,0.45),dark:PALETTE.deepWood,belly:PALETTE.cream,accent:PALETTE.roseRed},
- {name:"青蛙",kind:"frog",c:palMix(PALETTE.mint,PALETTE.tealSofa,0.3),light:palMix(PALETTE.mint,PALETTE.snowWhite,0.45),dark:PALETTE.tealSofa,belly:palMix(PALETTE.cream,PALETTE.mint,0.3),accent:PALETTE.warmYellow},
- {name:"小企鵝",kind:"penguin",c:palMix(PALETTE.curtainBlue,PALETTE.tealSofa,0.45),light:PALETTE.skyBlue,dark:palShade(PALETTE.curtainBlue,-0.38),belly:PALETTE.cream,accent:PALETTE.warmYellow},
- {name:"倉鼠",kind:"hamster",c:palMix(PALETTE.warmYellow,PALETTE.milkTeaBrown,0.3),light:palMix(PALETTE.lemonYellow,PALETTE.cream,0.45),dark:PALETTE.warmWood,belly:palMix(PALETTE.cream,PALETTE.lemonYellow,0.35),accent:PALETTE.peachPink},
- {name:"小鴨子",kind:"duck",c:palMix(PALETTE.lemonYellow,PALETTE.warmYellow,0.35),light:palMix(PALETTE.lemonYellow,PALETTE.cream,0.45),dark:PALETTE.warmWood,belly:palMix(PALETTE.cream,PALETTE.snowWhite,0.35),accent:PALETTE.coralOrange},
+/* 造型（s88 史萊姆素材改走資料庫抓圖）：十隻元素
+   史萊姆 water／fire／leaf／angel／dark／earth／
+   ice／lightning／forest／galaxy，圖片素材在
+   Supabase 公開儲存空間 slime-assets，網頁讀
+   manifest.json 清單抓圖（見 app-slime.js），
+   不再用程式畫角色。look 存 slime id：
+   {slime:"water",creature:0,acc:0,v:3,seed:0}，
+   creature 是十隻編號（相容舊欄位／聊天頭像色），
+   outfit 是史萊姆主色（由 normalizeLook 重算）。
+   v:3 是史萊姆版標記：v:2 七隻生物與更舊存檔／
+   presence 依顏色氛圍對應到一隻史萊姆，登入即是
+   十隻之一，之後存回都帶 v:3＋slime id，經
+   presence 與身分證 avatar 即時同步給所有人。 */
+const SLIMES=[
+ {id:"water",name:"水史萊姆",kind:"water",c:"#3FA7E0",light:"#BFE6F7",dark:"#1D6FA8",belly:"#EAF6FF",accent:"#7FB3D5"},
+ {id:"fire",name:"火史萊姆",kind:"fire",c:"#F0732A",light:"#FFD9A8",dark:"#B23A1E",belly:"#FFF1DE",accent:"#F4C95D"},
+ {id:"leaf",name:"葉史萊姆",kind:"leaf",c:"#7CC24A",light:"#D8F2C0",dark:"#3E7D2A",belly:"#F2FBE6",accent:"#8FD0B2"},
+ {id:"angel",name:"天使史萊姆",kind:"angel",c:"#F1E3C6",light:"#FFF8EA",dark:"#C9A27E",belly:"#FFFDF6",accent:"#F4C95D"},
+ {id:"dark",name:"暗黑史萊姆",kind:"dark",c:"#6B3FA0",light:"#C9A8E8",dark:"#3B2160",belly:"#EFE6FA",accent:"#E85FA2"},
+ {id:"earth",name:"土史萊姆",kind:"earth",c:"#B07B4F",light:"#E8CCA8",dark:"#6E4525",belly:"#FAF0E0",accent:"#C68B4E"},
+ {id:"ice",name:"冰史萊姆",kind:"ice",c:"#A8D8EA",light:"#EAF6FF",dark:"#5E97B8",belly:"#F4FBFF",accent:"#7FB3D5"},
+ {id:"lightning",name:"雷電史萊姆",kind:"lightning",c:"#F7C948",light:"#FFF3C4",dark:"#C78F12",belly:"#FFFBEB",accent:"#F4C95D"},
+ {id:"forest",name:"森林史萊姆",kind:"forest",c:"#4FA653",light:"#CDEECB",dark:"#2C6E35",belly:"#EEF9E8",accent:"#F2A0A8"},
+ {id:"galaxy",name:"星空史萊姆",kind:"galaxy",c:"#5B4B9E",light:"#C9BFF2",dark:"#2E2560",belly:"#EDE9FB",accent:"#B8A9D9"},
 ];
-const CREATURE_LOOK_V=2;
-/* 舊 18 種編號 → 七隻編號（只用於沒有 v:2 的舊存檔／舊 presence） */
+/* 相容別名：既有程式以 CREATURES[look.creature] 取
+   名稱／主色，現在就是十隻史萊姆 */
+const CREATURES=SLIMES;
+const CREATURE_LOOK_V=3;
+const slimeIndex=id=>SLIMES.findIndex(x=>x.id===id);
+/* 舊版編號 → 史萊姆編號（只用於沒有 slime id 的
+   舊存檔／舊 presence）：v:2 七隻（貓兔熊蛙企鵝
+   倉鼠鴨）依顏色氛圍對應；更舊 18 種先對到七隻 */
+const OLD7_TO_SLIME=[1,3,5,2,0,9,7];
 const OLD18_TO_7=[3,5,0,1,4,2,0,3,4,3,1,6,6,6,0,2,1,5];
-/* 統一清洗造型：登入載入、其他人的 presence、舊存檔都走這裡。
-   只認 creature，acc 一律清成 0（配件不開放）；
-   v>=2 直接用七隻編號，沒有 v 的舊編號先對應；
-   舊人物存檔（hair/top 等欄位）轉成七隻之一。
-   outfit 一律重算為生物主色。 */
+/* 統一清洗造型：登入載入、其他人的 presence、舊
+   存檔都走這裡。優先認 slime id（未來新增史萊姆
+   也保留 id，編號退回水史萊姆取色），其次 v>=3
+   編號，再其次舊版對應；舊人物存檔依舊欄位固定
+   對應一隻。outfit 一律重算為史萊姆主色。 */
 function normalizeLook(l){
   l=(l&&typeof l==="object")?l:{};
-  const raw=parseInt(l.creature,10);
-  let creature;
-  if(isFinite(raw)){
-    creature=parseInt(l.v,10)>=CREATURE_LOOK_V
-      ? clamp(raw,0,CREATURES.length-1)
-      : OLD18_TO_7[clamp(raw,0,OLD18_TO_7.length-1)];
+  let creature=-1, slime=null;
+  if(typeof l.slime==="string"
+      &&/^[a-z0-9-]{1,32}$/.test(l.slime)){
+    slime=l.slime; creature=slimeIndex(slime);
+    if(creature<0) creature=0;
   }else{
-    /* 舊人物存檔：依舊欄位固定對應一隻（同一人
-       每次登入都是同一隻），沒有舊欄位就預設貓咪 */
-    const h=parseInt(l.hair,10), t=parseInt(l.top,10),
-      a=parseInt(l.acc,10);
-    creature=(isFinite(h)||isFinite(t))
-      ? Math.abs((isFinite(h)?h:0)*7+(isFinite(t)?t:0)*3
-          +(isFinite(a)?a:0))%CREATURES.length
-      : 0;
+    const raw=parseInt(l.creature,10), v=parseInt(l.v,10);
+    if(isFinite(raw)){
+      if(v>=CREATURE_LOOK_V)
+        creature=clamp(raw,0,SLIMES.length-1);
+      else if(v===2)
+        creature=OLD7_TO_SLIME[clamp(raw,0,6)];
+      else
+        creature=OLD7_TO_SLIME[
+          OLD18_TO_7[clamp(raw,0,OLD18_TO_7.length-1)]];
+    }else{
+      const h=parseInt(l.hair,10), t=parseInt(l.top,10),
+        a=parseInt(l.acc,10);
+      creature=(isFinite(h)||isFinite(t))
+        ? Math.abs((isFinite(h)?h:0)*7+(isFinite(t)?t:0)*3
+            +(isFinite(a)?a:0))%SLIMES.length
+        : 0;
+    }
+    slime=SLIMES[creature].id;
   }
-  return {creature,acc:0,v:CREATURE_LOOK_V,
-    /* 配件不開放：舊存檔／presence 的 acc 一律忽略，欄位保留相容 */
-    outfit:CREATURES[creature].c};
+  const rawSeed=parseInt(l.seed,10);
+  const seed=isFinite(rawSeed)
+    ? Math.min(999999,Math.max(0,rawSeed)) : 0;
+  return {slime,creature,acc:0,v:CREATURE_LOOK_V,seed,
+    outfit:SLIMES[creature].c};
 }
 const STATUS_DEFS={
   online:{label:"上線中",color:palMix(PALETTE.tealSofa,PALETTE.mint,0.3),icon:null,emoji:"🟢"},
@@ -665,15 +675,15 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{creature:3,acc:0,v:2}},
- {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{creature:4,acc:0,v:2}},
- {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{creature:0,acc:0,v:2}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{creature:2,acc:0,v:2}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{slime:"leaf"}},
+ {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{slime:"ice"}},
+ {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{slime:"fire"}},
+ {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{slime:"earth"}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
 ["nick","look","status"].forEach(k=>store.del(k));
-const DEFAULT_LOOK={creature:0,acc:0,v:CREATURE_LOOK_V,outfit:CREATURES[0].c};
+const DEFAULT_LOOK={slime:"water",creature:0,acc:0,v:CREATURE_LOOK_V,seed:0,outfit:SLIMES[0].c};
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
 let myStatus = "online";
