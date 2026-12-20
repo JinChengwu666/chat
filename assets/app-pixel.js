@@ -168,6 +168,55 @@ function pxOcclSrc(it,stateId){
     ?"assets/pxart/occl/"+it.occl+".png"
     :"assets/pxart/occl/"+stateId+"-"+it.occl+".webp";
 }
+/* 單人房四景程式色調校正（s107，不換圖）：底圖與遮擋層
+   同一組校正一起畫，家具遮擋邊緣不跳色；大廳不校正。
+   每景往聊聊色盤基調靠（奶油／暖黃／暖木／雪白／
+   窗簾青／薰衣草），soft-light 疊色保留原圖明暗、
+   夜景不提亮（brightness≈1），只把色相與飽和拉回
+   基調；canvas filter 不支援的瀏覽器仍有疊色校正。 */
+const PX_ROOM_GRADE={
+  "summer-day":{tint:palMix(PALETTE.cream,PALETTE.warmYellow,0.45),
+    a:0.42,filter:"saturate(1.07) contrast(1.03) brightness(1.015)"},
+  "summer-night":{tint:palMix(PALETTE.warmYellow,PALETTE.deepWood,0.30),
+    a:0.32,filter:"saturate(1.06) contrast(1.04) brightness(0.995)"},
+  "winter-day":{tint:palMix(PALETTE.snowWhite,PALETTE.cream,0.35),
+    a:0.38,filter:"saturate(1.04) contrast(1.02) brightness(1.02)"},
+  "winter-night":{tint:palMix(PALETTE.curtainBlue,PALETTE.lavender,0.40),
+    a:0.36,filter:"saturate(1.07) contrast(1.04) brightness(0.998)"},
+};
+const PX_TINT_CACHE=new Map();
+function pxTintCanvas(img,stateId,grade){
+  const key=stateId+"|"+(img.src?img.src.slice(0,64):"")
+    +"|"+img.naturalWidth+"x"+img.naturalHeight;
+  let cv=PX_TINT_CACHE.get(key);
+  if(cv) return cv;
+  cv=document.createElement("canvas");
+  cv.width=img.naturalWidth; cv.height=img.naturalHeight;
+  const tg=cv.getContext("2d");
+  tg.fillStyle=grade.tint;
+  tg.fillRect(0,0,cv.width,cv.height);
+  tg.globalCompositeOperation="destination-in";
+  tg.drawImage(img,0,0);
+  if(PX_TINT_CACHE.size>80) PX_TINT_CACHE.clear();
+  PX_TINT_CACHE.set(key,cv);
+  return cv;
+}
+/* 校正繪製：enabled=false（大廳）原圖直畫；個人房底圖
+   與遮擋層都走這裡，alpha 供四景交叉淡入。 */
+function pxGradeDraw(g,img,stateId,x,y,w,h,alpha,enabled){
+  const grade=enabled?PX_ROOM_GRADE[stateId]:null;
+  g.save();
+  g.globalAlpha=alpha;
+  if(grade&&typeof g.filter==="string") g.filter=grade.filter;
+  g.drawImage(img,x,y,w,h);
+  if(grade){
+    g.filter="none";
+    g.globalCompositeOperation="soft-light";
+    g.globalAlpha=alpha*grade.a;
+    g.drawImage(pxTintCanvas(img,stateId,grade),x,y,w,h);
+  }
+  g.restore();
+}
 
 /* ================= 物件（碰撞／支撐／遮擋共用） =================
    家具畫在場景圖裡，每件一份隱形資料：
@@ -368,7 +417,8 @@ function drawCreatureThumb(cv,look){
    看到同一狀態；切換時新舊場景圖 2.8 秒交叉淡入。
    無手動切換按鈕，玩家不能改自己畫面。
    場景圖本身已畫好窗外景／落雪／燈光（冬日關燈），
-   程式不再疊色調濾鏡；只保留窗外動態粒子（夏夜
+   大廳不疊色調濾鏡、單人房四景另有程式色調校正
+   （PX_ROOM_GRADE，不換圖）；只保留窗外動態粒子（夏夜
    螢光／冬日窗外飄雪＋窗霜）、夜晚燈火光暈，與場
    景外深色背景＋漂浮粒子（不隨狀態改變）。 */
 const PX={canvas:null,ctx:null,dpr:1,night:0,
@@ -543,7 +593,7 @@ function pxShadow(g,x,y,rx,alpha,color,accent){
    與底圖逐像素相同；深度排序決定它蓋住站在後面的人，
    或被站在前面的人蓋住。plateRect 是底圖在畫布上的
    矩形 [x,y,w,h]。 */
-function pxDrawProp(g,it,plateRect,fromId,toId,fadeE){
+function pxDrawProp(g,it,plateRect,fromId,toId,fadeE,graded){
   if(!it.occl||!it.occlRect||!plateRect) return;
   const r=it.occlRect;
   const dw=r[2]*plateRect[2];
@@ -555,10 +605,8 @@ function pxDrawProp(g,it,plateRect,fromId,toId,fadeE){
     /* 高度由切圖原寬高比推，不用 occlRect 的 fh 硬拉：
        rect 與切圖尺寸同源時兩者相等，漂移時也不壓扁 */
     const dh=dw*img.naturalHeight/img.naturalWidth;
-    g.globalAlpha=alpha;
-    g.drawImage(img,plateRect[0]+r[0]*plateRect[2],
-      plateRect[1]+r[1]*plateRect[3],dw,dh);
-    g.globalAlpha=1;
+    pxGradeDraw(g,img,stateId,plateRect[0]+r[0]*plateRect[2],
+      plateRect[1]+r[1]*plateRect[3],dw,dh,alpha,graded);
   });
 }
 function pxDrawCharSprite(g,c,dt){
@@ -780,12 +828,13 @@ function pixelDraw(){
     if(fadeE<1&&fromId!==toId){
       const fromPlate=pxLoadImg(map.plates[fromId]);
       if(pxImgReady(fromPlate))
-        g.drawImage(fromPlate,plateRect[0],plateRect[1],w,h);
-      g.globalAlpha=fadeE;
-      g.drawImage(plate,plateRect[0],plateRect[1],w,h);
-      g.globalAlpha=1;
+        pxGradeDraw(g,fromPlate,fromId,plateRect[0],
+          plateRect[1],w,h,1,inRoom);
+      pxGradeDraw(g,plate,toId,plateRect[0],plateRect[1],
+        w,h,fadeE,inRoom);
     }else{
-      g.drawImage(plate,plateRect[0],plateRect[1],w,h);
+      pxGradeDraw(g,plate,toId,plateRect[0],plateRect[1],
+        w,h,1,inRoom);
     }
     pxDrawSeasonWindow(g,map,plateRect,night);
   }
@@ -794,7 +843,7 @@ function pixelDraw(){
   items.forEach(it=>{
     if(!it.occl) return;
     ents.push({prop:it,depth:it.x+it.z+(it.d+it.w)*0.12,
-      draw:()=>pxDrawProp(g,it,plateRect,fromId,toId,fadeE)});
+      draw:()=>pxDrawProp(g,it,plateRect,fromId,toId,fadeE,inRoom)});
   });
   chars.forEach(c=>{
     if(!charVisibleInScene(c)) return;
