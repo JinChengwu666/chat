@@ -93,7 +93,7 @@ function palAlpha(hex,a){
   return "rgba("+c[0]+","+c[1]+","+c[2]+","+a+")";
 }
 /* 陰影色：自身主色加深半透明（色相跟著角色／物件
-   走，例如史萊姆薄荷綠陰影、企鵝窗簾青陰影），
+   走，例如青蛙薄荷綠陰影、企鵝窗簾青陰影），
    不純黑；之後新角色／新物件陰影一律走這裡 */
 function palShadow(hex,a){
   return palAlpha(palShade(hex,-0.45),a);
@@ -539,51 +539,54 @@ function refreshSoundBtn(){
   refreshIcons();
 }
 /* ================= characters data ================= */
-/* 造型（s72 全面改版，s78 色盤常數 PALETTE 統一配色、配件移除不開放）：舊人物刪除，角色全換成程式
-   繪製的生物——圓滾滾一顆身體、沒有手腳接點，靠
-   彈跳／擠壓／伸展做流暢動態（繪製在 app-pixel.js
-   生物段）。「我的造型」只留生物選擇，髮型／
-   髮色／膚色／眼睛／腮紅／上衣／下身／鞋子等舊
-   選項全部刪除。look 只存 {creature, acc}，outfit
-   是生物主色（聊天頭像色／訊息色相容欄位，由
+/* 造型（s81 七隻定版，s78 色盤常數 PALETTE 統一配色、配件移除不開放）：
+   舊 18 種生物全部刪除，只留 7 隻原創像素生物——
+   貓咪／兔子／小熊／青蛙／小企鵝／倉鼠／小鴨子
+   （像素可愛風，造型原創、不複製任何參考圖，也
+   不帶圍巾／杯子／星星等參考圖配件）。繪製在
+   app-pixel.js 生物段：細筆畫同色系深描邊、色階
+   紋理、程式光影＋四季陰影、手腳一體小擺動、
+   表情動作同步全保留。「我的造型」只選這 7 隻、
+   無配件。look 存 {creature,acc:0,v:2}，outfit 是
+   生物主色（聊天頭像色／訊息色相容欄位，由
    normalizeLook 依生物重算，不接受外部指定）。
-   s78 起配件不開放：選項與身上配件都移除，
-   normalizeLook 把 acc 一律清成 0（欄位保留相容
-   舊存檔與同步協定）；舊人物存檔沒有 creature
-   欄位，依舊髮型／上衣 deterministic 轉成
-   一隻生物，登入即是生物、不再出現舊人物。 */
+   v:2 是七隻版編號標記：沒有 v 的舊存檔／舊版
+   presence 是舊 18 種編號，依 OLD18_TO_7 對應到
+   最接近的一隻（貓耳糰子／狐狸→貓咪、幽靈／雪人
+   →兔子、熊貓／狗狗→小熊、史萊姆／章魚／蘑菇人
+   →青蛙、企鵝／機器人→小企鵝、毛球／倉鼠→倉鼠、
+   火焰／水滴／星星→小鴨子），登入即是七隻之一，
+   之後存回都帶 v:2 不再二次轉換。舊人物存檔沒有
+   creature 欄位，依舊髮型／上衣 deterministic
+   對應七隻之一。 */
 const CREATURES=[
- {name:"史萊姆",kind:"slime",c:palMix(PALETTE.mint,PALETTE.tealSofa,0.28),light:palMix(PALETTE.mint,PALETTE.snowWhite,0.45),dark:PALETTE.tealSofa,belly:palMix(PALETTE.cream,PALETTE.mint,0.35),accent:PALETTE.lakeTeal},
- {name:"毛球小精靈",kind:"fluff",c:PALETTE.peachPink,light:palMix(PALETTE.peachPink,PALETTE.cream,0.55),dark:PALETTE.roseRed,belly:PALETTE.cream,accent:PALETTE.coralOrange},
- {name:"貓耳糰子",kind:"catear",c:palMix(PALETTE.cream,PALETTE.warmYellow,0.38),light:palMix(PALETTE.cream,PALETTE.snowWhite,0.45),dark:PALETTE.warmWood,belly:palMix(PALETTE.snowWhite,PALETTE.cream,0.4),accent:PALETTE.peachPink},
- {name:"幽靈小夥伴",kind:"ghost",c:PALETTE.snowWhite,light:palMix(PALETTE.snowWhite,PALETTE.cream,0.25),dark:palMix(PALETTE.skyBlue,PALETTE.curtainBlue,0.4),belly:PALETTE.snowWhite,accent:PALETTE.lakeTeal},
+ {name:"貓咪",kind:"cat",c:palMix(PALETTE.warmWood,PALETTE.cream,0.35),light:PALETTE.cream,dark:palMix(PALETTE.deepWood,PALETTE.milkTeaBrown,0.35),belly:palMix(PALETTE.cream,PALETTE.snowWhite,0.35),accent:PALETTE.peachPink},
+ {name:"兔子",kind:"rabbit",c:palMix(PALETTE.snowWhite,PALETTE.peachPink,0.32),light:PALETTE.snowWhite,dark:palMix(PALETTE.roseRed,PALETTE.peachPink,0.35),belly:PALETTE.snowWhite,accent:PALETTE.peachPink},
+ {name:"小熊",kind:"bear",c:palMix(PALETTE.warmWood,PALETTE.milkTeaBrown,0.25),light:palMix(PALETTE.milkTeaBrown,PALETTE.cream,0.45),dark:PALETTE.deepWood,belly:PALETTE.cream,accent:PALETTE.roseRed},
+ {name:"青蛙",kind:"frog",c:palMix(PALETTE.mint,PALETTE.tealSofa,0.3),light:palMix(PALETTE.mint,PALETTE.snowWhite,0.45),dark:PALETTE.tealSofa,belly:palMix(PALETTE.cream,PALETTE.mint,0.3),accent:PALETTE.warmYellow},
  {name:"小企鵝",kind:"penguin",c:palMix(PALETTE.curtainBlue,PALETTE.tealSofa,0.45),light:PALETTE.skyBlue,dark:palShade(PALETTE.curtainBlue,-0.38),belly:PALETTE.cream,accent:PALETTE.warmYellow},
- {name:"小熊貓",kind:"redpanda",c:palMix(PALETTE.coralOrange,PALETTE.warmWood,0.45),light:palMix(PALETTE.coralOrange,PALETTE.cream,0.4),dark:PALETTE.deepWood,belly:PALETTE.cream,accent:PALETTE.deepWood},
- {name:"小狐狸",kind:"fox",c:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.32),light:palMix(PALETTE.warmYellow,PALETTE.cream,0.45),dark:palMix(PALETTE.deepWood,PALETTE.redCarpet,0.25),belly:PALETTE.cream,accent:PALETTE.deepWood},
- {name:"小章魚",kind:"octopus",c:palMix(PALETTE.peachPink,PALETTE.coralOrange,0.32),light:palMix(PALETTE.peachPink,PALETTE.cream,0.45),dark:PALETTE.roseRed,belly:palMix(PALETTE.cream,PALETTE.peachPink,0.35),accent:PALETTE.redCarpet},
- {name:"小機器人",kind:"robot",c:palMix(PALETTE.lakeTeal,PALETTE.tealSofa,0.32),light:palMix(PALETTE.lakeTeal,PALETTE.snowWhite,0.45),dark:PALETTE.tealSofa,belly:palMix(PALETTE.snowWhite,PALETTE.mint,0.3),accent:PALETTE.warmYellow},
- {name:"小蘑菇人",kind:"mushroom",c:palMix(PALETTE.cream,PALETTE.warmYellow,0.38),light:palMix(PALETTE.cream,PALETTE.snowWhite,0.45),dark:PALETTE.warmWood,belly:palMix(PALETTE.snowWhite,PALETTE.cream,0.4),accent:PALETTE.redCarpet},
- {name:"小雪人",kind:"snowman",c:PALETTE.snowWhite,light:palMix(PALETTE.snowWhite,PALETTE.cream,0.2),dark:PALETTE.skyBlue,belly:PALETTE.snowWhite,accent:PALETTE.coralOrange},
- {name:"小火焰精靈",kind:"flame",c:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.3),light:PALETTE.lemonYellow,dark:palMix(PALETTE.redCarpet,PALETTE.coralOrange,0.3),belly:palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),accent:PALETTE.coralOrange},
- {name:"小水滴",kind:"droplet",c:palMix(PALETTE.skyBlue,PALETTE.curtainBlue,0.3),light:palMix(PALETTE.skyBlue,PALETTE.snowWhite,0.45),dark:PALETTE.curtainBlue,belly:palMix(PALETTE.snowWhite,PALETTE.lakeTeal,0.3),accent:PALETTE.lakeTeal},
- {name:"小星星精靈",kind:"star",c:PALETTE.warmYellow,light:palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),dark:palMix(PALETTE.warmWood,PALETTE.warmYellow,0.3),belly:palMix(PALETTE.cream,PALETTE.lemonYellow,0.4),accent:PALETTE.coralOrange},
- {name:"貓咪",kind:"cat",c:palMix(PALETTE.milkTeaBrown,PALETTE.cream,0.3),light:PALETTE.cream,dark:palMix(PALETTE.deepWood,PALETTE.milkTeaBrown,0.35),belly:palMix(PALETTE.cream,PALETTE.snowWhite,0.35),accent:PALETTE.peachPink},
- {name:"狗狗",kind:"dog",c:palMix(PALETTE.warmWood,PALETTE.cream,0.28),light:palMix(PALETTE.cream,PALETTE.warmYellow,0.4),dark:PALETTE.deepWood,belly:PALETTE.cream,accent:PALETTE.milkTeaBrown},
- {name:"兔子",kind:"rabbit",c:palMix(PALETTE.snowWhite,PALETTE.peachPink,0.38),light:PALETTE.snowWhite,dark:palMix(PALETTE.roseRed,PALETTE.peachPink,0.35),belly:PALETTE.snowWhite,accent:PALETTE.peachPink},
- {name:"倉鼠",kind:"hamster",c:palMix(PALETTE.warmYellow,PALETTE.milkTeaBrown,0.22),light:palMix(PALETTE.lemonYellow,PALETTE.cream,0.45),dark:PALETTE.warmWood,belly:palMix(PALETTE.cream,PALETTE.lemonYellow,0.35),accent:PALETTE.peachPink},
+ {name:"倉鼠",kind:"hamster",c:palMix(PALETTE.warmYellow,PALETTE.milkTeaBrown,0.3),light:palMix(PALETTE.lemonYellow,PALETTE.cream,0.45),dark:PALETTE.warmWood,belly:palMix(PALETTE.cream,PALETTE.lemonYellow,0.35),accent:PALETTE.peachPink},
+ {name:"小鴨子",kind:"duck",c:palMix(PALETTE.lemonYellow,PALETTE.warmYellow,0.35),light:palMix(PALETTE.lemonYellow,PALETTE.cream,0.45),dark:PALETTE.warmWood,belly:palMix(PALETTE.cream,PALETTE.snowWhite,0.35),accent:PALETTE.coralOrange},
 ];
+const CREATURE_LOOK_V=2;
+/* 舊 18 種編號 → 七隻編號（只用於沒有 v:2 的舊存檔／舊 presence） */
+const OLD18_TO_7=[3,5,0,1,4,2,0,3,4,3,1,6,6,6,0,2,1,5];
 /* 統一清洗造型：登入載入、其他人的 presence、舊存檔都走這裡。
-   只認 creature，acc 一律清成 0（s78 配件不開放）；
-   舊人物存檔（hair/top 等欄位）轉成生物。
+   只認 creature，acc 一律清成 0（配件不開放）；
+   v>=2 直接用七隻編號，沒有 v 的舊編號先對應；
+   舊人物存檔（hair/top 等欄位）轉成七隻之一。
    outfit 一律重算為生物主色。 */
 function normalizeLook(l){
   l=(l&&typeof l==="object")?l:{};
-  const idx=(v,n,d)=>{ const x=parseInt(v,10);
-    return isFinite(x)?clamp(x,0,n-1):d; };
-  let creature=idx(l.creature,CREATURES.length,-1);
-  if(creature<0){
-    /* 舊人物存檔：依舊欄位固定對應一隻生物（同一人
-       每次登入都是同一隻），沒有舊欄位就預設史萊姆 */
+  const raw=parseInt(l.creature,10);
+  let creature;
+  if(isFinite(raw)){
+    creature=parseInt(l.v,10)>=CREATURE_LOOK_V
+      ? clamp(raw,0,CREATURES.length-1)
+      : OLD18_TO_7[clamp(raw,0,OLD18_TO_7.length-1)];
+  }else{
+    /* 舊人物存檔：依舊欄位固定對應一隻（同一人
+       每次登入都是同一隻），沒有舊欄位就預設貓咪 */
     const h=parseInt(l.hair,10), t=parseInt(l.top,10),
       a=parseInt(l.acc,10);
     creature=(isFinite(h)||isFinite(t))
@@ -591,7 +594,8 @@ function normalizeLook(l){
           +(isFinite(a)?a:0))%CREATURES.length
       : 0;
   }
-  return {creature,acc:0, /* s78 配件不開放：舊存檔／presence 的 acc 一律忽略，欄位保留相容 */
+  return {creature,acc:0,v:CREATURE_LOOK_V,
+    /* 配件不開放：舊存檔／presence 的 acc 一律忽略，欄位保留相容 */
     outfit:CREATURES[creature].c};
 }
 const STATUS_DEFS={
@@ -656,15 +660,15 @@ function statusIconHTML(key){
     +statusGlyphHTML(key);
 }
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{creature:9,acc:0}},
- {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{creature:8,acc:0}},
- {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{creature:2,acc:0}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{creature:10,acc:0}},
+ {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{creature:3,acc:0,v:2}},
+ {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{creature:4,acc:0,v:2}},
+ {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{creature:0,acc:0,v:2}},
+ {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{creature:2,acc:0,v:2}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
 ["nick","look","status"].forEach(k=>store.del(k));
-const DEFAULT_LOOK={creature:0,acc:0,outfit:CREATURES[0].c};
+const DEFAULT_LOOK={creature:0,acc:0,v:CREATURE_LOOK_V,outfit:CREATURES[0].c};
 let myLook = {...DEFAULT_LOOK};
 let myName = "";
 let myStatus = "online";

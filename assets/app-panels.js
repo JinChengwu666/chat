@@ -46,7 +46,7 @@ function drawStylePreview(now,dt){
   const el=$("#stylePreview"); if(!el) return;
   if(!previewCanvas||previewCanvas.parentNode!==el){
     previewCanvas=document.createElement("canvas");
-    previewCanvas.width=444; previewCanvas.height=696;
+    previewCanvas.width=666; previewCanvas.height=1044; /* s81 高清：預覽畫布 3 倍解析，縮放／高 DPI 不糊 */
     previewCanvas.style.width="100%";
     previewCanvas.style.height="100%";
     previewCanvas.style.display="block";
@@ -56,13 +56,13 @@ function drawStylePreview(now,dt){
   previewChar.look=myLook;
   previewChar._t=now/1000;
   const g=previewCanvas.getContext("2d");
-  g.clearRect(0,0,444,696);
+  g.clearRect(0,0,666,1044);
   g.save();
-  g.translate(222,622);
+  g.translate(333,933);
   g.fillStyle=pxShadowColor(
     CREATURES[normalizeLook(myLook).creature].c,.3);
-  g.beginPath(); g.ellipse(0,0,94,24,0,0,7); g.fill();
-  g.scale(332,332);
+  g.beginPath(); g.ellipse(0,0,141,36,0,0,7); g.fill();
+  g.scale(498,498);
   crDraw(g,crPose(previewChar,dt||0.016));
   g.restore();
 }
@@ -161,7 +161,7 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
 })();
 function buildStylePanel(){
   updatePreviewSummary();
-  /* 我的造型只留生物選擇（s78 配件移除、不開放）。
+  /* 我的造型只選七隻生物（s81 定版、配件移除不開放）。
      髮型／髮色／膚色／眼睛／腮紅／上衣／下身／鞋子
      等舊選項全部刪除。生物格子用同一套程式繪製
      縮圖，選哪隻就立刻換上。 */
@@ -174,19 +174,19 @@ function buildStylePanel(){
       +'" data-k="creature" data-v="'+i
       +'" aria-pressed="'+(cur.creature===i?"true":"false")
       +'" aria-label="'+cr.name+'">'
-      +'<canvas width="132" height="132" aria-hidden="true"></canvas>'
+      +'<canvas width="198" height="198" aria-hidden="true"></canvas>'
       +'<span>'+cr.name+"</span></button>").join("")
     +"</div></div>";
   /* 生物縮圖：與場景同一套繪製 */
   $$("#styleOpts .creature-opt").forEach(b=>{
     const cv=b.querySelector("canvas");
     if(cv) drawCreatureThumb(cv,
-      {creature:parseInt(b.dataset.v,10),acc:0});
+      {creature:parseInt(b.dataset.v,10),acc:0,v:CREATURE_LOOK_V});
   });
   $$("#styleOpts [data-k]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.k;
     myLook=normalizeLook(Object.assign({},myLook,
-      {[k]:parseInt(b.dataset.v,10)}));
+      {[k]:parseInt(b.dataset.v,10),v:CREATURE_LOOK_V}));
     me.look=myLook;
     rebuildLook(me); buildStylePanel(); renderOnline(); SFX.pop();
     syncMemberProfile(); /* 身分證登入者：造型存回身分證 */
@@ -199,7 +199,7 @@ $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
   myLook=normalizeLook({
     creature:Math.floor(rand(0,CREATURES.length)),
-    acc:0});
+    acc:0,v:CREATURE_LOOK_V});
   me.look=myLook;
   rebuildLook(me); buildStylePanel(); renderOnline(); SFX.boing(); confettiBurst(30);
   syncMemberProfile();

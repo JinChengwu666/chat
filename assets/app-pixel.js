@@ -34,9 +34,14 @@
      家具中心深度：長桌／沙發這類長形家具，站在前緣
      靠端點的人 x+z 比中心小，舊版會被整件家具蓋住
      切掉身體（2026-12-20 使用者截圖紅色區）。
-   - 角色：s72 起舊人物全部刪除，改程式繪製生物
-     （s73 改高清像素風＋暖木色調，顯示尺寸減半；s78 色盤常數 PALETTE 統一配色＋配件移除＋渲染解析度再提高，像素高清不模糊、不螢光不灰暗；s79 細筆畫同色系深描邊（不純黑不粗）＋表面色階紋理像素光影：左上高光、右下色階陰影，疊四季光線色與家具同光源，像素密度與家具一致）
-     （18 種，見下方「生物角色」段）：圓滾滾一顆
+   - 角色：s81 七隻定版——舊 18 種生物全部刪除，
+     只留貓咪／兔子／小熊／青蛙／小企鵝／倉鼠／
+     小鴨子 7 隻原創像素生物（像素可愛風、不複製
+     參考圖、無配件；色盤 PALETTE 統一配色、細筆畫
+     同色系深描邊、色階紋理、程式光影＋四季陰影、
+     手腳一體小擺動全保留；s81 渲染密度再提高，
+     縮放 250% 也高清不模糊、邊緣銳利）
+     （見下方「生物角色」段）：圓滾滾一顆
      身體沒有接點，彈跳／擠壓／伸展做走跑揮手跳躍
      坐下抓掙扎與 Z打X踢C丟V抓，四方向＋表情 20 種，
      不再需要人物圖片素材（bin-data 已剔除舊人物圖）。
@@ -305,28 +310,37 @@ function pxImgReady(img){
   return !!(img&&img.complete&&img.naturalWidth>0);
 }
 
-/* ================= 生物角色（s72 全面改版，s73 高清像素，s74 手腳一體式小擺動） =================
-   舊人物（生圖像素骨骼）全部刪除，角色改為程式繪製
-   的生物：史萊姆／毛球小精靈／貓耳糰子／幽靈小夥伴／
-   小企鵝／小熊貓／小狐狸／小章魚／小機器人／小蘑菇人／
-   小雪人／小火焰精靈／小水滴／小星星精靈／貓咪／狗狗／
-   兔子／倉鼠共 18 種（資料在 app-core.js CREATURES）。
+/* ================= 生物角色（s81 七隻定版） =================
+   舊 18 種生物全部刪除，只留 7 隻原創像素生物：
+   貓咪／兔子／小熊／青蛙／小企鵝／倉鼠／小鴨子
+   （資料在 app-core.js CREATURES）。像素可愛風，
+   造型原創、不複製任何參考圖、不帶配件。色盤
+   PALETTE、細筆畫同色系深描邊（不純黑不粗）、
+   表面色階紋理、程式光影（左上高光、右下色階
+   陰影，疊四季光線色與家具同光源）、陰影自身
+   主色加深半透明＋四季光線色、手腳一體式小
+   擺動（根部藏身體裡）全保留。s81 清晰度：
+   離屏渲染密度提高到約 1 像素格＝1 顯示像素
+   （上限 640），縮放 250% 也高清不模糊、邊緣
+   銳利（見 crDraw）。
    身體是一整顆圓滾滾的形體、沒有手腳接點，不會破碎；
-   動態靠彈跳、擠壓、伸展、前傾與小手小腳／觸手／
-   翅膀／尾巴的連續擺動：走路依種類彈跳或搖擺、跑步
-   前傾拉長、揮手、跳躍拉長、坐下壓扁攤開、被抓拉長
-   掙扎、Z 巴（小手揮擊＋軌跡弧）、X 踢（腳掌伸出）、
-   C 丟（舉起大便甩出）、V 抓（雙手抓＋甩圈前傾），
-   表情 20 種（開心／大笑／愛心眼／害羞／驚訝／生氣／
-   哭／暈眩／疼痛／打架／思考／睡著／得意酷／委屈／
-   害怕／得意／翻白眼／吐舌／嘟嘴／興奮）畫在臉上，
-   背面靠身體語言與特效。四方向：正面／背面／左側／
-   右側依 faceX/faceY 判定，側面臉偏移＋尾巴／嘴喙
-   輪廓、背面不畫臉只畫背部特徵，轉身時身體擠壓
-   連續過渡不跳格。狀態欄位與舊版共用（act／waveT／
-   gesture／grabbed／hurtT／expr…），真人靠 app-net
-   既有廣播即時同步（presence 帶 look{creature,acc}、
-   攻擊／揮手／跳躍／表情／待機動作廣播），不新增協定。
+   動態靠彈跳、擠壓、伸展、前傾與小手小腳／翅膀／
+   尾巴的連續擺動：走路依種類彈跳或搖擺（青蛙跳、
+   企鵝鴨子搖擺）、跑步前傾拉長、揮手、跳躍拉長、
+   坐下壓扁攤開、被抓拉長掙扎、Z 巴（小手揮擊＋
+   軌跡弧）、X 踢（腳掌伸出）、C 丟（舉起大便甩出）、
+   V 抓（雙手抓＋甩圈前傾），表情 20 種（開心／
+   大笑／愛心眼／害羞／驚訝／生氣／哭／暈眩／
+   疼痛／打架／思考／睡著／得意酷／委屈／害怕／
+   得意／翻白眼／吐舌／嘟嘴／興奮）畫在臉上，
+   背面靠身體語言與特效。四方向：正面／背面／
+   左側／右側依 faceX/faceY 判定，側面臉偏移＋
+   尾巴／嘴喙輪廓、背面不畫臉只畫背部特徵，轉身
+   時身體擠壓連續過渡不跳格。狀態欄位與舊版共用
+   （act／waveT／gesture／grabbed／hurtT／expr…），
+   真人靠 app-net 既有廣播即時同步（presence 帶
+   look{creature,acc,v}、攻擊／揮手／跳躍／表情／
+   待機動作廣播），不新增協定。
    繪製座標：原點＝腳底中心，單位 u＝生物全高
    （pxDrawCharSprite 以 hgt 傳入），身體約佔
    y -0.95..0、寬約 0.85u。 */
@@ -334,29 +348,19 @@ const crClamp=(v,a,b)=>v<a?a:v>b?b:v;
 const crSmooth=(a,b,x)=>{ const t=crClamp((x-a)/(b-a),0,1);
   return t*t*(3-2*t); };
 const crLerp=(a,b,t)=>a+(b-a)*t;
-/* 每種生物的形體錨點：cy 身體中心、rx/ry 身體半徑、
+/* 每隻的形體錨點：cy 身體中心、rx/ry 身體半徑、
    eyeY/eyeDX 眼睛、mouthY 嘴、topY 頭頂錨點、
    hop 走路彈跳幅度、waddle 搖擺幅度、float 漂浮、
-   feet 有無小腳、arm 小手型態 */
+   feet 有無小腳、arm 小手型態（stub 小手掌／
+   flipper 翅膀鰭片） */
 const CR_SHAPE={
-  slime:   {cy:-0.38,rx:0.45,ry:0.38,eyeY:-0.42,eyeDX:0.16,mouthY:-0.30,topY:-0.73,hop:1.25,waddle:0.3,float:0,feet:0,arm:"bump"},
-  fluff:   {cy:-0.46,rx:0.42,ry:0.42,eyeY:-0.48,eyeDX:0.15,mouthY:-0.37,topY:-0.86,hop:0.8,waddle:0.5,float:0.5,feet:1,arm:"stub"},
-  catear:  {cy:-0.44,rx:0.42,ry:0.40,eyeY:-0.46,eyeDX:0.16,mouthY:-0.35,topY:-0.80,hop:1.1,waddle:0.4,float:0,feet:1,arm:"stub"},
-  ghost:   {cy:-0.50,rx:0.38,ry:0.44,eyeY:-0.56,eyeDX:0.14,mouthY:-0.45,topY:-0.92,hop:0.5,waddle:0.6,float:1,feet:0,arm:"bump"},
-  penguin: {cy:-0.46,rx:0.37,ry:0.46,eyeY:-0.60,eyeDX:0.13,mouthY:-0.50,topY:-0.90,hop:0.45,waddle:1.3,float:0,feet:1,arm:"flipper"},
-  redpanda:{cy:-0.44,rx:0.42,ry:0.40,eyeY:-0.48,eyeDX:0.16,mouthY:-0.36,topY:-0.82,hop:0.85,waddle:0.7,float:0,feet:1,arm:"stub"},
-  fox:     {cy:-0.44,rx:0.40,ry:0.40,eyeY:-0.48,eyeDX:0.15,mouthY:-0.36,topY:-0.82,hop:0.9,waddle:0.6,float:0,feet:1,arm:"stub"},
-  octopus: {cy:-0.54,rx:0.40,ry:0.38,eyeY:-0.56,eyeDX:0.15,mouthY:-0.45,topY:-0.90,hop:0.7,waddle:0.5,float:0.3,feet:0,arm:"tentacle"},
-  robot:   {cy:-0.46,rx:0.38,ry:0.42,eyeY:-0.54,eyeDX:0.14,mouthY:-0.42,topY:-0.88,hop:0.35,waddle:0.4,float:0,feet:1,arm:"metal"},
-  mushroom:{cy:-0.36,rx:0.31,ry:0.36,eyeY:-0.40,eyeDX:0.13,mouthY:-0.29,topY:-1.00,hop:0.95,waddle:0.9,float:0,feet:1,arm:"stub"},
-  snowman: {cy:-0.44,rx:0.36,ry:0.44,eyeY:-0.70,eyeDX:0.11,mouthY:-0.56,topY:-0.94,hop:0.4,waddle:0.8,float:0,feet:0,arm:"stick"},
-  flame:   {cy:-0.46,rx:0.36,ry:0.44,eyeY:-0.48,eyeDX:0.13,mouthY:-0.37,topY:-0.84,hop:0.6,waddle:0.5,float:1,feet:0,arm:"bump"},
-  droplet: {cy:-0.42,rx:0.38,ry:0.42,eyeY:-0.44,eyeDX:0.14,mouthY:-0.33,topY:-0.82,hop:1.15,waddle:0.3,float:0,feet:1,arm:"bump"},
-  star:    {cy:-0.48,rx:0.42,ry:0.42,eyeY:-0.50,eyeDX:0.14,mouthY:-0.39,topY:-0.92,hop:0.8,waddle:0.6,float:0.7,feet:1,arm:"stub"},
   cat:     {cy:-0.44,rx:0.42,ry:0.40,eyeY:-0.47,eyeDX:0.16,mouthY:-0.35,topY:-0.80,hop:0.85,waddle:0.6,float:0,feet:1,arm:"stub"},
-  dog:     {cy:-0.44,rx:0.42,ry:0.40,eyeY:-0.50,eyeDX:0.16,mouthY:-0.35,topY:-0.82,hop:0.95,waddle:0.8,float:0,feet:1,arm:"stub"},
   rabbit:  {cy:-0.42,rx:0.38,ry:0.38,eyeY:-0.46,eyeDX:0.14,mouthY:-0.34,topY:-0.78,hop:1.35,waddle:0.3,float:0,feet:1,arm:"stub"},
+  bear:    {cy:-0.44,rx:0.43,ry:0.41,eyeY:-0.48,eyeDX:0.16,mouthY:-0.35,topY:-0.82,hop:0.7,waddle:0.8,float:0,feet:1,arm:"stub"},
+  frog:    {cy:-0.40,rx:0.44,ry:0.37,eyeY:-0.58,eyeDX:0.19,mouthY:-0.34,topY:-0.78,hop:1.45,waddle:0.25,float:0,feet:1,arm:"stub"},
+  penguin: {cy:-0.46,rx:0.37,ry:0.46,eyeY:-0.60,eyeDX:0.13,mouthY:-0.50,topY:-0.90,hop:0.45,waddle:1.3,float:0,feet:1,arm:"flipper"},
   hamster: {cy:-0.42,rx:0.45,ry:0.40,eyeY:-0.46,eyeDX:0.16,mouthY:-0.34,topY:-0.80,hop:1.05,waddle:0.7,float:0,feet:1,arm:"stub"},
+  duck:    {cy:-0.44,rx:0.40,ry:0.41,eyeY:-0.55,eyeDX:0.14,mouthY:-0.44,topY:-0.84,hop:0.55,waddle:1.25,float:0,feet:1,arm:"flipper"},
 };
 /* 姿勢求解：把人物狀態（移動／表情／待機動作／攻擊／
    受擊／被抓）換算成生物的擠壓伸展參數。包絡量
@@ -642,7 +646,7 @@ function crStroke(g,def,w,fill){
   g.restore();
 }
 /* 圓潤形體路徑：橢圓半徑以正弦調變出果凍／毛球感，
-   flat＝底部壓平（史萊姆／糰子坐地感） */
+   flat＝底部壓平（坐地感） */
 function crBlob(g,cx,cy,rx,ry,wob,ph,flat){
   const N=28,pts=[];
   for(let i=0;i<N;i++){
@@ -871,8 +875,7 @@ function crFace(g,P,fx,fy,faceS){
   /* 腮紅 */
   const blushA={shy:0.75,happy:0.45,love:0.7,excited:0.55,
     laugh:0.5,plead:0.55,pout:0.65,tongue:0.5}[expr];
-  const blushBase=def.kind==="ghost"||def.kind==="snowman"
-    ||def.kind==="robot"?0.4:0.32;
+  const blushBase=0.32;
   g.save();
   g.globalAlpha=blushA!==undefined?blushA:blushBase;
   g.fillStyle=palMix(PALETTE.peachPink,PALETTE.roseRed,0.3);
@@ -933,9 +936,8 @@ function crFace(g,P,fx,fy,faceS){
       0.024*faceS,0.04*faceS,0.35,0,7);
     g.fill();
   }
-  /* 嘴（企鵝嘴喙／雪人胡蘿蔔在各自形體段畫，
-     這裡跳過；機器人螢幕臉在形體段畫） */
-  if(def.kind!=="penguin"&&def.kind!=="robot")
+  /* 嘴（企鵝／鴨子嘴喙在各自形體段畫，這裡跳過） */
+  if(def.kind!=="penguin"&&def.kind!=="duck")
     crMouth(g,fx,mouthY,faceS,expr,P.talk,P.t);
 }
 /* ---- 小手／小腳（s74 一體式小擺動） ----
@@ -947,8 +949,7 @@ function crFace(g,P,fx,fy,faceS){
    身體長出來的一體小手。像素風／比例／色調不變。 */
 function crShoulder(P,side){
   const k=P.def.kind, sh=P.sh;
-  const y=k==="snowman"?-0.52:k==="octopus"?-0.34
-    :k==="penguin"?-0.44:k==="mushroom"?-0.3:sh.cy+0.14;
+  const y=(k==="penguin"||k==="duck")?-0.44:sh.cy+0.14;
   return [side*sh.rx*0.45,y]; /* 根部在身體裡面 */
 }
 function crHandPos(P,side){
@@ -957,10 +958,8 @@ function crHandPos(P,side){
   const [sx,sy]=crShoulder(P,side);
   /* 型態差異只留一點外伸／下垂，位置一律在
      身體兩側下半部：擺幅只換算成小幅上下移 */
-  const out={stub:0.01,bump:-0.01,flipper:0.03,
-    tentacle:0.05,metal:0.01,stick:0.05}[sh.arm]||0.01;
-  const drop={stub:0,bump:0.01,flipper:0.02,
-    tentacle:0.05,metal:0,stick:0.04}[sh.arm]||0;
+  const out=sh.arm==="flipper"?0.03:0.01;
+  const drop=sh.arm==="flipper"?0.02:0;
   let hx=side*(sh.rx*1.04+out+Math.max(0,a)*0.045);
   let hy=sy+0.17+drop-a*0.13;
   /* 保險：手不高于身體中心、不進到臉的範圍 */
@@ -983,39 +982,25 @@ function crArmLimb(g,P,side,far){
   const col=far?def.dark:def.c;
   g.save();
   if(far) g.globalAlpha=0.75;
-  if(sh.arm==="tentacle"){
-    const mx=(sx+hx)/2+side*0.07;
-    const my=(sy+hy)/2+Math.sin(P.t*6+side*2)*0.02*P.amp;
-    g.beginPath(); g.moveTo(sx,sy);
-    g.quadraticCurveTo(mx,my,hx,hy);
-    g.strokeStyle=def.dark; g.lineWidth=0.165;
-    g.lineCap="round"; g.stroke();
-    g.beginPath(); g.moveTo(sx,sy);
-    g.quadraticCurveTo(mx,my,hx,hy);
-    g.strokeStyle=col; g.lineWidth=0.125; g.stroke();
-  }else if(sh.arm==="stick"){
-    crLimb(g,sx,sy,hx,hy,0.045,PALETTE.deepWood,
-      {dark:palShade(PALETTE.deepWood,-0.25)});
-  }else if(sh.arm==="metal"){
-    crLimb(g,sx,sy,hx,hy,0.1,far?palMix(PALETTE.mint,PALETTE.milkTeaBrown,0.45):palMix(PALETTE.mint,PALETTE.cream,0.45),def);
-  }else if(sh.arm==="stub"){
+  if(sh.arm==="stub"){
     crLimb(g,sx,sy,hx,hy,0.115,col,def);
   }
-  /* flipper／bump 是整片貼在身體側邊的一體小手，
-     不畫肢體段，整片在 crArmTip 錨在手位小擺 */
+  /* flipper（企鵝／鴨子翅膀）是整片貼在身體側邊
+     的一體小手，不畫肢體段，整片在 crArmTip
+     錨在手位小擺 */
   g.restore();
   return [hx,hy];
 }
-/* 手掌／爪尖：在身體之後畫，壓著身體邊緣 */
+/* 手掌／翅膀尖：在身體之後畫，壓著身體邊緣 */
 function crArmTip(g,P,side,far){
   const def=P.def, sh=P.sh;
-  const [hx,hy,sx,sy]=crHandPos(P,side);
+  const [hx,hy]=crHandPos(P,side);
   const a=crClamp(side<0?P.armL:P.armR,-0.55,0.95);
   const col=far?def.dark:def.c;
   g.save();
   if(far) g.globalAlpha=0.75;
   if(sh.arm==="flipper"){
-    /* 鰭片錨在身體側邊，只小角度上下拍 */
+    /* 翅膀片錨在身體側邊，只小角度上下拍 */
     g.translate(hx,hy); g.scale(side,1);
     g.rotate(1.02-a*0.42);
     g.beginPath();
@@ -1025,34 +1010,15 @@ function crArmTip(g,P,side,far){
     g.closePath();
     g.fillStyle=col; g.fill();
     crStroke(g,def,0.024);
-  }else if(sh.arm==="tentacle"){
-    const mx=(sx+hx)/2+side*0.07;
-    const my=(sy+hy)/2+Math.sin(P.t*6+side*2)*0.02*P.amp;
-    g.fillStyle=def.belly;
-    [0.72,0.92].forEach(u=>{
-      const x=crLerp(crLerp(sx,mx,u),crLerp(mx,hx,u),u);
-      const y=crLerp(crLerp(sy,my,u),crLerp(my,hy,u),u);
-      g.beginPath(); g.arc(x,y,0.026,0,7); g.fill();
-    });
-    crEll(g,hx,hy,0.062,0.062,0,col,def,0.02);
-  }else if(sh.arm==="stick"){
-    g.strokeStyle=PALETTE.deepWood; g.lineWidth=0.038;
-    g.lineCap="round";
+    /* 翅膀羽紋：同色系細筆畫一條 */
     g.beginPath();
-    g.moveTo(hx,hy); g.lineTo(hx+side*0.08,hy-0.05);
-    g.moveTo(hx,hy); g.lineTo(hx+side*0.09,hy+0.04);
-    g.stroke();
-  }else if(sh.arm==="metal"){
-    crEll(g,hx,hy,0.07,0.07,0,palMix(PALETTE.snowWhite,PALETTE.mint,0.25),def,0.02);
-  }else if(sh.arm==="bump"){
-    g.translate(hx,hy);
-    g.rotate(side*(0.38-a*0.3));
-    crEll(g,0,0,0.17,0.105,0,col,def,0.024);
-    crHighlight(g,-0.05,-0.04,0.07,0.03,-0.4,0.4);
+    g.moveTo(-0.12,0.01);
+    g.quadraticCurveTo(0.04,-0.03,0.17,0.01);
+    g.strokeStyle=crInk(def,col); g.lineWidth=0.016;
+    g.lineCap="round"; g.stroke();
   }else{ /* stub 小手掌 */
     crEll(g,hx,hy,0.078,0.078,0,
-      def.kind==="cat"||def.kind==="dog"
-        ||def.kind==="fox"||def.kind==="redpanda"
+      def.kind==="cat"||def.kind==="bear"
         ?def.belly:def.light,def,0.022);
   }
   g.restore();
@@ -1061,9 +1027,10 @@ function crArmTip(g,P,side,far){
 function crFeet(g,P){
   const def=P.def, sh=P.sh;
   if(!sh.feet&&P.kickExt<=0.02) return;
-  const footCol={penguin:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45),robot:palMix(PALETTE.tealSofa,PALETTE.milkTeaBrown,0.35),
-    star:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45),droplet:palMix(PALETTE.lakeTeal,PALETTE.curtainBlue,0.45),mushroom:palShade(PALETTE.warmWood,-0.15),
-    catear:palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45),fluff:palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45),hamster:palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45),
+  const footCol={penguin:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45),
+    duck:palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.35),
+    frog:palMix(PALETTE.mint,PALETTE.tealSofa,0.45),
+    hamster:palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45),
     rabbit:palMix(PALETTE.cream,PALETTE.peachPink,0.4)}[def.kind]||def.dark;
   const ph=P.phase;
   [-1,1].forEach(side=>{
@@ -1071,6 +1038,8 @@ function crFeet(g,P){
       :Math.max(0,-Math.sin(ph));
     let x=side*0.19, y=-0.035, rx=0.13, ry=0.062, rot=0;
     if(def.kind==="rabbit") rx=0.165;
+    if(def.kind==="frog"||def.kind==="duck") rx=0.15;
+    if(def.kind==="bear") rx=0.14;
     if(P.view==="side") x=side*0.13+P.dir*0.03;
     y-=step*(0.05+0.035*P.run)*P.move*P.amp;
     x+=P.view==="side"
@@ -1103,54 +1072,14 @@ function crFeet(g,P){
       sh.feet?footCol:def.light,def,0.026);
   }
 }
-/* ---- 尾巴／翅膀等身體後方特徵 ---- */
+/* ---- 尾巴等身體後方特徵 ---- */
 function crTail(g,P){
   const def=P.def, k=def.kind, t=P.t;
   const side=P.view==="side", back=P.view==="back";
   const wag=Math.sin(t*(P.wave>0.2||P.expr==="happy"
     ||P.expr==="excited"?13:5.5))*0.09*P.amp;
-  const tx=side?-P.dir*0.36:0.34, ty=-0.14;
-  if(k==="fluff"){ /* 小翅膀拍動 */
-    const flap=Math.sin(t*(P.move>0.3?19:7))*0.35*P.amp;
-    [-1,1].forEach(s=>{
-      if(side&&s===-P.dir) return;
-      g.save();
-      g.translate(s*0.36,-0.56);
-      g.rotate(s*(0.7+flap*(s<0?1:-1)*0.4));
-      crEll(g,s*0.16,0,0.21,0.1,s*0.2,palMix(PALETTE.snowWhite,PALETTE.cream,0.45),def,0.022);
-      crEll(g,s*0.12,0.055,0.15,0.07,s*0.2,palMix(PALETTE.cream,PALETTE.peachPink,0.3),null);
-      g.restore();
-    });
-    return;
-  }
-  if(k==="star"){ /* 星光暈＋閃爍 */
-    const gr=g.createRadialGradient(0,-0.48,0.1,0,-0.48,0.66);
-    gr.addColorStop(0,palAlpha(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),.30));
-    gr.addColorStop(1,palAlpha(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),0));
-    g.fillStyle=gr;
-    g.beginPath(); g.arc(0,-0.48,0.66,0,7); g.fill();
-    g.fillStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.4),.9);
-    for(let i=0;i<4;i++){
-      const a=t*1.4+i*Math.PI/2;
-      const x=Math.cos(a)*0.58, y=-0.48+Math.sin(a)*0.5;
-      crStarShape(g,x,y,0.045,0.018,a);
-      g.fill();
-    }
-    return;
-  }
-  if(k==="flame"){ /* 火星上飄 */
-    for(let i=0;i<5;i++){
-      const u=((t*0.45+i*0.23)%1);
-      const x=Math.sin(i*7.3+t*2)*0.34;
-      const y=-0.15-u*0.85;
-      g.save(); g.globalAlpha=(1-u)*0.8;
-      g.fillStyle=i%2?palMix(PALETTE.warmYellow,PALETTE.cream,0.35):palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45);
-      g.beginPath(); g.arc(x,y,0.028*(1-u*0.5),0,7);
-      g.fill(); g.restore();
-    }
-    return;
-  }
-  if(k==="catear"||k==="cat"){
+  const tx=side?-P.dir*0.36:0.34;
+  if(k==="cat"){
     const bx=back?0.1:tx, by=-0.12;
     g.beginPath(); g.moveTo(bx*0.55,by);
     g.quadraticCurveTo(bx+wag,-0.3,bx*0.92+wag*1.6,-0.52);
@@ -1159,57 +1088,38 @@ function crTail(g,P){
     g.beginPath(); g.moveTo(bx*0.55,by);
     g.quadraticCurveTo(bx+wag,-0.3,bx*0.92+wag*1.6,-0.52);
     g.strokeStyle=def.c; g.lineWidth=0.11; g.stroke();
-    if(k==="cat"){
-      g.strokeStyle=def.dark; g.lineWidth=0.045;
-      [0.55,0.78].forEach(u=>{
-        const x=crLerp(bx*0.55,bx*0.92+wag*1.6,u)+wag*u;
-        const y=crLerp(by,-0.52,u)-0.04;
-        g.beginPath(); g.moveTo(x-0.05,y+0.05);
-        g.lineTo(x+0.05,y-0.03); g.stroke();
-      });
-    }
+    g.strokeStyle=def.dark; g.lineWidth=0.045;
+    [0.55,0.78].forEach(u=>{
+      const x=crLerp(bx*0.55,bx*0.92+wag*1.6,u)+wag*u;
+      const y=crLerp(by,-0.52,u)-0.04;
+      g.beginPath(); g.moveTo(x-0.05,y+0.05);
+      g.lineTo(x+0.05,y-0.03); g.stroke();
+    });
     crEll(g,bx*0.92+wag*1.6,-0.54,0.075,0.075,0,
       def.accent,def,0.02);
     return;
   }
-  if(k==="dog"){
-    const bx=back?0.12:tx;
-    g.beginPath(); g.moveTo(bx*0.55,-0.14);
-    g.quadraticCurveTo(bx+wag*1.8,-0.3,
-      bx*0.95+wag*2.6,-0.46);
-    g.strokeStyle=crInk(def,def.c); g.lineWidth=0.132;
-    g.lineCap="round"; g.stroke();
-    g.beginPath(); g.moveTo(bx*0.55,-0.14);
-    g.quadraticCurveTo(bx+wag*1.8,-0.3,
-      bx*0.95+wag*2.6,-0.46);
-    g.strokeStyle=def.c; g.lineWidth=0.1; g.stroke();
-    return;
-  }
-  if(k==="fox"||k==="redpanda"){
-    /* 大尾巴：側面在身後、背面置中、正面側邊露出 */
-    const bx=back?0.05:(side?-P.dir*0.42:0.4);
-    const rot=(back?0.15:(side?P.dir:1)*0.65)+wag;
-    g.save(); g.translate(bx,-0.3); g.rotate(rot);
-    crEll(g,0,0,0.19,0.38,0,def.c,def,0.028);
-    if(k==="fox"){
-      crEll(g,0,0.3,0.17,0.2,0,palMix(PALETTE.cream,PALETTE.snowWhite,0.5),null);
-    }else{
-      g.strokeStyle=def.dark; g.lineWidth=0.07;
-      [-0.18,0.02,0.22].forEach(yy=>{
-        g.beginPath();
-        g.moveTo(-0.19,yy); g.quadraticCurveTo(0,yy+0.07,0.19,yy);
-        g.stroke();
-      });
-      crEll(g,0,0.36,0.14,0.13,0,def.belly,null);
-    }
-    g.restore();
-    return;
-  }
-  if(k==="rabbit"||k==="hamster"){
+  if(k==="rabbit"||k==="hamster"||k==="bear"){
     if(back||side)
       crEll(g,side?-P.dir*0.34:0,-0.16,
-        k==="rabbit"?0.14:0.09,k==="rabbit"?0.14:0.09,
-        0,palMix(PALETTE.snowWhite,PALETTE.cream,0.45),def,0.022);
+        k==="rabbit"?0.14:k==="bear"?0.11:0.09,
+        k==="rabbit"?0.14:k==="bear"?0.11:0.09,
+        0,k==="bear"?def.belly
+          :palMix(PALETTE.snowWhite,PALETTE.cream,0.45),
+        def,0.022);
+    return;
+  }
+  if(k==="duck"&&(back||side)){
+    /* 小尾羽：三片翹起，跟著搖擺小晃 */
+    const bx=side?-P.dir*0.36:0;
+    [-0.5,0,0.5].forEach((a,i)=>{
+      g.save();
+      g.translate(bx,-0.22);
+      g.rotate(a+(side?-P.dir*0.7:0)+wag*(i-1)*0.6);
+      crEll(g,0,-0.1,0.07,0.14,0,
+        i===1?def.c:def.light,def,0.02);
+      g.restore();
+    });
     return;
   }
   if(k==="penguin"&&back){
@@ -1217,34 +1127,30 @@ function crTail(g,P){
   }
 }
 
-/* ---- 身體形體（18 種） ---- */
+/* ---- 身體形體（七隻） ---- */
 function crEars(g,P){
   const def=P.def, k=def.kind, t=P.t;
   const side=P.view==="side";
   const flop=Math.sin(P.phase)*0.1*P.move
     +Math.sin(t*2.2)*0.04;
-  if(k==="catear"||k==="cat"||k==="fox"){
+  if(k==="cat"){
     [-1,1].forEach(s=>{
       if(side&&s===-P.dir) return;
       const ex=s*0.24+(side?P.dir*0.05:0);
-      const tall=k==="fox"?0.3:0.24;
       crTri(g,ex-0.13,-0.74,ex+0.13,-0.74,
-        ex+s*0.03,-0.74-tall,def.c,def);
+        ex+s*0.03,-0.98,def.c,def);
       crTri(g,ex-0.07,-0.76,ex+0.07,-0.76,
-        ex+s*0.02,-0.76-tall*0.62,palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
-      if(k==="fox")
-        crTri(g,ex+s*0.03-0.055,-0.74-tall*0.72,
-          ex+s*0.03+0.055,-0.74-tall*0.72,
-          ex+s*0.03,-0.74-tall,def.accent,null);
+        ex+s*0.02,-0.91,palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
     });
-  }else if(k==="redpanda"||k==="hamster"){
+  }else if(k==="bear"||k==="hamster"){
     [-1,1].forEach(s=>{
       if(side&&s===-P.dir) return;
-      const ex=s*0.28+(side?P.dir*0.04:0);
-      crEll(g,ex,-0.8,0.13,0.13,0,
-        k==="redpanda"?def.belly:def.c,def,0.026);
-      crEll(g,ex,-0.8,0.07,0.07,0,
-        k==="redpanda"?def.accent:palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
+      const ex=s*(k==="bear"?0.29:0.28)+(side?P.dir*0.04:0);
+      const ey=k==="bear"?-0.79:-0.8;
+      const r=k==="bear"?0.135:0.125;
+      crEll(g,ex,ey,r,r,0,def.c,def,0.026);
+      crEll(g,ex,ey,r*0.55,r*0.55,0,
+        palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
     });
   }else if(k==="rabbit"){
     [-1,1].forEach(s=>{
@@ -1258,13 +1164,23 @@ function crEars(g,P){
       crEll(g,0,-0.17,0.042,0.15,0,palMix(PALETTE.cream,PALETTE.peachPink,0.45),null);
       g.restore();
     });
-  }else if(k==="dog"){
+  }else if(k==="frog"){
+    /* 眼睛凸起：兩顆圓包在頭頂，眼睛畫在包裡 */
     [-1,1].forEach(s=>{
       if(side&&s===-P.dir) return;
-      const ex=s*0.45+(side?P.dir*0.03:0);
-      g.save(); g.translate(ex,-0.68);
-      g.rotate(s*0.28+flop*s*0.6);
-      crEll(g,0,0.17,0.125,0.26,0,def.accent,def,0.026);
+      const ex=s*0.19+(side?P.dir*0.05:0);
+      crEll(g,ex,-0.72,0.13,0.115,0,def.c,def,0.026);
+      crEll(g,ex-0.03,-0.76,0.07,0.05,-0.4,def.light,null);
+    });
+  }else if(k==="duck"){
+    /* 頭頂小呆毛：三片羽瓣跟著彈跳小晃 */
+    const bx=side?P.dir*0.06:0;
+    [-0.55,0,0.55].forEach((a,i)=>{
+      g.save();
+      g.translate(bx,-0.82);
+      g.rotate(a+flop*(i-1)*0.8);
+      crEll(g,0,-0.09,0.045,0.1,0,
+        i===1?def.c:def.light,def,0.02);
       g.restore();
     });
   }
@@ -1273,280 +1189,20 @@ function crBody(g,P){
   const def=P.def, sh=P.sh, k=def.kind, t=P.t;
   const side=P.view==="side", back=P.view==="back";
   const rx=sh.rx*(side?0.94:1), ry=sh.ry, cy=sh.cy;
-  const wob={fluff:0.05,slime:0.028,catear:0.016,
-    hamster:0.02,ghost:0.014}[k]||0.012;
-  const flat={slime:0.8,catear:0.9,hamster:0.92,
-    droplet:0.9,cat:0.94,dog:0.94,fox:0.94,
-    redpanda:0.94,rabbit:0.94}[k]||0;
+  const wob=k==="hamster"?0.02:k==="frog"?0.014:0.012;
+  const flat={frog:0.92,cat:0.94,bear:0.94,rabbit:0.94,
+    hamster:0.92,duck:0.95}[k]||0;
   crEars(g,P);
-  if(k==="ghost"){
-    /* 幽靈：圓頂＋波浪裙襬，半透明 */
-    g.save(); g.globalAlpha=0.94;
-    g.beginPath();
-    g.moveTo(-rx,-0.18);
-    g.quadraticCurveTo(-rx-0.02,cy-ry,0,cy-ry);
-    g.quadraticCurveTo(rx+0.02,cy-ry,rx,-0.18);
-    const hemY=-0.1+Math.sin(t*3.2)*0.015*P.amp;
-    for(let i=0;i<4;i++){
-      const x0=rx-i*(rx*2/4), x1=rx-(i+1)*(rx*2/4);
-      g.quadraticCurveTo((x0+x1)/2,
-        hemY+(i%2?0.075:-0.045)
-          +Math.sin(t*4.4+i*1.7)*0.018*P.amp,
-        x1,hemY);
-    }
-    g.closePath();
-    g.fillStyle=crGrad(g,def,0,cy,rx,ry); g.fill();
-    crStroke(g,def,0.028);
-    g.restore();
-    crHighlight(g,-0.16,-0.72,0.11,0.06,-0.5,0.65);
-    return;
-  }
-  if(k==="robot"){
-    /* 圓角機身＋螢幕臉＋天線＋耳罩＋胸燈 */
-    const rr=(x,y,w,h,r)=>{
-      g.beginPath();
-      g.moveTo(x+r,y); g.lineTo(x+w-r,y);
-      g.quadraticCurveTo(x+w,y,x+w,y+r);
-      g.lineTo(x+w,y+h-r);
-      g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
-      g.lineTo(x+r,y+h);
-      g.quadraticCurveTo(x,y+h,x,y+h-r);
-      g.lineTo(x,y+r);
-      g.quadraticCurveTo(x,y,x+r,y);
-      g.closePath();
-    };
-    /* 天線（燈號呼吸閃爍） */
-    const sway=Math.sin(t*3.4)*0.05*P.amp
-      +Math.sin(P.phase)*0.08*P.move;
-    crLimb(g,0,-0.86,sway,-1.04,0.04,palMix(PALETTE.mint,PALETTE.milkTeaBrown,0.45),def);
-    const lit=0.55+0.45*Math.sin(t*4.2);
-    g.save(); g.globalAlpha=0.35+0.4*lit;
-    g.fillStyle=palMix(PALETTE.warmYellow,PALETTE.cream,0.35);
-    g.beginPath(); g.arc(sway,-1.07,0.085,0,7); g.fill();
-    g.restore();
-    crEll(g,sway,-1.07,0.055,0.055,0,
-      lit>0.5?palMix(PALETTE.warmYellow,PALETTE.cream,0.35):palMix(PALETTE.coralOrange,PALETTE.warmYellow,0.45),def,0.02);
-    /* 耳罩 */
-    [-1,1].forEach(s=>{
-      if(side&&s===-P.dir) return;
-      rr(s*0.38-0.055,-0.62,0.11,0.2,0.05);
-      g.fillStyle=def.accent; g.fill(); crStroke(g,def,0.022);
-    });
-    rr(-rx,-0.88,rx*2,0.84,0.17);
-    const L=crLight();
-    const gr=g.createLinearGradient(-rx,-0.88,rx,-0.04);
-    const rHi=palMix(def.light,L.hl,0.3);
-    const rMid=palMix(def.light,def.c,0.55);
-    const rSh=palMix(palMix(def.c,def.dark,0.55),L.sh,0.22);
-    gr.addColorStop(0,rHi); gr.addColorStop(0.32,rHi);
-    gr.addColorStop(0.33,rMid); gr.addColorStop(0.6,rMid);
-    gr.addColorStop(0.61,def.c); gr.addColorStop(0.84,def.c);
-    gr.addColorStop(0.85,rSh); gr.addColorStop(1,rSh);
-    g.fillStyle=gr; g.fill(); crStroke(g,def,0.03);
-    if(back){
-      rr(-0.24,-0.74,0.48,0.44,0.08);
-      g.fillStyle=palMix(PALETTE.mint,PALETTE.cream,0.35); g.fill(); crStroke(g,def,0.022);
-      g.strokeStyle=def.dark; g.lineWidth=0.03;
-      [-0.62,-0.52,-0.42].forEach(yy=>{
-        g.beginPath(); g.moveTo(-0.16,yy);
-        g.lineTo(0.16,yy); g.stroke();
-      });
-      crEll(g,0,-0.2,0.07,0.07,0,def.accent,def,0.02);
-      return;
-    }
-    /* 螢幕臉 */
-    const fx=side?P.dir*0.07:0;
-    rr(fx-0.27,-0.78,0.54,0.44,0.13);
-    g.fillStyle=palShade(PALETTE.tealSofa,-0.62); g.fill();
-    g.strokeStyle=def.dark; g.lineWidth=0.024; g.stroke();
-    crHighlight(g,fx-0.14,-0.7,0.12,0.045,-0.45,0.28);
-    /* 發光眼睛＋嘴（表情同其他生物，換螢幕色） */
-    g.save();
-    g.shadowColor=PALETTE.warmYellow; g.shadowBlur=0.05;
-    const eyeS=0.92;
-    [-1,1].forEach(s=>{
-      const far=side&&s===-P.dir;
-      g.save(); if(far) g.globalAlpha=0.45;
-      /* 以亮色重畫眼睛：先畫深色版再疊亮點太複雜，
-         直接用 crEye 後以 screen 合成提亮 */
-      crEye(g,fx+s*sh.eyeDX*(side?0.8:1),sh.eyeY,
-        eyeS*(far?0.78:1),P.expr,P.blink,t,s,palMix(PALETTE.lemonYellow,PALETTE.snowWhite,0.45));
-      g.restore();
-    });
-    g.restore();
-    /* 螢幕嘴：亮色線條 */
-    g.save();
-    g.translate(fx,sh.mouthY); g.scale(0.95,0.95);
-    g.strokeStyle=PALETTE.warmYellow; g.lineWidth=0.024;
-    g.lineCap="round";
-    const ex=P.expr;
-    g.beginPath();
-    if(["happy","laugh","love","excited","tongue"].includes(ex))
-      g.arc(0,-0.015,0.05,Math.PI*0.12,Math.PI*0.88);
-    else if(["angry","fight","cry","pain","dizzy"].includes(ex)){
-      g.moveTo(-0.045,0.02);
-      g.quadraticCurveTo(0,-0.025,0.045,0.02);
-    }else if(["surprised","scared","sleepy","shy"].includes(ex)){
-      g.arc(0,0.008,0.026,0,7);
-    }else if(ex==="cool"||ex==="smug"){
-      g.moveTo(-0.04,0.012);
-      g.quadraticCurveTo(0.02,0.032,0.05,-0.012);
-    }else{
-      g.moveTo(-0.04,0.005); g.lineTo(0.04,0.005);
-    }
-    g.stroke();
-    g.restore();
-    /* 胸燈 */
-    crEll(g,0,-0.2,0.075,0.075,0,def.accent,def,0.02);
-    crHeart(g,0,-0.2,0.038,palMix(PALETTE.roseRed,PALETTE.redCarpet,0.35));
-    return;
-  }
-  if(k==="mushroom"){
-    /* 菌柄身體 */
-    crBlob(g,0,cy,rx,ry,wob,t*2.2,0.9);
-    g.fillStyle=crGrad(g,def,0,cy,rx,ry); g.fill();
-    crStroke(g,def,0.028);
-    crEll(g,0,-0.18,0.17,0.13,0,def.belly,null);
-    /* 菇傘 */
-    const capY=-0.6, capRx=0.52*(side?0.94:1);
-    g.beginPath();
-    g.moveTo(-capRx,capY);
-    g.quadraticCurveTo(-capRx*0.92,capY-0.42,0,capY-0.44);
-    g.quadraticCurveTo(capRx*0.92,capY-0.42,capRx,capY);
-    g.quadraticCurveTo(0,capY+0.13,-capRx,capY);
-    g.closePath();
-    const gr=g.createRadialGradient(-0.18,capY-0.34,0.08,
-      0,capY-0.1,0.62);
-    const capHi=palMix(palMix(PALETTE.coralOrange,
-      PALETTE.cream,0.35),crLight().hl,0.25);
-    const capSh=palMix(PALETTE.redCarpet,PALETTE.deepWood,0.25);
-    gr.addColorStop(0,capHi); gr.addColorStop(0.34,capHi);
-    gr.addColorStop(0.35,def.accent);
-    gr.addColorStop(0.72,def.accent);
-    gr.addColorStop(0.73,capSh); gr.addColorStop(1,capSh);
-    g.fillStyle=gr; g.fill();
-    g.save(); g.globalAlpha*=0.85;
-    g.strokeStyle=crInk(def,def.accent); g.lineWidth=0.019;
-    g.lineJoin="round"; g.stroke(); g.restore();
-    g.fillStyle=palAlpha(PALETTE.snowWhite,.92);
-    [[-0.3,-0.82,0.075],[0.05,-0.95,0.09],[0.33,-0.8,0.065],
-     [-0.08,-0.72,0.05],[0.22,-0.68,0.042]].forEach(([x,y,r])=>{
-      g.beginPath(); g.ellipse(x,y,r,r*0.78,0,0,7); g.fill();
-    });
-    crHighlight(g,-0.24,-0.9,0.13,0.05,-0.45,0.45);
-    return;
-  }
-  if(k==="snowman"){
-    crEll(g,0,-0.27,0.36,0.31,0,
-      crGrad(g,def,0,-0.27,0.36,0.31),def,0.028);
-    crEll(g,0,-0.68,0.275,0.26,0,
-      crGrad(g,def,0,-0.68,0.275,0.26),def,0.028);
-    if(!back){
-      /* 煤炭鈕扣 */
-      g.fillStyle=palShade(PALETTE.milkTeaBrown,-0.55);
-      [-0.36,-0.22].forEach(yy=>{
-        g.beginPath(); g.arc(0,yy,0.032,0,7); g.fill();
-      });
-      /* 胡蘿蔔鼻 */
-      if(side){
-        crTri(g,P.dir*0.08,-0.66,P.dir*0.08,-0.56,
-          P.dir*0.42,-0.6,def.accent,
-          {dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
-      }else{
-        crTri(g,-0.045,-0.65,0.045,-0.65,0,-0.46,
-          def.accent,{dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
-      }
-    }
-    crHighlight(g,-0.13,-0.82,0.09,0.045,-0.5,0.7);
-    return;
-  }
-  if(k==="flame"||k==="droplet"){
-    const tipSway=Math.sin(t*(k==="flame"?9:3.4))*0.045*P.amp
-      -(side?P.dir*0.1*P.move:0);
-    const tipY=k==="flame"?-1.04:-1.0;
-    g.beginPath();
-    g.moveTo(tipSway,tipY);
-    g.bezierCurveTo(rx*0.95,-0.72,rx,-0.34,rx*0.72,-0.12);
-    g.quadraticCurveTo(0,0.04,-rx*0.72,-0.12);
-    g.bezierCurveTo(-rx,-0.34,-rx*0.8,-0.7,tipSway,tipY);
-    g.closePath();
-    g.fillStyle=crGrad(g,def,0,cy,rx,ry+0.14); g.fill();
-    crStroke(g,def,0.028);
-    if(k==="flame"){
-      /* 內焰 */
-      g.beginPath();
-      g.moveTo(tipSway*0.6,-0.82);
-      g.bezierCurveTo(0.24,-0.6,0.26,-0.3,0.15,-0.13);
-      g.quadraticCurveTo(0,-0.05,-0.13,-0.14);
-      g.bezierCurveTo(-0.26,-0.3,-0.22,-0.58,tipSway*0.6,-0.82);
-      g.closePath();
-      g.fillStyle=palAlpha(palMix(PALETTE.lemonYellow,PALETTE.cream,0.4),.9); g.fill();
-    }else{
-      crEll(g,0.1,-0.24,0.07,0.09,0,
-        palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.4),null);
-      crEll(g,-0.14,-0.36,0.04,0.05,0,
-        palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.5),null);
-    }
-    crHighlight(g,-0.15,-0.62,0.09,0.14,-0.35,0.55);
-    return;
-  }
-  if(k==="star"){
-    const rot=Math.sin(t*2.2)*0.05*P.amp
-      +Math.sin(P.phase)*0.07*P.move;
-    crStarShape(g,0,cy,0.52,0.315,rot);
-    g.fillStyle=crGrad(g,def,0,cy,0.45,0.45); g.fill();
-    g.strokeStyle=crInk(def,def.c); g.lineWidth=0.045;
-    g.lineJoin="round"; g.stroke();
-    crStarShape(g,0,cy,0.52,0.315,rot);
-    g.fillStyle=crGrad(g,def,0,cy,0.45,0.45); g.fill();
-    crHighlight(g,-0.14,-0.72,0.1,0.05,-0.5,0.55);
-    return;
-  }
-  if(k==="octopus"){
-    /* 觸手裙襬（身體下方一排波浪觸手） */
-    for(let i=0;i<5;i++){
-      const x=-0.3+i*0.15;
-      const sway=Math.sin(t*5.2+i*1.3)*0.035*P.amp
-        +Math.sin(P.phase+i)*0.03*P.move;
-      g.beginPath(); g.moveTo(x,-0.26);
-      g.quadraticCurveTo(x+sway,-0.12,x+sway*1.7,-0.03);
-      g.strokeStyle=crInk(def,def.c); g.lineWidth=0.142;
-      g.lineCap="round"; g.stroke();
-      g.beginPath(); g.moveTo(x,-0.26);
-      g.quadraticCurveTo(x+sway,-0.12,x+sway*1.7,-0.03);
-      g.strokeStyle=def.c; g.lineWidth=0.115; g.stroke();
-    }
-    crBlob(g,0,cy,rx,ry,wob,t*2.2,0.72);
-    g.fillStyle=crGrad(g,def,0,cy,rx,ry); g.fill();
-    crStroke(g,def,0.028);
-    g.fillStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.45);
-    [[-0.22,-0.76,0.05],[0.16,-0.84,0.04],[0.28,-0.66,0.035]]
-      .forEach(([x,y,r])=>{
-        g.beginPath(); g.arc(x,y,r,0,7); g.fill();
-      });
-    crHighlight(g,-0.17,-0.74,0.11,0.055,-0.5,0.55);
-    return;
-  }
-  /* ---- 通用圓滾滾身體 ---- */
+  /* 通用圓滾滾身體（色階光影＋細筆畫描邊） */
   crBlob(g,0,cy,rx,ry,wob,t*2.2,flat);
   g.fillStyle=crGrad(g,def,0,cy,rx,ry); g.fill();
   crStroke(g,def,0.03);
-  if(k==="slime"){
-    g.save(); g.globalAlpha=0.5;
-    crEll(g,0.08,-0.3,0.17,0.13,0,def.light,null);
-    g.restore();
-    g.fillStyle=palAlpha(palMix(PALETTE.cream,PALETTE.snowWhite,0.55),.55);
-    [[-0.2,-0.52,0.04],[0.24,-0.44,0.03],[-0.05,-0.64,0.026]]
-      .forEach(([x,y,r])=>{
-        g.beginPath(); g.arc(x,y,r,0,7); g.fill();
-      });
-  }
   /* 肚皮 */
-  if(["penguin","redpanda","fox","cat","dog","rabbit",
-      "hamster","catear","fluff"].includes(k)&&!back){
+  if(!back){
     const bellyY=k==="penguin"?-0.34:-0.24;
     crEll(g,side?P.dir*0.05:0,bellyY,
-      k==="penguin"?0.24:0.23,k==="penguin"?0.3:0.2,
+      k==="penguin"?0.24:k==="frog"?0.26:0.23,
+      k==="penguin"?0.3:k==="frog"?0.19:0.2,
       0,def.belly,null);
   }
   if(k==="penguin"&&!back){
@@ -1568,29 +1224,50 @@ function crBody(g,P){
         def.accent,{dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)});
     }
   }
-  if(k==="redpanda"&&!back){
-    /* 奶油臉罩＋淚紋 */
-    const fx=side?P.dir*0.08:0;
-    crEll(g,fx,-0.47,0.29,0.25,0,def.belly,null);
-    g.strokeStyle=palAlpha(palShade(PALETTE.deepWood,-0.2),.65); g.lineWidth=0.026;
-    g.lineCap="round";
-    [-1,1].forEach(s=>{
+  if(k==="duck"&&!back){
+    /* 扁嘴喙：正面寬橢圓、側面往前伸，
+       開心／驚訝時下喙張開（表情同步） */
+    const open=["laugh","excited","surprised","scared",
+      "angry","fight"].includes(P.expr);
+    const beakInk={dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)};
+    if(side){
+      crEll(g,P.dir*0.36,-0.44,0.16,0.075,P.dir*0.08,
+        def.accent,beakInk,0.024);
+      if(open)
+        crEll(g,P.dir*0.34,-0.35,0.13,0.05,P.dir*0.3,
+          palMix(PALETTE.coralOrange,PALETTE.cream,0.3),
+          beakInk,0.02);
+      g.fillStyle=crInk(def,def.accent);
       g.beginPath();
-      g.moveTo(fx+s*0.15,-0.42);
-      g.quadraticCurveTo(fx+s*0.185,-0.34,fx+s*0.165,-0.29);
-      g.stroke();
-    });
+      g.arc(P.dir*0.42,-0.465,0.016,0,7); g.fill();
+    }else{
+      crEll(g,0,-0.44,0.165,0.09,0,def.accent,beakInk,0.024);
+      if(open)
+        crEll(g,0,-0.345,0.12,0.055,0,
+          palMix(PALETTE.coralOrange,PALETTE.cream,0.3),
+          beakInk,0.02);
+      g.fillStyle=crInk(def,def.accent);
+      [-1,1].forEach(s=>{
+        g.beginPath();
+        g.arc(s*0.055,-0.465,0.016,0,7); g.fill();
+      });
+      /* 喙中線細筆畫 */
+      g.strokeStyle=palAlpha(crInk(def,def.accent),0.55);
+      g.lineWidth=0.014; g.lineCap="round";
+      g.beginPath(); g.moveTo(-0.13,-0.425);
+      g.quadraticCurveTo(0,-0.4,0.13,-0.425); g.stroke();
+    }
   }
-  if((k==="fox"||k==="dog"||k==="hamster")&&!back){
+  if((k==="bear"||k==="hamster")&&!back){
     /* 口鼻部奶油斑 */
     const fx=side?P.dir*0.14:0;
+    if(k==="hamster"){
+      /* 鼓鼓頰囊 */
+      [-1,1].forEach(s=>{
+        crEll(g,s*0.3,-0.36,0.14,0.12,0,def.light,def,0.02);
+      });
+    }
     crEll(g,fx,-0.34,0.19,0.14,0,def.belly,null);
-  }
-  if(k==="hamster"&&!back){
-    /* 鼓鼓頰囊 */
-    [-1,1].forEach(s=>{
-      crEll(g,s*0.3,-0.36,0.14,0.12,0,def.light,def,0.02);
-    });
   }
   if(k==="cat"){
     /* 額頭虎斑 */
@@ -1604,45 +1281,47 @@ function crBody(g,P){
       g.stroke();
     }); g.restore();
   }
-  if(k==="dog"&&!back){
-    /* 眼罩斑 */
-    crEll(g,side?P.dir*0.16:0.17,-0.52,0.13,0.12,0.2,
-      palAlpha(PALETTE.warmWood,.55),null);
-  }
-  if(k==="fluff"){
-    /* 頭頂小芽 */
-    g.strokeStyle=palMix(PALETTE.mint,PALETTE.tealSofa,0.45); g.lineWidth=0.035;
-    g.lineCap="round";
-    g.beginPath(); g.moveTo(0,-0.86);
-    g.quadraticCurveTo(0.02,-0.94,0.05,-0.97); g.stroke();
-    crEll(g,0.1,-0.98,0.075,0.04,-0.5,palMix(PALETTE.mint,PALETTE.warmYellow,0.25),null);
-    crEll(g,-0.03,-0.99,0.065,0.036,0.5,palMix(PALETTE.mint,PALETTE.lemonYellow,0.35),null);
+  if(k==="frog"&&back){
+    /* 背部斑點 */
+    g.fillStyle=palAlpha(def.dark,0.5);
+    [[-0.18,-0.62,0.055],[0.14,-0.7,0.045],
+     [0.24,-0.44,0.05],[-0.26,-0.38,0.04],
+     [0.02,-0.5,0.04]].forEach(([x,y,r])=>{
+      g.beginPath(); g.ellipse(x,y,r,r*0.8,0,0,7); g.fill();
+    });
   }
   crHighlight(g,-rx*0.42,cy-ry*0.52,0.11,0.055,-0.5,0.5);
-  /* 鼻子（臉部特徵，背面不畫） */
+  /* 鼻子（臉部特徵，背面不畫；企鵝／鴨子嘴喙已畫） */
   if(!back){
     const fx=side?P.dir*0.12:0;
-    if(k==="cat"||k==="catear"||k==="rabbit"){
+    if(k==="cat"||k==="rabbit"){
       crTri(g,fx-0.035,-0.42,fx+0.035,-0.42,fx,-0.375,
         palMix(PALETTE.roseRed,PALETTE.peachPink,0.4),null);
-    }else if(k==="dog"||k==="fox"||k==="redpanda"
-        ||k==="hamster"){
+    }else if(k==="bear"||k==="hamster"){
       crEll(g,fx+(side?P.dir*0.1:0),-0.41,0.05,0.038,0,
         palShade(PALETTE.deepWood,-0.55),null);
       crHighlight(g,fx+(side?P.dir*0.1:0)-0.015,-0.425,
         0.016,0.01,-0.4,0.8);
+    }else if(k==="frog"){
+      g.fillStyle=crInk(def,def.c);
+      [-1,1].forEach(s=>{
+        g.beginPath();
+        g.arc(fx+s*0.045,-0.46,0.015,0,7); g.fill();
+      });
     }
-    if(k==="rabbit"){
-      /* 兔牙 */
+    if(k==="rabbit"||k==="hamster"){
+      /* 小門牙 */
+      const tw=k==="rabbit"?0.064:0.05;
+      const th=k==="rabbit"?0.07:0.055;
       g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.45);
       g.strokeStyle=palMix(PALETTE.peachPink,PALETTE.milkTeaBrown,0.45); g.lineWidth=0.014;
       g.beginPath();
-      g.rect(fx-0.032,-0.325,0.064,0.07);
+      g.rect(fx-tw/2,-0.325,tw,th);
       g.fill(); g.stroke();
       g.beginPath(); g.moveTo(fx,-0.325);
-      g.lineTo(fx,-0.255); g.stroke();
+      g.lineTo(fx,-0.325+th); g.stroke();
     }
-    if(k==="cat"||k==="catear"){
+    if(k==="cat"){
       /* 鬍鬚 */
       g.strokeStyle=palAlpha(palShade(PALETTE.milkTeaBrown,-0.35),.55);
       g.lineWidth=0.014; g.lineCap="round";
@@ -1660,10 +1339,11 @@ function crBody(g,P){
 }
 /* ---- 生物主繪製：原點腳底、單位 u ----
    s73 高清像素風：先把同一套程式繪製（動作／表情／
-   表情完全不變）畫進離屏畫布，再以最近鄰放大貼回，
-   邊緣呈像素格。s78 再提高渲染解析度：像素格約
-   1.55 畫布 px（密度上限 208→256，大預覽也不糊），
-   邊緣銳利不模糊；不套 saturate/brightness 濾鏡
+   表情完全不變）畫進離屏畫布，再以最近鄰貼回，
+   邊緣呈像素格。s81 清晰度再提高：離屏密度約
+   1 像素格＝1 顯示像素（舊 1.55px、上限 256→640），
+   縮放 250% 時密度跟著顯示尺寸長、邊緣銳利
+   不模糊；不套 saturate/brightness 濾鏡
    （螢光感來源、也會讓邊緣發糊），顏色一律引用
    app-core.js 色盤常數 PALETTE（鮮豔明亮不螢光
    不灰暗）。s79 筆畫與光影：細筆畫同色系深描邊
@@ -1706,7 +1386,7 @@ function crDrawVector(g,P){
     crArmTip(g,P,-1,false);
     handR=crArmTip(g,P,1,false);
   }
-  if(!back&&def.kind!=="robot")
+  if(!back)
     crFace(g,P,fx,sh.cy,1);
   /* Z 巴／X 踢軌跡弧 */
   if(P.slapArc>0){
@@ -1776,7 +1456,7 @@ function crPixelShade(og,w,h){
       if(L.dim){ const t=L.dim*0.55;
         r+=(sh[0]-r)*t; g+=(sh[1]-g)*t; b+=(sh[2]-b)*t;
       }
-      /* 抖動幅度隨亮度收：近白（雪人／幽靈／肚皮）
+      /* 抖動幅度隨亮度收：近白（兔子／肚皮）
          不打出灰點，中间色保留像素紋理 */
       const dit=(CR_BAYER[brow+(x&3)]-7.5)/15*Q*0.85
         *(1-(r+g+b)/765*0.65);
@@ -1791,10 +1471,12 @@ function crDraw(g,P){
   const m=(g.getTransform)?g.getTransform():null;
   const scale=m?Math.hypot(m.a,m.b):0;
   if(!scale||scale<8){ crDrawVector(g,P); return; }
-  /* s78 高清細像素：像素格約 1.55 畫布 px，邊緣
-     銳利不模糊；上限 256 讓大預覽也保持高清 */
-  const density=Math.max(64,Math.min(256,
-    Math.round(scale/1.55)));
+  /* s81 高清細像素：密度＝顯示縮放（約 1 像素格
+     ＝1 顯示像素），縮放 250%／大預覽／高 DPI
+     都跟著長，上限 640 封頂兼顧效能；最近鄰
+     貼回邊緣銳利不模糊 */
+  const density=Math.max(96,Math.min(640,
+    Math.round(scale)));
   const bx=-1.02, by=-1.38, bw=2.04, bh=1.62;
   const w=Math.ceil(bw*density), h=Math.ceil(bh*density);
   const off=crPxCanvas("main",w,h),
@@ -1816,7 +1498,7 @@ function crDraw(g,P){
   /* 陰影規則：自身主色加深半透明、不純黑；
      模糊收極小，像素邊緣高清不糊 */
   g.shadowColor=pxShadowColor(P.def.c,.28);
-  g.shadowBlur=Math.max(0.8,scale*0.01);
+  g.shadowBlur=Math.max(0.6,scale*0.006); /* s81 收小投影模糊，輪廓更銳利 */
   g.shadowOffsetX=scale*0.006;
   g.shadowOffsetY=scale*0.012;
   g.drawImage(off,bx,by,bw,bh);
@@ -1859,9 +1541,9 @@ function drawCreatureCanvas(g,look,view,expr,t,blink,w,h){
 }
 function pxCharDataURL(look,view,expr,blink){
   const cv=document.createElement("canvas");
-  cv.width=460; cv.height=700;
+  cv.width=690; cv.height=1050; /* s81 高清輸出 */
   drawCreatureCanvas(cv.getContext("2d"),look,view,
-    expr||"normal",1.3,blink,460,700);
+    expr||"normal",1.3,blink,690,1050);
   return cv.toDataURL();
 }
 function drawCreatureThumb(cv,look){
