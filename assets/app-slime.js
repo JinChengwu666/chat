@@ -162,21 +162,35 @@ function slimeDecodeBytes(text){
   if(!isPng&&!isWebp) throw new Error("slime asset not image");
   return bytes;
 }
+/* 抓素材加 15 秒逾時：連線卡住不讓情境圖永遠
+   停在載入中，逾時走繞快取重抓／上層退避重試 */
+function slimeFetchText(url,cacheMode){
+  const opt={cache:cacheMode};
+  let timer=null;
+  if(typeof AbortController!=="undefined"){
+    const ctl=new AbortController();
+    opt.signal=ctl.signal;
+    timer=setTimeout(()=>ctl.abort(),15000);
+  }
+  return fetch(url,opt).then(res=>{
+    if(timer) clearTimeout(timer);
+    if(!res.ok) throw new Error("slime asset "+res.status);
+    return res.text();
+  },err=>{ if(timer) clearTimeout(timer); throw err; });
+}
 function slimeFetchBytes(url){
   let p=_slimeBytesCache.get(url);
   if(!p){
     p=(async()=>{
       try{
-        const res=await fetch(url,{cache:"force-cache"});
-        if(!res.ok) throw new Error("slime asset "+res.status);
-        return slimeDecodeBytes(await res.text());
+        return slimeDecodeBytes(
+          await slimeFetchText(url,"force-cache"));
       }catch(err){
         /* 繞過快取重抓一次（帶時間戳、no-store） */
         const u=new URL(url,document.baseURI);
         u.searchParams.set("_retry",Date.now().toString(36));
-        const res=await fetch(u.href,{cache:"no-store"});
-        if(!res.ok) throw new Error("slime asset "+res.status);
-        return slimeDecodeBytes(await res.text());
+        return slimeDecodeBytes(
+          await slimeFetchText(u.href,"no-store"));
       }
     })();
     p.catch(()=>_slimeBytesCache.delete(url));

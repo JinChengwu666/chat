@@ -238,11 +238,11 @@
    情境照（擬人化像素風、參考經歷、滿版
    1408×1760，照本身沒有星星／編號／名稱；
    素材同站 assets/slime/cg/*.webp.txt base64），
-   情境照滿版鋪滿整張卡，外框用程式做（CSS 木框、
-   不存框圖），再疊共用整合層與編號（左上編號
-   徽章／右上星星水平排列木牌／下方名牌），
-   十隻共用同一套。舊網頁框（.dex-cgframe）只留給
-   未開通封印卡與尚無情境照的暫時畫面。 */
+   情境照滿版鋪滿整張卡、不加外框，只疊共用
+   整合層與編號（左上編號徽章／右上星星水平
+   排列木牌／下方名牌），十隻共用同一套。
+   舊網頁框（.dex-cgframe）只留給未開通封印卡
+   與尚無情境照的暫時畫面。 */
 .dex-detail{grid-template-columns:300px minmax(0,1fr)}
 /* 卡片本身就是整張圖，外層不再墊底色與留白 */
 .dex-detail-fig{padding:0;background:none;border:none}
@@ -285,47 +285,22 @@
    都維持整張卡比例 */
 .dex-detail-fig{container-type:inline-size}
 .dex-layercard{position:relative;width:100%;aspect-ratio:4/5;
-  overflow:hidden;border-radius:18px;background:#4a2c14;
-  box-shadow:inset 0 0 0 2px #2e1a0a,
-    0 16px 34px color-mix(in srgb,var(--pal-deep-wood) 32%,transparent)}
-/* 底層：乾淨 CG 情境照一張，滿版鋪滿整張卡
-   （程式外框與共用整合層疊在上面） */
+  overflow:hidden;border-radius:18px;
+  box-shadow:0 16px 34px color-mix(in srgb,var(--pal-deep-wood) 32%,transparent)}
+/* 底層：乾淨 CG 情境照一張，滿版鋪滿整張卡、
+   貼齊四邊不留框（共用整合層疊在上面） */
 .dex-detail-fig .dex-layer-scene{position:absolute;
   inset:0;width:100%;height:100%;
   object-fit:cover;object-position:center;display:block}
 /* 情境圖還沒抓到：同版面載入中佔位，不留空白卡 */
 .dex-layer-wait{display:grid;place-items:center;
+  align-content:center;justify-items:center;
   background:radial-gradient(90% 62% at 50% 38%,
     color-mix(in srgb,var(--el) 34%,white),
     color-mix(in srgb,var(--el-d) 52%,#4a2c14) 88%)}
 .dex-layer-wait span{padding:5px 14px;border-radius:999px;
   background:rgba(255,251,240,.93);border:1.5px solid var(--el-d);
   font-size:13px;font-weight:900;color:var(--el-d)}
-/* 外框用程式做、不存框圖：CSS 木質邊框
-   （內側金線＋情境邊緣暗角），只蓋情境圖四邊。
-   木紋用四條邊條背景畫在
-   border 區，卡面中央不畫，情境圖才露得出來；
-   不可用「透明 padding-box 層＋木紋 border-box
-   層」——透明層不會在木紋上挖洞，木紋會鋪滿
-   整張卡面把情境圖蓋掉（s98 只剩木紋邊框）。 */
-.dex-layer-frame{position:absolute;inset:0;z-index:2;
-  pointer-events:none;border-radius:inherit;
-  border:15px solid transparent;
-  background:
-    repeating-linear-gradient(93deg,#8a5426 0 6px,#75431c 6px 12px,
-      #96602e 12px 18px,#6e3e19 18px 24px) top/100% 15px no-repeat,
-    repeating-linear-gradient(93deg,#8a5426 0 6px,#75431c 6px 12px,
-      #96602e 12px 18px,#6e3e19 18px 24px) bottom/100% 15px no-repeat,
-    repeating-linear-gradient(93deg,#8a5426 0 6px,#75431c 6px 12px,
-      #96602e 12px 18px,#6e3e19 18px 24px) left/15px 100% no-repeat,
-    repeating-linear-gradient(93deg,#8a5426 0 6px,#75431c 6px 12px,
-      #96602e 12px 18px,#6e3e19 18px 24px) right/15px 100% no-repeat;
-  background-origin:border-box;background-clip:border-box;
-  box-shadow:inset 0 0 0 2px #2e1a0a}
-.dex-layer-frame::after{content:"";position:absolute;inset:0;
-  border-radius:8px;border:2px solid rgba(217,164,65,.9);
-  box-shadow:inset 0 0 26px rgba(46,26,10,.5),
-    inset 0 0 0 1px rgba(46,26,10,.65)}
 /* 共用整合層・編號徽章：圓形木牌＋金環，數字置中 */
 .dex-layer-no{position:absolute;z-index:3;left:1%;top:1%;
   width:21%;aspect-ratio:1;border-radius:50%;
@@ -426,4 +401,82 @@
    避免手機卡片被擠出畫面、情境圖看不見） */
 @media (max-width:820px){
   .dex-detail{grid-template-columns:minmax(0,1fr)}
+}
+
+/* 圖鑑卡程式呈現（無外框）：滑鼠傾斜跟光／光澤掃過／
+   星星編號輕浮／情境照呼吸縮放／五星淡金光／詳情翻轉。
+   傾斜角度與光點位置由 app-panels.js 的 dexBindTilt
+   寫入 CSS 變數；觸控與減少動態偏好下自動停用。 */
+.dex-detail{perspective:1100px}
+.dex-layercard{--tilt-x:0deg;--tilt-y:0deg;
+  --glow-x:50%;--glow-y:42%;--sh-x:0px;
+  transform:perspective(900px) rotateX(var(--tilt-x))
+    rotateY(var(--tilt-y));
+  transition:transform .18s ease-out,box-shadow .18s ease-out;
+  box-shadow:var(--sh-x) 16px 34px
+    color-mix(in srgb,var(--pal-deep-wood) 32%,transparent)}
+/* 跟光：光點跟著滑鼠位置在卡面上移動 */
+.dex-layercard::after{content:"";position:absolute;inset:0;
+  z-index:2;pointer-events:none;border-radius:inherit;opacity:0;
+  transition:opacity .25s ease;
+  background:radial-gradient(340px circle at var(--glow-x) var(--glow-y),
+    rgba(255,252,235,.34),rgba(255,244,200,.12) 42%,transparent 68%)}
+.dex-layercard:hover::after{opacity:1}
+/* 光澤掃過：滑鼠移上時一道斜光帶掃過卡面 */
+.dex-layercard::before{content:"";position:absolute;inset:-12% -30%;
+  z-index:2;pointer-events:none;opacity:0;
+  background:linear-gradient(105deg,transparent 42%,
+    rgba(255,255,255,.34) 50%,rgba(255,246,214,.16) 54%,
+    transparent 62%);
+  transform:translateX(-72%)}
+.dex-layercard:hover::before{animation:dex-gloss-sweep .95s ease-out}
+@keyframes dex-gloss-sweep{
+  0%{opacity:0;transform:translateX(-72%)}
+  18%{opacity:1}
+  100%{opacity:0;transform:translateX(72%)}}
+/* 情境照慢呼吸縮放（底圖先放大一點，縮放不露邊） */
+.dex-detail-fig img.dex-layer-scene{
+  animation:dex-scene-breathe 7.5s ease-in-out infinite alternate}
+@keyframes dex-scene-breathe{
+  from{transform:scale(1.02)}to{transform:scale(1.065)}}
+/* 星星與編號輕浮（錯開節奏，不同步晃） */
+.dex-layer-no{animation:dex-float 3.4s ease-in-out infinite alternate}
+.dex-layer-stars{animation:dex-float 2.9s ease-in-out .45s
+  infinite alternate}
+@keyframes dex-float{
+  from{transform:translateY(0)}to{transform:translateY(-3.5px)}}
+/* 五星邊緣淡金光：只有 5 星卡有，緩慢呼吸 */
+.dex-layercard.dex-stars-5{
+  animation:dex-gold-edge 3.8s ease-in-out infinite alternate}
+@keyframes dex-gold-edge{
+  from{box-shadow:var(--sh-x) 16px 34px
+      color-mix(in srgb,var(--pal-deep-wood) 32%,transparent),
+    0 0 0 1.5px rgba(255,206,92,.42),0 0 16px rgba(255,190,60,.30)}
+  to{box-shadow:var(--sh-x) 16px 34px
+      color-mix(in srgb,var(--pal-deep-wood) 32%,transparent),
+    0 0 0 1.5px rgba(255,216,120,.66),0 0 28px rgba(255,196,64,.5)}}
+/* 詳情翻轉進場：從圖鑑列表點進來才播（JS 加 class，
+   情境圖載入完成重畫不重播）；右側文字淡入跟上 */
+.dex-detail-flip .dex-detail-fig{
+  animation:dex-flip-in .68s cubic-bezier(.2,.72,.26,1) both;
+  transform-origin:center}
+.dex-detail-flip .dex-detail-main{
+  animation:dex-detail-fade .55s ease-out .14s both}
+@keyframes dex-flip-in{
+  from{transform:rotateY(76deg) scale(.94);opacity:0}
+  55%{opacity:1}
+  to{transform:rotateY(0) scale(1);opacity:1}}
+@keyframes dex-detail-fade{
+  from{transform:translateY(10px);opacity:0}
+  to{transform:translateY(0);opacity:1}}
+@media (hover:none){
+  .dex-layercard::before,.dex-layercard::after{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .dex-layercard{transform:none;transition:none}
+  .dex-layercard::before,.dex-layercard::after{display:none}
+  .dex-detail-fig img.dex-layer-scene,.dex-layer-no,
+  .dex-layer-stars,.dex-layercard.dex-stars-5,
+  .dex-detail-flip .dex-detail-fig,
+  .dex-detail-flip .dex-detail-main{animation:none}
 }
