@@ -31,7 +31,9 @@ function slimeEntry(id){
   return SlimeAssets.entries[id]||null;
 }
 function slimeDef(look){
-  const l=normalizeLook(look);
+  /* 顏色查詢允許 NPC（姆德／老萊本體與圖鑑預覽要用）；
+     玩家造型清洗仍由 normalizeLook 預設拒絕 NPC */
+  const l=normalizeLook(look,{allowNpc:true});
   return SLIMES[slimeIndex(l.slime)]||SLIMES[0];
 }
 function slimeResolveUrl(path){
@@ -141,14 +143,16 @@ async function loadSlimeManifest(manual){
    Z 暈眩、X 驚訝、V 驚訝、C 生氣、揮手愛心、睡覺，
    命中當下立刻切臉，不被載圖延遲蓋回開心臉（s130） */
 function slimePreloadExpressions(look){
-  const e=slimeEntry(normalizeLook(look).slime);
+  const e=slimeEntry(
+    normalizeLook(look,{allowNpc:true}).slime);
   if(!e) return;
   ["dizzy","surprised","angry","heart","sleep"]
     .forEach(k=>{ if(e.expressions[k])
       slimeImg(e.expressions[k]); });
 }
 function slimePreloadLook(look){
-  const e=slimeEntry(normalizeLook(look).slime);
+  const e=slimeEntry(
+    normalizeLook(look,{allowNpc:true}).slime);
   if(!e) return;
   if(e.sprite) slimeImg(e.sprite);
   SLIME_EXPR_ORDER.forEach(k=>{
@@ -331,6 +335,9 @@ const SLIME_FX={
   steel:{motion:"drift",cols:["#7FB3D5","#F1E3C6","#D6EAF8","#C68B4E"]},
   pearl:{motion:"rise",cols:["#F1E3C6","#F2A0A8","#FFFFFF","#76D7C4"]},
   ruby:{motion:"orbit",cols:["#D98880","#F4C95D","#B23A48","#F5C6C0"]},
+  /* 21–22 NPC 粒子：姆德紫霧＋紅圍巾色、老萊暖塵＋金幣光 */
+  mude:{motion:"drift",cols:["#8B6FC7","#4B2E83","#B23A48","#EFE6FA"]},
+  laolai:{motion:"orbit",cols:["#E8CCA8","#C9A27E","#F4C95D","#8B5A2B"]},
 };
 function slimeRand(n){
   const x=Math.sin(n*127.1+311.7)*43758.5453;
@@ -374,12 +381,12 @@ function slimeFxShape(g,kind,s,rot,col,alpha){
     g.lineWidth=Math.max(0.8,s*0.12);
     g.beginPath(); g.moveTo(0,-s*1.4); g.lineTo(0,s*1.5);
     g.stroke();
-  }else if(kind==="dark"){       /* 紫霧：柔邊霧團 */
+  }else if(kind==="dark"||kind==="mude"){ /* 紫霧：柔邊霧團 */
     const gr=g.createRadialGradient(0,0,0,0,0,s*2.1);
     gr.addColorStop(0,col); gr.addColorStop(1,"rgba(91,51,143,0)");
     g.fillStyle=gr;
     g.beginPath(); g.arc(0,0,s*2.1,0,6.283); g.fill();
-  }else if(kind==="earth"||kind==="steel"){      /* 土石：不規則小石 */
+  }else if(kind==="earth"||kind==="steel"||kind==="laolai"){ /* 土石／暖塵小石 */
     g.beginPath();
     g.moveTo(-s,-s*0.4); g.lineTo(-s*0.3,-s);
     g.lineTo(s*0.8,-s*0.7); g.lineTo(s,s*0.35);
@@ -528,7 +535,8 @@ function slimeIsMoving(c){
    位置不跑。動作（擠壓／傾斜／彈跳）由狀態驅動
    疊在圖片上；圖片本身不被程式重畫或洗色。 */
 function slimeDrawChar(g,c,dt,hgt){
-  const look=normalizeLook(c.look);
+  const look=normalizeLook(c.look,
+    {allowNpc:!!c.npcSlime});
   const def=slimeDef(look);
   const entry=slimeEntry(look.slime);
   const t=performance.now()/1000+(c.phase||0);

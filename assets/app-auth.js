@@ -293,7 +293,8 @@ function enterLobby(name,opts){
     setTimeout(()=>addMsg("npc3","咪咪","嗨～我是咪咪，造型在上方可以換生物喔"),1700);
   } else if(!quiet) {
     addMsg("sys","","✨ "+name+" 回到大廳了",true);
-    setTimeout(()=>{ const c=pick(chars.filter(x=>!x.isMe));
+    setTimeout(()=>{ const c=pick(
+      chars.filter(x=>!x.isMe&&!x.npcSlime));
       addMsg(c.id,c.name,pick(["回來啦！想你了","歡迎回來～","剛好在聊你呢哈哈"])); },900);
   }
   /* 進大廳就把焦點給場景（自動登入 quiet 也一樣），

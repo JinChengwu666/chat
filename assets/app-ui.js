@@ -18,21 +18,35 @@ onDocument("pointerdown",e=>{
 });
 function openPersonPop(c,x,y){
   selectedChar=c;
-  $("#personName").textContent=c.isMe?c.name+"（我）":c.name+" · "+STATUS_TXT[c.status];
+  const isNpc=!!c.npcSlime;
+  $("#personName").textContent=isNpc?c.name+" · NPC"
+    :c.isMe?c.name+"（我）":c.name+" · "+STATUS_TXT[c.status];
+  const nb=$("#npcInteractBtn");
+  if(nb){
+    nb.style.display=isNpc?"":"none";
+    if(isNpc&&typeof npcInteractionState==="function"){
+      const st=npcInteractionState(c);
+      $("#npcInteractLabel").textContent=st.label;
+      nb.disabled=!!st.disabled;
+    }
+  }
   const fb=$("#followBtn");
   if(fb){
-    fb.style.display=c.isMe?"none":"";
+    fb.style.display=(c.isMe||isNpc)?"none":"";
     $("#followLabel").textContent=
       followTarget===c?"跟隨中（點選取消）":"跟隨";
   }
   const ag=$("#atkGrid");
-  if(ag) ag.style.display=c.isMe?"none":"";
+  if(ag) ag.style.display=(c.isMe||isNpc)?"none":"";
   placePop($("#personPop"),x,y);
 }
 $$("#personPop [data-pact]").forEach(b=>b.onclick=()=>{
   const c=selectedChar; hidePops(); if(!c) return;
   const act=b.dataset.pact;
-  if(act.indexOf("atk-")===0){ tryAttack(act.slice(4),c); }
+  if(act==="npc-interact"){
+    if(typeof npcInteract==="function") npcInteract(c);
+  }
+  else if(act.indexOf("atk-")===0){ tryAttack(act.slice(4),c); }
   else if(act==="follow"){
     if(followTarget===c){ cancelFollow(true);
       showBubble(me,"不跟了，休息一下",1300); }

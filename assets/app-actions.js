@@ -87,7 +87,7 @@ function followGoalFor(t){
   return nearestFloorSpot(t.pos.x+dx*FOLLOW_DIST,t.pos.z+dz*FOLLOW_DIST);
 }
 function startFollow(c){
-  if(!c||c.isMe||!charVisibleInScene(c)) return; /* 同場景才能跟隨 */
+  if(!c||c.isMe||c.npcSlime||!charVisibleInScene(c)) return; /* 同場景才能跟隨；NPC 不跟隨 */
   followTarget=c; followRepath=0;
   showBubble(me,"跟著"+c.name+"走～",1500);
   updateFollow(0);
@@ -322,7 +322,7 @@ function nearestTarget(includeBusy){
      大廳對房內）由 charVisibleInScene 擋掉，打不到 */
   let best=null,bd=Infinity,busyBest=null,busyBd=Infinity;
   for(const c of chars){
-    if(c.isMe||!charVisibleInScene(c)) continue;
+    if(c.isMe||c.npcSlime||!charVisibleInScene(c)) continue; /* NPC 不做 Z/X/C/V 攻擊互動 */
     const d=Math.hypot(c.pos.x-me.pos.x,c.pos.z-me.pos.z);
     if(charBusy(c)){ /* 被抓／被甩／飛行中：先記下當備選 */
       if(d<busyBd){ busyBd=d; busyBest=c; }
@@ -528,7 +528,8 @@ function cancelAttack(){
 function tryAttack(kind,forced){
   /* s136：個人房內也能互動攻擊（自己房與參觀他人房都可），
      只認同場景的人；右鍵指定到不同場景的人直接擋掉 */
-  if(forced&&!charVisibleInScene(forced)) return false;
+  if(forced&&(forced.npcSlime||!charVisibleInScene(forced)))
+    return false; /* NPC 不做 Z/X/C/V 攻擊互動 */
   cancelFollow(false); /* attacking ends following */
   if(!inHall()||excelOpen()||$(".overlay.show")) return false;
   if(me.grabbed||me.hop||me.falling) return false;
@@ -1381,12 +1382,15 @@ function separateChars(){
     const push=(.6-d)/2, ux=dx/d, uz=dz/d;
     const ax=a.pos.x-ux*push, az=a.pos.z-uz*push;
     const bx=b.pos.x+ux*push, bz=b.pos.z+uz*push;
-    if(!a.remote&&canMoveTo(a,ax,az)){ a.pos.x=ax; a.pos.z=az; }
-    if(!b.remote&&canMoveTo(b,bx,bz)){ b.pos.x=bx; b.pos.z=bz; }
+    if(!a.remote&&!a.npcSlime&&canMoveTo(a,ax,az)){
+      a.pos.x=ax; a.pos.z=az; }
+    if(!b.remote&&!b.npcSlime&&canMoveTo(b,bx,bz)){
+      b.pos.x=bx; b.pos.z=bz; }
     /* a real bump (deep overlap while someone is moving) hurts a little */
     if(d<.34&&(a.moving||b.moving)){
       [a,b].forEach(c=>{
-        if(!c.remote&&c.bumpCool<=0&&c.fightT<=0&&!c.grabbed){
+        if(!c.remote&&!c.npcSlime&&c.bumpCool<=0
+            &&c.fightT<=0&&!c.grabbed){
           c.bumpCool=2.6; setExpression(c,"pain",750);
         }
       });
@@ -1516,7 +1520,7 @@ sceneEl.addEventListener("pointerdown",e=>{
   }
   if(activePointers.size>1) return;
   let c=e.button===1?null:pickChar(e);
-  if(c&&(c.thrownBy||c.flyingThrow)) c=null; /* being swung / thrown: hands off */
+  if(c&&(c.thrownBy||c.flyingThrow||c.npcSlime)) c=null; /* 被甩中／NPC 不抓取，左鍵拖曳改平移場景 */
   const now=performance.now();
   const isDbl=e.detail===2||
     (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
@@ -1643,7 +1647,7 @@ sceneEl.addEventListener("contextmenu",e=>{
   const c=pickChar(e);
   if(c&&!(c.thrownBy||c.flyingThrow)){
     openPersonPop(c,e.clientX,e.clientY); SFX.pop();
-    wave(c);
+    if(!c.npcSlime) wave(c); /* NPC 右鍵只有抓獲／賭博，不揮手 */
   }else hidePops();
 });
 sceneEl.addEventListener("dblclick",e=>{ e.preventDefault(); resetView(); });
