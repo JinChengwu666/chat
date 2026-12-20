@@ -77,6 +77,9 @@ function stylePreviewLoop(){
   stylePreviewRAF=appWin().requestAnimationFrame(stylePreviewLoop);
 }
 function openStylePanel(){
+  styleTab="dex";
+  styleSelId=normalizeLook(myLook).slime;
+  dexPreloadCg(); /* 背景預載十隻 CG，點選詳情多半已就緒 */
   buildStylePanel();
   updatePreviewSummary();
   setPreviewView("front",true);
@@ -154,14 +157,60 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
   cv.addEventListener("pointerup",end);
   cv.addEventListener("pointercancel",end);
 })();
-function buildStylePanel(){
+/* 造型・圖鑑合一（預覽）：左列表（已開通＋未開通
+   黑剪影）右詳情（CG＋種族背景／經歷）。點已開通
+   直接換造型並看詳情；點未開通只看剪影封印與
+   線索，不換造型。世界故事收在同一面板分頁。
+   DEX_ENTRIES／WORLD_STORY 在下方圖鑑段定義，
+   本段函式都是開面板後才呼叫。 */
+let styleTab="dex", styleSelId=null, dexFilter="all";
+let dexFlipIn=false; /* 換選一隻才播翻轉進場，
+   CG 載入／同隻重畫不重播 */
+function equipSlime(id){
+  myLook=normalizeLook(Object.assign({},myLook,
+    {slime:id,v:CREATURE_LOOK_V}));
+  me.look=myLook;
+  rebuildLook(me); renderOnline();
+  slimePreloadLook(myLook);
+  syncMemberProfile(); /* 身分證登入者：造型存回身分證 */
+  if(ONLINE&&Net) Net.trackPresence();
+  setExpression(me,"love",900); floatEmoji(me,"✨");
+  previewHappy(); /* preview redraws every frame from myLook */
+}
+function buildStylePanel(keepListScroll,keepDetailScroll){
   updatePreviewSummary();
-  /* 我的造型只選十隻元素史萊姆（s88 資料庫抓圖）。
-     格子用清單的 sprite 單圖；素材未上傳／抓不到時
-     顯示友善提示＋重試，十隻名稱照常可先選，look
-     存 slime id 同步即時，素材一到自動換上不破圖。 */
-  const cur=normalizeLook(myLook);
-  const list=slimePanelList();
+  const listCol=$("#styleListCol"), detailCol=$("#styleDetailCol");
+  const listScroll=keepListScroll&&listCol?listCol.scrollTop:0;
+  const detailScroll=keepDetailScroll&&detailCol
+    ?detailCol.scrollTop:0;
+  $$(".style-tab").forEach(t=>{
+    const on=t.dataset.styleTab===styleTab;
+    t.classList.toggle("sel",on);
+    t.setAttribute("aria-selected",on?"true":"false");
+  });
+  const main=$("#styleDexMain"), world=$("#styleWorld");
+  if(styleTab==="world"){
+    main.hidden=true; world.hidden=false;
+    world.innerHTML='<p class="dex-world-lead">'
+      +esc(WORLD_STORY.lead)+"</p>"
+      +WORLD_STORY.chapters.map(ch=>
+        '<section class="dex-chapter"><h3><i data-lucide="'
+        +ch.icon+'"></i>'+esc(ch.title)+"</h3>"
+        +ch.body.map(p=>"<p>"+esc(p)+"</p>").join("")
+        +"</section>").join("")
+      +'<div class="dex-world-foot">'+esc(WORLD_STORY.foot)
+      +"</div>";
+    refreshIcons();
+    return;
+  }
+  main.hidden=false; world.hidden=true;
+  const curId=normalizeLook(myLook).slime;
+  if(!styleSelId
+      ||!DEX_ENTRIES.some(e=>e.id===styleSelId))
+    styleSelId=curId;
+  const opened=DEX_ENTRIES.filter(e=>e.unlocked).length;
+  const list=DEX_ENTRIES.filter(e=>
+    dexFilter==="all"||(dexFilter==="open")===e.unlocked);
   const notice=SlimeAssets.status==="ready"?""
     :'<div class="slime-notice" role="status">'
     +(SlimeAssets.status==="error"
@@ -169,36 +218,132 @@ function buildStylePanel(){
       :"史萊姆素材載入中…")
     +'<button type="button" class="slime-retry" id="slimeRetry">重新抓取</button></div>';
   $("#styleOpts").innerHTML=
-    '<div class="opt-section"><h3>元素史萊姆</h3>'
-    +notice
-    +'<div class="creature-grid">'
-    +list.map(cr=>{
-      const thumb=cr.sprite?slimeImgUrl(cr.sprite):null;
-      /* 選擇列表只顯示屬性（水／火／葉…），不帶「史萊姆」 */
-      const label=cr.name.replace(/史萊姆$/,"");
-      return '<button class="creature-opt'+(cur.slime===cr.id?" sel":"")
-      +'" data-slime="'+cr.id
-      +'" aria-pressed="'+(cur.slime===cr.id?"true":"false")
-      +'" aria-label="'+label+'">'
-      +(thumb
-        ?'<img src="'+thumb+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">'
-        :'<span class="slime-dot" style="background:'+cr.c+'" aria-hidden="true"></span>')
-      +'<span>'+label+"</span></button>";}).join("")
-    +"</div></div>";
+    '<div class="dex-progress">'
+    +'<span class="dex-progress-txt">已開通 '+opened+" / "
+    +DEX_ENTRIES.length+"</span>"
+    +'<span class="dex-bar" role="progressbar" aria-valuenow="'
+    +opened+'" aria-valuemin="0" aria-valuemax="'
+    +DEX_ENTRIES.length+'"><i style="width:'
+    +Math.round(opened/DEX_ENTRIES.length*100)
+    +'%"></i></span></div>'
+    +'<div class="dex-filters style-filters">'
+    +[["all","全部"],["open","已開通"],["locked","未開通"]]
+      .map(f=>'<button type="button" class="dex-chip'
+        +(dexFilter===f[0]?" sel":"")
+        +'" data-dex-filter="'+f[0]
+        +'" aria-pressed="'+(dexFilter===f[0])+'">'
+        +f[1]+"</button>").join("")
+    +"</div>"+notice
+    +'<div class="dex-grid style-dex-grid">'
+    +list.map(e=>{
+      const def=SLIMES[slimeIndex(e.id)]||null;
+      const spr=e.unlocked?dexSpriteUrl(e.id):null;
+      return '<button type="button" class="dex-cell'
+        +(e.unlocked?"":" locked")
+        +(styleSelId===e.id?" sel":"")
+        +'" data-dex-id="'+e.id
+        +'" aria-pressed="'+(styleSelId===e.id)+'"'
+        +' aria-label="'+dexNoTxt(e)+" "
+        +(e.unlocked?esc(e.name):"未開通")+'">'
+        +(e.unlocked&&curId===e.id
+          ?'<span class="dex-using">使用中</span>':"")
+        +(e.unlocked
+          ?(spr?'<img src="'+spr+'" alt="" draggable="false"'
+              +' loading="lazy" decoding="async"'
+              +' onerror="this.remove()">'
+            :'<span class="dex-dot" style="background:'
+              +(def?def.c:"#ccc")
+              +'" aria-hidden="true"></span>')
+          :dexSilhouette(e))
+        +'<span class="dex-no">'+dexNoTxt(e)+"</span>"
+        +'<span class="dex-name">'
+        +(e.unlocked?esc(e.name):"？？？")+"</span>"
+        +'<span class="dex-state">'
+        +(e.unlocked?"已開通":"未開通")+"</span></button>";
+    }).join("")
+    +"</div>";
   const retry=$("#slimeRetry");
   if(retry) retry.onclick=()=>{ SFX.pop();
     loadSlimeManifest(true); };
-  $$("#styleOpts [data-slime]").forEach(b=>b.onclick=()=>{
-    myLook=normalizeLook(Object.assign({},myLook,
-      {slime:b.dataset.slime,v:CREATURE_LOOK_V}));
-    me.look=myLook;
-    rebuildLook(me); buildStylePanel(); renderOnline(); SFX.pop();
-    slimePreloadLook(myLook);
-    syncMemberProfile(); /* 身分證登入者：造型存回身分證 */
-    if(ONLINE&&Net) Net.trackPresence();
-    setExpression(me,"love",900); floatEmoji(me,"✨");
-    previewHappy(); /* preview redraws every frame from myLook */
+  $$("#styleOpts [data-dex-filter]").forEach(b=>b.onclick=()=>{
+    dexFilter=b.dataset.dexFilter; SFX.pop();
+    buildStylePanel(false,true);
   });
+  $$("#styleOpts [data-dex-id]").forEach(b=>b.onclick=()=>{
+    const e=DEX_ENTRIES.find(x=>x.id===b.dataset.dexId);
+    if(!e) return;
+    dexFlipIn=styleSelId!==e.id;
+    styleSelId=e.id;
+    /* 選了換造型：已開通點下即換（即時同步給所有人），
+       未開通只看封印、不換 */
+    if(e.unlocked&&normalizeLook(myLook).slime!==e.id)
+      equipSlime(e.id);
+    SFX.pop();
+    buildStylePanel(true,false);
+  });
+  renderStyleDetail();
+  refreshIcons();
+  if(listCol) listCol.scrollTop=listScroll;
+  if(detailCol) detailCol.scrollTop=detailScroll;
+}
+function renderStyleDetail(){
+  const box=$("#styleDetail"); if(!box) return;
+  const e=DEX_ENTRIES.find(x=>x.id===styleSelId)
+    ||DEX_ENTRIES[0];
+  const def=SLIMES[slimeIndex(e.id)]||null;
+  const cur=normalizeLook(myLook).slime===e.id;
+  let fig="";
+  if(!e.unlocked){
+    fig=dexCardFrame(e,null,
+      dexSilhouette(e)+'<span class="dex-state">未開通</span>',
+      "？？？","封印中・等它抵達大廳",true);
+  }else{
+    const cg=dexCgUrl(e), spr=dexSpriteUrl(e.id);
+    if(e.cg){
+      /* 乾淨情境照一張滿版、不加外框、不疊編號／
+         星星／名牌，圖片保護（見 dexLayeredCard） */
+      fig=dexLayeredCard(e,def,cg);
+    }else{
+      const art=(spr?'<img class="dex-cg-sprite" draggable="false" src="'
+            +spr+'" alt="'+esc(e.name)+'">'
+          :'<span class="dex-dot" style="background:'
+            +(def?def.c:"#ccc")+'" aria-hidden="true"></span>')
+          +'<span class="dex-cg-wait">CG 卡製作中</span>';
+      fig=dexCardFrame(e,def,art,e.name,e.origin,false);
+    }
+  }
+  const flipCls=dexFlipIn?" dex-detail-flip":"";
+  dexFlipIn=false;
+  box.innerHTML='<div class="dex-detail style-detail'+flipCls
+    +'"><div class="dex-detail-fig">'+fig+"</div>"
+    +'<div class="dex-detail-main"><h3><span class="dex-no">'
+    +dexNoTxt(e)+"</span>"
+    +(e.unlocked?esc(e.name):"？？？")+"</h3>"
+    +(e.unlocked
+      ?'<span class="dex-trait">'+esc(e.trait)+"</span>"
+        +dexField("發源地",e.origin)
+        +dexField("種族背景",e.story)
+        +dexField("經歷",e.life)
+        +dexField("性格",e.trait)
+        +dexField("喜好",e.likes)
+        +dexField("恐懼",e.fears)
+        +dexField("與其他史萊姆的關係",e.relations)
+        +(def?'<button type="button" class="bigbtn dex-equip"'
+          +' id="dexEquip"'+(cur?" disabled":"")+">"
+          +(cur?"目前就是這個造型":"換成這個造型")
+          +"</button>":"")
+      :'<div class="dex-sealed">這隻史萊姆尚未開通，名稱與故事'
+        +"被星塵封印著。<br>線索："+esc(e.clue||"")
+        +"<br>等它抵達大廳，剪影就會染上顏色，"
+        +"也能選它當造型。</div>")
+    +"</div></div>";
+  dexBindTilt();
+  const equip=$("#dexEquip");
+  if(equip&&!cur) equip.onclick=()=>{
+    equipSlime(e.id);
+    SFX.boing(); confettiBurst(30);
+    buildStylePanel(true,true);
+  };
 }
 $("#styleBtn").onclick=()=>openStylePanel();
 $("#randomLook").onclick=()=>{
@@ -211,13 +356,14 @@ $("#randomLook").onclick=()=>{
   myLook=normalizeLook(Object.assign({},myLook,{
     slime:pickSlime.id,v:CREATURE_LOOK_V}));
   me.look=myLook;
-  rebuildLook(me); buildStylePanel(); renderOnline(); SFX.boing(); confettiBurst(30);
+  styleSelId=pickSlime.id; dexFlipIn=true;
+  rebuildLook(me); buildStylePanel(true,false); renderOnline(); SFX.boing(); confettiBurst(30);
   slimePreloadLook(myLook);
   syncMemberProfile();
   if(ONLINE&&Net) Net.trackPresence();
   previewHappy();
 };
-/* ================= 圖鑑：世界故事＋史萊姆圖鑑 =================
+/* ================= 造型・圖鑑資料：世界故事＋史萊姆圖鑑 =================
    世界「聊聊界」：大廳是世界的心臟、個人房是每隻
    史萊姆的小窩。每隻史萊姆一筆 DEX_ENTRIES：編號、
    名稱、發源地、種族背景、經歷、性格、喜好、
@@ -445,9 +591,6 @@ DEX_ENTRIES.push(
   likes:"花香、幫忙、甜甜的東西",fears:"被螞蟻圍攻、身體變得太黏走不動",
   relations:"櫻花與草莓史萊姆的花蜜供應者；布丁史萊姆想請它淋蜂蜜。"},
 );
-let dexTab="dex", dexFilter="all", dexDetailId=null;
-let dexFlipIn=false; /* 從列表點進詳情才播翻轉進場，
-   情境圖載入／換造型重畫不重播 */
 const _dexCgCache=new Map(); /* cg 路徑 -> object URL */
 const dexNoTxt=e=>"No."+String(e.no).padStart(3,"0");
 function dexSilhouette(e){
@@ -497,9 +640,9 @@ function dexCgUrl(e){
     _dexCgLoading.delete(e.cg);
     _dexCgRetry.delete(e.cg);
     _dexCgCache.set(e.cg,url);
-    const ov=$("#dexOverlay");
-    if(ov&&ov.classList.contains("show")&&dexDetailId===e.id)
-      renderDex(true);
+    const ov=$("#styleOverlay");
+    if(ov&&ov.classList.contains("show")&&styleSelId===e.id)
+      buildStylePanel(true,true);
   }).catch(()=>{
     _dexCgLoading.delete(e.cg);
     _dexCgCache.delete(e.cg);
@@ -507,13 +650,13 @@ function dexCgUrl(e){
     _dexCgRetry.set(e.cg,n);
     const wait=Math.min(2000*n,15000);
     setTimeout(()=>{
-      const ov=$("#dexOverlay");
+      const ov=$("#styleOverlay");
       if(ov&&ov.classList.contains("show")) dexCgUrl(e);
     },wait);
   });
   return null;
 }
-/* 開圖鑑就背景預載十隻情境圖（間隔 220ms 依序抓，
+/* 開造型・圖鑑面板就背景預載十隻情境圖（間隔 220ms 依序抓，
    不跟當前畫面搶頻寬），點進詳情時多半已就緒；
    之前失敗過的也重置重試次數、重新抓。 */
 function dexPreloadCg(){
@@ -563,12 +706,12 @@ function dexLayeredCard(e,def,cg){
    影子反向偏移；離開歸位。觸控筆／手指與減少
    動態偏好不啟用傾斜（保護不受影響）。 */
 function dexBindTilt(){
-  const fig=$("#dexBody .dex-detail-fig");
+  const fig=$("#styleDetail .dex-detail-fig");
   if(fig){
     fig.oncontextmenu=ev=>ev.preventDefault();
     fig.ondragstart=ev=>ev.preventDefault();
   }
-  const card=$("#dexBody .dex-layercard"); if(!card) return;
+  const card=$("#styleDetail .dex-layercard"); if(!card) return;
   if(window.matchMedia
       &&matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   card.onpointermove=ev=>{
@@ -594,147 +737,9 @@ function dexField(title,body){
   return '<div class="dex-field"><h4>'+title+"</h4><p>"
     +esc(body)+"</p></div>";
 }
-function renderDex(keepScroll){
-  const body=$("#dexBody"); if(!body) return;
-  const scroll=keepScroll?body.scrollTop:0;
-  $$(".dex-tab").forEach(t=>{
-    const on=t.dataset.dexTab===dexTab;
-    t.classList.toggle("sel",on);
-    t.setAttribute("aria-selected",on?"true":"false");
-  });
-  if(dexTab==="world"){
-    body.innerHTML='<p class="dex-world-lead">'+esc(WORLD_STORY.lead)+"</p>"
-      +WORLD_STORY.chapters.map(ch=>
-        '<section class="dex-chapter"><h3><i data-lucide="'
-        +ch.icon+'"></i>'+esc(ch.title)+"</h3>"
-        +ch.body.map(p=>"<p>"+esc(p)+"</p>").join("")+"</section>").join("")
-      +'<div class="dex-world-foot">'+esc(WORLD_STORY.foot)+"</div>";
-  }else if(dexDetailId){
-    const e=DEX_ENTRIES.find(x=>x.id===dexDetailId);
-    if(!e){ dexDetailId=null; renderDex(keepScroll); return; }
-    const def=SLIMES[slimeIndex(e.id)]||null;
-    const cur=normalizeLook(myLook).slime===e.id;
-    let fig="";
-    if(!e.unlocked){
-      fig=dexCardFrame(e,null,
-        dexSilhouette(e)+'<span class="dex-state">未開通</span>',
-        "？？？","封印中・等它抵達大廳",true);
-    }else{
-      const cg=dexCgUrl(e), spr=dexSpriteUrl(e.id);
-      if(e.cg){
-        /* 定版呈現：乾淨情境照一張滿版、不加外框、
-           不疊編號／星星／名牌（見 dexLayeredCard）；
-           情境圖還沒抓到也先用同一張卡版面顯示
-           載入中，不退回舊框、不留空白 */
-        fig=dexLayeredCard(e,def,cg);
-      }else{
-        const art=(spr?'<img class="dex-cg-sprite" src="'+spr+'" alt="'
-              +esc(e.name)+'">'
-            :'<span class="dex-dot" style="background:'
-              +(def?def.c:"#ccc")+'" aria-hidden="true"></span>')
-            +'<span class="dex-cg-wait">CG 卡製作中</span>';
-        fig=dexCardFrame(e,def,art,e.name,e.origin,false);
-      }
-    }
-    const flipCls=dexFlipIn?" dex-detail-flip":""; dexFlipIn=false;
-    body.innerHTML='<button type="button" class="dex-back" id="dexBack">'
-      +'<i data-lucide="chevron-left"></i>回圖鑑</button>'
-      +'<div class="dex-detail'+flipCls
-      +'"><div class="dex-detail-fig">'+fig+"</div>"
-      +'<div class="dex-detail-main"><h3><span class="dex-no">'
-      +dexNoTxt(e)+"</span>"+(e.unlocked?esc(e.name):"？？？")+"</h3>"
-      +(e.unlocked
-        ?'<span class="dex-trait">'+esc(e.trait)+"</span>"
-          +dexField("發源地",e.origin)
-          +dexField("種族背景",e.story)
-          +dexField("經歷",e.life)
-          +dexField("性格",e.trait)
-          +dexField("喜好",e.likes)
-          +dexField("恐懼",e.fears)
-          +dexField("與其他史萊姆的關係",e.relations)
-          +(def?'<button type="button" class="bigbtn dex-equip" id="dexEquip"'
-            +(cur?" disabled":"")+">"
-            +(cur?"目前就是這個造型":"換成這個造型")+"</button>":"")
-        :'<div class="dex-sealed">這隻史萊姆尚未開通，名稱與故事'
-          +"被星塵封印著。<br>線索："+esc(e.clue||"")
-          +"<br>等它抵達大廳，剪影就會染上顏色。</div>")
-      +"</div></div>";
-    dexBindTilt();
-    const back=$("#dexBack");
-    if(back) back.onclick=()=>{ dexDetailId=null; SFX.pop(); renderDex(); };
-    const equip=$("#dexEquip");
-    if(equip&&!cur) equip.onclick=()=>{
-      myLook=normalizeLook(Object.assign({},myLook,
-        {slime:e.id,v:CREATURE_LOOK_V}));
-      me.look=myLook;
-      rebuildLook(me); renderOnline(); SFX.boing(); confettiBurst(30);
-      slimePreloadLook(myLook);
-      syncMemberProfile();
-      if(ONLINE&&Net) Net.trackPresence();
-      setExpression(me,"love",900); floatEmoji(me,"✨");
-      renderDex(true);
-    };
-  }else{
-    const opened=DEX_ENTRIES.filter(e=>e.unlocked).length;
-    const list=DEX_ENTRIES.filter(e=>
-      dexFilter==="all"||(dexFilter==="open")===e.unlocked);
-    const curId=normalizeLook(myLook).slime;
-    body.innerHTML='<div class="dex-progress">'
-      +'<span class="dex-progress-txt">已開通 '+opened+" / "
-      +DEX_ENTRIES.length+"</span>"
-      +'<span class="dex-bar" role="progressbar" aria-valuenow="'+opened
-      +'" aria-valuemin="0" aria-valuemax="'+DEX_ENTRIES.length+'"><i style="width:'
-      +Math.round(opened/DEX_ENTRIES.length*100)+'%"></i></span>'
-      +'<span class="dex-filters">'
-      +[["all","全部"],["open","已開通"],["locked","未開通"]]
-        .map(f=>'<button type="button" class="dex-chip'
-          +(dexFilter===f[0]?" sel":"")+'" data-dex-filter="'+f[0]
-          +'" aria-pressed="'+(dexFilter===f[0])+'">'+f[1]+"</button>")
-        .join("")
-      +"</span></div>"
-      +'<div class="dex-grid">'
-      +list.map(e=>{
-        const def=SLIMES[slimeIndex(e.id)]||null;
-        const spr=e.unlocked?dexSpriteUrl(e.id):null;
-        return '<button type="button" class="dex-cell'
-          +(e.unlocked?"":" locked")+'" data-dex-id="'+e.id
-          +'" aria-label="'+dexNoTxt(e)+" "
-          +(e.unlocked?esc(e.name):"未開通")+'">'
-          +(e.unlocked&&curId===e.id
-            ?'<span class="dex-using">使用中</span>':"")
-          +(e.unlocked
-            ?(spr?'<img src="'+spr+'" alt="" loading="lazy" decoding="async" onerror="this.remove()">'
-              :'<span class="dex-dot" style="background:'
-                +(def?def.c:"#ccc")+'" aria-hidden="true"></span>')
-            :dexSilhouette(e))
-          +'<span class="dex-no">'+dexNoTxt(e)+"</span>"
-          +'<span class="dex-name">'
-          +(e.unlocked?esc(e.name):"？？？")+"</span>"
-          +'<span class="dex-state">'
-          +(e.unlocked?"已開通":"未開通")+"</span></button>";
-      }).join("")
-      +"</div>";
-    $$("#dexBody [data-dex-filter]").forEach(b=>b.onclick=()=>{
-      dexFilter=b.dataset.dexFilter; SFX.pop(); renderDex();
-    });
-    $$("#dexBody [data-dex-id]").forEach(b=>b.onclick=()=>{
-      dexDetailId=b.dataset.dexId; dexFlipIn=true;
-      SFX.pop(); renderDex();
-    });
-  }
-  refreshIcons();
-  body.scrollTop=scroll;
-}
-$$(".dex-tab").forEach(t=>t.onclick=()=>{
-  dexTab=t.dataset.dexTab; dexDetailId=null; SFX.pop(); renderDex();
+$$(".style-tab").forEach(t=>t.onclick=()=>{
+  styleTab=t.dataset.styleTab; SFX.pop(); buildStylePanel();
 });
-$("#dexBtn").onclick=()=>{
-  dexTab="dex"; dexFilter="all"; dexDetailId=null;
-  dexPreloadCg();
-  renderDex();
-  $("#dexOverlay").classList.add("show");
-  refreshIcons(); SFX.pop();
-};
 
 $$("[data-close]").forEach(b=>b.onclick=()=>{
   if(b.dataset.close==="styleOverlay") closeStylePanel();

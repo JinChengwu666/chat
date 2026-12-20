@@ -1,0 +1,8 @@
+/* 聊聊基地 — app-boot.css（首繪防白閃，由 index.html 拆出）
+   樣式檔載入前先給與場景畫布同色的深色底；直達大廳
+   （html.hall-boot）與重載保留畫面（html.upd-restore）
+   全面深色，#updSnapshot 是重載前截下的最後場景畫面
+   （app-snapshot.js 同步蓋上、app-boot.js 等素材與連線
+   好才淡出），蓋在場景畫布上、工具列／聊天／名牌之下。
+   index head 第一個載入，勿調換順序。 */
+html{background:#081f1d}html.upd-restore,html.upd-restore body,html.upd-restore #app,html.upd-restore #sceneWrap,html.hall-boot,html.hall-boot body,html.hall-boot #app,html.hall-boot #sceneWrap{background:#081f1d}#updSnapshot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2;pointer-events:none;transition:opacity .5s ease}

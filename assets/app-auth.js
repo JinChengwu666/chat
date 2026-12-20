@@ -400,7 +400,7 @@ $("#registerPanel").addEventListener("submit",async e=>{
   e.preventDefault();
   /* 第一步：先填通關密語再抽英文；密語只在送出申請時
      由後端驗證（猜錯計入鎖定），前端不預檢、不存雜湊。 */
-  if($("#regStep2").style.display==="none"){
+  if(getComputedStyle($("#regStep2")).display==="none"){
     if(!$("#regPassInput").value)
       return entryFail("請先輸入通關密語");
     const btn=$("#regStep1Btn"); setBusy(btn,true,"隨機跑一組中…");
@@ -410,7 +410,7 @@ $("#registerPanel").addEventListener("submit",async e=>{
       $("#regPinInput").value=randomPin(null);
       entryClearErr();
       $("#regStep1").style.display="none";
-      $("#regStep2").style.display="";
+      $("#regStep2").style.display="block";
       if(!regAvailable.length)
         entryFail("26 張身分證已經全部發完了，請聯絡管理員");
       else setTimeout(()=>$("#regPinInput").focus(),60);

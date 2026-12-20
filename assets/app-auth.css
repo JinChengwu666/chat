@@ -145,3 +145,9 @@ html.hall-boot #entryOverlay{display:none!important}
   #redeemBtn{padding:0 13px}
   #redeemInput{padding:0 12px}
 }
+
+/* index 拆分：原 inline style 移入樣式檔 */
+.entry-hint-center{text-align:center;margin-top:12px;
+  font-size:12.5px;color:var(--ink2);font-weight:700}
+#regStep2{display:none} /* 申請第二步預設隱藏，
+  驗證通關密語後由 app-auth.js 顯示 */

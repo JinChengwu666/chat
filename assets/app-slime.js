@@ -83,11 +83,9 @@ function slimeRefreshPanels(){
     const ov=document.querySelector("#styleOverlay");
     if(ov&&ov.classList.contains("show")
         &&typeof buildStylePanel==="function")
-      buildStylePanel();
-    const dex=document.querySelector("#dexOverlay");
-    if(dex&&dex.classList.contains("show")
-        &&typeof renderDex==="function")
-      renderDex(true); /* 圖鑑開著時素材到齊自動換上 */
+      buildStylePanel(true,true);
+    /* 造型・圖鑑合一面板開著時素材到齊自動換上
+       （buildStylePanel 已在上面重畫列表與詳情） */
     if(typeof updatePreviewSummary==="function")
       updatePreviewSummary();
   }catch(e){}
