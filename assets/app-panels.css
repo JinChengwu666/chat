@@ -255,7 +255,7 @@ button.bp-slot{font:inherit;cursor:pointer;appearance:none;
 .dex-cell.locked .dex-state{background:color-mix(in srgb,var(--pal-milk-tea-brown) 30%,transparent);
   color:var(--ink2)}
 .dex-using{position:absolute;top:8px;right:8px;font-size:10.5px;font-weight:900;
-  padding:2px 8px;border-radius:999px;background:var(--orange);color:#fff}
+  padding:2px 8px;border-radius:999px;background:var(--orange-solid);color:#fff}
 /* 詳情：左大圖、右故事；手機上下疊 */
 .dex-detail{display:grid;grid-template-columns:240px minmax(0,1fr);
   gap:20px;align-items:start}
@@ -680,7 +680,7 @@ button.bp-slot{font:inherit;cursor:pointer;appearance:none;
   color:var(--ink2);min-height:38px}
 .shop-buy{margin-top:auto;min-height:42px;padding:8px 18px;
   border-radius:999px;border:none;cursor:pointer;
-  background:linear-gradient(160deg,color-mix(in srgb,var(--pal-warm-yellow) 55%,var(--pal-coral-orange)),var(--orange));
+  background:var(--btn-main);
   color:#fff;font-size:14.5px;font-weight:900;
   box-shadow:0 3px 0 var(--orange-d);transition:transform .12s,filter .13s}
 .shop-buy:hover:not(:disabled){filter:brightness(1.06)}

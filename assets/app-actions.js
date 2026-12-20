@@ -164,7 +164,7 @@ function landChar(c,impact){
       showBubble(c,pick(["哎喲喂呀！","骨頭要散了…"]),1400,"dizzy");
       return;
     }
-    c.flyingThrow=false; c.hurtT=.9; c.hurtKind="throw";
+    c.flyingThrow=false; c.throwSettleAt=0; c.hurtT=.9; c.hurtKind="throw";
     setExpression(c,"dizzy",1900); spawnFx(c,"dizzy");
     setAtkFace(c,"dizzy",1.9);
     showBubble(c,pick(["頭好暈…星星在轉","再也不敢了啦…","飛好遠…"]),1900,"dizzy");
@@ -172,7 +172,7 @@ function landChar(c,impact){
   }
   if(c.kicked){ c.kicked=false; SFX.thud(); burstFx(c,"land",1.4);
     setExpression(c,"dizzy",1400); /* X 被踹落地：暈眩 */
-    setAtkFace(c,"dizzy",1.4); }
+    setAtkFace(c,"dizzy",1.5); }
   if(c.dropFromGrab&&impact>2.4){
     setExpression(c,"dizzy",1400);
     showBubble(c,pick(["哎喲！","頭好暈…","落地啦！","再丟一次嘛"]),1600,"dizzy");
@@ -297,16 +297,126 @@ const projectiles=[]; /* poop in flight: {t,dur,sx,sy,sz,arc,target} */
 let atkChase=null;    /* {kind,target,t,repath} running up to a far target */
 let victimThrow=null; /* online: a real person is swinging ME (V throw) */
 let chasePathing=false;
-function nearestTarget(){
+let pendingAttack=null; /* 攻擊動畫／冷卻／追打中先按的下一招（s130）：
+   V 還沒收完就按 Z/X/C/V 不再被吞掉，等我空下來自動接續；
+   指定目標（右鍵）沿用那個人，鍵盤則執行當下重新找最近的人 */
+function settleExpiredThrow(c){
+  /* s130 根源修復：真人被 V 丟出後，位置由對方廣播驅動
+     （stepWorld 的 remote 分支先於 hop），本機 hop 永遠
+     不會跑到 landChar，flyingThrow 以前就永遠不清，
+     之後按什麼互動鍵都判定「附近沒人」。改以期限清掉：
+     飛行 .9 秒＋落地彈跳 .42 秒過了就視為已落地 */
+  if(c&&c.flyingThrow&&c.throwSettleAt&&Date.now()>=c.throwSettleAt){
+    c.flyingThrow=false; c.throwSettleAt=0;
+    if(c.remote){ c.hop=null; c.spin=0; c.falling=false; }
+  }
+}
+function charBusy(c){
+  if(!c) return false;
+  settleExpiredThrow(c);
+  return !!(c.grabbed||c.thrownBy||c.flyingThrow);
+}
+function nearestTarget(includeBusy){
   if(inPersonalRoom()) return null; /* 個人房裡沒有攻擊目標 */
-  let best=null,bd=Infinity;
+  let best=null,bd=Infinity,busyBest=null,busyBd=Infinity;
   for(const c of chars){
-    if(c.isMe||c.inRoom||c.grabbed||c.thrownBy||c.flyingThrow) continue;
+    if(c.isMe||c.inRoom) continue;
     const d=Math.hypot(c.pos.x-me.pos.x,c.pos.z-me.pos.z);
+    if(charBusy(c)){ /* 被抓／被甩／飛行中：先記下當備選 */
+      if(d<busyBd){ busyBd=d; busyBest=c; }
+      continue;
+    }
     if(d<bd){ bd=d; best=c; }
   }
-  return best;
+  /* 有站穩的人先打站穩的；只剩忙著的人時（例如剛被我
+     V 丟出去還在飛）回傳他，呼叫端追過去等他落地，
+     不再誤報附近沒人（s130） */
+  return best||(includeBusy?busyBest:null);
 }
+/* ---------- s130：閒置／切走期間的舊互動直接丟棄 ----------
+   A 切到別的分頁／視窗失焦／開著 Excel 偽裝／長時間沒
+   操作時，B 對 A 的 Z/X/C/V 不播放、不排隊、不提示；
+   回來只看目前位置與狀態，不重播早就結束的動作。
+   正在看畫面（浮動小視窗開著也算）時即時互動照常 */
+let lastUserActivityAt=Date.now();
+function noteUserActivity(){ lastUserActivityAt=Date.now(); }
+["pointerdown","pointermove","keydown","wheel","touchstart"]
+  .forEach(ev=>onDocument(ev,noteUserActivity,{passive:true}));
+const ATTACK_IDLE_MS=90000; /* 90 秒沒操作視為閒置不在看 */
+function hallNotWatching(){
+  /* 浮動小視窗開著＝大廳就在眼前看得到，不算失焦／閒置；
+     小視窗本身被隱藏或開著偽裝才算沒在看 */
+  if(floatWin&&!floatWin.closed)
+    return appDoc().hidden
+      ||(typeof excelOpen==="function"&&excelOpen());
+  if(appDoc().hidden) return true;
+  if(typeof hallAway==="function"&&hallAway()) return true;
+  if(typeof excelOpen==="function"&&excelOpen()) return true;
+  return Date.now()-lastUserActivityAt>ATTACK_IDLE_MS;
+}
+function attackEventStale(p){
+  if(!p||!ATK[p.kind]) return true;
+  if(hallNotWatching()) return true;
+  /* 事件時間已過期（凍結分頁／重連後才送達的舊廣播）也丟棄；
+     窗口放寬到動畫時長＋4 秒，容忍兩台電腦時鐘小幅誤差，
+     正常即時廣播不會被誤殺 */
+  const at=+p.at;
+  if(isFinite(at)&&at>0
+    &&Date.now()-at>ATK[p.kind].dur*1000+4000) return true;
+  return false;
+}
+/* 動畫進度（dt 累計）與真實時間差太多＝中途被隱藏凍結過，
+   回來時這段早就該結束了，直接收掉不續播 */
+function pausedTooLong(startedAt,progressSec){
+  return !!startedAt
+    &&Date.now()-startedAt-(progressSec||0)*1000>2500;
+}
+function settleStaleVictimThrow(){
+  victimThrow=null; me.grabbed=false; me.thrownBy=null;
+  me.flyingThrow=false; me.throwSettleAt=0;
+  me.hop=null; me.spin=0; me.placedOn=null;
+  me.pos.y=supportAt(me.pos.x,me.pos.z).h;
+  if(ONLINE&&Net) Net.sendPos(true); /* 同步目前位置給大家 */
+}
+function clearTransientVisuals(){
+  /* 切走一段時間回來：泡泡／表情／受擊／揮手等瞬時狀態
+     都是過去式，清掉只留目前位置與狀態，不重播舊動作 */
+  chars.forEach(c=>{
+    c.act=null; c.hurtT=0; c.hurtVisualT=0; c.struggleT=0;
+    c.atkFace=null; c.atkFaceT=0; c.atkFace2=null; c.atkFace2T=0;
+    c.poopT=0; c.waveT=0; c.fightT=0; c.jumpVisualT=0;
+    c.gestureT=0;
+    if(c.expr&&c.expr!=="normal"){ c.expr="normal"; c.exprT=0; }
+    if(c.bubbleEl){ clearTimeout(c.bubbleTimer);
+      c.bubbleEl.classList.remove("show"); }
+    c.hop=null; /* 凍結中的跳躍／被踹飛行不續播 */
+    if(c.remote) c.falling=false;
+    settleExpiredThrow(c);
+  });
+  if(me.falling||me.hop){
+    me.falling=false; me.hop=null; me.spin=0;
+    me.flyingThrow=false; me.throwSettleAt=0;
+    if(!me.grabbed) me.pos.y=supportAt(me.pos.x,me.pos.z).h;
+  }
+  projectiles.length=0;
+}
+let hallAwaySince=0;
+function noteHallAway(){
+  if(floatWin&&!floatWin.closed) return; /* 浮動中原頁切走不算 */
+  if(!hallAwaySince) hallAwaySince=Date.now();
+}
+function noteHallBack(){
+  const awayMs=hallAwaySince?Date.now()-hallAwaySince:0;
+  hallAwaySince=0;
+  noteUserActivity(); /* 切回來本身就是人在看 */
+  if(awayMs>2500) clearTransientVisuals();
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden) noteHallAway(); else noteHallBack();
+});
+window.addEventListener("blur",noteHallAway);
+window.addEventListener("focus",noteHallBack);
+window.addEventListener("pageshow",noteHallBack);
 /* turn c toward t (screen-space heading), remember the screen direction
    for attack poses, return the world distance */
 function faceToward(c,t,instant){
@@ -344,14 +454,21 @@ function chasePath(){
   walkTo(me,t.pos.x+dx*.8,t.pos.z+dz*.8);
   chasePathing=false;
 }
-function cancelChase(){
+function cancelChase(keepPending){
+  /* 追打被取消（改走路／被抓／進房）時，先按好的下一招
+     一併取消，不事後突然自己打出去；追打本身失敗
+     （目標離開／一直忙著）則保留下一招接續嘗試 */
+  if(!keepPending) pendingAttack=null;
   if(!atkChase) return;
   atkChase=null; me.speed=ME_WALK_SPEED; me.path=null; me.target=null; me.state="idle";
 }
 function cancelAttack(){
   cancelChase(); me.act=null;
   const t=me.atkTarget;
-  if(t&&t.thrownBy===me){ t.thrownBy=null; t.grabbed=false; dropChar(t,false); }
+  if(t&&t.thrownBy===me){ t.thrownBy=null; t.grabbed=false;
+    /* 真人位置由對方廣播，不在本機跑掉落（會留殘留旗標） */
+    if(t.remote){ t.falling=false; t.hop=null; }
+    else dropChar(t,false); }
   me.atkKind=null; me.atkTarget=null; me.atkT=0; me.atkPhase=null;
 }
 /* Keyboard Z/X/C/V auto-targets the nearest person (poop throws from
@@ -363,16 +480,27 @@ function tryAttack(kind,forced){
   if(forced&&forced.inRoom) return false;
   cancelFollow(false); /* attacking ends following */
   if(!inHall()||excelOpen()||$(".overlay.show")) return false;
-  if(me.grabbed||me.hop||me.falling||me.atkT>0||atkChase||me.atkCool>0) return false;
-  const target=forced||nearestTarget();
+  if(me.grabbed||me.hop||me.falling) return false;
+  /* 同場景只要還有人（包含剛被 V 丟出去還在飛的）就
+     有目標；真的沒人才顯示附近沒人（s130） */
+  const target=forced||nearestTarget(true);
   if(!target){ showBubble(me,"附近沒人可以打啦",1300); return false; }
-  if(target.isMe||target.grabbed||target.thrownBy||target.flyingThrow){
-    showBubble(me,"他現在忙著啦",1300); return false;
+  if(target.isMe) return false;
+  if(me.atkT>0||atkChase||me.atkCool>0){
+    /* 我還在出招／追打／冷卻（例如 V 還沒收完）：先記下
+       這一招，空下來自動接續，不吞鍵也不誤報沒人 */
+    pendingAttack={kind,target:forced?target:null,
+      forced:!!forced,expires:Date.now()+8000};
+    return true;
   }
   const dist=faceToward(me,target);
   const range=forced?1.3:ATK[kind].range;
-  if((forced||kind!=="poop")&&dist>range){
-    atkChase={kind,target,t:0,repath:.4,range,maxT:forced?9:4.5};
+  if(charBusy(target)||dist>range){
+    /* 對方被丟遠／還在飛／被抓著：追過去等他落地站穩
+       再出手，不因距離或飛行狀態直接放棄 */
+    atkChase={kind,target,t:0,repath:.4,range,
+      maxT:forced?9:4.5,forced:!!forced,
+      startedAt:Date.now(),waitT:0};
     me.speed=ME_CHASE_SPEED;
     showBubble(me,pick(["別跑！","站住！","看招！"]),1100);
     chasePath();
@@ -388,9 +516,11 @@ function startAttack(kind,target,whiff){
   me.atkKind=kind; me.atkTarget=target; me.atkWhiff=!!whiff;
   me.atkDur=ATK[kind].dur; me.atkT=ATK[kind].dur; me.atkElapsed=0;
   me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
+  me.atkStartedAt=Date.now();
   /* 史萊姆動作狀態（app-slime slimeDrawChar 讀取）：蓄力—
      出手—收勢連續播放，搆不到的揮空也完整做完 */
-  me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur};
+  me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur,
+    at:Date.now()};
   faceToward(me,target);
   /* 攻擊者開心得意（Z／X／C／V 都一樣），動作走 me.act */
   setAtkFace(me,"happy",ATK[kind].dur+.6);
@@ -405,6 +535,7 @@ function startAttack(kind,target,whiff){
     me.atkAngle0=Math.atan2(target.pos.z-me.pos.z,target.pos.x-me.pos.x);
     me.atkAngle=me.atkAngle0; me.atkSpinDir=1;
     target.thrownBy=me; target.grabbed=true; target.grabSpeed=14;
+    target.throwSettleAt=0;
     target.path=null; target.target=null; target.state="idle";
     target.waveT=0; target.fightT=0; target.hop=null; target.falling=false;
     target.knockT=0; target.placedOn=null;
@@ -418,7 +549,7 @@ function startAttack(kind,target,whiff){
    the flight to everyone else */
 function startVictimThrow(a){
   cancelFollow(false); cancelChase();
-  victimThrow={attacker:a,t:0,spinSaid:false,
+  victimThrow={attacker:a,t:0,spinSaid:false,startedAt:Date.now(),
     angle0:Math.atan2(me.pos.z-a.pos.z,me.pos.x-a.pos.x),angle:0};
   victimThrow.angle=victimThrow.angle0;
   me.thrownBy=a; me.grabbed=true; me.grabbedByRemote=null; me.grabSpeed=14;
@@ -448,8 +579,11 @@ function slapHit(t,attacker){
      vy:rand(.2,.55),dur:rand(.45,.8),s:rand(.9,1.35),spin:rand(-3,3)});
   spawnParticle(t,"speed",{dx:dirX*.65,dy:1.85,vx:dirX*1.2,vy:0,
     dur:.3,s:1.15,alpha:.9});
-  if(ONLINE&&t.remote){ /* 第三方也看到他抱頭後仰 */
-    t.hurtVisualT=.85; t.hurtKind="slap"; return; }
+  if(ONLINE&&t.remote){ /* 攻擊者畫面也要看到被巴者暈眩
+       壓扁（s130 修：以前這裡提早 return 沒設表情，
+       被害者一直開心臉）；位置由對方廣播，不代敲退 */
+    t.hurtVisualT=.85; t.hurtKind="slap";
+    setAtkFace(t,"dizzy",1.4); squash(t); return; }
   floatEmoji(t,pick(["💫","⭐","💢"]));
   t.hurtT=.78; t.hurtKind="slap"; t.hurtExpr2=null;
   setExpression(t,"dizzy",1400); /* Z 被巴頭：暈眩 */
@@ -467,12 +601,13 @@ function kickHit(t,attacker){
   for(let i=0;i<6;i++){ const dir=i%2?1:-1;
     spawnParticle(t,"dust",{dx:dir*rand(.1,.45),dy:rand(.03,.2),
       vx:dir*rand(.5,1),vy:rand(.1,.35),dur:rand(.5,.9),s:rand(.9,1.5),alpha:.8,grow:.9}); }
-  if(ONLINE&&t.remote){ t.hurtVisualT=.9;
-    t.hurtKind="kick"; return; }
+  if(ONLINE&&t.remote){ /* 同上：驚訝飛出、落地暈眩（s130） */
+    t.hurtVisualT=.9; t.hurtKind="kick";
+    setAtkFace(t,"surprised",.55,"dizzy",1.5); return; }
   floatEmoji(t,pick(["💢","💫","⭐"]));
   t.hurtT=.85; t.hurtKind="kick"; t.hurtExpr2="dizzy";
   setExpression(t,"surprised",850);
-  setAtkFace(t,"surprised",.85,"dizzy",1.3); /* 飛出驚訝、落地暈眩 */
+  setAtkFace(t,"surprised",.55,"dizzy",1.5); /* 飛出驚訝、落地暈眩 */
   showBubble(t,pick(["哇啊——！","飛出去了啦！","我的屁股！","踹我幹嘛！"]),1700,"surprised");
   let dx=t.pos.x-attacker.pos.x, dz=t.pos.z-attacker.pos.z;
   const d=Math.hypot(dx,dz)||1; dx/=d; dz/=d;
@@ -486,7 +621,8 @@ function poopRelease(t,from){
   from=from||me;
   if(!t) return;
   const dist=Math.hypot(t.pos.x-from.pos.x,t.pos.z-from.pos.z);
-  projectiles.push({t:0,dur:clamp(.42+dist*.13,.45,1.05),
+  projectiles.push({t:0,createdAt:Date.now(),
+    dur:clamp(.42+dist*.13,.45,1.05),
     sx:from.pos.x+(from.atkDirX||0)*.3,sy:from.pos.y+0.85,sz:from.pos.z,
     arc:1.05+dist*.16,target:t,rot:rand(0,6)});
   SFX.poopThrow();
@@ -519,8 +655,12 @@ function throwRelease(t){
   let dx=-Math.sin(a)*dir, dz=Math.cos(a)*dir;
   const land=findLanding(t.pos.x,t.pos.z,dx,dz,3.3,1.7);
   t.thrownBy=null; t.grabbed=false; t.flyingThrow=true; t.throwBounced=false;
+  t.throwSettleAt=Date.now()+1600; /* 飛行＋彈跳的落地期限（s130） */
   t.path=null; t.target=null; t.state="idle";
-  startHop(t,land.x,land.z,0,1.6,.9);
+  /* 真人位置由他自己廣播，本機不另跑 hop（跑了也不會被
+     stepWorld 處理、還會留下永遠不清的飛行狀態）；
+     NPC／本機角色照常 hop 落地 */
+  if(!t.remote) startHop(t,land.x,land.z,0,1.6,.9);
   t.spin=0; tween(t,{spin:Math.PI*3},.9,"power1.in",()=>{ t.spin=0; });
   SFX.throwRelease();
   showBubble(t,"哇啊啊啊——！",1600,"scared");
@@ -540,6 +680,20 @@ function projectilePos(pr,p){
 }
 function updateAttacks(dt){
   if(me.atkCool>0) me.atkCool=Math.max(0,me.atkCool-dt);
+  /* s130 過期收尾：飛行期限到了清狀態；出招／被甩／追打
+     中途被隱藏凍結太久的，回來直接收掉不續播舊動作 */
+  chars.forEach(c=>{
+    settleExpiredThrow(c);
+    if(c.act&&c.act.at
+      &&Date.now()-c.act.at>c.act.dur*1000+600) c.act=null;
+  });
+  if(victimThrow&&pausedTooLong(victimThrow.startedAt,victimThrow.t))
+    settleStaleVictimThrow();
+  if(me.atkKind&&pausedTooLong(me.atkStartedAt,me.atkElapsed)){
+    cancelAttack(); me.atkCool=0;
+  }
+  if(atkChase&&pausedTooLong(atkChase.startedAt,atkChase.t))
+    cancelChase();
   /* online: someone is swinging me — lift, one full circle, release */
   if(victimThrow){
     const vt=victimThrow, a=vt.attacker;
@@ -571,6 +725,7 @@ function updateAttacks(dt){
     }else{
       victimThrow=null; me.thrownBy=null; me.grabbed=false;
       me.flyingThrow=true; me.throwBounced=false;
+      me.throwSettleAt=Date.now()+1600;
       const land=findLanding(me.pos.x,me.pos.z,
         -Math.sin(vt.angle),Math.cos(vt.angle),3.3,1.7);
       me.path=null; me.target=null; me.state="idle";
@@ -581,16 +736,45 @@ function updateAttacks(dt){
       showBubble(me,"哇啊啊啊——！",1600,"surprised");
     }
   }
-  /* running up to a far melee target */
+  /* running up to a far melee target（s130：對方還在飛／
+     被抓著時追過去等他站穩，不直接取消；鍵盤追打的
+     目標離開就換最近的人，右鍵指定的不亂換） */
   if(atkChase){
-    const {kind,target}=atkChase;
-    if(target.grabbed||target.thrownBy||me.grabbed){ cancelChase(); }
-    else if(meInputVector()){ cancelChase(); } /* arrow keys take over */
-    else{
+    const kind=atkChase.kind;
+    let target=atkChase.target;
+    if(me.grabbed||meInputVector()){ cancelChase(); }
+    else if(!target||chars.indexOf(target)<0
+      ||target.inRoom||target.isMe){
+      if(atkChase.forced) cancelChase(true);
+      else{
+        const nt=nearestTarget(true);
+        if(!nt){ cancelChase();
+          showBubble(me,"附近沒人可以打啦",1300); }
+        else{ atkChase.target=nt; atkChase.t=0;
+          atkChase.waitT=0; atkChase.repath=0;
+          atkChase.startedAt=Date.now(); chasePath(); }
+      }
+    }else{
       atkChase.t+=dt; atkChase.repath-=dt;
       const dist=faceToward(me,target);
-      if(dist<=(atkChase.range||ATK[kind].range)){ startAttack(kind,target,false); }
-      else if(atkChase.t>(atkChase.maxT||4.5)||(!me.path&&atkChase.t>.7)){
+      const range=atkChase.range||ATK[kind].range;
+      if(charBusy(target)){
+        atkChase.waitT=(atkChase.waitT||0)+dt;
+        if(atkChase.waitT>4){
+          /* 一直被抓著不放：鍵盤的換打站穩的人，
+             沒得換／右鍵指定的才放棄 */
+          const nt=atkChase.forced?null:nearestTarget();
+          if(nt&&nt!==target){ atkChase.target=nt;
+            atkChase.t=0; atkChase.waitT=0; atkChase.repath=0;
+            atkChase.startedAt=Date.now(); chasePath(); }
+          else{ cancelChase(true);
+            showBubble(me,"他現在忙著啦",1300); }
+        }else if(atkChase.repath<=0){
+          atkChase.repath=.4; chasePath(); }
+      }
+      else if(dist<=range){ startAttack(kind,target,false); }
+      else if(atkChase.t>(atkChase.maxT||4.5)+(atkChase.waitT||0)
+        ||(!me.path&&atkChase.t>.7+(atkChase.waitT||0))){
         startAttack(kind,target,true); /* still cannot reach: clear whiff */
       }
       else if(atkChase.repath<=0){ atkChase.repath=.4; chasePath(); }
@@ -645,11 +829,29 @@ function updateAttacks(dt){
       me.atkKind=null; me.atkTarget=null; me.atkPhase=null; me.atkT=0;
     }
   }
-  /* poop projectiles home onto the target's head */
+  /* poop projectiles home onto the target's head；
+     中途被隱藏凍結的大便回來不補丟（s130） */
   for(let i=projectiles.length-1;i>=0;i--){
     const pr=projectiles[i];
+    if(pr.createdAt&&Date.now()-pr.createdAt-pr.t*1000>600){
+      projectiles.splice(i,1); continue;
+    }
     pr.t+=dt;
     if(pr.t>=pr.dur){ projectiles.splice(i,1); poopHit(pr.target); }
+  }
+  /* 先按好的下一招：我空下來就接續（V→Z/X/C/V 都通） */
+  if(pendingAttack){
+    if(Date.now()>pendingAttack.expires||me.grabbed||me.hop
+      ||me.falling||meInputVector()||inPersonalRoom()
+      ||!inHall()||excelOpen()||$(".overlay.show")){
+      pendingAttack=null;
+    }else if(me.atkT<=0&&!atkChase&&me.atkCool<=0){
+      const p=pendingAttack; pendingAttack=null;
+      if(p.forced&&(!p.target||chars.indexOf(p.target)<0
+        ||p.target.inRoom)){
+        /* 右鍵指定的人已離開：不亂打別人 */
+      }else tryAttack(p.kind,p.forced?p.target:null);
+    }
   }
 }
 let lastT=performance.now(), elapsed=0, lastRender=0;
@@ -658,7 +860,7 @@ let lastT=performance.now(), elapsed=0, lastRender=0;
    時 restartLoop 換一代，避免舊視窗未觸發的排程讓迴圈斷掉
    或重複跑兩條。時間一律 performance.now（跨視窗 rAF 時間
    戳原點不同，直接用會讓 dt 判斷錯亂）。 */
-let loopGen=0, loopScheduled=false;
+let loopGen=0, loopScheduled=false, scenePausedSince=0;
 function scheduleLoop(){
   if(loopScheduled) return;
   loopScheduled=true;
@@ -680,9 +882,17 @@ function loop(){
   // Boss key / hidden tab: scene animation fully stops (no step, no draw).
   // 浮動時看浮動文件是否可見，原分頁被切走不算隱藏。
   if(excelOpen()||appDoc().hidden){
+    if(!scenePausedSince) scenePausedSince=now;
     lastT=now; return; }
+  if(scenePausedSince){
+    const pausedMs=now-scenePausedSince; scenePausedSince=0;
+    /* 偽裝／隱藏一段時間回來：瞬時狀態全清，不重播舊動作 */
+    if(pausedMs>2500) clearTransientVisuals();
+  }
   const frameMs=isSmallScreen()?33:16;     // ~30fps on phones, 60fps desktop
   if(now-lastRender<frameMs) return;
+  /* rAF 被隱藏凍結一段時間才恢復：瞬時狀態清掉不重播 */
+  if(lastT&&now-lastT>2500) clearTransientVisuals();
   lastRender=now;
   const dt=Math.min(.08,(now-lastT)/1000); lastT=now; elapsed+=dt;
   if(!reducedMotion) ambientT+=dt;

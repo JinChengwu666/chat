@@ -20,6 +20,17 @@
   --ink:color-mix(in srgb,var(--pal-deep-wood) 68%,black); --ink2:color-mix(in srgb,var(--pal-deep-wood) 62%,var(--pal-milk-tea-brown)); --cream:color-mix(in srgb,var(--pal-cream) 40%,var(--pal-snow-white)); --cream2:color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white)); --paper:color-mix(in srgb,var(--pal-cream) 25%,var(--pal-snow-white));
   --orange:color-mix(in srgb,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)); --orange-d:color-mix(in srgb,var(--pal-coral-orange) 40%,var(--pal-deep-wood)); --green:color-mix(in srgb,var(--pal-mint) 55%,var(--pal-teal-sofa)); --pink:var(--pal-peach-pink); --line:color-mix(in srgb,var(--pal-cream) 70%,var(--pal-milk-tea-brown));
   --shadow:0 10px 30px color-mix(in srgb,var(--pal-deep-wood) 22%,transparent); --r:24px;
+  /* 共用主按鈕（s130）：飽和橘黃、不透明。以前玻璃擬態
+     覆寫用珊瑚粉＋暖黃 92–96% 半透明混色，疊在霧面卡
+     上變淡桃色、白字對比弱；改 oklch 混暖黃與紅毯色
+     保留彩度，所有主按鈕共用同一組，不再各寫各的 */
+  /* 保留原本 160deg 暖黃→珊瑚橘漸層方向與色階，只以
+     oklch 混色＋少量紅毯色把被半透明沖淡的飽和度補回，
+     不改配色、不改實色（s130 使用者確認） */
+  --orange-main:linear-gradient(160deg,color-mix(in oklch,color-mix(in oklch,var(--pal-warm-yellow) 52%,var(--pal-coral-orange)) 78%,var(--pal-red-carpet)),color-mix(in oklch,color-mix(in oklch,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)) 60%,var(--pal-red-carpet)));
+  --orange-solid:color-mix(in oklch,color-mix(in oklch,var(--pal-coral-orange) 45%,var(--pal-warm-yellow)) 60%,var(--pal-red-carpet));
+  --btn-main:var(--orange-main); /* 主按鈕／兌換鈕共用 */
+  --btn-main-edge:color-mix(in srgb,var(--pal-red-carpet) 52%,var(--pal-deep-wood));
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}

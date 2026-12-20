@@ -119,7 +119,11 @@ async function loadSlimeManifest(manual){
       const e=parsed.entries[id];
       if(e.sprite) slimeImg(e.sprite);
     });
-    try{ slimePreloadLook(myLook); }catch(e){}
+    try{ slimePreloadLook(myLook);
+      /* 清單晚到時，場上真人的表情圖一併補載 */
+      chars.forEach(c=>{ if(c.remote)
+        slimePreloadExpressions(c.look); });
+    }catch(e){}
   }catch(err){
     SlimeAssets.status="error";
     SlimeAssets.error=String(err&&err.message||err);
@@ -132,6 +136,16 @@ async function loadSlimeManifest(manual){
   SlimeAssets._loading=false;
   slimeRefreshPanels();
   return ok;
+}
+/* 只預載判定／狀態表情圖（真人進場／換造型時）：
+   Z 暈眩、X 驚訝、V 驚訝、C 生氣、揮手愛心、睡覺，
+   命中當下立刻切臉，不被載圖延遲蓋回開心臉（s130） */
+function slimePreloadExpressions(look){
+  const e=slimeEntry(normalizeLook(look).slime);
+  if(!e) return;
+  ["dizzy","surprised","angry","heart","sleep"]
+    .forEach(k=>{ if(e.expressions[k])
+      slimeImg(e.expressions[k]); });
 }
 function slimePreloadLook(look){
   const e=slimeEntry(normalizeLook(look).slime);

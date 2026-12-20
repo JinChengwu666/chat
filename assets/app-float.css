@@ -42,7 +42,7 @@
 /* 返回：只留文字、無圖示，用站上原本的橘色按鈕樣式 */
 .ntp-return{margin-top:30px;display:inline-flex;align-items:center;justify-content:center;
   height:48px;padding:0 34px;border:0;border-radius:999px;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--pal-coral-orange) 42%,var(--pal-warm-yellow)),var(--orange));
+  background:var(--btn-main);
   color:var(--pal-snow-white);font-size:16px;font-weight:900;letter-spacing:.5px;cursor:pointer;
   box-shadow:0 5px 0 var(--orange-d);transition:transform .1s,box-shadow .1s,filter .15s}
 .ntp-return:hover{filter:brightness(1.05)}
@@ -77,7 +77,7 @@
 .notify-steps li::before{counter-increment:notify-step;
   content:counter(notify-step);flex:none;width:28px;height:28px;
   border-radius:50%;display:grid;place-items:center;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--pal-coral-orange) 42%,var(--pal-warm-yellow)),var(--orange));
+  background:var(--btn-main);
   color:var(--pal-snow-white);font-size:15px;font-weight:900;
   box-shadow:0 3px 0 var(--orange-d)}
 .notify-steps b{color:var(--orange-d)}

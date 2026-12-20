@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261220s129">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261220s130">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261220s129"></script>
+<script src="assets/app-icon.js?v=20261220s130"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -30,26 +30,26 @@
        app-pixel.js   高清手繪像素場景（大廳／個人房場景圖／碰撞遮擋／史萊姆圖片角色繪製入口／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
        bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
        app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／生物／隱形碰撞）
-       app-actions.js 移動／攻擊／指標／鍵盤
+       app-actions.js 移動／攻擊／指標／鍵盤（s130：V 後互動接續追打、閒置切走舊互動丟棄不重播、Z/X/C/V 雙方表情）
        app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原）
        app-chat.js    聊天／通知／貼圖／在線狀態／重載聊天內容捲動草稿保留
        app-ui.js      UI 動作／連線燈／聊天面板開合
        app-float.js   浮動子母畫面
        app-panels.js  造型・圖鑑合一（左列表選了換造型、右 CG 詳情種族背景經歷、未開通黑剪影封印、世界故事分頁；CG 滿版不加外框、不疊編號星星名牌、圖片保護、通用粒子系統 CG_PARTICLES 參數登記；右邊會動史萊姆點一下跳起來）／離開／個人資料／兌換序號／背包（召喚券／金幣罐點選使用）／市集購買與道具使用揭曉動畫／Excel 偽裝
-       app-net.js     Supabase 即時連線
+       app-net.js     Supabase 即時連線（s130：攻擊事件 id／時間去重與過期丟棄）
        app-auth.js    身分證登入／申請／入口
        app-init.js    初始化
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261220s129"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261220s129">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261220s129">
-<link rel="stylesheet" href="assets/app-style.css?v=20261220s129">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261220s129">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261220s129">
-<link rel="stylesheet" href="assets/app-float.css?v=20261220s129">
-<link rel="stylesheet" href="assets/app-room.css?v=20261220s129">
+<script src="assets/app-boot.js?v=20261220s130"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261220s130">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261220s130">
+<link rel="stylesheet" href="assets/app-style.css?v=20261220s130">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261220s130">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261220s130">
+<link rel="stylesheet" href="assets/app-float.css?v=20261220s130">
+<link rel="stylesheet" href="assets/app-room.css?v=20261220s130">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -78,7 +78,7 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261220s129"></script>
+      <script src="assets/app-snapshot.js?v=20261220s130"></script>
       <div id="labels"></div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
@@ -501,19 +501,19 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261220s129"></script>
-<script src="assets/app-slime.js?v=20261220s129"></script>
-<script src="assets/app-pixel.js?v=20261220s129"></script>
-<script src="assets/app-scene.js?v=20261220s129"></script>
-<script src="assets/app-actions.js?v=20261220s129"></script>
-<script src="assets/app-room.js?v=20261220s129"></script>
-<script src="assets/app-chat.js?v=20261220s129"></script>
-<script src="assets/app-ui.js?v=20261220s129"></script>
-<script src="assets/app-float.js?v=20261220s129"></script>
-<script src="assets/app-panels.js?v=20261220s129"></script>
-<script src="assets/app-net.js?v=20261220s129"></script>
-<script src="assets/app-auth.js?v=20261220s129"></script>
-<script src="assets/app-init.js?v=20261220s129"></script>
-<script src="assets/app-update.js?v=20261220s129"></script>
+<script src="assets/app-core.js?v=20261220s130"></script>
+<script src="assets/app-slime.js?v=20261220s130"></script>
+<script src="assets/app-pixel.js?v=20261220s130"></script>
+<script src="assets/app-scene.js?v=20261220s130"></script>
+<script src="assets/app-actions.js?v=20261220s130"></script>
+<script src="assets/app-room.js?v=20261220s130"></script>
+<script src="assets/app-chat.js?v=20261220s130"></script>
+<script src="assets/app-ui.js?v=20261220s130"></script>
+<script src="assets/app-float.js?v=20261220s130"></script>
+<script src="assets/app-panels.js?v=20261220s130"></script>
+<script src="assets/app-net.js?v=20261220s130"></script>
+<script src="assets/app-auth.js?v=20261220s130"></script>
+<script src="assets/app-init.js?v=20261220s130"></script>
+<script src="assets/app-update.js?v=20261220s130"></script>
 </body>
 </html>

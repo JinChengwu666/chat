@@ -123,14 +123,22 @@ Net=(function(){
       c=makeChar({id:charId,name,status:normStatus(p.status),
         pos:[sx,sz],look:cleanLook(p.look)},false);
       c.remote=true; c.netPos={x:sx,y:0,z:sz};
+      /* 先載好他的判定表情圖，第一次被打就立刻切臉，
+         不等圖載完才從開心臉換過去（s130） */
+      if(typeof slimePreloadExpressions==="function")
+        slimePreloadExpressions(c.look);
       c.netFace={x:0,y:1}; c.netMoving=false; c.followId=null;
       makeLabel(c,chars.length);
       /* 第一次看到就在個人房：不假裝他剛進大廳 */
       if(!firstSync&&!inRoom)
         addMsg("sys","","✨ "+name+" 進來大廳了",true);
     }else{
+      const prevSlime=c.look&&c.look.slime;
       c.name=name; c.look=cleanLook(p.look);
       c.status=normStatus(p.status); /* 通知文字走 messages 表 */
+      if(prevSlime!==c.look.slime
+        &&typeof slimePreloadExpressions==="function")
+        slimePreloadExpressions(c.look);
     }
     const prevRoomValue=c.roomValue||"hall";
     c.uid=p.uid; c.session=p.session||null;
@@ -189,6 +197,12 @@ Net=(function(){
   function endGrabbedBy(){
     if(!me.grabbedByRemote) return;
     me.grabbedByRemote=null; me.grabbed=false; me.tilt=0;
+    /* 閒置／切走期間被放下：靜靜站好，不補播掉落動畫（s130） */
+    if(hallNotWatching()){
+      me.hop=null; me.falling=false;
+      me.pos.y=supportAt(me.pos.x,me.pos.z).h;
+      return;
+    }
     dropChar(me,true);
   }
   function onPos(p){
@@ -206,7 +220,10 @@ Net=(function(){
       me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
         y:clampNum(p.grab.y,0,3.2,1),
         z:clampNum(p.grab.z,-hallLimit(.25),hallLimit(.25),me.pos.z)};
-      if(!me.grabbedByRemote&&!victimThrow) startGrabbedBy(c);
+      /* 閒置／切走時不開始被抓動畫；回來時若還被抓著，
+         下一筆位置廣播會同步目前狀態（s130） */
+      if(!me.grabbedByRemote&&!victimThrow&&!hallNotWatching())
+        startGrabbedBy(c);
     }else if(me.grabbedByRemote===c.id&&!p.grab){
       endGrabbedBy(); /* 放下事件遺失時的保險 */
     }
@@ -214,7 +231,8 @@ Net=(function(){
   function onGrab(p){
     if(!p||!isMyNetId(p.targetId)) return;
     const a=senderSameScene(p);
-    if(p.phase==="start"&&a&&!victimThrow&&!me.grabbedByRemote)
+    if(p.phase==="start"&&a&&!victimThrow&&!me.grabbedByRemote
+      &&!hallNotWatching())
       startGrabbedBy(a);
     else if(p.phase==="drop"){
       if(p.x!=null){
@@ -224,8 +242,20 @@ Net=(function(){
       endGrabbedBy();
     }
   }
+  const seenAttackIds=new Set(); /* 攻擊事件去重（s130） */
   function onAttack(p){
-    const a=senderVisible(p); if(!a||!p) return;
+    if(!p||!ATK[p.kind]) return;
+    if(p.atkId){
+      if(seenAttackIds.has(p.atkId)) return;
+      seenAttackIds.add(p.atkId);
+      if(seenAttackIds.size>120)
+        seenAttackIds.delete(seenAttackIds.values().next().value);
+    }
+    /* s130：閒置／切走／失焦／偽裝期間到達，或事件時間
+       已過期的互動，直接丟棄不播放、不排隊、不提示；
+       回來只同步目前位置與狀態，不重播舊 Z/X/C/V */
+    if(attackEventStale(p)) return;
+    const a=senderVisible(p); if(!a) return;
     const t=isMyNetId(p.targetId)?me:chars.find(x=>x.id===p.targetId);
     if(!t) return;
     faceToward(a,t); setExpression(a,"smug",900);
@@ -233,21 +263,31 @@ Net=(function(){
     /* 攻擊者骨骼動作在所有畫面連續播放（Z 巴頭手臂
        揮擊／X 踹腿／C 丟擲／V 抓甩），時長與出手端一致 */
     if(ATK[p.kind]) a.act={kind:p.kind,start:elapsed,
-      dur:ATK[p.kind].dur};
+      dur:ATK[p.kind].dur,at:Date.now()};
     if(p.kind==="poop"){ poopRelease(t,a); return; }
     if(t!==me){ /* 第三方也看到受害者反應與掙扎 */
       t.hurtKind=p.kind;
       if(p.kind==="throw"){ t.struggleT=1.7;
         setAtkFace(t,"surprised",1.7,"dizzy",1.6); }
-      else if(p.kind==="slap"){ t.hurtVisualT=0.85;
-        setAtkFace(t,"dizzy",1.4); }
-      else if(p.kind==="kick"){ t.hurtVisualT=0.85;
-        setAtkFace(t,"surprised",.85,"dizzy",1.3); }
+      else if(p.kind==="slap"){
+        /* 命中瞬間才暈眩壓扁，與攻擊者／被害者畫面同步 */
+        setTimeout(()=>{ if(attackEventStale(p)) return;
+          t.hurtVisualT=0.85; setAtkFace(t,"dizzy",1.4);
+          squash(t); },220);
+      }
+      else if(p.kind==="kick"){
+        setTimeout(()=>{ if(attackEventStale(p)) return;
+          t.hurtVisualT=0.9;
+          setAtkFace(t,"surprised",.55,"dizzy",1.5); },280);
+      }
       else t.hurtVisualT=0.85;
       return;
     }
-    if(p.kind==="slap") setTimeout(()=>slapHit(me,a),220);
-    else if(p.kind==="kick") setTimeout(()=>kickHit(me,a),280);
+    /* 命中延遲期間若切走／閒置，命中也丟棄不補播 */
+    if(p.kind==="slap") setTimeout(()=>{
+      if(!attackEventStale(p)) slapHit(me,a); },220);
+    else if(p.kind==="kick") setTimeout(()=>{
+      if(!attackEventStale(p)) kickHit(me,a); },280);
     else if(p.kind==="throw"&&!victimThrow&&!me.grabbedByRemote)
       startVictimThrow(a);
   }
@@ -647,7 +687,10 @@ Net=(function(){
       {gesture,ms:ms||1900,room:presenceRoomValue()}),
     sendJump:()=>send("jump",{room:presenceRoomValue()}),
     sendAttack:(kind,target)=>{ if(!inPersonalRoom())
-      send("attack",{kind,targetId:target.id}); },
+      send("attack",{kind,targetId:target.id,
+        atkId:SESSION_ID+":"+Date.now().toString(36)
+          +":"+Math.random().toString(36).slice(2,8),
+        at:Date.now()}); },
     sendGrab:(c,phase)=>{
       send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z,
         room:presenceRoomValue()}); }};
