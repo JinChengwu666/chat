@@ -40,14 +40,20 @@
 .bp-viewport{overflow:hidden;max-width:100%;margin:-6px -6px -8px;padding:6px 6px 8px;
   touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 .bp-viewport.dragging{cursor:grabbing}
-.bp-track{display:flex;width:100%;will-change:transform}
-.bp-track.anim{transition:transform .34s cubic-bezier(.3,1.15,.4,1)}
-.bp-page{flex:0 0 100%;width:100%;max-width:100%;min-width:0}
-/* 格子統一大格：5 欄固定大正方形置中，欄寬上限
-   56px、窄螢幕才等比縮小，空格與有道具格、兩頁
-   尺寸完全一致，網格整齊不重疊、不撐大面板 */
-.bp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,56px));
-  justify-content:center;gap:10px;width:100%;max-width:100%;
+/* 頁與頁之間留 28px 間隔（JS BP_PAGE_GAP 必須同步）：
+   換頁滑動全程兩頁格子不會相貼連成一排，間隔帶
+   明確分開上一頁與下一頁；位移計算含此間隔，
+   換頁完成後該頁完整對齊、不被容器裁切 */
+.bp-track{display:flex;width:100%;gap:28px;will-change:transform}
+.bp-track.anim{transition:transform .34s cubic-bezier(.3,1.08,.4,1)}
+.bp-page{flex:0 0 100%;width:100%;max-width:100%;min-width:0;
+  padding:0 4px}
+/* 格子統一大格：5 欄等分面板可用寬度（上限 320px
+   置中，欄寬約 54px 大正方形），格距固定 10px，
+   總寬永遠不超出頁面寬度；空格與有道具格、兩頁
+   尺寸完全一致，換頁全程間距不變、不重疊不裁切 */
+.bp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:10px;width:100%;max-width:320px;margin:0 auto;
   container-type:inline-size}
 @media (prefers-reduced-motion:reduce){.bp-track.anim{transition:none}}
 .bp-slot{position:relative;width:100%;min-width:0;min-height:0;margin:0;
@@ -78,7 +84,7 @@
 .bp-tab:active{transform:scale(.94)}
 .bp-tab.sel{background:color-mix(in srgb,var(--pal-warm-yellow) 45%,var(--pal-cream));border-color:var(--orange);color:var(--orange-d)}
 @media (max-width:820px){
-  .bp-grid{grid-template-columns:repeat(5,minmax(0,56px));gap:8px}
+  .bp-grid{gap:8px}
   .bp-slot{border-radius:16px}
 }
 /* 可使用道具（召喚券／金幣罐）：格子可點選，選取時
@@ -273,10 +279,6 @@ button.bp-slot{font:inherit;cursor:pointer;appearance:none;
   letter-spacing:1px;color:var(--orange-d)}
 .dex-field p{margin:0;font-size:15px;font-weight:700;line-height:1.75;
   color:var(--ink)}
-.dex-sealed{padding:14px 16px;border-radius:16px;
-  background:color-mix(in srgb,var(--pal-milk-tea-brown) 16%,transparent);
-  border:1.5px dashed color-mix(in srgb,var(--pal-milk-tea-brown) 55%,transparent);
-  font-size:14.5px;font-weight:800;line-height:1.7;color:var(--ink2)}
 .dex-back{display:inline-flex;align-items:center;gap:5px;min-height:40px;
   padding:6px 16px 6px 11px;border-radius:999px;margin-bottom:14px;
   background:color-mix(in srgb,var(--pal-snow-white) 62%,transparent);

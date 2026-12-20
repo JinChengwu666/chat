@@ -53,7 +53,18 @@ function drawStylePreview(now,dt){
     el.style.backgroundImage="none";
     el.appendChild(previewCanvas);
   }
-  previewChar.look=myLook;
+  /* 右側本體跟隨目前選取的圖鑑條目，不跟隨目前造型：
+     已認識且本體素材已上架→畫該隻彩色本體；陌生人
+     （未開通）→只畫該條目的黑剪影（與左側 CG 一致），
+     絕不顯示目前造型、也不洩漏未開通真身；已認識但
+     素材未上架→該隻顏色的剪影。切換條目每幀依
+     styleSelId 重判，不殘留上一隻 */
+  const sel=DEX_ENTRIES.find(x=>x.id===styleSelId)||null;
+  const selKnown=!!sel&&dexUnlocked(sel);
+  const selHasBody=selKnown&&!!slimeEntry(sel.id);
+  previewChar.look=selHasBody
+    ?normalizeLook(Object.assign({},myLook,{slime:sel.id}))
+    :myLook;
   previewChar._t=now/1000;
   const g=previewCanvas.getContext("2d");
   g.clearRect(0,0,666,1044);
@@ -67,13 +78,32 @@ function drawStylePreview(now,dt){
   }
   g.save();
   g.translate(333,933);
-  g.fillStyle=pxShadowColor(slimeDef(myLook).c,.3*(1-.5*jumpH));
+  g.fillStyle=pxShadowColor(
+    selHasBody?slimeDef(previewChar.look).c:"#211a16",
+    .3*(1-.5*jumpH));
   g.beginPath();
   g.ellipse(0,0,141*(1-.35*jumpH),36*(1-.35*jumpH),0,0,7);
   g.fill();
   g.translate(0,-jumpH*170);
   g.scale(sx,sy);
-  slimeDrawChar(g,previewChar,dt||0.016,460);
+  if(sel&&!selHasBody){
+    /* 剪影本體：與左側 CG／列表同一條 dexSilhouettePath
+       輪廓，輕輕呼吸起伏；無臉、無特效、無真身顏色
+       （陌生人純黑 #211a16） */
+    const shape=sel.shape||[76,76,0], bot=50+shape[1]/2;
+    const S=560, breathe=reducedMotion?1
+      :1+.018*Math.sin(now/430);
+    g.scale(2-breathe,breathe);
+    g.translate(-S/2,-bot/100*S);
+    g.scale(S/100,S/100);
+    g.fillStyle=selKnown
+      ?(sel.shopColor||(SLIMES[slimeIndex(sel.id)]||{}).c
+        ||"#8a7a68")
+      :"#211a16";
+    g.fill(new Path2D(dexSilhouettePath(sel)));
+  }else{
+    slimeDrawChar(g,previewChar,dt||0.016,460);
+  }
   g.restore();
 }
 function stylePreviewLoop(){
@@ -373,7 +403,7 @@ function renderStyleDetail(){
   /* 詳情分上半／下半：上半左 CG、右編號名稱＋
      性格描述＋放大會動的史萊姆（無名字白框、
      無漸層底框）；下半發源地以下全部文字全幅
-     排在 CG 下方（未開通的封印說明也在下半） */
+     排在 CG 下方（陌生人無下半部，見下方） */
   box.innerHTML='<div class="dex-detail style-detail'+flipCls
     +'"><div class="dex-detail-top">'
     +'<div class="dex-detail-fig">'+fig+"</div>"
@@ -384,26 +414,30 @@ function renderStyleDetail(){
       ?'<span class="dex-trait">'+esc(e.trait)+"</span>":"")
     +'<div class="style-actions-slot" id="styleActionsSlot"></div>'
     +"</div></div>"
-    +'<div class="dex-detail-bottom">'
+    /* 陌生人下半部整個淺色文字區塊已拿掉（s126）：
+       封印文、線索、商城價格行與底框佔位全移除，
+       所有陌生人一致，版面收齊不留空白；
+       已認識詳情文字照常 */
     +(un
-      ?dexField("發源地",e.origin)
+      ?'<div class="dex-detail-bottom">'
+        +dexField("發源地",e.origin)
         +dexField("種族背景",e.story)
         +dexField("經歷",e.life)
         +dexField("性格",e.trait)
         +dexField("喜好",e.likes)
         +dexField("恐懼",e.fears)
         +dexField("與其他史萊姆的關係",e.relations)
-      :'<div class="dex-sealed">這隻史萊姆還是陌生人，名稱與故事'
-        +"被星塵封印著。<br>線索："+esc(e.clue||"")
-        +(e.kind==="shop"&&e.price
-          ?"<br>它在商城裡等你：🪙 "+e.price.toLocaleString("zh-TW")
-            +" 金幣就能認識它（每人限購 1 次，買後商城就不再出現）。"
-          :"<br>等它抵達大廳，剪影就會染上顏色，"
-            +"也能選它當造型。")
-        +"</div>")
-    +"</div></div>";
+        +"</div>"
+      :"")
+    +"</div>";
   const slot=$("#styleActionsSlot");
   if(slot&&live) slot.appendChild(live);
+  /* 右側本體標籤跟隨選取條目：陌生人只說剪影，
+     不洩漏名稱；已認識才報該隻名字 */
+  const pv=$("#stylePreview");
+  if(pv) pv.setAttribute("aria-label",un
+    ?e.name+"全身預覽，拖曳可左右轉向，點一下跳起來"
+    :"陌生人剪影預覽，點一下跳起來");
   dexBindTilt();
   if(un&&e.cg) dexStartParticles(e,def);
   else dexStopParticles();
@@ -661,10 +695,12 @@ DEX_ENTRIES.push(
 );
 const _dexCgCache=new Map(); /* cg 路徑 -> object URL */
 const dexNoTxt=e=>"No."+String(e.no).padStart(3,"0");
-function dexSilhouette(e,color){
+/* 剪影輪廓路徑（100×100 座標）：列表、CG 卡與詳情
+   右側本體共用同一條，陌生人三處剪影完全一致 */
+function dexSilhouettePath(e){
   const s=e.shape||[76,76,0], w=s[0], h=s[1], lean=s[2]||0;
   const tipX=50+lean, top=50-h/2, bot=50+h/2;
-  const d="M "+tipX+" "+top
+  return "M "+tipX+" "+top
     +" C "+(tipX+w*.3)+" "+(50-h*.26)+", "+(50+w/2)+" "+(50-h*.02)
     +", "+(50+w/2)+" "+(50+h*.18)
     +" C "+(50+w/2)+" "+(50+h*.42)+", "+(50+w*.3)+" "+bot
@@ -673,8 +709,11 @@ function dexSilhouette(e,color){
     +", "+(50-w/2)+" "+(50+h*.1)
     +" C "+(50-w/2)+" "+(50-h*.16)+", "+(tipX-w*.24)+" "+(50-h*.32)
     +", "+tipX+" "+top+" Z";
+}
+function dexSilhouette(e,color){
   return '<span class="dex-sil" aria-hidden="true"><svg viewBox="0 0 100 100">'
-    +'<path d="'+d+'" fill="'+(color||"#211a16")+'"/></svg></span>';
+    +'<path d="'+dexSilhouettePath(e)+'" fill="'
+    +(color||"#211a16")+'"/></svg></span>';
 }
 function dexSpriteUrl(id){
   const hit=slimePanelList().find(x=>x.id===id);
@@ -1223,6 +1262,15 @@ function syncBackpackTabs(){
     pg.setAttribute("aria-hidden",i===backpackPage?"false":"true");
   });
 }
+/* 頁間間隔（px）：必須與 app-panels.css .bp-track 的
+   gap 同步。換頁位移 = -(頁寬×頁碼) - 間隔×頁碼，
+   少算間隔第二頁就會偏右被裁切、滑動時兩頁格子相連 */
+const BP_PAGE_GAP=28;
+function bpTrackX(page,extraPx){
+  return "translateX(calc("+(-page*100)+"% - "
+    +(page*BP_PAGE_GAP)+"px"
+    +(extraPx?" + "+extraPx+"px":"")+"))";
+}
 /* 換頁：滑軌動畫滑到該頁、頁籤同步；兩頁內容都已在軌道上，
    不必重繪。renderBackpack 只在資料變動時重建並直接定位。 */
 function goBackpackPage(p){
@@ -1233,7 +1281,7 @@ function goBackpackPage(p){
   const track=$("#backpackTrack");
   if(track){
     track.classList.add("anim");
-    track.style.transform="translateX("+(-backpackPage*100)+"%)";
+    track.style.transform=bpTrackX(backpackPage);
   }
   return changed;
 }
@@ -1275,7 +1323,7 @@ function renderBackpack(){
   }
   track.classList.remove("anim");
   track.innerHTML=html;
-  track.style.transform="translateX("+(-backpackPage*100)+"%)";
+  track.style.transform=bpTrackX(backpackPage);
   syncBackpackTabs();
   /* 可使用道具：左鍵點一下選取（橘框，不跳任何區塊），
      左鍵點兩下直接使用，不再跳確認。雙擊自己計時判
@@ -1611,8 +1659,7 @@ $("#shopOverlay").addEventListener("contextmenu",e=>{
     const edge=(backpackPage===0&&dx>0)
       ||(backpackPage===BACKPACK_PAGES-1&&dx<0);
     const shown=edge?dx*0.35:dx;
-    track.style.transform="translateX(calc("
-      +(-backpackPage*100)+"% + "+shown+"px))";
+    track.style.transform=bpTrackX(backpackPage,shown);
   });
   function endDrag(e,cancelled){
     if(!drag||e.pointerId!==drag.id) return;
