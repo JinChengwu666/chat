@@ -580,6 +580,11 @@ const SLIMES=[
  {id:"steel",name:"鋼鐵史萊姆",kind:"steel",c:"#7FB3D5",light:"#D6EAF8",dark:"#4A7CA5",belly:"#F1E3C6",accent:"#C68B4E"},
  {id:"pearl",name:"珍珠史萊姆",kind:"pearl",c:"#F1E3C6",light:"#FFF8EA",dark:"#C9A27E",belly:"#FFFFFF",accent:"#F2A0A8"},
  {id:"ruby",name:"紅寶石史萊姆",kind:"ruby",c:"#D98880",light:"#F5C6C0",dark:"#B23A48",belly:"#FDECEA",accent:"#F4C95D"},
+ /* 21–22 NPC 史萊姆（s138）：只在場景互動，不能選造型、
+    不進市集與召喚池；登記在這裡只為本體顏色／粒子，
+    normalizeLook 預設拒絕玩家穿上（見下方）。 */
+ {id:"mude",name:"怪盜姆德",kind:"mude",c:"#4B2E83",light:"#8B6FC7",dark:"#24143F",belly:"#EFE6FA",accent:"#B23A48"},
+ {id:"laolai",name:"乞丐老萊",kind:"laolai",c:"#C9A27E",light:"#E8CCA8",dark:"#8B5A2B",belly:"#FAF0E0",accent:"#F4C95D"},
 ];
 /* 相容別名：既有程式以 CREATURES[look.creature] 取
    名稱／主色，現在就是十隻史萊姆 */
@@ -596,13 +601,21 @@ const OLD18_TO_7=[3,5,0,1,4,2,0,3,4,3,1,6,6,6,0,2,1,5];
    也保留 id，編號退回水史萊姆取色），其次 v>=3
    編號，再其次舊版對應；舊人物存檔依舊欄位固定
    對應一隻。outfit 一律重算為史萊姆主色。 */
-function normalizeLook(l){
+const NPC_SLIME_IDS=new Set(["mude","laolai"]);
+function normalizeLook(l,opts){
   l=(l&&typeof l==="object")?l:{};
   let creature=-1, slime=null;
   if(typeof l.slime==="string"
-      &&/^[a-z0-9-]{1,32}$/.test(l.slime)){
+      &&/^[a-z0-9-]{1,32}$/.test(l.slime)
+      &&(!NPC_SLIME_IDS.has(l.slime)
+        ||(opts&&opts.allowNpc))){
     slime=l.slime; creature=slimeIndex(slime);
     if(creature<0) creature=0;
+  }else if(typeof l.slime==="string"
+      &&NPC_SLIME_IDS.has(l.slime)){
+    /* NPC 不能變玩家造型：存檔／presence 就算寫了姆德或
+       老萊，也退回水史萊姆，不讓玩家穿上 NPC。 */
+    creature=0; slime=SLIMES[0].id;
   }else{
     const raw=parseInt(l.creature,10), v=parseInt(l.v,10);
     if(isFinite(raw)){
@@ -692,8 +705,11 @@ function statusIconHTML(key){
 }
 /* 角色種類 kind 三選一：free 免費預設開通（十隻元素
    史萊姆，圖鑑 DEX_ENTRIES）、npc NPC 史萊姆（場景
-   裡互動、不能變造型、不進造型列表）、shop 商城付費
-   開通（買了才已認識，見 app-panels 商城段）。 */
+   裡互動、不能變造型、不進市集與召喚池，圖鑑標 NPC
+   且遇過才解鎖，見 app-npc.js）、shop 商城付費開通
+   （買了才已認識，見 app-panels 商城段）。
+   下方 NPC_DEFS 是未連線 demo 的假夥伴，與圖鑑 NPC
+   史萊姆（姆德／老萊）是兩回事，不要混用。 */
 const NPC_DEFS=[
  {id:"npc1",kind:"npc",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{slime:"leaf"}},
  {id:"npc2",kind:"npc",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{slime:"ice"}},
@@ -757,7 +773,8 @@ function makeChar(def,isMe){
     faceX:0,faceY:1,turnT:0,path:null,blockT:0,kbVel:{x:0,z:0},
     home:def.pos?def.pos.slice():[0,1.6],
     sx:1,sy:1,spin:0,tilt:0,bob:0,moving:false,legSwing:0,armSwing:0,face:1};
-  c.look=normalizeLook(def.look); /* 生物造型統一清洗（舊存檔轉生物） */
+  c.look=normalizeLook(def.look,
+    {allowNpc:def.kind==="npc-slime"}); /* 生物造型統一清洗（舊存檔轉生物）；NPC 本體才准用 NPC 造型 */
   c.pos={x:c.home[0],y:0,z:c.home[1]};
   chars.push(c); return c;
 }

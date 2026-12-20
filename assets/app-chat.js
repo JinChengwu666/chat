@@ -518,9 +518,11 @@ function renderOnline(){
   /* 人數先更新、再畫名單：presence sync 是事件驅動（不靠計時器、
      不看 document.hidden），切到背景分頁或閒置時有人進出，
      左上角與「大廳聊天室(N)」標題立刻跟著變，不等畫面其他部分。 */
-  $("#onlineCount").textContent=chars.length;
-  $("#chatTitle").textContent="大廳聊天室("+chars.length+")";
-  $("#online").innerHTML=chars.map((c,idx)=>{
+  const people=chars.map((c,idx)=>({c,idx}))
+    .filter(x=>!x.c.npcSlime); /* NPC 不算在線人數、不進名單 */
+  $("#onlineCount").textContent=people.length;
+  $("#chatTitle").textContent="大廳聊天室("+people.length+")";
+  $("#online").innerHTML=people.map(({c,idx})=>{
     const key=normStatus(c.status), s=STATUS_DEFS[key];
     /* 上線中為單顆綠色圓球；其他狀態一律完整彩色圖案
        （🍵📝🪑🔕，工作中為彩色鍵盤） */
@@ -600,8 +602,10 @@ function npcReply(userText){
   if(ONLINE) return; /* 真人模式沒有假人物回話 */
   if(replyCooldown) return; replyCooldown=true;
   setTimeout(()=>replyCooldown=false,2500);
-  const mentioned=chars.find(c=>!c.isMe&&userText.includes("@"+c.name));
-  const c=mentioned||pick(chars.filter(x=>!x.isMe&&x.status!=="away"));
+  const mentioned=chars.find(c=>!c.isMe&&!c.npcSlime
+    &&userText.includes("@"+c.name));
+  const c=mentioned||pick(chars.filter(x=>!x.isMe&&!x.npcSlime
+    &&x.status!=="away"));
   if(!c) return;
   const delay=rand(900,2000);
   setTimeout(()=>{

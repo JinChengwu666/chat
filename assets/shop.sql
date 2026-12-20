@@ -88,9 +88,11 @@ values
   ('slime', 'ruby',     '紅寶石史萊姆', '♦️', 105, 1, true, 20),
   -- 舊商城布丁／蜂蜜下架（s119 主人定版：商城只留
   -- 11–20 定價表十隻；重跑這份會同步 active=false，
-  -- 買不到、召喚券也抽不到）
-  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, false, 21),
-  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, false, 30),
+  -- 買不到、召喚券也抽不到）。s138 編號 21／22 是
+  -- NPC 怪盜姆德／乞丐老萊，不進 shop_catalog；
+  -- 未上架市集族群改從 23 號接著編（布丁 23、蜂蜜 32）
+  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, false, 23),
+  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, false, 32),
   -- 消耗品先兩個（s114）：可買無數次、背包疊數量
   ('item', 'summon-ticket',  '史萊姆召喚券', '🎟️', 80, null, true, 1),
   ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  12, null, true, 2),
@@ -109,14 +111,15 @@ on conflict (kind, item_id) do update
       active = excluded.active,
       sort = excluded.sort;
 
--- 帳本 kind 放行商城購買（保留兌換序號的兩種，
+-- 帳本 kind 放行商城購買（保留兌換序號與 s138 NPC 兩種，
 -- 見 redeem-codes.sql；沒跑過那份也沒關係）
 alter table public.wallet_ledger
   drop constraint if exists wallet_ledger_kind_check;
 alter table public.wallet_ledger
   add constraint wallet_ledger_kind_check check (kind in
     ('grant_coins', 'spend_coins', 'grant_item', 'consume_item',
-     'redeem_coins', 'redeem_item', 'buy_shop', 'use_item'));
+     'redeem_coins', 'redeem_item', 'buy_shop', 'use_item',
+     'npc_reward', 'npc_gamble'));
 
 -- ------------------------------------------------------------
 -- 3. get_my_wallet：回傳帶 owned_slimes（取代

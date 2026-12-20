@@ -845,8 +845,9 @@ function refreshLabels(){
     /* 「上線中」不顯示漂浮泡泡；其他狀態才顯示 */
     c.statusBadgeEl.style.display=key==="online"?"none":"";
     c.statusBadgeEl.title="狀態："+d.label;
-    c.labelEl.setAttribute("aria-label",c.name
-      +(c.isMe?"（我）":"")+"，狀態："+d.label);
+    c.labelEl.setAttribute("aria-label",c.npcSlime
+      ?c.name+"，NPC，右鍵互動"
+      :c.name+(c.isMe?"（我）":"")+"，狀態："+d.label);
     if(c._labelStatus!==key){
       c._labelStatus=key;
       /* 徽章一律完整彩色圖案（🍵📝🪑🔕，工作中為自繪彩色鍵盤） */

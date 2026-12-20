@@ -77,11 +77,13 @@ Supabase 免費方案。不用綁卡、不用買網域。
 | `assets/member-auth.ts` | 後端函數 member-auth（貼到 Supabase Edge Functions） |
 | `assets/coins-security.sql` | 金幣／物品後端驗證（專用欄位＋錢包 RPC＋帳本，貼到 SQL Editor） |
 | `assets/redeem-codes.sql` | 兌換序號（一次性序號表＋產生／兌換 RPC，貼到 SQL Editor） |
+| `assets/redeem-code-newchat.sql` | 活動序號 NEWCHAT（金幣 200＋召喚券 3＋金幣罐 3，每帳號一次，貼到 SQL Editor 執行一次） |
 | `assets/messages-cleanup.sql` | 聊天訊息自動清理（保留 30 天、上限 5000 則、每日排程，貼到 SQL Editor） |
 | `assets/pin-cloud.sql` | 4 個數字加密存雲端的加欄位 SQL（貼到 Supabase SQL Editor） |
 | `assets/login-lock.sql` | 登入鎖定升級（當日鎖 3 次改管理員鎖定＋解鎖函數，貼到 SQL Editor） |
 | `assets/placement-cloud.sql` | 家具擺放雲端保存＋即時同步（room_placements 表，貼到 SQL Editor） |
 | `assets/placement-hall.sql` | 大廳全員擺放＋個人房雲端保存（取代 placement-cloud.sql，貼到 SQL Editor） |
+| `assets/npc.sql` | NPC 史萊姆後端（s138 姆德／老萊遇見解鎖、抓獲禮物、賭博輸贏、每人每次限一次，貼到 SQL Editor） |
 | `assets/bin-data/pxart-*.txt` | 場景／遮擋圖片 base64 內嵌文字檔（生物程式繪製、無人物圖）（分批每檔 <800KB，app-pixel.js 抓取組回；不再放二進位圖檔） |
 | `README.md` | 本說明 |
 
@@ -325,6 +327,7 @@ select public.unlock_member('X');
 | `assets/app-panels.js` | 造型／離開／個人資料／兌換序號／背包／Excel 偽裝 |
 | `assets/app-net.js` | Supabase 即時連線 |
 | `assets/app-auth.js` | 身分證登入／申請／入口 |
+| `assets/app-npc.js` | NPC 史萊姆（s138 姆德／老萊出現判定、主持廣播、右鍵互動） |
 | `assets/app-init.js` | 初始化 |
 | `assets/app-update.js` | 新版自動更新（檢查 index＋全部 app-* 檔） |
 
@@ -463,6 +466,15 @@ select public.create_redeem_code(
 不要把 `create_redeem_code` 開放給前端角色——
 前端能產生序號就等於能自己印金幣。
 
+活動序號 `NEWCHAT`（2026-12-20 主人定版，s120）：
+金幣 200＋史萊姆召喚券 3＋小型金幣罐 3，`per_member`
+每帳號兌換一次、大小寫不敏感（`newchat` 也可）、
+不設到期。啟用：SQL Editor 貼上整份
+`assets/redeem-code-newchat.sql` 按 Run，回傳
+`ok:true` 即設定成功（重跑回 `code_taken` 代表已
+建立，不會重複發）。同事在「個人資料」→「兌換
+序號」輸入兌換。
+
 ## 商城（金幣購買造型史萊姆／消耗品，預覽）
 
 角色種類 `kind` 三選一，開發新角色照這張表登記：
@@ -470,7 +482,7 @@ select public.create_redeem_code(
 | kind | 意義 | 登記位置 |
 |---|---|---|
 | `free` | 免費預設開通（已開發十隻，全員已認識） | `app-panels.js` 圖鑑 `DEX_ENTRIES` |
-| `npc` | NPC 史萊姆（場景互動、不能變造型、不進圖鑑） | `app-core.js` `NPC_DEFS` |
+| `npc` | NPC 史萊姆（場景互動、不能變造型、不進市集與召喚池，圖鑑標 NPC 且遇過才解鎖） | 圖鑑 `DEX_ENTRIES`＋`app-npc.js`＋`assets/npc.sql` |
 | `shop` | 商城付費開通（買了才從陌生人變已認識） | 圖鑑條目加 `price`＋`shop.sql` 目錄 |
 
 商城規則：未買的造型史萊姆在商城只隱藏編號與名稱（不顯示「???」、不寫「買下後揭曉…」句），性格與發源地敘述照常顯示；造型史萊姆每帳號上限 1，買後從該帳號商城消失、圖鑑變已認識（別人沒買的還看得到）；消耗品可買無數次，進背包同 id 疊數量（30 格、單格上限 9999）。買到的造型本體素材（sprite／CG）還沒上架前先認識、看故事，素材進 `assets/slime/manifest.json` 後自動可換造型。
@@ -478,6 +490,18 @@ select public.create_redeem_code(
 啟用步驟（免費）：Supabase SQL Editor 貼上整份 `assets/shop.sql` 按 Run（先跑過 `coins-security.sql`），再推送前端。SQL 做四件事：`members.owned_slimes` 已買清單欄位、`shop_catalog` 後端權威目錄（價格以它為準）、`buy_shop_item` 單一交易購買（鎖列驗上限／餘額，扣款＋發貨一次完成，連點也只成功一次）、`get_my_wallet` 回傳已買清單。沒跑 SQL 先推前端也沒關係：商城自動切預覽模擬（1,000 試玩金幣、本機示範、不扣真金幣、重新整理還原，面板有標示），SQL 補跑後自動變真交易。改價／上下架：改 `shop.sql` 目錄重跑，並同步前端 `app-panels.js` 的顯示價（造型 `price` 欄＋`SHOP_ITEMS`）。
 
 道具使用（s118）：史萊姆召喚券與小型金幣罐在背包點格子選取、確認後消耗 1 個使用，結果播揭曉動畫（召喚剪影輪轉／金幣罐搖晃噴金幣；商城買造型成功也共用揭曉舞台）。召喚券隨機召喚一隻尚未擁有的商城史萊姆，權重＝1／價格（越便宜機率越高、越貴越低，商城只留 11–20 定價表十隻（布丁 400／蜂蜜 450 已下架，s119），全未擁有時 90 金幣約 11.2%／隻、120 金幣約 8.4%／隻），召喚到就開通、全擁有了不消耗券；小型金幣罐開出 5–25 金幣，權重＝0.8^|金額−10|（10 約 13.3%、25 約 0.5%，期望約 11.4 低於售價 12（s118 主人定版，前後端同步 12））。啟用步驟（免費）：在 `coins-security.sql` 與 `shop.sql` 之後，Supabase SQL Editor 貼上整份 `assets/item-use.sql` 按 Run，再推送前端；`use_item` 在後端鎖列驗持有量→消耗→抽獎→發放同一交易完成，前端改不了結果、連點也只消耗一次，每次使用寫 `wallet_ledger`（kind＝`use_item`）。沒跑這份 SQL 先推前端也沒關係：使用道具自動切預覽模擬（同權重本機抽、動畫照播，不消耗真道具、不開通真造型、不入真金幣，揭曉卡有標示，重新整理還原），補跑後自動變真使用。
+
+## NPC 史萊姆（s138：No.21 怪盜姆德／No.22 乞丐老萊）
+
+兩位 NPC 不能選造型、不進市集與召喚池；圖鑑標「NPC」，親自遇過才解鎖 CG 與完整故事，未遇是黑剪影。市集新角色從 No.23 接著編（原未上架的布丁～蜂蜜改 23–32）。
+
+- **怪盜姆德**：每個冬夜時段（四景輪換第 4 格）開始，每間有人在的個人房以「台北時間種子＋房主 uid」各擲 35%，中了在該房出現 6 分鐘，房內全員看到同一個他。**房間上鎖也進得去**（鎖只擋玩家參觀，不擋怪盜），鎖房出現時優先說「鎖得住人，鎖不住我。」右鍵「抓獲」每人每次出現限一次，後端抽道歉禮物：史萊姆召喚券 10%、金幣 3／50／30／20 共 60%、小型金幣罐 30%；道歉後只對抓到的人消失，其他人還可抓。背包滿／單格上限時不算抓獲，清出空間可再抓。
+- **乞丐老萊**：每小時 :00／:30 以台北時間種子擲 50%，中了在大廳出現 6 分鐘，全大廳同一個他。右鍵「賭博」每人每次出現限一次：80% 輸扣 10 金幣、20% 贏加 50 金幣；金幣不足 10 不能賭、不扣款、不賒帳。
+- 位置與台詞由同場景第一人主持廣播（uid 排序第一位），主持離開自動交接；NPC 不做 Z/X/C/V 攻擊、抓取與跟隨，右鍵只有抓獲／賭博，也不算在線人數。
+- 出現判定以**台北時間**為全員共同時鐘，前後端同一套 FNV-1a 種子（`app-npc.js`／`npc.sql` 的 `npc_hash32`）；獎勵、扣款、每人一次由後端 RPC 驗證通行證、時段窗口、出現種子與已領紀錄，同一交易入帳並寫 `wallet_ledger`（`npc_reward`／`npc_gamble`）。
+- 啟用步驟（免費）：先跑過 `coins-security.sql` 與 `shop.sql`，再到 Supabase SQL Editor 貼上整份 `assets/npc.sql` 按 Run，最後推送 s138 前端。SQL 未跑先推前端也沒關係：NPC 照常出現走動說話，但互動只提示「NPC 後端尚未啟用」，不發獎、不扣款、不解鎖圖鑑；補跑 SQL 後立刻變真互動，不必再推前端。
+- 防作弊邊界：後端無法證明玩家物理上站在該房／大廳（presence 是前端即時系統），但不在正確窗口、該房／該時段沒擲中、或已領過，都拿不到第二次；獎勵與扣款金額一律後端定案。
+- 自動測試：`node tests/npc-events.test.mjs`（種子一致性、時段窗口、機率表總和、每人一次、圖鑑／市集／召喚池安全、台詞庫）。
 
 ## 聊天訊息自動清理（保留 30 天、上限 5000 則）
 

@@ -83,10 +83,12 @@ Net=(function(){
      內容一樣不外流。攻擊本來就要有同房目標才成立，
      這裡再擋一層保底。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
-    expr:1,wave:1,jump:1,grab:1,gesture:1,attack:1};
+    expr:1,wave:1,jump:1,grab:1,gesture:1,attack:1,
+    npc:1,"npc-action":1};
   function othersInMyRoom(){
     const mine=presenceRoomValue();
-    return chars.some(c=>c.remote&&c.roomValue===mine);
+    return chars.some(c=>c.remote&&!c.npcSlime
+      &&c.roomValue===mine); /* 姆德不算同房真人，獨處不外流 */
   }
   function send(event,payload){
     if(!channel||!subscribed) return;
@@ -177,20 +179,23 @@ Net=(function(){
         const c=upsertRemote(meta); if(c) seen.add(c.id);
       });
     });
-    chars.filter(c=>c.remote&&!seen.has(c.id)).forEach(c=>{
-      if(me.grabbedByRemote===c.id){
-        me.grabbedByRemote=null; me.grabbed=false; me.grabPos=null;
-        dropChar(me,true);
-      }
-      if(victimThrow&&victimThrow.attacker===c){
-        victimThrow=null; me.grabbed=false; me.thrownBy=null;
-        dropChar(me,false);
-      }
-      if(!firstSync) addMsg("sys","",c.inRoom
-        ?"👋 "+c.name+" 離開了"
-        :"👋 "+c.name+" 離開大廳了",true);
-      removeChar(c);
-    });
+    chars.filter(c=>c.remote&&!c.npcSlime&&!seen.has(c.id))
+      .forEach(c=>{
+        if(me.grabbedByRemote===c.id){
+          me.grabbedByRemote=null; me.grabbed=false;
+          me.grabPos=null;
+          dropChar(me,true);
+        }
+        if(victimThrow&&victimThrow.attacker===c){
+          victimThrow=null; me.grabbed=false;
+          me.thrownBy=null;
+          dropChar(me,false);
+        }
+        if(!firstSync) addMsg("sys","",c.inRoom
+          ?"👋 "+c.name+" 離開了"
+          :"👋 "+c.name+" 離開大廳了",true);
+        removeChar(c);
+      });
     firstSync=false;
     renderOnline(); refreshLabels();
   }
@@ -302,6 +307,16 @@ Net=(function(){
     floatEmoji(c,String(p.emo||"").slice(0,4));
   }
   function onWave(p){ const c=senderSameScene(p); if(c) wave(c); }
+  /* s138 NPC 主持狀態／互動台詞：只處理同場景（大廳老萊、
+     同一間個人房姆德），判定與播放走 app-npc。 */
+  function onNpcState(p){
+    if(!p||p.room!==presenceRoomValue()) return;
+    if(typeof npcReceiveState==="function") npcReceiveState(p);
+  }
+  function onNpcAction(p){
+    if(!p||p.room!==presenceRoomValue()) return;
+    if(typeof npcReceiveAction==="function") npcReceiveAction(p);
+  }
   /* 後登入者廣播 kick：同身分證的先前登入者收到就下線（只帶不公開 uid） */
   function onKick(p){
     if(!p||!entered||myIdentity.kind!=="member") return;
@@ -606,6 +621,8 @@ Net=(function(){
         .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
         .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
         .on("broadcast",{event:"roomlock"},({payload})=>onRoomLock(payload))
+        .on("broadcast",{event:"npc"},({payload})=>onNpcState(payload))
+        .on("broadcast",{event:"npc-action"},({payload})=>onNpcAction(payload))
         .on("postgres_changes",
           {event:"INSERT",schema:"public",table:"messages"},
           ({new:row})=>renderRow(row,true))
@@ -695,7 +712,17 @@ Net=(function(){
         room:presenceRoomValue()}); },
     sendGrab:(c,phase)=>{
       send("grab",{targetId:c.id,phase,x:c.pos.x,z:c.pos.z,
-        room:presenceRoomValue()}); }};
+        room:presenceRoomValue()}); },
+    /* s138 NPC：主持者廣播位置／朝向／台詞，互動者廣播
+       抓獲道歉／賭博結果台詞；都帶場景 room 值，同場景
+       的人即時看到，獨處個人房由 ROOM_PRIVATE_EVENTS
+       擋下不外流。獎勵金額不廣播，只播台詞。 */
+    sendNpcState:payload=>{ if(payload)
+      send("npc",Object.assign({},payload,
+        {room:payload.room||presenceRoomValue()})); },
+    sendNpcAction:payload=>{ if(payload)
+      send("npc-action",Object.assign({},payload,
+        {room:payload.room||presenceRoomValue()})); }};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
    背景期間 presence sync 本來就照常更新數字，這裡只是

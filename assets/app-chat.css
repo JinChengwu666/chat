@@ -121,6 +121,8 @@
 #personPop .pbtn{display:flex;width:100%;align-items:center;gap:9px;min-height:44px;padding:8px 12px;
   border-radius:14px;font-weight:800;font-size:14px;text-align:left}
 #personPop .pbtn:hover{background:color-mix(in srgb,var(--pal-warm-yellow) 35%,var(--pal-cream))}
+#personPop .pbtn:disabled{opacity:.45;cursor:default}
+#personPop .pbtn:disabled:hover{background:transparent}
 
 /* ---------- excel boss key ---------- */
 #excel{position:fixed;inset:0;z-index:90;background:#f3f3f3;display:none;flex-direction:column;
