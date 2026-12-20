@@ -139,8 +139,9 @@ window.addEventListener("pagehide",saveRoomScene);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden) saveRoomScene();
 });
-/* inPersonalRoom＝不在大廳（自己房或參觀中）：隱藏聊天、
-   擋大廳攻擊／抓人等既有判斷都照這個語意走；
+/* inPersonalRoom＝不在大廳（自己房或參觀中）：隱藏聊天
+   等既有判斷照這個語意走；攻擊／抓人 s136 起改認
+   charVisibleInScene 同場景，房內同房的人也能互動。
    要分辨自己房／參觀用 inOwnRoom／isVisitingRoom。 */
 function inPersonalRoom(){ return roomMode!=="hall"; }
 function inOwnRoom(){ return roomMode==="room"; }

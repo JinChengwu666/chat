@@ -50,14 +50,11 @@ Net=(function(){
      from 對不上時用 uid 找（版本過渡期）。 */
   const senderOf=p=>p?chars.find(x=>x.remote
     &&(x.id===p.from||(p.fromUid&&x.uid===p.fromUid))):null;
-  /* 攻擊廣播只在雙方都在大廳時處理（個人房停用打鬧）；
-     泡泡／貼圖／表情／emoji／揮手／跳躍／抓人與位置一樣
-     看同場景（大廳／同一個人房）：同空間的人即時看到
-     彼此的顯露變化，不同場景互不干擾。 */
-  const senderVisible=p=>{
-    const c=senderOf(p);
-    return (c&&!c.inRoom&&!inPersonalRoom())?c:null;
-  };
+  /* 所有顯露變化（含 s136 起的 Z/X/C/V 攻擊）都看同場景
+     （大廳／同一個人房）：同空間的人即時看到彼此的動作，
+     不同場景互不干擾、也打不到。舊版攻擊廣播沒帶 room，
+     senderSameScene 退回寄件者的 presence room 值判斷，
+     大廳舊版照常互打、房內不會誤收大廳的攻擊。 */
   const senderSameScene=p=>{
     const c=senderOf(p);
     if(!c) return null;
@@ -80,12 +77,13 @@ Net=(function(){
       session:SESSION_ID,loginAt:myIdentity.loginAt||0};
   }
   /* 個人房隱私：房內沒有其他人時，泡泡／貼圖／表情／
-     emoji／揮手／跳躍／抓人／位置一律不送上共用頻道，
-     獨處的內容不外流；有人同房（參觀）才送，房間本來
-     就開放所有成員參觀；上鎖後訪客已被請出，獨處內容
-     一樣不外流。 */
+     emoji／揮手／跳躍／抓人／攻擊／位置一律不送上共用
+     頻道，獨處的內容不外流；有人同房（參觀）才送，房間
+     本來就開放所有成員參觀；上鎖後訪客已被請出，獨處
+     內容一樣不外流。攻擊本來就要有同房目標才成立，
+     這裡再擋一層保底。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
-    expr:1,wave:1,jump:1,grab:1,gesture:1};
+    expr:1,wave:1,jump:1,grab:1,gesture:1,attack:1};
   function othersInMyRoom(){
     const mine=presenceRoomValue();
     return chars.some(c=>c.remote&&c.roomValue===mine);
@@ -273,8 +271,13 @@ Net=(function(){
        hidden／Excel 偽裝丟棄，失焦可見照常即時播放）。
        人物還沒同步進場景時 a／t 為 null，入口仍先登記
        事件，同一事件之後不重播。 */
-    const a=senderVisible(p);
-    const t=isMyNetId(p.targetId)?me:chars.find(x=>x.id===p.targetId);
+    /* s136：攻擊與其他顯露變化一樣只認同場景——同房
+       （自己房／參觀房）的攻擊三邊即時同步，大廳或別間
+       房的攻擊不播；目標已離開我的場景也不在他身上
+       播反應（免得回來時殘留表情）。 */
+    const a=senderSameScene(p);
+    let t=isMyNetId(p.targetId)?me:chars.find(x=>x.id===p.targetId);
+    if(t&&t!==me&&!charVisibleInScene(t)) t=null;
     playAttackEvent(p,{role:t===me?"victim":"third",
       attacker:a,target:t||null});
   }
@@ -661,7 +664,7 @@ Net=(function(){
       else retryNow(false); },
     retryNow,
     /* 視覺／互動廣播帶場景 room 值送出：同場景（大廳／
-       同一個人房）的人即時看到；攻擊維持大廳限定。 */
+       同一個人房）的人即時看到，攻擊也一樣（s136）。 */
     sendBubble:(text,mood,ms)=>{
       send("bubble",{text:String(text).slice(0,120),
         mood:mood||null,ms:ms||4200,room:presenceRoomValue()}); },
@@ -676,11 +679,14 @@ Net=(function(){
     sendJump:()=>send("jump",{room:presenceRoomValue()}),
     /* s134：送出判定成功時產生的單一事件物件（evtId／
        seq／session 見 app-actions makeAttackEvent）；
-       atkId 同值保留給舊版接收端去重，版本過渡期相容 */
-    sendAttackEvent:evt=>{ if(!inPersonalRoom()&&evt)
+       atkId 同值保留給舊版接收端去重，版本過渡期相容。
+       s136：個人房內也送、帶場景 room 值，接收端只認
+       同場景（獨處時 ROOM_PRIVATE_EVENTS 擋下不外流）。 */
+    sendAttackEvent:evt=>{ if(evt)
       send("attack",{kind:evt.kind,targetId:evt.targetId,
         evtId:evt.evtId,atkId:evt.evtId,
-        seq:evt.seq,session:evt.session,at:evt.at}); },
+        seq:evt.seq,session:evt.session,at:evt.at,
+        room:presenceRoomValue()}); },
     /* s135 上鎖／解鎖廣播：在房訪客即時收到上鎖請回大廳；
        不在 ROOM_PRIVATE_EVENTS 裡，獨處上鎖也送得出去
        （別人靠 presence 更新參觀鈕）。 */

@@ -1,4 +1,5 @@
-/* 聊聊基地 s134 互動硬化自動測試（本機跑，不連線、不登入）
+/* 聊聊基地 s134 互動硬化＋s136 個人房攻擊自動測試
+   （本機跑，不連線、不登入）
    用法：node tests/attack-sync.test.mjs
    做法：把實際出貨的 assets/app-actions.js 載入三個獨立
    vm context，假扮攻擊者 A／被害者 B／旁觀者 C 三台電腦，
@@ -7,6 +8,10 @@
    驗證 Z／X／C／V 三邊都收到且只播一次、重複送達不重播、
    hidden／Excel 偽裝丟棄且回來不補播、失焦但可見照常播放、
    舊 seq 與凍結舊事件丟棄、右鍵指定目標追打。
+   s136 另驗個人房：自己房／參觀房內四鍵與右鍵指定都能
+   打同房的人、三邊同步、不同房與大廳互打不到、追打中
+   目標離房取消、房內接續出招；app-net 的同場景過濾與
+   room 欄位以原始碼斷言守住（頻道本身不連線）。
    畫面／音效／場景幾何用 stub，互動判定與播放邏輯是真檔。 */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -15,6 +20,7 @@ import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(here, "..", "assets", "app-actions.js"), "utf8");
+const NET_SRC = readFileSync(join(here, "..", "assets", "app-net.js"), "utf8");
 
 let pass = 0, fail = 0;
 function ok(cond, name) {
@@ -39,11 +45,25 @@ function makeChar(id, name, isMe, x, z) {
     bubbleEl: null, inRoom: false, placedOn: null };
 }
 
-/* 一台假電腦：me 是自己、另外兩人是遠端人物 */
-function makeClient(selfId, positions) {
+/* 一台假電腦：me 是自己、另外兩人是遠端人物。
+   scene＝{mine, rooms}：mine 是我所在的 presence room 值
+   （"hall"／"room:<ownerUid>"），rooms 是每個人所在的
+   room 值；省略＝三人都在大廳。charVisibleInScene 與
+   app-room.js 同一份判定邏輯。 */
+function makeClient(selfId, positions, scene) {
   const ids = ["mA", "mB", "mC"];
-  const chars = ids.map(id => makeChar(id, id, id === selfId,
-    positions[id][0], positions[id][1]));
+  const mine = (scene && scene.mine) || "hall";
+  const rooms = (scene && scene.rooms) || {};
+  const chars = ids.map(id => {
+    const c = makeChar(id, id, id === selfId,
+      positions[id][0], positions[id][1]);
+    c.roomValue = rooms[id] || "hall";
+    c.inRoom = c.roomValue.indexOf("room:") === 0;
+    return c;
+  });
+  const charVisibleInScene = c => mine === "hall"
+    ? !c.inRoom
+    : (!!c.isMe || (!!c.remote && c.roomValue === mine));
   const me = chars.find(c => c.isMe);
   const state = { hidden: false, focus: true, excel: false,
     bubbles: 0, broadcasts: [] };
@@ -63,9 +83,10 @@ function makeClient(selfId, positions) {
     ONLINE: true,
     SESSION_ID: "sess" + selfId,
     Net: {
+      /* 與 app-net sendAttackEvent 相同 payload（含 room） */
       sendAttackEvent: evt => state.broadcasts.push(
         { ...evt, atkId: evt.evtId, from: selfId,
-          fromUid: "uid" + selfId }),
+          fromUid: "uid" + selfId, room: mine }),
       sendExpr() {}, sendPos() {}, sendGrab() {},
       sendWave() {}, sendJump() {}, sendGesture() {},
     },
@@ -91,19 +112,26 @@ function makeClient(selfId, positions) {
     SFX: new Proxy({}, { get: () => () => {} }),
     tween: (obj, props, dur, ease, cb) => {
       Object.assign(obj, props); if (cb) cb(); },
-    inHall: () => true, inPersonalRoom: () => false,
+    inHall: () => true,
+    inPersonalRoom: () => mine !== "hall",
+    presenceRoomValue: () => mine,
     excelOpen: () => state.excel,
-    charVisibleInScene: () => true,
+    charVisibleInScene,
     dropChar: c => { c.grabbed = false; c.hop = null; },
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "app-actions.js" });
   return { ctx, me, chars, state,
     char: id => chars.find(c => c.id === id),
-    /* 與 app-net onAttack 相同：對應人物後走統一入口 */
+    /* 與 app-net onAttack 相同：senderSameScene 同場景
+       過濾＋目標同場景檢查，對應人物後走統一入口 */
     receive(p) {
-      const a = this.char(p.from);
-      const t = p.targetId === selfId ? me : this.char(p.targetId);
+      let a = this.char(p.from);
+      const theirs = (typeof p.room === "string" && p.room)
+        ? p.room : ((a && a.roomValue) || "hall");
+      if (!a || theirs !== mine) a = null;
+      let t = p.targetId === selfId ? me : this.char(p.targetId);
+      if (t && t !== me && !charVisibleInScene(t)) t = null;
       return ctx.playAttackEvent(p,
         { role: t === me ? "victim" : "third",
           attacker: a, target: t });
@@ -283,6 +311,163 @@ console.log("右鍵指定");
   await sleep(400);
   ok(C.me.hurtT > 0 && C.me.atkFace === "dizzy", "C 被巴暈眩");
   ok(B.char("mC").hurtVisualT > 0, "B 看到 C 暈眩");
+}
+
+/* ---- s136 個人房：自己房內四鍵打訪客、大廳旁觀者收不到 ---- */
+console.log("個人房（自己房）");
+for (const [kind, label] of KINDS) {
+  const rooms = { mA: "room:uidA", mB: "room:uidA", mC: "hall" };
+  const A = makeClient("mA", POS, { mine: "room:uidA", rooms });
+  const B = makeClient("mB", POS, { mine: "room:uidA", rooms });
+  const C = makeClient("mC", POS, { mine: "hall", rooms });
+  ok(A.ctx.tryAttack(kind) === true,
+    "房主 A 在自己房按 " + label + " 判定成功");
+  ok(A.state.broadcasts.length === 1
+    && A.state.broadcasts[0].targetId === "mB"
+    && A.state.broadcasts[0].room === "room:uidA",
+    "廣播帶 room 值、目標是同房訪客 B");
+  const evt = A.state.broadcasts[0];
+  ok(B.receive(evt) === true && B.char("mA").act
+    && B.char("mA").act.kind === kind,
+    "訪客 B（被害者）即時看到 " + label);
+  ok(C.receive(evt) === false && !C.char("mA").act,
+    "大廳的 C 收不到房內攻擊");
+  A.step(1.2); B.step(1.2);
+  await sleep(400);
+  if (kind === "slap")
+    ok(B.me.hurtT > 0 && B.me.atkFace === "dizzy",
+      "B 在房內被巴暈眩");
+  else if (kind === "kick")
+    ok(B.me.hurtT > 0 && B.me.atkFace === "surprised" && !!B.me.hop,
+      "B 在房內被踹飛出");
+  else if (kind === "poop")
+    ok(B.me.poopT > 0 && B.me.atkFace === "angry",
+      "B 在房內被大便丟中");
+  else if (kind === "throw")
+    ok(B.me.grabbed && B.me.thrownBy === B.char("mA"),
+      "B 在房內被抓起甩圈");
+}
+
+/* ---- s136 參觀他人房：訪客打房主、另一訪客旁觀 ---- */
+console.log("個人房（參觀他人房）");
+{
+  const rooms = { mA: "room:uidB", mB: "room:uidB", mC: "room:uidB" };
+  const A = makeClient("mA", POS, { mine: "room:uidB", rooms });
+  const B = makeClient("mB", POS, { mine: "room:uidB", rooms });
+  const C = makeClient("mC", POS, { mine: "room:uidB", rooms });
+  /* 訪客 A 用 V 抓房主 B，訪客 C 旁觀 */
+  ok(A.ctx.tryAttack("throw") === true, "訪客 A 在別人房按 V 判定成功");
+  const evt = A.state.broadcasts[0];
+  ok(evt.targetId === "mB" && evt.room === "room:uidB",
+    "目標是房主 B、room 指向房主");
+  ok(B.receive(evt) === true && B.me.grabbed, "房主 B 被抓起");
+  ok(C.receive(evt) === true && C.char("mB").struggleT > 0
+    && C.char("mA").act.kind === "throw",
+    "同房訪客 C 看到抓甩與掙扎");
+  /* 房主回打訪客（等 B 冷卻無關，B 直接出招） */
+  B.me.grabbed = false; B.me.thrownBy = null;
+  ok(B.ctx.tryAttack("slap", B.char("mA")) === true,
+    "房主 B 右鍵指定回打訪客 A");
+  const evt2 = B.state.broadcasts[0];
+  ok(A.receive(evt2) === true && A.char("mB").act.kind === "slap",
+    "訪客 A 收到房主的巴頭");
+  await sleep(400);
+  ok(A.me.hurtT > 0 && A.me.atkFace === "dizzy", "A 被巴暈眩");
+}
+
+/* ---- s136 不同場景打不到：別間房／大廳對房內 ---- */
+console.log("不同場景隔離");
+{
+  /* A 在自己房、B 在 B 的房、C 在大廳：A 附近沒人 */
+  const rooms = { mA: "room:uidA", mB: "room:uidB", mC: "hall" };
+  const A = makeClient("mA", POS, { mine: "room:uidA", rooms });
+  ok(A.ctx.tryAttack("slap") === false
+    && A.state.broadcasts.length === 0,
+    "A 獨處自己房：按鍵判定附近沒人、不廣播");
+  ok(A.ctx.tryAttack("slap", A.char("mB")) === false
+    && A.ctx.tryAttack("slap", A.char("mC")) === false,
+    "右鍵指定別間房／大廳的人：擋掉");
+  /* A 在大廳、B 在房內、C 在大廳：只打得到 C */
+  const rooms2 = { mA: "hall", mB: "room:uidB", mC: "hall" };
+  const A2 = makeClient("mA", POS, { mine: "hall", rooms: rooms2 });
+  ok(A2.ctx.tryAttack("slap", A2.char("mB")) === false,
+    "大廳右鍵指定房內的人：擋掉");
+  ok(A2.ctx.tryAttack("slap") === true
+    && A2.state.broadcasts[0].targetId === "mC",
+    "大廳鍵盤攻擊跳過房內的人、打大廳的 C（大廳行為不變）");
+  /* 房內攻擊廣播誤送到別間房的人：不播 */
+  const rooms3 = { mA: "room:uidA", mB: "room:uidA", mC: "room:uidC" };
+  const A3 = makeClient("mA", POS, { mine: "room:uidA", rooms: rooms3 });
+  const C3 = makeClient("mC", POS, { mine: "room:uidC", rooms: rooms3 });
+  A3.ctx.tryAttack("kick");
+  ok(C3.receive(A3.state.broadcasts[0]) === false
+    && !C3.char("mA").act, "別間房的 C 不播房內攻擊");
+  /* 舊版大廳廣播（沒帶 room）送到房內：不播；
+     送到大廳照播（版本過渡相容） */
+  const legacy = { kind: "slap", targetId: "mB", from: "mA",
+    atkId: "oldsess:room1", at: Date.now() };
+  const BRoom = makeClient("mB", POS,
+    { mine: "room:uidB", rooms: rooms2 });
+  ok(BRoom.receive(legacy) === false && !BRoom.char("mA").act,
+    "房內不誤收舊版大廳攻擊");
+}
+
+/* ---- s136 房內右鍵追打、追打中目標離房、接續出招 ---- */
+console.log("個人房追打與接續");
+{
+  const rooms = { mA: "room:uidA", mB: "room:uidA", mC: "room:uidA" };
+  const A = makeClient("mA", POS, { mine: "room:uidA", rooms });
+  const B = makeClient("mB", POS, { mine: "room:uidA", rooms });
+  /* 右鍵指定遠處訪客 C：追過去打 */
+  A.char("mC").pos.x = 4; A.char("mC").pos.z = 4;
+  ok(A.ctx.tryAttack("kick", A.char("mC")) === true
+    && A.state.broadcasts.length === 0,
+    "房內右鍵指定遠處的 C：先追打不廣播");
+  A.me.pos.x = 3.4; A.me.pos.z = 3.4;
+  A.step(.2);
+  ok(A.state.broadcasts.length === 1
+    && A.state.broadcasts[0].targetId === "mC",
+    "追到後踹指定的人 C");
+  /* 追打中目標離房回大廳：取消、不亂打別人 */
+  const A2 = makeClient("mA", POS, { mine: "room:uidA", rooms });
+  A2.char("mC").pos.x = 4; A2.char("mC").pos.z = 4;
+  A2.ctx.tryAttack("slap", A2.char("mC"));
+  A2.char("mC").roomValue = "hall"; A2.char("mC").inRoom = false;
+  A2.step(.3);
+  A2.me.pos.x = 3.4; A2.me.pos.z = 3.4; /* 就算走到他原位也不打 */
+  A2.step(.5);
+  ok(A2.state.broadcasts.length === 0,
+    "追打中目標離房：取消追打、不廣播");
+  /* 房內接續出招：Z 出招中先按 X，空下來自動接續 */
+  const A3 = makeClient("mA", POS, { mine: "room:uidA", rooms });
+  const B3 = makeClient("mB", POS, { mine: "room:uidA", rooms });
+  A3.ctx.tryAttack("slap");
+  ok(A3.ctx.tryAttack("kick") === true, "房內 Z 中先按 X 被記下");
+  A3.step(1.2);
+  ok(A3.state.broadcasts.length === 2
+    && A3.state.broadcasts[1].kind === "kick"
+    && A3.state.broadcasts[1].targetId === "mB",
+    "空下來自動接續踹同房的 B");
+  ok(B3.receive(A3.state.broadcasts[0]) === true
+    && B3.receive(A3.state.broadcasts[1]) === true,
+    "B 兩招都即時收到");
+  void B;
+}
+
+/* ---- s136 app-net 原始碼守門：同場景過濾與 room 欄位 ---- */
+console.log("app-net 原始碼守門");
+{
+  ok(NET_SRC.includes("const a=senderSameScene(p);"),
+    "onAttack 改用 senderSameScene 同場景過濾");
+  ok(!NET_SRC.includes("senderVisible"),
+    "大廳限定的 senderVisible 已移除");
+  ok(NET_SRC.includes("room:presenceRoomValue()}); },")
+    && !NET_SRC.includes("if(!inPersonalRoom()&&evt)"),
+    "sendAttackEvent 房內也送且帶 room 值");
+  ok(/ROOM_PRIVATE_EVENTS=\{[^}]*attack:1\}/.test(NET_SRC),
+    "attack 列入個人房隱私事件（獨處不外流）");
+  ok(!SRC.includes("個人房裡先休息") && !SRC.includes("個人房裡沒有攻擊目標"),
+    "app-actions 個人房攻擊禁令已移除");
 }
 
 console.log("\n結果：" + pass + " 通過、" + fail + " 失敗");

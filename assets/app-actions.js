@@ -317,10 +317,12 @@ function charBusy(c){
   return !!(c.grabbed||c.thrownBy||c.flyingThrow);
 }
 function nearestTarget(includeBusy){
-  if(inPersonalRoom()) return null; /* 個人房裡沒有攻擊目標 */
+  /* s136：同場景的人都能打——大廳打大廳的人（含 NPC）、
+     自己房／參觀房打同房的房主與訪客；不同場景（別間房、
+     大廳對房內）由 charVisibleInScene 擋掉，打不到 */
   let best=null,bd=Infinity,busyBest=null,busyBd=Infinity;
   for(const c of chars){
-    if(c.isMe||c.inRoom) continue;
+    if(c.isMe||!charVisibleInScene(c)) continue;
     const d=Math.hypot(c.pos.x-me.pos.x,c.pos.z-me.pos.z);
     if(charBusy(c)){ /* 被抓／被甩／飛行中：先記下當備選 */
       if(d<busyBd){ busyBd=d; busyBest=c; }
@@ -524,9 +526,9 @@ function cancelAttack(){
    afar). The right-click menu passes a forced target instead: I walk
    right up beside that exact person first — poop included — then act. */
 function tryAttack(kind,forced){
-  if(inPersonalRoom()){ /* 個人房裡先休息，不打架 */
-    showBubble(me,"個人房裡先休息一下",1300); return false; }
-  if(forced&&forced.inRoom) return false;
+  /* s136：個人房內也能互動攻擊（自己房與參觀他人房都可），
+     只認同場景的人；右鍵指定到不同場景的人直接擋掉 */
+  if(forced&&!charVisibleInScene(forced)) return false;
   cancelFollow(false); /* attacking ends following */
   if(!inHall()||excelOpen()||$(".overlay.show")) return false;
   if(me.grabbed||me.hop||me.falling) return false;
@@ -863,7 +865,7 @@ function updateAttacks(dt){
     let target=atkChase.target;
     if(me.grabbed||meInputVector()){ cancelChase(); }
     else if(!target||chars.indexOf(target)<0
-      ||target.inRoom||target.isMe){
+      ||!charVisibleInScene(target)||target.isMe){
       if(atkChase.forced) cancelChase(true);
       else{
         const nt=nearestTarget(true);
@@ -967,13 +969,13 @@ function updateAttacks(dt){
   /* 先按好的下一招：我空下來就接續（V→Z/X/C/V 都通） */
   if(pendingAttack){
     if(Date.now()>pendingAttack.expires||me.grabbed||me.hop
-      ||me.falling||meInputVector()||inPersonalRoom()
+      ||me.falling||meInputVector()
       ||!inHall()||excelOpen()||$(".overlay.show")){
       pendingAttack=null;
     }else if(me.atkT<=0&&!atkChase&&me.atkCool<=0){
       const p=pendingAttack; pendingAttack=null;
       if(p.forced&&(!p.target||chars.indexOf(p.target)<0
-        ||p.target.inRoom)){
+        ||!charVisibleInScene(p.target))){
         /* 右鍵指定的人已離開：不亂打別人 */
       }else tryAttack(p.kind,p.forced?p.target:null);
     }
