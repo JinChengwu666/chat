@@ -61,6 +61,11 @@
 .cbtn:active{transform:scale(.93)}
 .cbtn.on{background:color-mix(in srgb,color-mix(in srgb,var(--pal-warm-yellow) 55%,var(--pal-coral-orange)) 50%,transparent);color:var(--ink)}
 .cbtn.danger{color:color-mix(in srgb,var(--pal-red-carpet) 60%,var(--pal-coral-orange))}
+/* 音效鈕只留喇叭圖示（s128）：無文字、無黃色橢圓底框，
+   透明底、hover 也不跳框；padding 保留可點範圍、圖示置中 */
+#soundBtn{justify-content:center;padding:5px 10px;background:transparent;border:0;box-shadow:none}
+#soundBtn.on,#soundBtn:hover{background:transparent}
+#soundBtn:not(.on){opacity:.55}
 
 /* ---------- overlays / modals ---------- */
 .overlay{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:16px;

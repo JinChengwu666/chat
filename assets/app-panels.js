@@ -126,7 +126,7 @@ function openStylePanel(){
   styleSelId=normalizeLook(myLook).slime;
   dexPreloadCg(); /* 背景預載十隻 CG，點選詳情多半已就緒 */
   buildStylePanel();
-  /* 向後端對一次已買造型清單（別台裝置商城買的，
+  /* 向後端對一次已買造型清單（別台裝置市集買的，
      這邊圖鑑也變已認識）；預覽模擬中不對 */
   if(!window.__shopSim&&typeof refreshWallet==="function")
     refreshWallet().then(()=>{
@@ -231,13 +231,13 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
    DEX_ENTRIES／WORLD_STORY 在下方圖鑑段定義，
    本段函式都是開面板後才呼叫。 */
 let styleTab="dex", styleSelId=null, dexFilter="all";
-/* 商城買到的造型史萊姆 id 集合（每帳號上限 1）：
+/* 市集買到的造型史萊姆 id 集合（每帳號上限 1）：
    後端權威資料 members.owned_slimes（assets/shop.sql），
    登入／get_my_wallet／buy_shop_item 回傳時同步進來；
    前端改這個集合改不了後端，重新整理就以後端為準。
    角色種類 kind 三選一（見 DEX_ENTRIES 註解）：
    free 免費預設全員已認識、npc 只在場景互動不進
-   造型列表、shop 商城買了才從陌生人變已認識。 */
+   造型列表、shop 市集買了才從陌生人變已認識。 */
 let myOwnedSlimes=new Set();
 const dexUnlocked=e=>!!e.unlocked||myOwnedSlimes.has(e.id);
 let dexFlipIn=false; /* 換選一隻才播翻轉進場，
@@ -351,7 +351,7 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
     dexFlipIn=styleSelId!==e.id;
     styleSelId=e.id;
     /* 選了換造型：已認識點下即換（即時同步給所有人），
-       陌生人只看封印、不換。商城買到但本體素材還沒
+       陌生人只看封印、不換。市集買到但本體素材還沒
        上架的（slimeEntry 查不到）先認識、看故事，
        不換造型免得場景變佔位圖，素材到齊自動可換。 */
     if(dexUnlocked(e)&&slimeEntry(e.id)
@@ -415,7 +415,7 @@ function renderStyleDetail(){
     +'<div class="style-actions-slot" id="styleActionsSlot"></div>'
     +"</div></div>"
     /* 陌生人下半部整個淺色文字區塊已拿掉（s126）：
-       封印文、線索、商城價格行與底框佔位全移除，
+       封印文、線索、市集價格行與底框佔位全移除，
        所有陌生人一致，版面收齊不留空白；
        已認識詳情文字照常 */
     +(un
@@ -451,9 +451,9 @@ $("#styleBtn").onclick=()=>openStylePanel();
    free＝免費預設開通（已開發十隻，全員已認識）、
    npc＝NPC 史萊姆（只在場景互動、不能變造型，
    登記在 app-core NPC_DEFS，不進這份圖鑑）、
-   shop＝商城付費開通（price 為金幣價、每帳號上限 1，
-   買後商城消失、圖鑑變已認識；沒寫 price 的尚未
-   上架）。已認識（unlocked 或商城買到）顯示
+   shop＝市集付費開通（price 為金幣價、每帳號上限 1，
+   買後市集消失、圖鑑變已認識；沒寫 price 的尚未
+   上架）。已認識（unlocked 或市集買到）顯示
    CG 卡（定版呈現：每隻只上一張乾淨 CG 情境照，
    擬人化像素風、參考經歷、滿版 1408×1760，
    情境照本身沒有星星／編號／名稱、不做其他圖；
@@ -479,7 +479,7 @@ const WORLD_STORY={
     {icon:"clock",title:"四季輪轉：世界的呼吸",body:[
       "聊聊界的時間走得比外面快：每十分鐘，世界就輕輕呼吸一次，景色依序換成夏日、夏夜、冬日、冬夜，全界同步，誰都不能偷跑。窗外的雪、壁爐的火、午後的陽光都跟著輪轉——所以在大廳待上一個下午，就像陪這個世界過完了一整年。"]},
     {icon:"book-open",title:"圖鑑與尚未抵達的族群",body:[
-      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在商城裡等著被認識，用金幣就能把牠們接回大廳。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
+      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在市集裡等著被認識，用金幣就能把牠們接回大廳。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
   ],
   foot:"圖鑑收錄進度會隨著新族群開通慢慢增加。下一隻抵達大廳的，會是誰呢？",
 };
@@ -556,7 +556,7 @@ const DEX_ENTRIES=[
   relations:"和暗黑史萊姆一起守夜；天使史萊姆是它的圖鑑助理，負責貼羽毛書籤。"},
 ];
 DEX_ENTRIES.push(
- /* 11–20 商城史萊姆（s114 上架，登記表定版）：
+ /* 11–20 市集史萊姆（s114 上架，登記表定版）：
     種類 shop、每帳號上限 1、s115 依主人定價表
     （月110／日115／櫻120／雪95／虹90／晶95／
     熔95／鋼90／珠100／紅105 金幣），
@@ -1206,7 +1206,7 @@ $("#profileBtn").onclick=()=>{
    寫入路徑：avatar 只帶造型（後端 update_my_member 也會
    剝除 coins/items 兩鍵），改本機 myCoins/myItems 或
    偽造同步請求都改不了後端餘額。增加金幣／發物品只有
-   後端 service_role（管理員 SQL／之後商城的後端交易）
+   後端 service_role（管理員 SQL／之後市集的後端交易）
    能做；前端只能經 spend_coins / consume_item RPC
    扣款／消耗，後端驗證餘額與數量後原子更新並回傳新值。
    物品結構：{id, name, icon, qty}，一格一筆、最多 30 格。 */
@@ -1214,11 +1214,11 @@ let backpackPage=0;
 /* 可使用道具（主人定版效果）：左鍵點兩下消耗 1 個；
    右鍵暗底面板可選數量一次使用多個。
    抽獎在後端 use_item 交易內逐個跑（assets/
-   item-use.sql），前端只播揭曉動畫。商城說明共用這份
+   item-use.sql），前端只播揭曉動畫。市集說明共用這份
    desc，改效果敘述改這裡就好。 */
 const USABLE_ITEMS={
   "summon-ticket":{name:"史萊姆召喚券",icon:"🎟️",unit:"張",
-    desc:"隨機召喚一隻尚未擁有的商城史萊姆"},
+    desc:"隨機召喚一隻尚未擁有的市集史萊姆"},
   "coin-jar-small":{name:"小型金幣罐",icon:"🏺",unit:"個",
     desc:"隨機開啟開出 5–25 金幣"},
 };
@@ -1242,7 +1242,7 @@ function avatarPayload(){
 function setBackpackData(coins,items,owned){
   myCoins=Math.max(0,Math.min(999999999,parseInt(coins,10)||0));
   myItems=cleanItems(items);
-  /* 商城已買造型：後端回傳才更新（沒帶 owned 的舊回傳
+  /* 市集已買造型：後端回傳才更新（沒帶 owned 的舊回傳
      不清掉現有清單）；只認圖鑑裡登記過的 id */
   if(Array.isArray(owned))
     myOwnedSlimes=new Set(owned.map(String)
@@ -1356,7 +1356,7 @@ function setBpStatus(msg,kind){
 /* 錢包操作：一律走後端 RPC 驗證，前端不能加金幣／
    加物品。回傳後端結果 {ok,coins,items,owned_slimes}
    或 {ok:false,error}；成功時以回傳值更新顯示。
-   商城購買走 buy_shop_item 後端單一交易（驗目錄價、
+   市集購買走 buy_shop_item 後端單一交易（驗目錄價、
    上限、餘額→扣款→發貨同一交易，見 assets/shop.sql），
    不在前端分兩步拼。 */
 async function walletRpc(fn,args){
@@ -1498,7 +1498,7 @@ $$("#backpackTabs .bp-tab").forEach(b=>b.onclick=()=>{
 });
 /* 道具右鍵（或觸控長按）：不跳瀏覽器選單，改跳暗底
    白字敘述面板，可選一次使用數量（預設 － 1 ＋，
-   確認鈕只寫「使用」）。背包其他地方與整個商城右鍵
+   確認鈕只寫「使用」）。背包其他地方與整個市集右鍵
    也擋瀏覽器選單；聊天等其他地方的文字反白複製照常。
    內容每次重畫，掛在容器上用委派。 */
 let itemPopId=null, itemPopQty=1, itemPopMax=0;
@@ -1554,10 +1554,10 @@ function openItemPop(id,x,y){
   const note=$("#itemPopNote");
   let noteTxt="";
   if(id==="summon-ticket"&&unowned===0)
-    noteTxt="商城史萊姆都已經擁有了，召喚券不會消耗。";
+    noteTxt="市集史萊姆都已經擁有了，召喚券不會消耗。";
   else if(id==="summon-ticket"&&itemPopMax<held)
     noteTxt="目前還可召喚 "+unowned
-      +" 隻尚未擁有的商城史萊姆，最多一次使用 "
+      +" 隻尚未擁有的市集史萊姆，最多一次使用 "
       +itemPopMax+" 張。";
   note.textContent=noteTxt;
   note.hidden=!noteTxt;
@@ -1683,11 +1683,11 @@ $("#shopOverlay").addEventListener("contextmenu",e=>{
 renderBackpack();
 
 
-/* ================= 商城（預覽） =================
+/* ================= 市集（預覽） =================
    金幣購買，兩種商品：
    1. 造型史萊姆（kind:"shop" 且有 price 的圖鑑條目）：
-      每帳號上限 1，買後從該帳號商城消失、造型・圖鑑
-      變已認識；別人沒買的商城還看得到。
+      每帳號上限 1，買後從該帳號市集消失、造型・圖鑑
+      變已認識；別人沒買的市集還看得到。
    2. 消耗品（SHOP_ITEMS）：可買無數次，進背包同 id
       疊數量（背包 30 格、單格上限 9999）。
    價格前端這份只是顯示，後端 assets/shop.sql 的
@@ -1770,7 +1770,7 @@ function renderShop(){
   const note=$("#shopSimNote");
   if(note){
     note.hidden=!shopSim;
-    if(shopSim) note.textContent="預覽模擬中：商城後端（shop.sql）"
+    if(shopSim) note.textContent="預覽模擬中：市集後端（shop.sql）"
       +"尚未啟用，先送你 1,000 試玩金幣在本頁示範——"
       +"不扣真金幣、不寫資料庫，重新整理就還原。";
   }
@@ -1851,7 +1851,7 @@ async function buyShop(kind,id){
     if(kind==="slime"){
       const e=DEX_ENTRIES.find(x=>x.id===id);
       setShopStatus("認識了"+(e?e.name:"新夥伴")
-        +"！它已從商城消失，去「造型」圖鑑看它的故事吧。"
+        +"！它已從市集消失，去「造型」圖鑑看它的故事吧。"
         +(shopSim?"（預覽模擬）":""),"ok");
       /* 購買揭曉動畫：剪影脈動後揭曉名字與故事 */
       openReveal({kind:"buy-slime",slimeId:id,
@@ -1867,10 +1867,10 @@ async function buyShop(kind,id){
   }else{
     const msgs={
       insufficient:"金幣不夠，先去賺一點再來吧。",
-      already_owned:"這隻已經認識了，商城不會再賣第二次。",
+      already_owned:"這隻已經認識了，市集不會再賣第二次。",
       backpack_full:"背包格子滿了，清出空格再買。",
       overflow:"這個物品在背包已達上限。",
-      not_found:"這個商品已下架，重新整理商城看看。",
+      not_found:"這個商品已下架，重新整理市集看看。",
       not_approved:"登入狀態已失效，請重新登入後再買。",
     };
     setShopStatus(msgs[(r&&r.error)]
@@ -1885,9 +1885,9 @@ $("#shopBtn").onclick=()=>{
   shopConfirmId=null; setShopStatus("");
   renderShop();
   $("#shopOverlay").classList.add("show"); SFX.pop();
-  /* 開商城向後端對一次餘額與已買清單（買過的造型
+  /* 開市集向後端對一次餘額與已買清單（買過的造型
      在別台裝置也消失）；模擬中不對，免得洗掉示範。
-     回傳沒有 owned_slimes＝shop.sql 還沒跑，商城後端
+     回傳沒有 owned_slimes＝shop.sql 還沒跑，市集後端
      未啟用：直接切預覽模擬送試玩金幣示範（不然金幣
      不夠的人連第一筆都買不了、看不到流程）。 */
   if(!shopSim) refreshWallet().then(r=>{
@@ -1911,7 +1911,7 @@ $$("[data-shop-tab]").forEach(b=>b.onclick=()=>{
    每一隻／每個金額與失敗原因，不假裝全成功。前端
    拿到全部結果才播揭曉動畫，改前端或連點都重抽不了。
    權重（後端 SQL 與本機模擬同一套）：
-   召喚：未擁有商城史萊姆權重 = 1/價格（越貴越低）。
+   召喚：未擁有市集史萊姆權重 = 1/價格（越貴越低）。
    金幣罐：5–25 金幣權重 = 0.8^|金額-10|（離 10
    越遠越低）。
    後端未啟用（use_item 不存在）時切本機預覽模擬：
@@ -1960,7 +1960,7 @@ function simUseItem(id){
 }
 function itemUseErrorText(error){
   const msgs={
-    all_owned:"商城的造型史萊姆都已經擁有了，召喚券先留著（沒有消耗）。",
+    all_owned:"市集的造型史萊姆都已經擁有了，召喚券先留著（沒有消耗）。",
     insufficient_item:"背包裡沒有足夠的這個道具了。",
     not_usable:"這個道具不能這樣使用。",
     not_approved:"登入狀態已失效，請重新登入後再使用。",

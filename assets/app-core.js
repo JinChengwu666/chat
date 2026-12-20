@@ -539,7 +539,7 @@ function noiseBurst(dur,freq,vol,delay){
 }
 function refreshSoundBtn(){
   const b=$("#soundBtn"); b.classList.toggle("on",soundOn);
-  b.innerHTML='<i data-lucide="'+(soundOn?"volume-2":"volume-x")+'"></i>音效';
+  b.innerHTML='<i data-lucide="'+(soundOn?"volume-2":"volume-x")+'"></i>';
   refreshIcons();
 }
 /* ================= characters data ================= */
