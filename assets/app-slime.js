@@ -84,6 +84,10 @@ function slimeRefreshPanels(){
     if(ov&&ov.classList.contains("show")
         &&typeof buildStylePanel==="function")
       buildStylePanel();
+    const dex=document.querySelector("#dexOverlay");
+    if(dex&&dex.classList.contains("show")
+        &&typeof renderDex==="function")
+      renderDex(true); /* 圖鑑開著時素材到齊自動換上 */
     if(typeof updatePreviewSummary==="function")
       updatePreviewSummary();
   }catch(e){}
