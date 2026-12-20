@@ -35,7 +35,7 @@
      靠端點的人 x+z 比中心小，舊版會被整件家具蓋住
      切掉身體（2026-12-20 使用者截圖紅色區）。
    - 角色：s72 起舊人物全部刪除，改程式繪製生物
-     （s73 改高清像素風＋暖木色調，顯示尺寸減半；s78 色盤常數 PALETTE 統一配色＋配件移除＋渲染解析度再提高，像素高清不模糊、不螢光不灰暗）
+     （s73 改高清像素風＋暖木色調，顯示尺寸減半；s78 色盤常數 PALETTE 統一配色＋配件移除＋渲染解析度再提高，像素高清不模糊、不螢光不灰暗；s79 細筆畫同色系深描邊（不純黑不粗）＋表面色階紋理像素光影：左上高光、右下色階陰影，疊四季光線色與家具同光源，像素密度與家具一致）
      （18 種，見下方「生物角色」段）：圓滾滾一顆
      身體沒有接點，彈跳／擠壓／伸展做走跑揮手跳躍
      坐下抓掙扎與 Z打X踢C丟V抓，四方向＋表情 20 種，
@@ -573,19 +573,71 @@ function crPose(c,dt){
 }
 
 /* ---- 繪製小工具（座標單位＝生物全高 u） ---- */
+/* s79 光影（與家具物件同一光源）：光從左上來——
+   左上高光、右下色階陰影；高光／陰影再疊當季
+   光線色（夏日暖黃陽光、夏夜暖棕燈火、冬日冷白
+   雪光、冬夜冷藍月色，與 pxShadowColor 四季陰影
+   同表同節奏交叉漸變），生物像住在同一房間受
+   同一盞光。hl＝高光色、sh＝陰影色、dim＝夜晚
+   整體略壓暗貼合場景。之後新角色／物件光影
+   一律走 crLight／crGrad，不要各自平塗。 */
+const CR_LIGHT={
+  "summer-day":{hl:PALETTE.warmYellow,sh:PALETTE.warmWood,dim:0},
+  "summer-night":{hl:palMix(PALETTE.warmYellow,PALETTE.cream,0.3),
+    sh:PALETTE.deepWood,dim:0.07},
+  "winter-day":{hl:PALETTE.snowWhite,
+    sh:palMix(PALETTE.skyBlue,PALETTE.milkTeaBrown,0.4),dim:0},
+  "winter-night":{hl:palMix(PALETTE.skyBlue,PALETTE.snowWhite,0.4),
+    sh:palMix(PALETTE.curtainBlue,PALETTE.deepWood,0.35),dim:0.1},
+};
+function crLight(){
+  let from=CR_LIGHT["summer-night"],to=from,p=1;
+  try{ /* PX 在本檔後段定義，繪製時已就緒；
+          預覽等早期呼叫拿不到就用夏夜燈火 */
+    from=CR_LIGHT[PX.fromState]||from;
+    to=CR_LIGHT[PX.state]||from; p=PX.fade;
+  }catch(e){}
+  const e=p*p*(3-2*p);
+  return {hl:palMix(from.hl,to.hl,e),
+    sh:palMix(from.sh,to.sh,e),
+    dim:from.dim+(to.dim-from.dim)*e};
+}
+/* 細筆畫描邊色（s79）：同色系深一階——以部位
+   自身填色加深、再混一點生物深色暖化，不純黑、
+   不灰；填色是漸層時退回生物深色 */
+function crInk(def,fill){
+  if(typeof fill==="string"&&fill[0]==="#")
+    return palMix(palShade(fill,-0.42),
+      def?def.dark:PALETTE.deepWood,0.32);
+  return def?palMix(def.dark,def.c,0.18):PALETTE.deepWood;
+}
 function crGrad(g,def,cx,cy,rx,ry){
-  const gr=g.createRadialGradient(cx-rx*0.38,cy-ry*0.45,
-    Math.max(0.05,rx*0.15),cx,cy,Math.max(rx,ry)*1.3);
-  gr.addColorStop(0,def.light);
-  gr.addColorStop(0.55,def.c);
-  gr.addColorStop(1,def.dark);
+  /* 色階光影：光心在左上，往右下分四階硬邊
+     （高光階→亮階→主色階→陰影階），像家具的
+     像素色塊，不用平滑漸層（平滑＝貼紙感） */
+  const L=crLight();
+  const hi=palMix(def.light,L.hl,0.3);
+  const mid=palMix(def.light,def.c,0.55);
+  const base=L.dim?palMix(def.c,L.sh,L.dim):def.c;
+  const shade=palMix(palMix(def.c,def.dark,0.55),L.sh,0.22);
+  const deep=palMix(def.dark,L.sh,0.3);
+  const gr=g.createRadialGradient(cx-rx*0.42,cy-ry*0.5,
+    Math.max(0.04,rx*0.12),cx+rx*0.18,cy+ry*0.22,
+    Math.max(rx,ry)*1.45);
+  gr.addColorStop(0,hi); gr.addColorStop(0.3,hi);
+  gr.addColorStop(0.31,mid); gr.addColorStop(0.56,mid);
+  gr.addColorStop(0.57,base); gr.addColorStop(0.8,base);
+  gr.addColorStop(0.81,shade); gr.addColorStop(0.94,shade);
+  gr.addColorStop(0.95,deep); gr.addColorStop(1,deep);
   return gr;
 }
-function crStroke(g,def,w){
-  /* s75 不要黑色描邊：部位邊線淡化變細，
-     只留柔和的同色系分界 */
-  g.save(); g.globalAlpha*=0.38;
-  g.strokeStyle=def.dark; g.lineWidth=(w||0.03)*0.7;
+function crStroke(g,def,w,fill){
+  /* s79 細筆畫描邊：同色系深色、線寬收細
+     （約 1 像素格）、濃度足夠看得見筆觸，
+     不純黑不粗，跟家具細描邊同一畫風 */
+  g.save(); g.globalAlpha*=0.85;
+  g.strokeStyle=crInk(def,fill);
+  g.lineWidth=(w||0.03)*0.62;
   g.lineJoin="round"; g.lineCap="round"; g.stroke();
   g.restore();
 }
@@ -614,7 +666,7 @@ function crBlob(g,cx,cy,rx,ry,wob,ph,flat){
 function crEll(g,x,y,rx,ry,rot,fill,def,ow){
   g.beginPath(); g.ellipse(x,y,rx,ry,rot||0,0,7);
   if(fill){ g.fillStyle=fill; g.fill(); }
-  if(def) crStroke(g,def,ow||0.03);
+  if(def) crStroke(g,def,ow||0.03,fill);
 }
 function crCapsule(g,x1,y1,x2,y2,w,fill,def){
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
@@ -627,8 +679,8 @@ function crCapsule(g,x1,y1,x2,y2,w,fill,def){
 }
 function crLimb(g,x1,y1,x2,y2,w,fill,def){
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
-  g.save(); g.globalAlpha*=0.4;
-  g.strokeStyle=def.dark; g.lineWidth=w+0.03;
+  g.save(); g.globalAlpha*=0.85;
+  g.strokeStyle=crInk(def,fill); g.lineWidth=w+0.024;
   g.lineCap="round"; g.stroke(); g.restore();
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
   g.strokeStyle=fill; g.lineWidth=w; g.stroke();
@@ -637,11 +689,12 @@ function crTri(g,x1,y1,x2,y2,x3,y3,fill,def){
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
   g.lineTo(x3,y3); g.closePath();
   g.fillStyle=fill; g.fill();
-  if(def) crStroke(g,def,0.03);
+  if(def) crStroke(g,def,0.03,fill);
 }
 function crHighlight(g,x,y,rx,ry,rot,a){
   g.save(); g.globalAlpha=a===undefined?0.42:a;
-  g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.35);
+  g.fillStyle=palMix(palMix(PALETTE.snowWhite,
+    PALETTE.cream,0.35),crLight().hl,0.35);
   g.beginPath(); g.ellipse(x,y,rx,ry,rot||-0.5,0,7);
   g.fill(); g.restore();
 }
@@ -1101,7 +1154,7 @@ function crTail(g,P){
     const bx=back?0.1:tx, by=-0.12;
     g.beginPath(); g.moveTo(bx*0.55,by);
     g.quadraticCurveTo(bx+wag,-0.3,bx*0.92+wag*1.6,-0.52);
-    g.strokeStyle=def.dark; g.lineWidth=0.15;
+    g.strokeStyle=crInk(def,def.c); g.lineWidth=0.142;
     g.lineCap="round"; g.stroke();
     g.beginPath(); g.moveTo(bx*0.55,by);
     g.quadraticCurveTo(bx+wag,-0.3,bx*0.92+wag*1.6,-0.52);
@@ -1124,7 +1177,7 @@ function crTail(g,P){
     g.beginPath(); g.moveTo(bx*0.55,-0.14);
     g.quadraticCurveTo(bx+wag*1.8,-0.3,
       bx*0.95+wag*2.6,-0.46);
-    g.strokeStyle=def.dark; g.lineWidth=0.14;
+    g.strokeStyle=crInk(def,def.c); g.lineWidth=0.132;
     g.lineCap="round"; g.stroke();
     g.beginPath(); g.moveTo(bx*0.55,-0.14);
     g.quadraticCurveTo(bx+wag*1.8,-0.3,
@@ -1280,10 +1333,15 @@ function crBody(g,P){
       g.fillStyle=def.accent; g.fill(); crStroke(g,def,0.022);
     });
     rr(-rx,-0.88,rx*2,0.84,0.17);
-    const gr=g.createLinearGradient(0,-0.88,0,-0.04);
-    gr.addColorStop(0,def.light);
-    gr.addColorStop(0.55,def.c);
-    gr.addColorStop(1,def.dark);
+    const L=crLight();
+    const gr=g.createLinearGradient(-rx,-0.88,rx,-0.04);
+    const rHi=palMix(def.light,L.hl,0.3);
+    const rMid=palMix(def.light,def.c,0.55);
+    const rSh=palMix(palMix(def.c,def.dark,0.55),L.sh,0.22);
+    gr.addColorStop(0,rHi); gr.addColorStop(0.32,rHi);
+    gr.addColorStop(0.33,rMid); gr.addColorStop(0.6,rMid);
+    gr.addColorStop(0.61,def.c); gr.addColorStop(0.84,def.c);
+    gr.addColorStop(0.85,rSh); gr.addColorStop(1,rSh);
     g.fillStyle=gr; g.fill(); crStroke(g,def,0.03);
     if(back){
       rr(-0.24,-0.74,0.48,0.44,0.08);
@@ -1359,12 +1417,17 @@ function crBody(g,P){
     g.closePath();
     const gr=g.createRadialGradient(-0.18,capY-0.34,0.08,
       0,capY-0.1,0.62);
-    gr.addColorStop(0,palMix(PALETTE.coralOrange,PALETTE.cream,0.35));
-    gr.addColorStop(0.55,def.accent);
-    gr.addColorStop(1,palMix(PALETTE.redCarpet,PALETTE.deepWood,0.25));
+    const capHi=palMix(palMix(PALETTE.coralOrange,
+      PALETTE.cream,0.35),crLight().hl,0.25);
+    const capSh=palMix(PALETTE.redCarpet,PALETTE.deepWood,0.25);
+    gr.addColorStop(0,capHi); gr.addColorStop(0.34,capHi);
+    gr.addColorStop(0.35,def.accent);
+    gr.addColorStop(0.72,def.accent);
+    gr.addColorStop(0.73,capSh); gr.addColorStop(1,capSh);
     g.fillStyle=gr; g.fill();
-    g.strokeStyle=palMix(PALETTE.redCarpet,PALETTE.deepWood,0.25); g.lineWidth=0.03;
-    g.lineJoin="round"; g.stroke();
+    g.save(); g.globalAlpha*=0.85;
+    g.strokeStyle=crInk(def,def.accent); g.lineWidth=0.019;
+    g.lineJoin="round"; g.stroke(); g.restore();
     g.fillStyle=palAlpha(PALETTE.snowWhite,.92);
     [[-0.3,-0.82,0.075],[0.05,-0.95,0.09],[0.33,-0.8,0.065],
      [-0.08,-0.72,0.05],[0.22,-0.68,0.042]].forEach(([x,y,r])=>{
@@ -1432,7 +1495,7 @@ function crBody(g,P){
       +Math.sin(P.phase)*0.07*P.move;
     crStarShape(g,0,cy,0.52,0.315,rot);
     g.fillStyle=crGrad(g,def,0,cy,0.45,0.45); g.fill();
-    g.strokeStyle=def.dark; g.lineWidth=0.075;
+    g.strokeStyle=crInk(def,def.c); g.lineWidth=0.045;
     g.lineJoin="round"; g.stroke();
     crStarShape(g,0,cy,0.52,0.315,rot);
     g.fillStyle=crGrad(g,def,0,cy,0.45,0.45); g.fill();
@@ -1447,7 +1510,7 @@ function crBody(g,P){
         +Math.sin(P.phase+i)*0.03*P.move;
       g.beginPath(); g.moveTo(x,-0.26);
       g.quadraticCurveTo(x+sway,-0.12,x+sway*1.7,-0.03);
-      g.strokeStyle=def.dark; g.lineWidth=0.155;
+      g.strokeStyle=crInk(def,def.c); g.lineWidth=0.142;
       g.lineCap="round"; g.stroke();
       g.beginPath(); g.moveTo(x,-0.26);
       g.quadraticCurveTo(x+sway,-0.12,x+sway*1.7,-0.03);
@@ -1531,14 +1594,15 @@ function crBody(g,P){
   }
   if(k==="cat"){
     /* 額頭虎斑 */
-    g.strokeStyle=def.dark; g.lineWidth=0.04;
+    g.save(); g.globalAlpha*=0.75;
+    g.strokeStyle=crInk(def,def.c); g.lineWidth=0.034;
     g.lineCap="round";
     [-0.13,0,0.13].forEach((x,i)=>{
       g.beginPath();
       g.moveTo(x,-0.82);
       g.lineTo(x*0.85,-0.82+(i===1?0.13:0.1));
       g.stroke();
-    });
+    }); g.restore();
   }
   if(k==="dog"&&!back){
     /* 眼罩斑 */
@@ -1602,10 +1666,17 @@ function crBody(g,P){
    邊緣銳利不模糊；不套 saturate/brightness 濾鏡
    （螢光感來源、也會讓邊緣發糊），顏色一律引用
    app-core.js 色盤常數 PALETTE（鮮豔明亮不螢光
-   不灰暗）；周圍黑描邊維持去除，
-   投影只留極淡一層貼地分離感，不再用大 shadowBlur
-   糊住輪廓。手腳一體式小擺動與放大 1.4 倍的
-   顯示比例（pxDrawCharSprite hgt）全保留不變。 */
+   不灰暗）。s79 筆畫與光影：細筆畫同色系深描邊
+   （crStroke／crInk，不純黑不粗）；身體色階漸層
+   （crGrad 左上高光→右下陰影階）；離屏像素再做
+   crPixelShade——左上高光、右下色階陰影疊四季
+   光線色（與家具同光源），加 Bayer 抖動像素紋理
+   與色階量化，表面像家具一樣有像素筆觸與光影
+   層次，不再是平滑貼紙。像素格 1.55px 與場景圖
+   家具像素密度一致、高清不模糊。投影只留極淡
+   一層貼地分離感，不再用大 shadowBlur 糊住輪廓。
+   手腳一體式小擺動與放大 1.4 倍的顯示比例
+   （pxDrawCharSprite hgt）全保留不變。 */
 function crDrawVector(g,P){
   const def=P.def, sh=P.sh;
   g.save();
@@ -1670,6 +1741,52 @@ function crPxCanvas(key,w,h){
   if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
   return cv;
 }
+/* s79 像素光影＋紋理（離屏像素格上做，1 格＝
+   1 像素點）：依位置分階——左上往當季高光色提亮、
+   右下往當季陰影色壓深（階梯式色階、不是平滑
+   漸層），再以 4x4 Bayer 抖動＋色階量化打出
+   表面像素紋理，跟家具的色塊筆觸同一質感。
+   只處理不透明的身體像素（alpha>=160），光暈／
+   火星／邊緣半透明像素不動，不會糊邊或髒掉。 */
+const CR_BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function crPixelShade(og,w,h){
+  let img;
+  try{ img=og.getImageData(0,0,w,h); }catch(e){ return; }
+  const d=img.data, L=crLight();
+  const hl=palRGB(L.hl), sh=palRGB(L.sh), Q=26;
+  /* 對角光階表：s=x+y 越小越靠左上（受光）、
+     越大越靠右下（陰影），量化成 0.25 一階 */
+  const band=new Float32Array(w+h);
+  for(let sIdx=0;sIdx<w+h;sIdx++){
+    const f=crClamp((0.46-sIdx/(w+h))*2.1,-1,1);
+    band[sIdx]=Math.round(f*4)/4;
+  }
+  for(let y=0;y<h;y++){
+    const brow=(y&3)*4;
+    let i=y*w*4;
+    for(let x=0;x<w;x++,i+=4){
+      if(d[i+3]<160) continue;
+      const f=band[x+y];
+      let r=d[i],g=d[i+1],b=d[i+2];
+      if(f>0){ const t=f*0.15;
+        r+=(hl[0]-r)*t; g+=(hl[1]-g)*t; b+=(hl[2]-b)*t;
+      }else if(f<0){ const t=-f*0.16;
+        r+=(sh[0]-r)*t; g+=(sh[1]-g)*t; b+=(sh[2]-b)*t;
+      }
+      if(L.dim){ const t=L.dim*0.55;
+        r+=(sh[0]-r)*t; g+=(sh[1]-g)*t; b+=(sh[2]-b)*t;
+      }
+      /* 抖動幅度隨亮度收：近白（雪人／幽靈／肚皮）
+         不打出灰點，中间色保留像素紋理 */
+      const dit=(CR_BAYER[brow+(x&3)]-7.5)/15*Q*0.85
+        *(1-(r+g+b)/765*0.65);
+      d[i]=crClamp(Math.round((r+dit)/Q)*Q,0,255);
+      d[i+1]=crClamp(Math.round((g+dit)/Q)*Q,0,255);
+      d[i+2]=crClamp(Math.round((b+dit)/Q)*Q,0,255);
+    }
+  }
+  og.putImageData(img,0,0);
+}
 function crDraw(g,P){
   const m=(g.getTransform)?g.getTransform():null;
   const scale=m?Math.hypot(m.a,m.b):0;
@@ -1680,17 +1797,20 @@ function crDraw(g,P){
     Math.round(scale/1.55)));
   const bx=-1.02, by=-1.38, bw=2.04, bh=1.62;
   const w=Math.ceil(bw*density), h=Math.ceil(bh*density);
-  const off=crPxCanvas("main",w,h), og=off.getContext("2d");
+  const off=crPxCanvas("main",w,h),
+    og=off.getContext("2d",{willReadFrequently:true});
   og.setTransform(1,0,0,1,0,0);
   og.clearRect(0,0,w,h);
   og.imageSmoothingEnabled=true;
   og.setTransform(density,0,0,density,
     -bx*density,-by*density);
   crDrawVector(og,P);
+  crPixelShade(og,w,h);
   g.save();
   g.imageSmoothingEnabled=false;
-  /* 不畫周圍黑描邊；投影只留極淡一層（舊版
-     大 shadowBlur 會糊住輪廓），腳底另有 pxShadow。
+  /* 描邊是細筆畫同色系深色（不純黑不粗，見
+     crStroke）；投影只留極淡一層（舊版大
+     shadowBlur 會糊住輪廓），腳底另有 pxShadow。
      不套 saturate/brightness 濾鏡，顏色由色盤
      PALETTE 本身決定（不螢光不灰暗） */
   /* 陰影規則：自身主色加深半透明、不純黑；

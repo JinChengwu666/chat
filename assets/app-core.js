@@ -37,6 +37,12 @@ const ONLINE = !!(CONFIG.supabase.url && CONFIG.supabase.anonKey);
    之後開發新生物／物件／背景先從這裡挑色；要加
    新色，先加進 PALETTE 再引用。偽裝畫面（Excel／
    Google 新分頁）為擬真不套色盤。
+   筆畫與光影規則（s79）：描邊用細筆畫同色系
+   深色（app-pixel.js crInk／crStroke，不純黑
+   不粗）；表面色階紋理＋像素光影，左上高光、
+   右下色階陰影，疊四季光線色與家具同光源
+   （crLight／crGrad／crPixelShade），像素密度
+   與家具一致、高清不模糊。
    陰影規則（s78）：角色與物件的陰影用自身主色
    加深半透明（palShadow），不純黑、不灰；場景內
    再疊當季光線色（app-pixel.js pxShadowColor：
