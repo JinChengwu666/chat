@@ -34,8 +34,10 @@
      家具中心深度：長桌／沙發這類長形家具，站在前緣
      靠端點的人 x+z 比中心小，舊版會被整件家具蓋住
      切掉身體（2026-12-20 使用者截圖紅色區）。
-   - 人物：chars2 Q版大頭小身體生圖素材，情緒
-     五官與走路／奔跑／揮手動作換圖播放。
+   - 人物（s66 骨骼大改造）：chars2 Q版素材切成頭／
+     身體／雙臂／雙腿圖層，程式驅動關節連續動作
+     （走跑揮手跳躍坐下抓人掙扎、Z打X踢C丟V抓），
+     表情圖開心生氣哭笑交叉淡入，詳見骨骼綁定段。
    - 擴充接口：PX_MAPS 每張地圖有 expansions（未開放
      區域，locked:true）；之後視人數開放新區域時，在
      這裡加 zone／換底圖即可，聊天與走動邏輯不動。
@@ -307,10 +309,9 @@ function pxImgReady(img){
 /* ================= 人物造型對應 =================
    Q版四種生圖角色對應髮型大類：0 長髮、1 短髮、
    2 雙丸子、3 捲髮眼鏡；之後逐件補齊其他造型。
-   姿勢：idle／walkf（正面走）／walks（側面走）／
-   back（背面走）／run（側面奔跑），走路依 walkPhase
-   在 idle↔walkf、walks 左右翻面交替，手腳動作看得見；
-   情緒五官：happy／angry／cry 直接換整張情緒圖。 */
+   素材姿勢：idle／walkf／walks／back／run 與情緒圖
+   happy／angry／cry；s66 起每張都切骨骼圖層連續
+   驅動（見下方骨骼綁定段），不再整張硬切交替。 */
 function pxCharVariant(look){
   const L=normalizeLook(look);
   if(L.acc===1||L.hair===3) return 3;
@@ -321,28 +322,502 @@ function pxCharVariant(look){
 const PX_EXPR_POSE={happy:"happy",laugh:"happy",love:"happy",
   angry:"angry",fight:"angry",cry:"cry",dizzy:"cry",
   shy:"happy",surprised:"happy",pain:"cry"};
-function pxCharSprite(c){
-  const v=pxCharVariant(c.look);
-  const fx=c.faceX||0, fy=c.faceY===undefined?1:c.faceY;
-  const step=Math.sin(c.walkPhase||0)>0;
-  let pose,flip=1;
-  const exprPose=!c.moving&&PX_EXPR_POSE[c.expr];
-  if(exprPose&&fy>-0.38){ pose=exprPose; flip=fx<-0.38?-1:1; }
-  else if(fy<-0.38){ pose="back"; flip=step?-1:1; }
-  else if(Math.abs(fx)>0.55&&Math.abs(fy)<=0.75){
-    flip=fx<0?-1:1;
-    if(c.moving&&(c.groundSpeed||0)>3.3) pose="run";
-    else pose=c.moving&&!step?"idle":"walks";
-    if(pose==="idle") flip=fx<0?-1:1;
+/* ================= 人物骨骼綁定（s66 大改造） =================
+   人物不再整張換圖硬切：每張 Q 版素材在載入後依關節
+   座標切成頭／身體／左臂／右臂／左腿／右腿六個圖層
+   （身體層把手腳原位以軀幹色抹補、頭部挖空，肢體
+   轉動時不露雙手雙腳），程式以骨骼角度連續驅動：
+   走路／奔跑手腳擺動、揮手、跳躍、坐下盤腿、被抓
+   掙扎、Z 巴頭／X 踹／C 丟／V 抓甩的蓄力—出手—
+   收勢全程連續，表情圖（開心／生氣／哭／大笑）切換
+   交叉淡入不閃跳，轉身以水平壓縮連續翻面。姿勢由
+   pxRigPose 依人物狀態求解（移動／表情／待機小動作
+   ／攻擊／受擊／被抓），角度以指數平滑追蹤目標，
+   所有人（自己／NPC／真人）共用同一套；真人的動作
+   靠 app-net 廣播（攻擊／揮手／跳躍／表情／待機動作
+   ／抓人位置）即時同步到每個畫面。 */
+const PX_RIG_MIRROR=j=>[[1-j[0][0],j[0][1]],[1-j[1][0],j[1][1]],j[2]];
+const PX_RIG_FRONT={
+  armL:[[0.325,0.555],[0.205,0.785],0.052],
+  legL:[[0.435,0.795],[0.425,0.975],0.058],
+  headPivot:[0.5,0.50]};
+PX_RIG_FRONT.armR=PX_RIG_MIRROR(PX_RIG_FRONT.armL);
+PX_RIG_FRONT.legR=PX_RIG_MIRROR(PX_RIG_FRONT.legL);
+const PX_RIG_JOINTS={
+  idle:PX_RIG_FRONT, walkf:PX_RIG_FRONT, back:PX_RIG_FRONT,
+  happy:{armL:[[0.34,0.555],[0.135,0.27],0.05],
+    legL:PX_RIG_FRONT.legL,legR:PX_RIG_FRONT.legR,
+    headPivot:[0.5,0.50]},
+  angry:{armL:[[0.305,0.55],[0.175,0.665],0.05],
+    armR:[[0.60,0.545],[0.655,0.66],0.05],
+    legL:[[0.42,0.79],[0.355,0.905],0.056],
+    legR:[[0.60,0.80],[0.62,0.97],0.056],
+    headPivot:[0.45,0.50]},
+  cry:{armL:[[0.33,0.59],[0.345,0.405],0.048],
+    armR:[[0.67,0.59],[0.655,0.405],0.048],
+    legL:[[0.435,0.795],[0.39,0.97],0.056],
+    legR:[[0.60,0.795],[0.645,0.97],0.056],
+    headPivot:[0.48,0.50]},
+  walks:{armL:[[0.44,0.555],[0.36,0.72],0.046],
+    armR:[[0.485,0.55],[0.405,0.735],0.05],
+    legL:[[0.465,0.80],[0.345,0.95],0.054],
+    legR:[[0.53,0.80],[0.655,0.96],0.056],
+    headPivot:[0.52,0.50]},
+  run:{armL:[[0.455,0.54],[0.335,0.68],0.046],
+    armR:[[0.52,0.52],[0.675,0.655],0.05],
+    legL:[[0.475,0.78],[0.30,0.915],0.054],
+    legR:[[0.54,0.78],[0.715,0.90],0.056],
+    headPivot:[0.55,0.48]},
+};
+PX_RIG_JOINTS.happy.armR=PX_RIG_MIRROR(PX_RIG_JOINTS.happy.armL);
+function pxHeadPoly(variant,pose){
+  /* 頭部圖層輪廓：長髮（q0）髮尾垂到腰、背面頭髮
+     蓋到背，其餘到肩；底邊沿下巴／領口走，轉頭時
+     髮尾跟著頭動、脖子不露空 */
+  const side=pose==="back"?0.70:variant===0?0.70
+    :variant===2?0.58:0.545;
+  const mid=pose==="back"?0.665:0.545;
+  return [[0,0],[1,0],[1,0.38],[0.93,side-0.07],[0.80,side],
+    [0.68,mid-0.03],[0.60,mid],[0.40,mid],[0.32,mid-0.03],
+    [0.20,side],[0.07,side-0.07],[0,0.38]];
+}
+function pxCapsulePts(j,W,H){
+  const x1=j[0][0]*W,y1=j[0][1]*H,x2=j[1][0]*W,y2=j[1][1]*H;
+  const r=j[2]*H,a=Math.atan2(y2-y1,x2-x1),pts=[];
+  for(let i=0;i<=6;i++){ const t=a-Math.PI/2+Math.PI*i/6;
+    pts.push([x2+Math.cos(t)*r,y2+Math.sin(t)*r]); }
+  for(let i=0;i<=6;i++){ const t=a+Math.PI/2+Math.PI*i/6;
+    pts.push([x1+Math.cos(t)*r,y1+Math.sin(t)*r]); }
+  return pts;
+}
+function pxPathPoly(g,pts,ox,oy){
+  g.beginPath();
+  pts.forEach((p,i)=>{ const x=p[0]-(ox||0),y=p[1]-(oy||0);
+    if(i)g.lineTo(x,y); else g.moveTo(x,y); });
+  g.closePath();
+}
+const PX_RIG_CACHE={};
+function pxRigLayers(variant,pose){
+  const key=variant+"_"+pose;
+  if(PX_RIG_CACHE[key]) return PX_RIG_CACHE[key];
+  const img=pxLoadImg("assets/pxart/chars2/q"+variant
+    +"_"+pose+".png");
+  if(!pxImgReady(img)) return null;
+  const W=img.naturalWidth,H=img.naturalHeight;
+  const joints=PX_RIG_JOINTS[pose]||PX_RIG_FRONT;
+  const mk=(w,h)=>{ const cv=document.createElement("canvas");
+    cv.width=Math.max(1,Math.round(w));
+    cv.height=Math.max(1,Math.round(h)); return cv; };
+  /* 身體層：整圖先把手腳原位抹補成軀幹／裙褲色
+     （只補原圖不透明處，輪廓不變），再挖掉頭部 */
+  const baseCv=mk(W,H),bg=baseCv.getContext("2d");
+  bg.drawImage(img,0,0);
+  ["armL","armR","legL","legR"].forEach(name=>{
+    const j=joints[name]; if(!j) return;
+    bg.save();
+    pxPathPoly(bg,pxCapsulePts(j,W,H)); bg.clip();
+    if(name.indexOf("leg")===0){
+      bg.beginPath(); bg.rect(0,0,W,H*0.885); bg.clip();
+    }
+    bg.globalCompositeOperation="source-atop";
+    if(name.indexOf("arm")===0){
+      const ix=clamp((j[0][0]+(name==="armL"?0.05:-0.05))*W,
+        0,W-1);
+      bg.drawImage(img,ix,0,1,H,0,0,W,H);
+    }else bg.drawImage(img,0,H*0.815,W,1,0,0,W,H);
+    bg.restore();
+  });
+  const headPts=pxHeadPoly(variant,pose)
+    .map(p=>[p[0]*W,p[1]*H]);
+  bg.save(); pxPathPoly(bg,headPts);
+  bg.globalCompositeOperation="destination-out";
+  bg.fill(); bg.restore();
+  const crop=(cv,pts,pivot)=>{
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    pts.forEach(p=>{ x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);
+      x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]); });
+    x0=clamp(Math.floor(x0)-2,0,W-1);
+    y0=clamp(Math.floor(y0)-2,0,H-1);
+    x1=clamp(Math.ceil(x1)+2,x0+1,W);
+    y1=clamp(Math.ceil(y1)+2,y0+1,H);
+    const out=mk(x1-x0,y1-y0);
+    out.getContext("2d").drawImage(cv,-x0,-y0);
+    return {cv:out,x:x0,y:y0,w:x1-x0,h:y1-y0,pivot};
+  };
+  const parts={};
+  ["armL","armR","legL","legR"].forEach(name=>{
+    const j=joints[name]; if(!j) return;
+    const pts=pxCapsulePts(j,W,H);
+    const cv=mk(W,H),g=cv.getContext("2d");
+    pxPathPoly(g,pts); g.clip(); g.drawImage(img,0,0);
+    parts[name]=crop(cv,pts,j[0]);
+  });
+  const headCv=mk(W,H),hg=headCv.getContext("2d");
+  pxPathPoly(hg,headPts); hg.clip(); hg.drawImage(img,0,0);
+  parts.head=crop(headCv,headPts,joints.headPivot);
+  const base=crop(baseCv,
+    [[W*0.02,H*0.38],[W*0.98,H*0.38],[W*0.98,H],[W*0.02,H]],
+    [0.5,0.80]);
+  const rig={W,H,aspect:W/H,base,parts,joints,img};
+  PX_RIG_CACHE[key]=rig;
+  return rig;
+}
+const pxSmooth=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1);
+  return t*t*(3-2*t); };
+/* 姿勢求解：依狀態回傳目標骨骼角度（度，順時針為正，
+   本地座標＝面向右；翻面由繪製端處理）、素材姿勢、
+   身體升降 dy（身高比例）與前傾 lean */
+function pxRigPose(c){
+  const fx=c.faceX||0,fy=c.faceY===undefined?1:c.faceY;
+  const back=fy<-0.38;
+  const side=!back&&Math.abs(fx)>0.55&&Math.abs(fy)<=0.75;
+  const t=elapsed+(c.phase||0);
+  const amp=reducedMotion?0.3:1;
+  const ang={head:0,armL:0,armR:0,legL:0,legR:0};
+  let tex="idle",flip=fx<-0.38?-1:1,dy=0,lean=0,breath=1;
+  let rate=9,arc=null,poopHand=false;
+  const speed=c.rig?c.rig.speedSm:(c.groundSpeed||0);
+  const moving=!!c.moving&&!c.hop&&!c.falling;
+  const act=(c.act&&elapsed-c.act.start<c.act.dur)?c.act:null;
+  if(c.act&&!act) c.act=null;
+  const struggle=c.grabbed||c.thrownBy||c.flyingThrow
+    ||(c.struggleT>0);
+  const gesture=(c.gestureT>0&&c.gesture)?c.gesture:null;
+  const gElapsed=gesture
+    ?Math.max(0,(c.gestureDur||1.8)-c.gestureT):0;
+  const gPulse=gesture?Math.sin(Math.PI*clamp(
+    gElapsed/(c.gestureDur||1.8),0,1)):0;
+  if(struggle){
+    /* 被抓／被甩／飛出去：手腳亂揮掙扎、頭搖、哭臉 */
+    tex=back?"back":"cry"; flip=fx<0?-1:1; rate=22;
+    const f=(12+clamp(c.grabSpeed||0,0,26)*0.35)*amp;
+    ang.armL=-34+Math.sin(t*f)*32*amp;
+    ang.armR=34+Math.cos(t*f*1.13)*32*amp;
+    ang.legL=-30+Math.sin(t*f*1.27+1)*27*amp;
+    ang.legR=30+Math.cos(t*f*1.19)*27*amp;
+    ang.head=Math.sin(t*f*0.9)*13*amp;
+    lean=Math.sin(t*f*0.7)*8*amp;
+    dy=Math.sin(t*f*1.4)*0.008*amp;
+  }else if(act){
+    /* Z／X／C／V：蓄力—出手—收勢連續動作＋生氣臉 */
+    tex=back?"back":"angry"; flip=fx<0?-1:1; rate=26;
+    const p=clamp((elapsed-act.start)/act.dur,0,1);
+    const s=Math.sin(Math.PI*p);
+    if(act.kind==="slap"){
+      ang.armR=p<0.35?-56*pxSmooth(0,0.35,p)
+        :p<0.55?-56+152*pxSmooth(0.35,0.55,p)
+        :96*(1-pxSmooth(0.55,1,p));
+      ang.armL=26*s; ang.head=-9*s; lean=13*s;
+      ang.legL=-9*s; ang.legR=13*s; dy=0.012*s;
+      if(p>0.3&&p<0.72) arc={kind:"slap",p};
+    }else if(act.kind==="kick"){
+      ang.legL=p<0.3?20*pxSmooth(0,0.3,p)
+        :p<0.52?20-110*pxSmooth(0.3,0.52,p)
+        :-90*(1-pxSmooth(0.52,1,p));
+      ang.legR=7*s; ang.armL=-36*s; ang.armR=32*s;
+      ang.head=9*s; lean=-11*s; dy=-0.02*s;
+      if(p>0.26&&p<0.75) arc={kind:"kick",p};
+    }else if(act.kind==="poop"){
+      ang.armR=p<0.32?-68*pxSmooth(0,0.32,p)
+        :p<0.46?-68+130*pxSmooth(0.32,0.46,p)
+        :62*(1-pxSmooth(0.46,1,p));
+      ang.armL=30*s; ang.head=-7*s; lean=9*s;
+      ang.legL=-8*s; ang.legR=11*s; dy=0.01*s;
+      poopHand=p<0.42;
+    }else if(act.kind==="throw"){
+      const e=p*act.dur;
+      if(e<0.38){ /* 雙手抓住、蹲下蓄力 */
+        const a=pxSmooth(0,0.38,e);
+        ang.armL=50*a; ang.armR=-50*a; lean=13*a;
+        dy=0.02*a; ang.head=6*a;
+        ang.legL=-10*a; ang.legR=12*a;
+      }else if(e<1.6){ /* 甩圈：手臂張開、身體前傾踏步 */
+        ang.armL=-68+Math.sin(t*11)*12*amp;
+        ang.armR=68+Math.cos(t*11)*12*amp;
+        lean=15; ang.head=9;
+        ang.legL=Math.sin(t*13)*19*amp;
+        ang.legR=-Math.sin(t*13)*19*amp;
+        dy=-Math.abs(Math.sin(t*13))*0.012*amp;
+      }else{ /* 放手收勢 */
+        const a=1-pxSmooth(1.6,act.dur,e);
+        ang.armL=-30*a; ang.armR=30*a; lean=8*a;
+        dy=-0.014*Math.sin(Math.PI*clamp(
+          (e-1.6)/Math.max(0.1,act.dur-1.6),0,1));
+      }
+    }
+  }else if(c.waveT>0){
+    tex="happy"; rate=17;
+    ang.armR=27+Math.sin(t*11)*23*amp;
+    ang.armL=-13+Math.sin(t*11+1)*9*amp;
+    ang.head=7+Math.sin(t*5.5)*4*amp;
+    lean=Math.sin(t*5.5)*4*amp;
+    dy=-Math.abs(Math.sin(t*5.5))*0.015*amp;
+    ang.legL=Math.sin(t*5.5)*6*amp;
+    ang.legR=-Math.sin(t*5.5)*6*amp;
+  }else if(c.fightT>0){
+    tex=back?"back":"angry"; rate=19;
+    const b=Math.sin(t*12);
+    ang.armR=56*Math.max(0,b)*amp;
+    ang.armL=-56*Math.max(0,-b)*amp;
+    ang.legL=b*15*amp; ang.legR=-b*15*amp;
+    ang.head=b*7*amp; lean=7;
+    dy=-Math.abs(Math.cos(t*12))*0.02*amp;
+  }else if(c.hurtT>0||c.hurtVisualT>0){
+    tex=back?"back":"cry"; rate=22;
+    const a=clamp(Math.max(c.hurtT||0,c.hurtVisualT||0),0,1);
+    lean=-14*a; ang.head=Math.sin(t*34)*9*a*amp;
+    ang.armL=32*a; ang.armR=-32*a;
+    ang.legL=-12*a; ang.legR=14*a; dy=0.01*a;
+  }else if(c.hop||c.falling||c.jumpVisualT>0){
+    const p=c.hop?clamp(c.hop.t,0,1):0.5;
+    const air=c.falling?1:Math.sin(Math.PI*p);
+    tex=back?"back":side?(speed>3.3?"run":"walks"):"happy";
+    flip=fx<0?-1:1; rate=18;
+    ang.armL=-17*air+Math.sin(t*15)*7*amp*air;
+    ang.armR=17*air-Math.sin(t*15)*7*amp*air;
+    ang.legL=-21*air; ang.legR=25*air;
+    ang.head=-5*air; lean=5*air;
+    breath=1+0.03*air;
+  }else if(gesture){
+    rate=gesture==="sit"||gesture==="bow"||gesture==="shrug"
+      ?6.5:15;
+    if(gesture==="sit"){
+      tex=back?"back":"idle";
+      const a=pxSmooth(0,0.45,gElapsed)
+        *pxSmooth(0,0.45,c.gestureT);
+      ang.legL=-50*a; ang.legR=50*a;
+      ang.armL=-15*a; ang.armR=15*a;
+      dy=0.042*a; lean=2.5*a;
+      ang.head=(6+Math.sin(t*1.5)*3*amp)*a;
+      breath=1+Math.sin(t*1.8)*0.01*a;
+    }else if(gesture==="dance"){
+      tex="happy"; const b=Math.sin(t*7.5);
+      lean=b*9*amp; ang.head=b*8*amp;
+      ang.armL=-32+Math.sin(t*7.5)*27*amp;
+      ang.armR=32+Math.cos(t*7.5)*27*amp;
+      ang.legL=b*17*amp; ang.legR=-b*17*amp;
+      dy=-Math.abs(Math.cos(t*7.5))*0.02*amp;
+    }else if(gesture==="clap"){
+      tex="happy"; const b=Math.sin(t*16);
+      ang.armL=36+b*17*amp; ang.armR=-36-b*17*amp;
+      ang.head=5+b*2*amp;
+      dy=-Math.abs(Math.cos(t*8))*0.014*amp;
+    }else if(gesture==="cheer"){
+      tex="happy";
+      ang.armL=-17+Math.sin(t*9)*11*amp;
+      ang.armR=17-Math.sin(t*9)*11*amp;
+      ang.legL=-13; ang.legR=13; ang.head=-4;
+      dy=-Math.abs(Math.sin(t*9))*0.026*amp;
+    }else if(gesture==="stretch"){
+      tex="happy"; const b=Math.sin(t*2.4);
+      ang.armL=-21+b*9*amp; ang.armR=21-b*9*amp;
+      lean=b*6*amp; ang.head=-7+b*3*amp;
+      breath=1.03; dy=-0.01;
+    }else if(gesture==="bow"){
+      tex=back?"back":"idle"; const a=gPulse;
+      dy=0.032*a; lean=11*a; ang.head=17*a;
+      ang.armL=-11*a; ang.armR=11*a;
+      breath=1-0.055*a;
+    }else if(gesture==="shrug"){
+      tex=back?"back":"idle"; const a=gPulse;
+      ang.armL=45*a; ang.armR=-45*a;
+      ang.head=10*a; dy=-0.013*a; lean=3*a;
+    }else tex=back?"back":"idle";
+  }else if(moving){
+    /* 走路／奔跑：步頻跟著 walkPhase，手腳反相擺動、
+       頭跟著晃、身體前傾與上下起伏連續不斷 */
+    const run=speed>3.15;
+    tex=back?"back":side?(run?"run":"walks")
+      :(run&&Math.abs(fx)>0.25?"run":"walkf");
+    flip=fx<0?-1:1; rate=20;
+    const ph=c.walkPhase||0,sw=Math.sin(ph);
+    const legAmp=(run?35:24)*amp,armAmp=(run?29:18)*amp;
+    ang.legL=sw*legAmp; ang.legR=-sw*legAmp;
+    ang.armL=-sw*armAmp; ang.armR=sw*armAmp;
+    ang.head=sw*3.5*amp+(run?-4:0);
+    lean=(run?8:3.5)*clamp(speed/3,0.4,1.3);
+    dy=-Math.abs(Math.cos(ph))*(run?0.02:0.012)*amp;
+    breath=1+Math.abs(sw)*0.012;
+    if(c.isMe&&typeof atkChase!=="undefined"&&atkChase){
+      /* 追人時生氣揮拳跑 */
+      ang.armR+=34; ang.armL-=20; ang.head-=6; lean+=4;
+    }
   }else{
-    flip=fx<-0.38?-1:1;
-    if(c.moving&&(c.groundSpeed||0)>3.3&&Math.abs(fx)>0.25){
-      pose="run"; flip=fx<0?-1:1;
-    }else pose=c.moving?(step?"walkf":"idle"):"idle";
+    /* 站立：呼吸、頭微晃、手臂自然垂擺＋表情姿勢 */
+    const exprPose=!back&&PX_EXPR_POSE[c.expr];
+    tex=exprPose||(back?"back":side?"walks":"idle");
+    if(exprPose) flip=fx<-0.38?-1:1;
+    else if(side||back) flip=fx<0?-1:1;
+    rate=10;
+    breath=1+Math.sin(t*2.2)*0.009*amp;
+    ang.head=Math.sin(t*1.7)*3*amp;
+    ang.armL=Math.sin(t*2.2)*3.5*amp;
+    ang.armR=-Math.sin(t*2.2)*3.5*amp;
+    dy=Math.sin(t*2.2)*0.004*amp;
+    const e=c.expr;
+    if(e==="laugh"){
+      dy=-Math.abs(Math.sin(t*10))*0.018*amp;
+      ang.head=Math.sin(t*10)*7*amp;
+      ang.armL=-14+Math.sin(t*10)*9*amp;
+      ang.armR=14-Math.sin(t*10)*9*amp;
+      lean=Math.sin(t*5)*5*amp; rate=16;
+    }else if(e==="happy"||e==="love"||e==="shy"){
+      lean=Math.sin(t*3)*4*amp;
+      ang.head=7+Math.sin(t*3)*3*amp;
+      if(e==="shy"){ ang.armL=-25; ang.armR=25; }
+      else{ ang.armL=-9+Math.sin(t*6)*7*amp;
+        ang.armR=9-Math.sin(t*6)*7*amp; }
+      dy=-Math.abs(Math.sin(t*6))*0.008*amp;
+    }else if(e==="angry"||e==="fight"){
+      ang.armL=-13+Math.sin(t*8)*8*amp;
+      ang.armR=13-Math.sin(t*8)*8*amp;
+      ang.head=-6+Math.sin(t*8)*2*amp; lean=5;
+      breath=1+Math.sin(t*7)*0.012*amp; rate=14;
+    }else if(e==="cry"||e==="pain"){
+      ang.head=8+Math.sin(t*6)*5*amp;
+      ang.armL=Math.sin(t*17)*6*amp;
+      ang.armR=-Math.sin(t*17)*6*amp;
+      dy=0.011; lean=3; rate=14;
+    }else if(e==="dizzy"){
+      ang.head=Math.sin(t*4.5)*16*amp;
+      lean=Math.sin(t*4.5+1)*9*amp;
+      ang.armL=29; ang.armR=-29; rate=12;
+    }else if(e==="sleepy"){
+      ang.head=10+Math.sin(t*1.6)*7*amp;
+      dy=0.015; lean=4;
+      breath=1+Math.sin(t*1.6)*0.012*amp;
+    }else if(e==="surprised"){
+      ang.head=-6; ang.armL=21; ang.armR=-21;
+      dy=-0.011; rate=15;
+    }else if(e==="think"){
+      ang.head=11; ang.armR=39; lean=-3;
+    }else if(e==="cool"){
+      lean=-5; ang.head=-7; ang.armL=-31; ang.armR=31;
+    }else if(e==="plead"){
+      ang.head=8; ang.armL=-21; ang.armR=21;
+      dy=-Math.abs(Math.sin(t*7))*0.009*amp;
+    }
+    if(c.talkT>0&&!exprPose){
+      /* 說話時頭點動＋一隻手比劃 */
+      ang.head+=Math.sin(t*13)*2.6*amp;
+      ang.armR=-19+Math.sin(t*7.3)*15*amp;
+      ang.armL+=6;
+    }else if(c.talkT>0){
+      ang.head+=Math.sin(t*13)*2.2*amp;
+    }
   }
-  if(c.waveT>0) pose="happy";
-  return {img:pxLoadImg("assets/pxart/chars2/q"+v+"_"+pose+".png"),
-    flip};
+  return {tex,flip,ang,dy,lean,breath,rate,arc,poopHand};
+}
+function pxCharSprite(c){
+  const pose=pxRigPose(c);
+  return {img:pxLoadImg("assets/pxart/chars2/q"
+    +pxCharVariant(c.look)+"_"+pose.tex+".png"),
+    flip:pose.flip,tex:pose.tex};
+}
+/* 骨骼繪製：角度平滑追蹤、素材交叉淡入、翻面連續
+   壓縮；圖層順序腿→身體→手臂→頭 */
+function pxDrawRig(g,c,dt,hgt){
+  const variant=pxCharVariant(c.look);
+  const pose=pxRigPose(c);
+  if(!c.rig) c.rig={tex:pose.tex,prevTex:null,blend:1,
+    ang:{head:0,armL:0,armR:0,legL:0,legR:0},
+    dy:0,lean:0,breath:1,flipSm:pose.flip,speedSm:0};
+  const R=c.rig;
+  R.speedSm+=(clamp(c.groundSpeed||0,0,7)-R.speedSm)
+    *(1-Math.exp(-6*dt));
+  if(pose.tex!==R.tex){
+    R.prevTex=R.tex; R.tex=pose.tex; R.blend=0;
+  }
+  R.blend=Math.min(1,R.blend+dt/(pose.arc||pose.poopHand
+    ?0.09:0.16));
+  const k=1-Math.exp(-pose.rate*dt);
+  for(const n in R.ang) R.ang[n]+=(pose.ang[n]-R.ang[n])*k;
+  R.dy+=(pose.dy-R.dy)*k;
+  R.lean+=(pose.lean-R.lean)*k;
+  R.breath+=(pose.breath-R.breath)*k;
+  R.flipSm+=(pose.flip-R.flipSm)
+    *(1-Math.exp(-16*dt));
+  if(Math.abs(R.flipSm)<0.07)
+    R.flipSm=0.07*(pose.flip<0?-1:1);
+  const sxF=clamp(c.sx||1,0.55,1.5)/clamp(c.sy||1,0.55,1.5);
+  g.save();
+  g.scale(R.flipSm*sxF,1);
+  g.translate(0,R.dy*hgt);
+  const drawTex=(texName,alpha)=>{
+    const rig=pxRigLayers(variant,texName);
+    if(!rig){
+      const img=pxLoadImg("assets/pxart/chars2/q"+variant
+        +"_"+texName+".png");
+      if(pxImgReady(img)){
+        const w=hgt*img.naturalWidth/img.naturalHeight;
+        g.globalAlpha=alpha;
+        g.drawImage(img,-w/2,-hgt,w,hgt);
+        g.globalAlpha=1;
+      }
+      return null;
+    }
+    const wid=hgt*rig.aspect,sc=hgt/rig.H;
+    const part=(pt,angle,scaleY)=>{
+      if(!pt) return;
+      const px=(pt.pivot[0]-0.5)*wid;
+      const py=-hgt+pt.pivot[1]*hgt;
+      g.save();
+      g.translate(px,py);
+      g.rotate(angle*Math.PI/180);
+      if(scaleY) g.scale(1,scaleY);
+      g.globalAlpha=alpha;
+      g.drawImage(pt.cv,(pt.x-pt.pivot[0]*rig.W)*sc,
+        (pt.y-pt.pivot[1]*rig.H)*sc,pt.w*sc,pt.h*sc);
+      g.restore();
+    };
+    part(rig.parts.legL,R.lean*0.25+R.ang.legL);
+    part(rig.parts.legR,R.lean*0.25+R.ang.legR);
+    part(rig.base,R.lean,R.breath);
+    part(rig.parts.armL,R.lean*0.8+R.ang.armL);
+    part(rig.parts.armR,R.lean*0.8+R.ang.armR);
+    part(rig.parts.head,R.lean*0.7+R.ang.head);
+    return rig;
+  };
+  let rig=null;
+  if(R.prevTex&&R.blend<1) drawTex(R.prevTex,1);
+  rig=drawTex(R.tex,R.blend);
+  if(R.blend>=1) R.prevTex=null;
+  /* 出手軌跡弧線（巴頭／踹）與丟出前手上的大便 */
+  if(pose.arc&&rig){
+    const j=pose.arc.kind==="slap"
+      ?rig.joints.armR:rig.joints.legL;
+    const wid=hgt*rig.aspect;
+    const cx=(j[0][0]-0.5)*wid,cy=-hgt+j[0][1]*hgt;
+    const r=hgt*(pose.arc.kind==="slap"?0.37:0.31);
+    const p=pose.arc.p;
+    const a0=pose.arc.kind==="slap"?-2.45:0.5;
+    const a1=pose.arc.kind==="slap"?-0.25:-1.25;
+    const cur=a0+(a1-a0)*pxSmooth(0.3,0.58,p);
+    g.save();
+    g.strokeStyle="rgba(255,255,255,"
+      +(0.8*(1-pxSmooth(0.58,0.75,p))).toFixed(3)+")";
+    g.lineWidth=Math.max(2,hgt*0.032);
+    g.lineCap="round";
+    g.beginPath();
+    g.arc(cx,cy,r,Math.min(a0,cur),Math.max(a0,cur));
+    g.stroke();
+    g.restore();
+  }
+  if(pose.poopHand&&rig){
+    const j=rig.joints.armR,wid=hgt*rig.aspect;
+    const sx=(j[0][0]-0.5)*wid,sy=-hgt+j[0][1]*hgt;
+    const hx=(j[1][0]-0.5)*wid,hy=-hgt+j[1][1]*hgt;
+    const a=(R.lean*0.8+R.ang.armR)*Math.PI/180;
+    const dx=hx-sx,dyv=hy-sy;
+    const px=sx+dx*Math.cos(a)-dyv*Math.sin(a);
+    const py=sy+dx*Math.sin(a)+dyv*Math.cos(a);
+    g.save();
+    g.font=Math.round(hgt*0.26)+"px sans-serif";
+    g.textAlign="center"; g.textBaseline="middle";
+    g.fillText("💩",px,py);
+    g.restore();
+  }
+  g.restore();
 }
 function pxCharDataURL(look,view){
   const v=pxCharVariant(look);
@@ -527,7 +1002,7 @@ function pxDrawProp(g,it,plateRect,fromId,toId,fadeE){
     g.globalAlpha=1;
   });
 }
-function pxDrawCharSprite(g,c){
+function pxDrawCharSprite(g,c,dt){
   const sup=supportAt(c.pos.x,c.pos.z);
   const shadowY=Math.min(sup.h,c.pos.y);
   const above=Math.max(0,c.pos.y-shadowY);
@@ -537,19 +1012,12 @@ function pxDrawCharSprite(g,c){
   const spr=pxCharSprite(c);
   if(!pxImgReady(spr.img)) return;
   const p=P(c.pos.x,c.pos.y,c.pos.z);
-  const busy=c.grabbed||c.thrownBy||c.flyingThrow;
-  const bobY=(c.bob||0)*S*1.4
-    +(busy&&!reducedMotion?Math.sin(elapsed*13+(c.phase||0))*S*0.03:0);
+  const bobY=(c.bob||0)*S*1.4;
   const hgt=2.35*S*clamp(c.sy||1,0.55,1.5);
-  const wid=hgt*spr.img.naturalWidth/spr.img.naturalHeight
-    *clamp(c.sx||1,0.55,1.5);
   g.save();
   g.translate(p[0],p[1]-bobY);
   g.rotate((c.tilt||0)+(c.spin||0));
-  if(c.waveT>0&&!reducedMotion)
-    g.rotate(Math.sin(elapsed*11)*0.05);
-  g.scale(spr.flip,1);
-  g.drawImage(spr.img,-wid/2,-hgt,wid,hgt);
+  pxDrawRig(g,c,dt||0.016,hgt);
   g.restore();
   if(c.poopT>0){
     g.save();
@@ -767,7 +1235,7 @@ function pixelDraw(){
   chars.forEach(c=>{
     if(!charVisibleInScene(c)) return;
     ents.push({char:c,depth:c.pos.x+c.pos.z,
-      draw:()=>pxDrawCharSprite(g,c)});
+      draw:()=>pxDrawCharSprite(g,c,dt)});
   });
   ents.sort((a,b)=>a.depth-b.depth);
   pxOrderEnts(ents,plateRect).forEach(e=>e.draw());

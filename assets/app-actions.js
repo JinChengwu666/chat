@@ -8,10 +8,16 @@ function setExpression(c,expr,ms){
   /* matching head-side effects, throttled per character */
   if(FX_FOR[expr]&&c.fxCool<=0){ spawnFx(c,expr); c.fxCool=.55; }
 }
-/* 肢體動作（拍手／鞠躬／跳舞…，圖在 app-scene 的
-   char-gesture.webp）：貼圖、待機小動作共用入口 */
-function setGesture(c,name,ms){
+/* 肢體動作（坐下／跳舞／拍手／鞠躬…，s66 起由
+   app-pixel 骨骼驅動）：貼圖、待機小動作共用入口。
+   sync=true 時（我的待機小動作）廣播給同場景的人，
+   大家即時看到同一個動作；貼圖動作已隨貼圖廣播，
+   不重複送。 */
+function setGesture(c,name,ms,sync){
   c.gesture=name; c.gestureT=(ms||1800)/1000;
+  c.gestureDur=c.gestureT;
+  if(sync&&c.isMe&&ONLINE&&Net&&Net.sendGesture)
+    Net.sendGesture(name,ms||1800);
 }
 /* Walk to a floor destination. A target on or inside furniture is
    normalised to the nearest clean floor spot beside it — characters
@@ -330,7 +336,7 @@ function cancelChase(){
   atkChase=null; me.speed=ME_WALK_SPEED; me.path=null; me.target=null; me.state="idle";
 }
 function cancelAttack(){
-  cancelChase();
+  cancelChase(); me.act=null;
   const t=me.atkTarget;
   if(t&&t.thrownBy===me){ t.thrownBy=null; t.grabbed=false; dropChar(t,false); }
   me.atkKind=null; me.atkTarget=null; me.atkT=0; me.atkPhase=null;
@@ -369,6 +375,9 @@ function startAttack(kind,target,whiff){
   me.atkKind=kind; me.atkTarget=target; me.atkWhiff=!!whiff;
   me.atkDur=ATK[kind].dur; me.atkT=ATK[kind].dur; me.atkElapsed=0;
   me.atkCool=ATK[kind].cool; me.atkHitDone=false; me.atkPhase=null;
+  /* 骨骼動作狀態（app-pixel pxRigPose 讀取）：蓄力—
+     出手—收勢連續播放，搆不到的揮空也完整做完 */
+  me.act={kind,start:elapsed,dur:whiff?0.45:ATK[kind].dur};
   faceToward(me,target);
   setExpression(me,"fight",Math.round(ATK[kind].dur*1000));
   if(ONLINE&&Net&&!whiff) Net.sendAttack(kind,target);
@@ -424,7 +433,8 @@ function slapHit(t,attacker){
      vy:rand(.2,.55),dur:rand(.45,.8),s:rand(.9,1.35),spin:rand(-3,3)});
   spawnParticle(t,"speed",{dx:dirX*.65,dy:1.85,vx:dirX*1.2,vy:0,
     dur:.3,s:1.15,alpha:.9});
-  if(ONLINE&&t.remote) return; /* 真人受害者在自己畫面結算 */
+  if(ONLINE&&t.remote){ /* 第三方也看到他抱頭後仰 */
+    t.hurtVisualT=.85; t.hurtKind="slap"; return; }
   floatEmoji(t,pick(["💫","⭐","💢"]));
   t.hurtT=.78; t.hurtKind="slap"; t.hurtExpr2="angry";
   setExpression(t,"pain",680);
@@ -441,7 +451,8 @@ function kickHit(t,attacker){
   for(let i=0;i<6;i++){ const dir=i%2?1:-1;
     spawnParticle(t,"dust",{dx:dir*rand(.1,.45),dy:rand(.03,.2),
       vx:dir*rand(.5,1),vy:rand(.1,.35),dur:rand(.5,.9),s:rand(.9,1.5),alpha:.8,grow:.9}); }
-  if(ONLINE&&t.remote) return; /* 真人受害者在自己畫面結算 */
+  if(ONLINE&&t.remote){ t.hurtVisualT=.9;
+    t.hurtKind="kick"; return; }
   floatEmoji(t,pick(["💢","💫","⭐"]));
   t.hurtT=.85; t.hurtKind="kick"; t.hurtExpr2="dizzy";
   setExpression(t,"surprised",850);
@@ -472,7 +483,8 @@ function poopHit(t){
   for(let i=0;i<3;i++) spawnParticle(t,"stink",
     {dx:rand(-.4,.4),dy:2.15,vx:rand(-.1,.1),vy:rand(.4,.6),
      dur:rand(.9,1.3),s:rand(.9,1.2)});
-  if(ONLINE&&t.remote) return; /* 真人受害者在自己畫面結算 */
+  if(ONLINE&&t.remote){ t.poopT=3.6; t.hurtVisualT=.8;
+    t.hurtKind="poop"; return; }
   t.poopT=3.6; t.hurtT=.7; t.hurtKind="poop"; t.hurtExpr2=null;
   setExpression(t,"angry",1900);
   showBubble(t,pick(["噁——！大便啦！","臭死了！！","你死定了！","我的頭——！"]),1900,"angry");
@@ -941,6 +953,9 @@ function stepWorld(dt){
       }
     }
     if(c.bumpCool>0) c.bumpCool-=dt;
+    if(c.struggleT>0) c.struggleT-=dt;
+    if(c.hurtVisualT>0) c.hurtVisualT-=dt;
+    if(c.jumpVisualT>0) c.jumpVisualT-=dt;
     if(c.hurtT>0){ c.hurtT-=dt;
       if(c.hurtT<=0&&c.hurtExpr2){ setExpression(c,c.hurtExpr2,1100); c.hurtExpr2=null; } }
     if(c.poopT>0) c.poopT-=dt;
@@ -953,7 +968,8 @@ function stepWorld(dt){
     if(c.gestureT>0) c.gestureT-=dt;
     const idleStill=!moving&&!c.grabbed&&!c.thrownBy&&!c.flyingThrow
       &&!c.hop&&!c.falling&&!c.atkKind&&c.waveT<=0&&c.fightT<=0
-      &&c.talkT<=0&&(!c.expr||c.expr==="normal")&&c.pos.y<.05;
+      &&c.talkT<=0&&(!c.expr||c.expr==="normal")&&c.pos.y<.05
+      &&!c.remote; /* 真人的待機動作由他自己廣播，不代演 */
     if(idleStill&&c.gestureT<=0){
       c.idleT=(c.idleT===undefined?rand(3,9):c.idleT)-dt;
       if(c.idleT<=0){
@@ -961,7 +977,7 @@ function stepWorld(dt){
         const pool=reducedMotion?["sit","bow","shrug"]
           :["stretch","sit","dance","clap","shrug","bow","cheer"];
         const gname=pool[Math.floor(Math.random()*pool.length)];
-        setGesture(c,gname,gname==="sit"?3600:gname==="dance"?2600:1900);
+        setGesture(c,gname,gname==="sit"?3600:gname==="dance"?2600:1900,true);
         if(gname==="dance") spawnFx(c,"happy");
         if(gname==="sit"&&Math.random()<.5) spawnFx(c,"sleepy");
       }

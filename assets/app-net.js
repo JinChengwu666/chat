@@ -7,10 +7,13 @@
      room you stay online and chat keeps flowing, but your
      character is hidden from the hall (see app-room.js).
    - Broadcast: position + facing (10x/s), chat bubbles, stickers,
-     expressions, emoji, wave/jump, Z/X/C/V attacks, grab/drop and
-     the follow target. The victim of an attack/grab settles the
-     effect on their own screen and their position broadcast shows
-     the result to everyone else.
+     expressions, emoji, wave/jump, idle gestures (sit/dance/…),
+     Z/X/C/V attacks, grab/drop and the follow target. s66 骨骼
+     動作即時同步：攻擊者出手動作、被抓者掙扎、受害者反應
+     在每個人的畫面都連續播放（act／struggleT／hurtVisualT），
+     不是只有當事人看得到。The victim of an attack/grab settles
+     the effect on their own screen and their position broadcast
+     shows the result to everyone else.
    - Postgres `messages` table: chat log + status notices, latest
      100 rows loaded on entry, new rows pushed via Realtime.
    - 參觀：presence room 指向房主 uid 的人同房可見，位置
@@ -64,7 +67,7 @@ Net=(function(){
      獨處的內容不外流；有人同房（參觀）才送，房間本來
      就開放所有成員參觀、無上鎖。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
-    expr:1,wave:1,jump:1,grab:1};
+    expr:1,wave:1,jump:1,grab:1,gesture:1};
   function othersInMyRoom(){
     const mine=presenceRoomValue();
     return chars.some(c=>c.remote&&c.roomValue===mine);
@@ -170,6 +173,10 @@ Net=(function(){
     c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
     c.netMoving=!!p.moving;
     c.followId=p.followId||null; /* 他跟隨的目標 */
+    if(p.grab&&p.grab.id){ /* 他抓著某人：被抓者掙扎給大家看 */
+      const held=chars.find(x=>x.id===p.grab.id);
+      if(held&&held!==me) held.struggleT=0.35;
+    }
     if(p.grab&&p.grab.id===MY_ID){
       me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
         y:clampNum(p.grab.y,0,3.2,1),
@@ -197,8 +204,16 @@ Net=(function(){
     const t=p.targetId===MY_ID?me:chars.find(x=>x.id===p.targetId);
     if(!t) return;
     faceToward(a,t); setExpression(a,"fight",900);
+    /* 攻擊者骨骼動作在所有畫面連續播放（Z 巴頭手臂
+       揮擊／X 踹腿／C 丟擲／V 抓甩），時長與出手端一致 */
+    if(ATK[p.kind]) a.act={kind:p.kind,start:elapsed,
+      dur:ATK[p.kind].dur};
     if(p.kind==="poop"){ poopRelease(t,a); return; }
-    if(t!==me) return; /* 第三方看位置同步＋雙方泡泡就夠了 */
+    if(t!==me){ /* 第三方也看到受害者反應與掙扎 */
+      if(p.kind==="throw") t.struggleT=1.7;
+      else t.hurtVisualT=0.85;
+      return;
+    }
     if(p.kind==="slap") setTimeout(()=>slapHit(me,a),220);
     else if(p.kind==="kick") setTimeout(()=>kickHit(me,a),280);
     else if(p.kind==="throw"&&!victimThrow&&!me.grabbedByRemote)
@@ -240,6 +255,14 @@ Net=(function(){
   function onJump(p){
     const c=senderSameScene(p); if(!c) return;
     setExpression(c,"happy",900); burstFx(c,"takeoff");
+    c.jumpVisualT=0.55; /* 跳躍骨骼姿勢（張臂收腿）同步 */
+  }
+  const GESTURES=["sit","dance","clap","cheer","stretch",
+    "bow","shrug"];
+  function onGesture(p){
+    const c=senderSameScene(p); if(!c||!p) return;
+    if(GESTURES.indexOf(p.gesture)>=0)
+      setGesture(c,p.gesture,clampNum(p.ms,600,6000,1900));
   }
   /* ---------- messages table ---------- */
   function rowToMsg(r){
@@ -423,6 +446,7 @@ Net=(function(){
       .on("broadcast",{event:"emoji"},({payload})=>onEmoji(payload))
       .on("broadcast",{event:"wave"},({payload})=>onWave(payload))
       .on("broadcast",{event:"jump"},({payload})=>onJump(payload))
+      .on("broadcast",{event:"gesture"},({payload})=>onGesture(payload))
       .on("broadcast",{event:"attack"},({payload})=>onAttack(payload))
       .on("broadcast",{event:"grab"},({payload})=>onGrab(payload))
       .on("broadcast",{event:"kick"},({payload})=>onKick(payload))
@@ -488,6 +512,8 @@ Net=(function(){
       send("emoji",{emo:String(emo).slice(0,4),
         room:presenceRoomValue()}); },
     sendWave:()=>send("wave",{room:presenceRoomValue()}),
+    sendGesture:(gesture,ms)=>send("gesture",
+      {gesture,ms:ms||1900,room:presenceRoomValue()}),
     sendJump:()=>send("jump",{room:presenceRoomValue()}),
     sendAttack:(kind,target)=>{ if(!inPersonalRoom())
       send("attack",{kind,targetId:target.id}); },
