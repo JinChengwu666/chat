@@ -11,6 +11,8 @@ const previewChar={id:"me",look:myLook,pos:{x:-0.4,y:0,z:3.5},
   flyingThrow:false,expr:"normal",blinkT:2.2,talkT:0,falling:false,
   vy:0,poopT:0,fx:[]};
 let previewView="front", previewExprT=0, stylePreviewRAF=0, previewLast=0;
+let previewJumpT=0; /* 右邊史萊姆點一下跳起來的倒數 */
+const PREVIEW_JUMP_DUR=.58;
 let styleSavedView=null;
 const PREVIEW_VIEWS={
   front:{faceX:0,faceY:1,label:"正面"},
@@ -55,10 +57,22 @@ function drawStylePreview(now,dt){
   previewChar._t=now/1000;
   const g=previewCanvas.getContext("2d");
   g.clearRect(0,0,666,1044);
+  /* 跳躍：拋物線升降＋起跳伸長／落地壓扁，
+     地面影子跟著縮小變淡 */
+  let jumpH=0,sx=1,sy=1;
+  if(previewJumpT>0){
+    const pr=1-previewJumpT/PREVIEW_JUMP_DUR;
+    jumpH=Math.sin(Math.PI*pr);
+    sy=1+.1*Math.sin(2*Math.PI*pr); sx=1-(sy-1)*.7;
+  }
   g.save();
   g.translate(333,933);
-  g.fillStyle=pxShadowColor(slimeDef(myLook).c,.3);
-  g.beginPath(); g.ellipse(0,0,141,36,0,0,7); g.fill();
+  g.fillStyle=pxShadowColor(slimeDef(myLook).c,.3*(1-.5*jumpH));
+  g.beginPath();
+  g.ellipse(0,0,141*(1-.35*jumpH),36*(1-.35*jumpH),0,0,7);
+  g.fill();
+  g.translate(0,-jumpH*170);
+  g.scale(sx,sy);
   slimeDrawChar(g,previewChar,dt||0.016,460);
   g.restore();
 }
@@ -72,6 +86,8 @@ function stylePreviewLoop(){
     if(previewExprT<=0) previewChar.expr="normal"; }
   if(previewChar.waveT>0)
     previewChar.waveT=Math.max(0,previewChar.waveT-dt);
+  if(previewJumpT>0)
+    previewJumpT=Math.max(0,previewJumpT-dt);
   drawStylePreview(now,dt);
   stylePreviewRAF=appWin().requestAnimationFrame(stylePreviewLoop);
 }
@@ -120,6 +136,7 @@ function closeStylePanel(){
   const ov=$("#styleOverlay");
   if(!ov.classList.contains("show")) return;
   ov.classList.remove("show");
+  dexStopParticles();
   appWin().cancelAnimationFrame(stylePreviewRAF); stylePreviewRAF=0;
   if(styleSavedView){
     const v=styleSavedView; styleSavedView=null;
@@ -138,7 +155,8 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
   const cv=$("#stylePreview"); if(!cv) return;
   let drag=null;
   cv.addEventListener("pointerdown",e=>{
-    drag={x:e.clientX,acc:0};
+    drag={x:e.clientX,acc:0,x0:e.clientX,y0:e.clientY,
+      t0:performance.now()};
     try{ cv.setPointerCapture(e.pointerId); }catch(_){}
   });
   cv.addEventListener("pointermove",e=>{
@@ -152,9 +170,22 @@ $$(".preview-view-btn").forEach(b=>b.onclick=()=>{
         %PREVIEW_ORDER.length]);
     }
   });
-  const end=()=>{ drag=null; };
+  const end=e=>{
+    /* 幾乎沒移動的短按＝點一下：跳起來＋愛心眼；
+       拖曳轉向（移動夠遠）不觸發 */
+    if(drag&&e&&Math.hypot(e.clientX-drag.x0,
+        e.clientY-drag.y0)<7
+        &&performance.now()-drag.t0<450){
+      if(!reducedMotion&&previewJumpT<=0)
+        previewJumpT=PREVIEW_JUMP_DUR;
+      previewChar.expr="love"; previewExprT=.7;
+      SFX.pop();
+    }
+    drag=null;
+  };
   cv.addEventListener("pointerup",end);
-  cv.addEventListener("pointercancel",end);
+  /* 取消（捲動接管等）只清拖曳，不誤觸跳躍 */
+  cv.addEventListener("pointercancel",()=>{ drag=null; });
 })();
 /* 造型・圖鑑合一（預覽）：左列表（已開通＋未開通
    黑剪影）右詳情（CG＋種族背景／經歷）。點已開通
@@ -189,6 +220,7 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
   });
   const main=$("#styleDexMain"), world=$("#styleWorld");
   if(styleTab==="world"){
+    dexStopParticles();
     main.hidden=true; world.hidden=false;
     world.innerHTML='<p class="dex-world-lead">'
       +esc(WORLD_STORY.lead)+"</p>"
@@ -348,6 +380,8 @@ function renderStyleDetail(){
   const slot=$("#styleActionsSlot");
   if(slot&&live) slot.appendChild(live);
   dexBindTilt();
+  if(e.unlocked&&e.cg) dexStartParticles(e,def);
+  else dexStopParticles();
 }
 $("#styleBtn").onclick=()=>openStylePanel();
 /* ================= 造型・圖鑑資料：世界故事＋史萊姆圖鑑 =================
@@ -683,7 +717,195 @@ function dexLayeredCard(e,def,cg){
       :'<div class="dex-layer-scene dex-layer-wait"'
       +' role="img" aria-label="'+esc(e.name)
       +' 情境 CG 載入中"><span>情境 CG 載入中…</span></div>')
+    +'<canvas class="dex-cg-particles" aria-hidden="true"></canvas>'
     +"</div>";
+}
+/* ================= CG 通用粒子系統 =================
+   一套引擎、參數登記：每隻史萊姆只登記參數，
+   不寫專屬程式。參數（皆可省略）：
+     shape  形狀：bubble 泡泡／ember 火花／petal 花瓣葉
+            feather 羽毛／mote 光塵／dust 塵土／snow 雪花
+            bolt 電光／firefly 螢火／star 星芒／dot 圓點
+     colors 顏色陣列（粒子隨機取色）
+     dir    方向：up 上升／down 下落／side 橫飄／float 漂浮
+     speed  速度範圍 [慢,快]（px/秒，以卡寬 260 計）
+     count  粒子數量
+     size   大小範圍 [小,大]（px，同上基準）
+     sway   左右搖擺幅度 0~1
+     spin   旋轉速度（弧度/秒，正負皆可）
+     alpha  不透明度 0~1
+     glow   發光強度 0~1（光暈）
+     twinkle 閃爍強度 0~1（明暗呼吸）
+   登記方式二選一：往 CG_PARTICLES 加一筆 id，
+   或在 DEX_ENTRIES 該筆加 particle:{...}。
+   沒登記的新史萊姆自動用元素色圓點緩緩上升，
+   不會沒有特效。減少動態偏好時不啟動。 */
+const CG_PARTICLES={
+  water:{shape:"bubble",colors:["#BFE6F7","#7FC8EE","#FFFFFF"],
+    dir:"up",speed:[14,34],count:22,size:[3,9],sway:.7,
+    spin:0,alpha:.75,glow:.25,twinkle:.15},
+  fire:{shape:"ember",colors:["#FFD9A8","#F7A83B","#F0732A","#E84E1B"],
+    dir:"up",speed:[34,72],count:28,size:[2,5.5],sway:.9,
+    spin:0,alpha:.9,glow:.9,twinkle:.55},
+  leaf:{shape:"petal",colors:["#D8F2C0","#9BD86B","#7CC24A","#F2C9D8"],
+    dir:"down",speed:[16,36],count:20,size:[4,8],sway:1,
+    spin:1.6,alpha:.85,glow:.1,twinkle:.1},
+  angel:{shape:"feather",colors:["#FFF8EA","#F1E3C6","#F4C95D"],
+    dir:"down",speed:[10,24],count:16,size:[5,10],sway:1,
+    spin:.8,alpha:.8,glow:.45,twinkle:.25},
+  dark:{shape:"mote",colors:["#C9A8E8","#8B5FC7","#E85FA2"],
+    dir:"up",speed:[8,20],count:24,size:[2,5],sway:.6,
+    spin:0,alpha:.65,glow:.7,twinkle:.6},
+  earth:{shape:"dust",colors:["#E8CCA8","#C9A27E","#B07B4F"],
+    dir:"side",speed:[12,30],count:22,size:[2,4.5],sway:.5,
+    spin:0,alpha:.55,glow:.05,twinkle:.2},
+  ice:{shape:"snow",colors:["#FFFFFF","#EAF6FF","#A8D8EA"],
+    dir:"down",speed:[14,32],count:26,size:[3,7],sway:.8,
+    spin:1.2,alpha:.9,glow:.3,twinkle:.2},
+  lightning:{shape:"bolt",colors:["#FFF3C4","#F7C948","#F4A93B"],
+    dir:"float",speed:[6,16],count:14,size:[4,8],sway:.4,
+    spin:.6,alpha:.95,glow:.9,twinkle:.85},
+  forest:{shape:"firefly",colors:["#F2F7A8","#CDE86B","#F2A0A8"],
+    dir:"float",speed:[8,20],count:20,size:[2,4],sway:.8,
+    spin:0,alpha:.9,glow:1,twinkle:.8},
+  galaxy:{shape:"star",colors:["#FFFFFF","#C9BFF2","#F4C95D","#B8A9D9"],
+    dir:"up",speed:[6,16],count:26,size:[2.5,6],sway:.4,
+    spin:.5,alpha:.95,glow:.8,twinkle:.9},
+};
+/* 形狀繪製表：g=ctx、r=半徑(px)、c=顏色。
+   新形狀往這裡加一個函式即可，引擎不用改。 */
+const CG_PARTICLE_SHAPES={
+  dot(g,r,c){ g.fillStyle=c;
+    g.beginPath(); g.arc(0,0,r,0,7); g.fill(); },
+  bubble(g,r,c){ g.strokeStyle=c; g.lineWidth=Math.max(1,r*.3);
+    g.beginPath(); g.arc(0,0,r,0,7); g.stroke();
+    g.fillStyle="rgba(255,255,255,.85)";
+    g.beginPath(); g.arc(-r*.35,-r*.35,r*.22,0,7); g.fill(); },
+  ember(g,r,c){ g.fillStyle=c;
+    g.beginPath();
+    g.moveTo(0,-r*1.7);
+    g.quadraticCurveTo(r,0,0,r);
+    g.quadraticCurveTo(-r,0,0,-r*1.7);
+    g.fill(); },
+  petal(g,r,c){ g.fillStyle=c;
+    g.beginPath();
+    g.moveTo(0,-r*1.4);
+    g.quadraticCurveTo(r*1.1,-r*.3,0,r*1.4);
+    g.quadraticCurveTo(-r*1.1,-r*.3,0,-r*1.4);
+    g.fill(); },
+  feather(g,r,c){ g.fillStyle=c;
+    g.beginPath(); g.ellipse(0,0,r*.55,r*1.5,0,0,7); g.fill();
+    g.strokeStyle="rgba(160,120,70,.55)";
+    g.lineWidth=Math.max(1,r*.16);
+    g.beginPath(); g.moveTo(0,-r*1.5); g.lineTo(0,r*1.7);
+    g.stroke(); },
+  mote(g,r,c){ CG_PARTICLE_SHAPES.dot(g,r,c); },
+  dust(g,r,c){ CG_PARTICLE_SHAPES.dot(g,r,c); },
+  firefly(g,r,c){ CG_PARTICLE_SHAPES.dot(g,r,c); },
+  snow(g,r,c){ g.strokeStyle=c; g.lineCap="round";
+    g.lineWidth=Math.max(1,r*.3);
+    for(let i=0;i<6;i++){ const a=i*Math.PI/3;
+      g.beginPath(); g.moveTo(0,0);
+      g.lineTo(Math.cos(a)*r*1.3,Math.sin(a)*r*1.3);
+      g.stroke(); }
+    g.fillStyle=c;
+    g.beginPath(); g.arc(0,0,r*.32,0,7); g.fill(); },
+  bolt(g,r,c){ g.fillStyle=c;
+    g.beginPath();
+    g.moveTo(r*.5,-r*1.6); g.lineTo(-r*.7,r*.25);
+    g.lineTo(-r*.05,r*.25); g.lineTo(-r*.5,r*1.6);
+    g.lineTo(r*.7,-r*.25); g.lineTo(r*.05,-r*.25);
+    g.closePath(); g.fill(); },
+  star(g,r,c){ g.fillStyle=c;
+    g.beginPath();
+    for(let i=0;i<8;i++){ const a=i*Math.PI/4-Math.PI/2;
+      const rr=i%2?r*.34:r*1.5;
+      const x=Math.cos(a)*rr,y=Math.sin(a)*rr;
+      if(i===0) g.moveTo(x,y); else g.lineTo(x,y); }
+    g.closePath(); g.fill(); },
+};
+let _cgFx=null; /* {id,canvas,parts,cfg,raf,last} */
+function dexParticleCfg(e,def){
+  const base={shape:"dot",
+    colors:def?[def.light,def.c,def.accent]:["#F4C95D","#FFFFFF"],
+    dir:"up",speed:[10,26],count:22,size:[2,5],sway:.6,
+    spin:0,alpha:.8,glow:.4,twinkle:.4};
+  return Object.assign(base,CG_PARTICLES[e.id]||{},e.particle||{});
+}
+function dexStartParticles(e,def){
+  const cv=$("#styleDetail .dex-cg-particles");
+  if(!cv||reducedMotion){ dexStopParticles(); return; }
+  if(_cgFx&&_cgFx.id===e.id&&_cgFx.canvas===cv) return;
+  const same=_cgFx&&_cgFx.id===e.id;
+  const keep=same?_cgFx.parts:null;
+  dexStopParticles();
+  const cfg=dexParticleCfg(e,def);
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  const parts=keep&&keep.length===cfg.count?keep
+    :Array.from({length:cfg.count},()=>({
+      x:Math.random(),y:Math.random(),
+      r:rnd(cfg.size[0],cfg.size[1]),
+      sp:rnd(cfg.speed[0],cfg.speed[1]),
+      ph:Math.random()*7,rot:Math.random()*7,
+      spin:cfg.spin*rnd(.5,1.3)*(Math.random()<.5?-1:1),
+      c:cfg.colors[Math.floor(Math.random()*cfg.colors.length)],
+    }));
+  _cgFx={id:e.id,canvas:cv,parts:parts,cfg:cfg,raf:0,last:0};
+  _cgFx.raf=appWin().requestAnimationFrame(dexParticleLoop);
+}
+function dexStopParticles(){
+  if(_cgFx&&_cgFx.raf) appWin().cancelAnimationFrame(_cgFx.raf);
+  _cgFx=null;
+}
+function dexParticleLoop(now){
+  const fx=_cgFx; if(!fx) return;
+  const ov=$("#styleOverlay");
+  if(!ov||!ov.classList.contains("show")
+      ||!fx.canvas.isConnected){ dexStopParticles(); return; }
+  const dt=fx.last?Math.min(.05,(now-fx.last)/1000):.016;
+  fx.last=now;
+  const cv=fx.canvas,cfg=fx.cfg;
+  const w=cv.clientWidth,h=cv.clientHeight;
+  if(w>0&&h>0){
+    const dpr=Math.min(2,appWin().devicePixelRatio||1);
+    if(cv.width!==Math.round(w*dpr)
+        ||cv.height!==Math.round(h*dpr)){
+      cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+    }
+    const g=cv.getContext("2d");
+    g.setTransform(dpr,0,0,dpr,0,0);
+    g.clearRect(0,0,w,h);
+    const draw=CG_PARTICLE_SHAPES[cfg.shape]
+      ||CG_PARTICLE_SHAPES.dot;
+    const scale=w/260,t=now/1000;
+    for(const p of fx.parts){
+      /* 方向＋搖擺（座標 0~1，速度換算成比例/秒） */
+      const v=p.sp/325;
+      if(cfg.dir==="up") p.y-=v*dt;
+      else if(cfg.dir==="down") p.y+=v*dt;
+      else if(cfg.dir==="side") p.x+=v*dt*.8;
+      else { p.x+=Math.sin(t*.7+p.ph)*v*dt*.9;
+             p.y+=Math.cos(t*.55+p.ph*1.7)*v*dt*.9; }
+      if(cfg.dir!=="float")
+        p.x+=Math.sin(t*1.6+p.ph)*cfg.sway*.0009;
+      p.rot+=p.spin*dt;
+      if(p.y<-.06){ p.y=1.06; p.x=Math.random(); }
+      if(p.y>1.06){ p.y=-.06; p.x=Math.random(); }
+      if(p.x<-.06) p.x=1.06;
+      if(p.x>1.06) p.x=-.06;
+      const tw=1-cfg.twinkle*.55
+        +cfg.twinkle*.55*Math.sin(t*2.6+p.ph*3);
+      g.save();
+      g.translate(p.x*w,p.y*h);
+      g.rotate(p.rot);
+      g.globalAlpha=Math.max(0,Math.min(1,cfg.alpha*tw));
+      if(cfg.glow>0){ g.shadowColor=p.c;
+        g.shadowBlur=p.r*scale*3*cfg.glow; }
+      draw(g,p.r*scale,p.c);
+      g.restore();
+    }
+  }
+  fx.raf=appWin().requestAnimationFrame(dexParticleLoop);
 }
 /* 圖片保護＋卡片傾斜跟光：圖欄擋右鍵選單與拖曳
    （不可右鍵存圖、不可拖出圖片；選取與長按由
