@@ -329,8 +329,11 @@ const PX_EXPR_POSE={happy:"happy",laugh:"happy",love:"happy",
    轉動時不露雙手雙腳），程式以骨骼角度連續驅動：
    走路／奔跑手腳擺動、揮手、跳躍、坐下盤腿、被抓
    掙扎、Z 巴頭／X 踹／C 丟／V 抓甩的蓄力—出手—
-   收勢全程連續，表情圖（開心／生氣／哭／大笑）切換
-   交叉淡入不閃跳，轉身以水平壓縮連續翻面。姿勢由
+   收勢全程連續。s69 修重複人物：表情／姿勢圖切換
+   只畫當前一張，不再舊圖全不透明墊底＋新圖半透明
+   疊加（那會看到兩隻重疊）；身體層原位雙腿／鞋子
+   一併挖掉，肢體擺動不留殘影；骨骼角度、呼吸與
+   轉身壓縮幅度收斂，動作自然不誇張變形。姿勢由
    pxRigPose 依人物狀態求解（移動／表情／待機小動作
    ／攻擊／受擊／被抓），角度以指數平滑追蹤目標，
    所有人（自己／NPC／真人）共用同一套；真人的動作
@@ -381,9 +384,9 @@ function pxHeadPoly(variant,pose){
     [0.68,mid-0.03],[0.60,mid],[0.40,mid],[0.32,mid-0.03],
     [0.20,side],[0.07,side-0.07],[0,0.38]];
 }
-function pxCapsulePts(j,W,H){
+function pxCapsulePts(j,W,H,rScale){
   const x1=j[0][0]*W,y1=j[0][1]*H,x2=j[1][0]*W,y2=j[1][1]*H;
-  const r=j[2]*H,a=Math.atan2(y2-y1,x2-x1),pts=[];
+  const r=j[2]*H*(rScale||1),a=Math.atan2(y2-y1,x2-x1),pts=[];
   for(let i=0;i<=6;i++){ const t=a-Math.PI/2+Math.PI*i/6;
     pts.push([x2+Math.cos(t)*r,y2+Math.sin(t)*r]); }
   for(let i=0;i<=6;i++){ const t=a+Math.PI/2+Math.PI*i/6;
@@ -408,23 +411,33 @@ function pxRigLayers(variant,pose){
   const mk=(w,h)=>{ const cv=document.createElement("canvas");
     cv.width=Math.max(1,Math.round(w));
     cv.height=Math.max(1,Math.round(h)); return cv; };
-  /* 身體層：整圖先把手腳原位抹補成軀幹／裙褲色
-     （只補原圖不透明處，輪廓不變），再挖掉頭部 */
+  /* 身體層：手臂原位抹補成軀幹色（只補原圖不透明
+     處），再挖掉頭部。s69 腿部改法：裙褲下緣以下
+     的原位雙腿與鞋子直接挖空、裙褲本身不抹補——
+     舊版把腿抹補成腿形色塊且鞋子留在身體層，腿
+     圖層一擺動就多出一雙不動的腿，像兩隻人物
+     重疊；下緣依造型（裙／短褲／洋裝／長褲）。 */
+  const legHem=[0.815,0.845,0.84,0.90][variant]||0.845;
   const baseCv=mk(W,H),bg=baseCv.getContext("2d");
   bg.drawImage(img,0,0);
-  ["armL","armR","legL","legR"].forEach(name=>{
+  ["armL","armR"].forEach(name=>{
     const j=joints[name]; if(!j) return;
     bg.save();
-    pxPathPoly(bg,pxCapsulePts(j,W,H)); bg.clip();
-    if(name.indexOf("leg")===0){
-      bg.beginPath(); bg.rect(0,0,W,H*0.885); bg.clip();
-    }
+    pxPathPoly(bg,pxCapsulePts(j,W,H,1.05)); bg.clip();
     bg.globalCompositeOperation="source-atop";
-    if(name.indexOf("arm")===0){
-      const ix=clamp((j[0][0]+(name==="armL"?0.05:-0.05))*W,
-        0,W-1);
-      bg.drawImage(img,ix,0,1,H,0,0,W,H);
-    }else bg.drawImage(img,0,H*0.815,W,1,0,0,W,H);
+    const ix=clamp((j[0][0]+(name==="armL"?0.05:-0.05))*W,
+      0,W-1);
+    bg.drawImage(img,ix,0,1,H,0,0,W,H);
+    bg.restore();
+  });
+  ["legL","legR"].forEach(name=>{
+    const j=joints[name]; if(!j) return;
+    bg.save();
+    pxPathPoly(bg,pxCapsulePts(j,W,H,1.32)); bg.clip();
+    bg.beginPath();
+    bg.rect(0,H*legHem,W,H*(1-legHem)); bg.clip();
+    bg.globalCompositeOperation="destination-out";
+    bg.fillRect(0,0,W,H);
     bg.restore();
   });
   const headPts=pxHeadPoly(variant,pose)
@@ -715,8 +728,9 @@ function pxCharSprite(c){
     +pxCharVariant(c.look)+"_"+pose.tex+".png"),
     flip:pose.flip,tex:pose.tex};
 }
-/* 骨骼繪製：角度平滑追蹤、素材交叉淡入、翻面連續
-   壓縮；圖層順序腿→身體→手臂→頭 */
+/* 骨骼繪製：角度平滑追蹤、只畫當前一張素材（s69：
+   不疊舊圖層，永遠只有一隻人物）、翻面連續壓縮但
+   不壓到變形；圖層順序腿→身體→手臂→頭 */
 function pxDrawRig(g,c,dt,hgt){
   const variant=pxCharVariant(c.look);
   const pose=pxRigPose(c);
@@ -736,23 +750,26 @@ function pxDrawRig(g,c,dt,hgt){
   const R=c.pxRig;
   R.speedSm+=(clamp(c.groundSpeed||0,0,7)-R.speedSm)
     *(1-Math.exp(-6*dt));
-  if(pose.tex!==R.tex){
-    R.prevTex=R.tex; R.tex=pose.tex; R.blend=0;
-  }
-  R.blend=Math.min(1,R.blend+dt/(pose.arc||pose.poopHand
-    ?0.09:0.16));
+  /* 切換素材直接換當前圖，不留舊圖層墊底疊加 */
+  R.tex=pose.tex; R.prevTex=null; R.blend=1;
   const k=1-Math.exp(-pose.rate*dt);
-  for(const n in R.ang) R.ang[n]+=(pose.ang[n]-R.ang[n])*k;
-  R.dy+=(pose.dy-R.dy)*k;
-  R.lean+=(pose.lean-R.lean)*k;
-  R.breath+=(pose.breath-R.breath)*k;
+  /* s69 動作收斂：骨骼角度只取目標約六成、前傾與
+     升降同步收小，揮手／走跑／打踢仍看得出動作，
+     但手腳不再甩到誇張變形 */
+  for(const n in R.ang)
+    R.ang[n]+=(pose.ang[n]*(n==="head"?0.7:0.62)-R.ang[n])*k;
+  R.dy+=(pose.dy*0.75-R.dy)*k;
+  R.lean+=(pose.lean*0.65-R.lean)*k;
+  R.breath+=(1+(pose.breath-1)*0.45-R.breath)*k;
   R.flipSm+=(pose.flip-R.flipSm)
     *(1-Math.exp(-16*dt));
-  if(Math.abs(R.flipSm)<0.07)
-    R.flipSm=0.07*(pose.flip<0?-1:1);
-  const sxF=clamp(c.sx||1,0.55,1.5)/clamp(c.sy||1,0.55,1.5);
+  /* 轉身壓縮下限 0.42：翻面連續但不壓成一條線 */
+  const flipX=(R.flipSm<0?-1:1)
+    *(0.42+0.58*Math.min(1,Math.abs(R.flipSm)));
+  const sxF=clamp(clamp(c.sx||1,0.8,1.25)
+    /clamp(c.sy||1,0.8,1.25),0.82,1.22);
   g.save();
-  g.scale(R.flipSm*sxF,1);
+  g.scale(flipX*sxF,1);
   g.translate(0,R.dy*hgt);
   const drawTex=(texName,alpha)=>{
     const rig=pxRigLayers(variant,texName);
@@ -789,10 +806,7 @@ function pxDrawRig(g,c,dt,hgt){
     part(rig.parts.head,R.lean*0.7+R.ang.head);
     return rig;
   };
-  let rig=null;
-  if(R.prevTex&&R.blend<1) drawTex(R.prevTex,1);
-  rig=drawTex(R.tex,R.blend);
-  if(R.blend>=1) R.prevTex=null;
+  const rig=drawTex(R.tex,1);
   /* 出手軌跡弧線（巴頭／踹）與丟出前手上的大便 */
   if(pose.arc&&rig){
     const j=pose.arc.kind==="slap"
