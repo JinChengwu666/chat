@@ -460,7 +460,9 @@ function renderMsg(m,opts){
   else if(m.sys){ div.className="msg sys"; div.innerHTML='<div class="txt">'+esc(m.text)+"</div>"; }
   else{
     const c=charById(m.from)||me;
-    const mine=m.from==="me"||m.from===MY_ID;
+    /* MY_ID 是舊版 client_id（同瀏覽器共用）：只供舊
+       歷史訊息的自己樣式，新訊息已改帳號識別 */
+    const mine=m.from==="me"||m.from===myNetId()||m.from===MY_ID;
     const col=m.color||avatarColor(c);
     div.className="msg"+(mine?" me":"");
     const time=new Date(m.t).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
@@ -485,7 +487,7 @@ function addMsg(from,name,text,sys,extra){
   const m=Object.assign({from,name,text,t:Date.now(),sys:!!sys},extra||{});
   messages.push(m); if(messages.length>140) messages=messages.slice(-140);
   if(!ONLINE) store.set("msgs",messages);
-  renderMsg(m,{forceScroll:from==="me"||from===MY_ID});
+  renderMsg(m,{forceScroll:isMyClientId(from)});
   saveChatSnapshot(); /* 重載保留聊天內容，隨時是最新 */
   /* 系統通知：他人聊天／貼圖與他人狀態通知
      （sysKind=status、actorId 不是我）在鈴鐺開啟且聊天收起或
@@ -493,11 +495,11 @@ function addMsg(from,name,text,sys,extra){
      狀態、進出大廳等系統訊息不算。歷史載入走
      renderMsg／renderRow(live=false)，不經這裡、不通知。
      _notified 讓呼叫端知道音效已由通知邏輯處理。 */
-  if((!sys&&from!=="me"&&from!==MY_ID)
-     ||(m.sysKind==="status"&&m.actorId&&m.actorId!=="me"
-        &&m.actorId!==MY_ID))
+  if((!sys&&!isMyClientId(from))
+     ||(m.sysKind==="status"&&m.actorId
+        &&!isMyClientId(m.actorId)))
     m._notified=noteNotifyActivity(m);
-  if(from!=="me"&&from!==MY_ID&&!sys) bumpUnread();
+  if(!isMyClientId(from)&&!sys) bumpUnread();
   const c=charById(from);
   /* 在個人房的人、或我正在個人房時，大廳泡泡不顯示
      （聊天紀錄與通知照常） */

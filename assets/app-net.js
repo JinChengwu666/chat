@@ -33,7 +33,11 @@ Net=(function(){
     return isFinite(v)?clamp(v,a,b):d; };
   const cleanColor=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"#ef8f3c";
   function cleanLook(l){ return normalizeLook(l); }
-  const senderOf=p=>p?chars.find(x=>x.id===p.from&&x.remote):null;
+  /* 寄件者對應遠端人物：from 是寄件者的 myNetId()
+     （="m"+uid，與遠端人物 id 相同）；fromUid 是保險，
+     from 對不上時用 uid 找（版本過渡期）。 */
+  const senderOf=p=>p?chars.find(x=>x.remote
+    &&(x.id===p.from||(p.fromUid&&x.uid===p.fromUid))):null;
   /* 攻擊廣播只在雙方都在大廳時處理（個人房停用打鬧）；
      泡泡／貼圖／表情／emoji／揮手／跳躍／抓人與位置一樣
      看同場景（大廳／同一個人房）：同空間的人即時看到
@@ -56,7 +60,7 @@ Net=(function(){
      在個人房時 x/z 報大廳保存位置，角色由 room 值隱藏。 */
   function presencePayload(){
     const xy=presenceXY();
-    return {id:MY_ID,name:me.name,
+    return {id:myNetId(),name:me.name,
       status:myStatus,look:myLook,x:xy.x,z:xy.z,
       room:presenceRoomValue(),
       uid:myIdentity.kind==="member"?myIdentity.uid:null,
@@ -77,7 +81,8 @@ Net=(function(){
     if(ROOM_PRIVATE_EVENTS[event]&&inPersonalRoom()
       &&!othersInMyRoom()) return;
     try{ channel.send({type:"broadcast",event,
-      payload:Object.assign({from:MY_ID},payload||{})}); }catch(e){}
+      payload:Object.assign({from:myNetId(),
+        fromUid:myIdentity.uid||null},payload||{})}); }catch(e){}
   }
   async function trackPresence(){
     if(!channel||!subscribed) return;
@@ -85,17 +90,28 @@ Net=(function(){
   }
   /* ---------- presence: real people in / out ---------- */
   function upsertRemote(p){
-    if(!p||!p.id||p.id===MY_ID) return null;
+    if(!p) return null;
+    /* 自己這一分頁的 presence 回音不建人物：用 session
+       判定，不用 id——同瀏覽器不同帳號曾共用 MY_ID，
+       用 id 判定會把對方當自己濾掉、互看不到。同帳號
+       別處登入（uid 相同、session 不同）也不建重複
+       人物，單一登入踢人邏輯會處理去留。 */
+    if(p.session&&p.session===SESSION_ID) return null;
     /* 所有人都要有身分證：沒有 uid 的連線（舊版入口）不進大廳 */
     if(!p.uid||typeof p.uid!=="string"||p.uid.length<8) return null;
+    if(myIdentity.uid&&p.uid===myIdentity.uid) return null;
     const name=String(p.name||"大廳成員").slice(0,12)||"大廳成員";
     const roomValue=(typeof p.room==="string"&&p.room)?p.room:"hall";
     const inRoom=roomValue.indexOf("room:")===0;
-    let c=chars.find(x=>x.id===p.id);
+    /* 遠端人物 id 用 uid 衍生（與對方 myNetId() 相同），
+       不用對方送來的 id：舊版分頁送的是同瀏覽器共用
+       的 MY_ID，拿來當 id 會跟自己／另一帳號撞號。 */
+    const charId="m"+p.uid;
+    let c=chars.find(x=>x.id===charId||(x.remote&&x.uid===p.uid));
     if(!c){
       const sx=clampNum(p.x,-hallLimit(.6),hallLimit(.6),rand(-4,4));
       const sz=clampNum(p.z,-hallLimit(.6),hallLimit(.6),rand(0,4));
-      c=makeChar({id:p.id,name,status:normStatus(p.status),
+      c=makeChar({id:charId,name,status:normStatus(p.status),
         pos:[sx,sz],look:cleanLook(p.look)},false);
       c.remote=true; c.netPos={x:sx,y:0,z:sz};
       c.netFace={x:0,y:1}; c.netMoving=false; c.followId=null;
@@ -108,7 +124,7 @@ Net=(function(){
       c.status=normStatus(p.status); /* 通知文字走 messages 表 */
     }
     const prevRoomValue=c.roomValue||"hall";
-    c.uid=p.uid;
+    c.uid=p.uid; c.session=p.session||null;
     c.roomValue=roomValue;
     c.roomOwner=inRoom?roomValue.slice(5):null;
     c.inRoom=inRoom;
@@ -177,17 +193,17 @@ Net=(function(){
       const held=chars.find(x=>x.id===p.grab.id);
       if(held&&held!==me) held.struggleT=0.35;
     }
-    if(p.grab&&p.grab.id===MY_ID){
+    if(p.grab&&isMyNetId(p.grab.id)){
       me.grabPos={x:clampNum(p.grab.x,-hallLimit(.25),hallLimit(.25),me.pos.x),
         y:clampNum(p.grab.y,0,3.2,1),
         z:clampNum(p.grab.z,-hallLimit(.25),hallLimit(.25),me.pos.z)};
       if(!me.grabbedByRemote&&!victimThrow) startGrabbedBy(c);
-    }else if(me.grabbedByRemote===p.from&&!p.grab){
+    }else if(me.grabbedByRemote===c.id&&!p.grab){
       endGrabbedBy(); /* 放下事件遺失時的保險 */
     }
   }
   function onGrab(p){
-    if(!p||p.targetId!==MY_ID) return;
+    if(!p||!isMyNetId(p.targetId)) return;
     const a=senderSameScene(p);
     if(p.phase==="start"&&a&&!victimThrow&&!me.grabbedByRemote)
       startGrabbedBy(a);
@@ -201,7 +217,7 @@ Net=(function(){
   }
   function onAttack(p){
     const a=senderVisible(p); if(!a||!p) return;
-    const t=p.targetId===MY_ID?me:chars.find(x=>x.id===p.targetId);
+    const t=isMyNetId(p.targetId)?me:chars.find(x=>x.id===p.targetId);
     if(!t) return;
     faceToward(a,t); setExpression(a,"fight",900);
     /* 攻擊者骨骼動作在所有畫面連續播放（Z 巴頭手臂
@@ -290,9 +306,9 @@ Net=(function(){
        狀態的系統通知（鈴鐺開啟且聊天收起或分頁不在前景時；
        m.sys 只在狀態通知時為真，自己的回音
        from===MY_ID 不通知）。通知已處理就不重播音效。 */
-    const notified=(live&&m.from!==MY_ID)
+    const notified=(live&&!isMyClientId(m.from))
       ?noteNotifyActivity(m):false;
-    if(live&&m.from!==MY_ID&&!m.sys){
+    if(live&&!isMyClientId(m.from)&&!m.sys){
       bumpUnread(); if(!notified) SFX.recv();
     }
     if(live) saveChatSnapshot(); /* 重載保留聊天，隨時最新 */
@@ -362,7 +378,7 @@ Net=(function(){
        不顯示、查詢也不撈它；後端政策要求它等於登入者
        自己的英文，缺了或不符都會被拒。 */
     const row={
-      msg_id:m.msg_id||null,client_id:MY_ID,name:me.name,
+      msg_id:m.msg_id||null,client_id:myNetId(),name:me.name,
       text:String(m.text||"").slice(0,200),kind:m.kind||"chat",
       sticker:m.sticker||null,status:m.status||null,
       color:myLook.outfit,member_letter:myIdentity.letter||null};
@@ -430,12 +446,12 @@ Net=(function(){
        沒登入的人加入不了、也廣播不了。 */
     try{ client.realtime.setAuth(authSession.access_token); }
     catch(e){}
-    /* presence key 帶分頁 SESSION_ID：同瀏覽器兩個分頁
-       MY_ID 相同，key 也相同會被 presence 合併成一筆、
-       一邊下線另一邊的在線狀態跟著亂；payload 的 id
-       仍是 MY_ID，其他人看到的仍是同一個人物。 */
+    /* presence key＝帳號識別＋分頁 SESSION_ID：同瀏覽器
+       兩個分頁（不同帳號或同帳號重複登入）key 都不同，
+       不會被 presence 合併成一筆、一邊下線另一邊的
+       在線狀態跟著亂。 */
     channel=client.channel("lobby-room",{config:{
-      private:true,presence:{key:MY_ID+":"+SESSION_ID},
+      private:true,presence:{key:myNetId()+":"+SESSION_ID},
       broadcast:{self:false}}});
     channel
       .on("presence",{event:"sync"},syncPresence)

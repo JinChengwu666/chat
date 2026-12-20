@@ -248,6 +248,10 @@ function saveSavedLogin(profile,remember){
 function updateSavedSession(session){
   if(!session||!session.refresh_token) return;
   const cur=readCurrentSavedLogin(); if(!cur) return;
+  /* 同瀏覽器另一分頁登入了不同帳號、存下登入已換人：
+     不把我的 token 蓋進對方的紀錄（letter 與 token
+     混在一起會讓對方自動登入壞掉） */
+  if(myIdentity.letter&&cur.letter!==myIdentity.letter) return;
   cur.access_token=session.access_token;
   cur.refresh_token=session.refresh_token;
   cur.expires_at=session.expires_at||0;
@@ -255,6 +259,7 @@ function updateSavedSession(session){
 }
 function updateSavedProfile(){
   const cur=readCurrentSavedLogin(); if(!cur) return;
+  if(myIdentity.letter&&cur.letter!==myIdentity.letter) return;
   cur.nickname=me.name; cur.avatar=avatarPayload(); cur.status=myStatus;
   cur.coins=myCoins; cur.items=myItems; /* 顯示快取，後端為準 */
   delete cur.pin; /* 數字加密存雲端，本機快照不留明碼 */
@@ -361,6 +366,28 @@ const MY_ID=(()=>{ let id=store.get("clientId","");
   if(!id){ id="u"+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
     store.set("clientId",id); }
   return id; })();
+/* 網路人物識別（presence id／broadcast from／messages
+   client_id／遠端人物 id）一律用帳號 uid 衍生，不用
+   MY_ID：MY_ID 是同瀏覽器共用的 localStorage 值，
+   同一瀏覽器兩個分頁登入不同帳號時兩邊 MY_ID 相同，
+   對方會被 upsertRemote 當成自己濾掉、大廳互看不到
+   （在線人數也只剩 1）。uid 本來就隨 presence／room
+   值送給所有成員，用它衍生不新增揭露；還沒拿到 uid
+   （背景驗證中）才退回 MY_ID，連線建立時已是 uid 版。
+   myIdentity 定義在下方，呼叫時才讀，不受順序影響。 */
+function myNetId(){
+  return (typeof myIdentity!=="undefined"&&myIdentity
+    &&myIdentity.uid)?"m"+myIdentity.uid:MY_ID;
+}
+/* 攻擊／抓人目標是不是我：新版目標 id 是 myNetId()；
+   舊版分頁送的是 MY_ID，一併認（過渡期，兩邊都更新
+   後自然只剩 myNetId）。 */
+function isMyNetId(id){ return id===myNetId()||id===MY_ID; }
+/* 聊天訊息是不是我送的：只認 myNetId()／本機 "me"，
+   不認 MY_ID——同瀏覽器另一帳號的舊版訊息 client_id
+   也是 MY_ID，認了會把對方訊息當自己的（不通知、
+   不計未讀）。自己訊息的即時回音另有 msg_id 去重。 */
+function isMyClientId(id){ return id==="me"||id===myNetId(); }
 const newMsgId=()=>MY_ID+"-"+Date.now().toString(36)
   +Math.random().toString(36).slice(2,8);
 function tween(obj,to,dur,ease,onDone){
