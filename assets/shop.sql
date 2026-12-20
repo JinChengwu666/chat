@@ -86,8 +86,11 @@ values
   ('slime', 'steel',    '鋼鐵史萊姆',   '⚙️',  90, 1, true, 18),
   ('slime', 'pearl',    '珍珠史萊姆',   '🦪',  100, 1, true, 19),
   ('slime', 'ruby',     '紅寶石史萊姆', '♦️', 105, 1, true, 20),
-  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, true, 21),
-  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, true, 30),
+  -- 舊商城布丁／蜂蜜下架（s119 主人定版：商城只留
+  -- 11–20 定價表十隻；重跑這份會同步 active=false，
+  -- 買不到、召喚券也抽不到）
+  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, false, 21),
+  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, false, 30),
   -- 消耗品先兩個（s114）：可買無數次、背包疊數量
   ('item', 'summon-ticket',  '史萊姆召喚券', '🎟️', 80, null, true, 1),
   ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  12, null, true, 2),
