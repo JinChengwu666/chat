@@ -32,9 +32,8 @@ function setPreviewView(v,instant){
   });
 }
 function updatePreviewSummary(){
-  const nm=$("#previewName");
-  if(nm) nm.textContent=(me.name||"我")+"・"
-    +slimeDef(myLook).name;
+  /* 名字白框已移除（s111），預覽只剩會動的史萊姆
+     本體，這裡不再寫任何名字文字 */
 }
 function previewHappy(){
   previewChar.expr="love"; previewExprT=.9; /* 愛心眼 */
@@ -227,7 +226,7 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
     +Math.round(opened/DEX_ENTRIES.length*100)
     +'%"></i></span></div>'
     +'<div class="dex-filters style-filters">'
-    +[["all","全部"],["open","已開通"],["locked","未開通"]]
+    +[["all","全部"],["open","已認識"],["locked","陌生人"]]
       .map(f=>'<button type="button" class="dex-chip'
         +(dexFilter===f[0]?" sel":"")
         +'" data-dex-filter="'+f[0]
@@ -312,22 +311,29 @@ function renderStyleDetail(){
   }
   const flipCls=dexFlipIn?" dex-detail-flip":"";
   dexFlipIn=false;
-  /* 說明卡實體節點先收回保管區，重畫後搬到 CG 圖
-     正下方的插槽（節點搬移保留已綁的拖曳監聽） */
+  /* 會動的史萊姆實體節點先收回保管區，重畫後搬到
+     CG 右邊、性格描述下方的插槽（節點搬移保留
+     已綁的拖曳監聽） */
   const holder=$("#styleActions");
   const live=document.querySelector(".style-live");
   if(live&&holder) holder.appendChild(live);
+  /* 詳情分上半／下半：上半左 CG、右編號名稱＋
+     性格描述＋放大會動的史萊姆（無名字白框、
+     無漸層底框）；下半發源地以下全部文字全幅
+     排在 CG 下方（未開通的封印說明也在下半） */
   box.innerHTML='<div class="dex-detail style-detail'+flipCls
-    +'"><div class="dex-detail-side">'
+    +'"><div class="dex-detail-top">'
     +'<div class="dex-detail-fig">'+fig+"</div>"
-    +'<div class="style-actions-slot" id="styleActionsSlot"></div>'
-    +"</div>"
     +'<div class="dex-detail-main"><h3><span class="dex-no">'
     +dexNoTxt(e)+"</span>"
     +(e.unlocked?esc(e.name):"？？？")+"</h3>"
     +(e.unlocked
-      ?'<span class="dex-trait">'+esc(e.trait)+"</span>"
-        +dexField("發源地",e.origin)
+      ?'<span class="dex-trait">'+esc(e.trait)+"</span>":"")
+    +'<div class="style-actions-slot" id="styleActionsSlot"></div>'
+    +"</div></div>"
+    +'<div class="dex-detail-bottom">'
+    +(e.unlocked
+      ?dexField("發源地",e.origin)
         +dexField("種族背景",e.story)
         +dexField("經歷",e.life)
         +dexField("性格",e.trait)

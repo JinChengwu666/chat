@@ -504,3 +504,46 @@
   #styleWorld{padding:10px 16px 16px}
 }
 
+
+/* ---------- 圖鑑詳情上半／下半（s111） ----------
+   上半：左 CG、右編號名稱＋性格描述＋放大會動
+   的史萊姆；下半：發源地／種族背景／經歷／
+   性格／喜好／恐懼／關係全幅排在 CG 下方。
+   CG 下方舊說明卡整組移除：名字白框與黃藍
+   漸層底框都不再出現，史萊姆無底框直接放大
+   站在性格描述那行下方（拖曳轉向照舊）。 */
+.style-detail{display:flex;flex-direction:column;gap:18px}
+.dex-detail-top{display:grid;
+  grid-template-columns:248px minmax(0,1fr);
+  gap:18px;align-items:start}
+.style-detail .dex-trait{margin-bottom:4px}
+.style-actions-slot{display:flex;justify-content:center}
+.style-live{margin:0;padding:0;background:none;border:none;
+  display:block}
+#styleActionsSlot #stylePreview{width:152px;height:238px;
+  max-width:100%}
+.dex-detail-bottom{min-width:0}
+.dex-detail-bottom .dex-field:last-child{margin-bottom:0}
+.dex-detail-flip .dex-detail-bottom{
+  animation:dex-detail-fade .55s ease-out .2s both}
+@media (min-width:821px) and (max-width:1120px){
+  .dex-detail-top{grid-template-columns:212px minmax(0,1fr);
+    gap:16px}
+  .style-detail .dex-detail-fig{width:auto;max-width:none;
+    margin:0}
+  #styleActionsSlot #stylePreview{width:138px;height:216px}
+}
+@media (max-width:820px){
+  .style-detail{gap:14px}
+  .dex-detail-top{grid-template-columns:minmax(0,44%) minmax(0,1fr);
+    gap:12px}
+  .style-detail .dex-detail-fig{width:100%;max-width:none;
+    margin:0}
+  .dex-detail-main h3{font-size:19px;gap:6px}
+  .dex-detail-main h3 .dex-no{font-size:12px}
+  .style-detail .dex-trait{font-size:11.5px;padding:2px 8px}
+  #styleActionsSlot #stylePreview{width:104px;height:163px}
+}
+@media (prefers-reduced-motion:reduce){
+  .dex-detail-flip .dex-detail-bottom{animation:none}
+}
