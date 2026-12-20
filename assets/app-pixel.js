@@ -36,10 +36,14 @@
      切掉身體（2026-12-20 使用者截圖紅色區）。
    - 角色：s81 七隻定版——舊 18 種生物全部刪除，
      只留貓咪／兔子／小熊／青蛙／小企鵝／倉鼠／
-     小鴨子 7 隻原創像素生物（像素可愛風、不複製
-     參考圖、無配件；色盤 PALETTE 統一配色、細筆畫
-     同色系深描邊、無網格乾淨色階、程式光影＋四季陰影、
-     手腳一體小擺動全保留；s81 渲染密度再提高，
+     小鴨子 7 隻原創像素生物（像素可愛風、只取
+     參考圖的通用畫風不複製角色與搭配；s83 每隻
+     內建原創服飾穿身上：衣服＋圍巾＋帽子／頭飾
+     小物件、明顯腮紅、眼睛雙高光、深棕描邊清楚、
+     色階筆觸、腳下彩色圓影；不要網格、不要平滑
+     貼紙感、不要單色大色塊、不要裸身。色盤
+     PALETTE 統一配色、無網格乾淨色階、程式光影＋
+     四季陰影、手腳一體小擺動全保留；渲染密度高，
      縮放 250% 也高清不模糊、邊緣銳利）
      （見下方「生物角色」段）：圓滾滾一顆
      身體沒有接點，彈跳／擠壓／伸展做走跑揮手跳躍
@@ -314,12 +318,20 @@ function pxImgReady(img){
    舊 18 種生物全部刪除，只留 7 隻原創像素生物：
    貓咪／兔子／小熊／青蛙／小企鵝／倉鼠／小鴨子
    （資料在 app-core.js CREATURES）。像素可愛風，
-   造型原創、不複製任何參考圖、不帶配件。色盤
-   PALETTE、細筆畫同色系深描邊（不純黑不粗）、
-   表面無網格乾淨色階、程式光影（左上高光、右下色階
-   陰影，疊四季光線色與家具同光源）、陰影自身
-   主色加深半透明＋四季光線色、手腳一體式小
-   擺動（根部藏身體裡）全保留。s81 清晰度：
+   造型與服飾搭配原創、只取參考圖通用畫風不複製。
+   s83 服飾定版（CR_OUTFIT）：每隻衣服＋圍巾＋
+   帽子／頭飾小物件都穿在身上（內建造型、非玩家
+   配件選項），袖口跟著小手、圍巾尾巴與帽子隨
+   四方向／彈跳擠壓一起動；明顯粉桃腮紅、眼睛
+   雙高光、深棕描邊清楚（crInk 往深木收、線寬
+   加足但不純黑不粗到卡通貼紙）、身體與衣服加
+   色階筆觸（短筆畫紋理、非網格）、腳下彩色圓影
+   （圍巾色外圈＋自身主色內圈，疊四季光線色）。
+   不要網格、不要平滑貼紙感、不要單色大色塊、
+   不要裸身。色盤 PALETTE、表面無網格乾淨色階、
+   程式光影（左上高光、右下色階陰影，疊四季光線
+   色與家具同光源）、手腳一體式小擺動（根部藏
+   身體裡）全保留。清晰度：
    離屏渲染密度提高到約 1 像素格＝1 顯示像素
    （上限 640），縮放 250% 也高清不模糊、邊緣
    銳利（見 crDraw）。
@@ -361,6 +373,35 @@ const CR_SHAPE={
   penguin: {cy:-0.46,rx:0.37,ry:0.46,eyeY:-0.60,eyeDX:0.13,mouthY:-0.50,topY:-0.90,hop:0.45,waddle:1.3,float:0,feet:1,arm:"flipper"},
   hamster: {cy:-0.42,rx:0.45,ry:0.40,eyeY:-0.46,eyeDX:0.16,mouthY:-0.34,topY:-0.80,hop:1.05,waddle:0.7,float:0,feet:1,arm:"stub"},
   duck:    {cy:-0.44,rx:0.40,ry:0.41,eyeY:-0.55,eyeDX:0.14,mouthY:-0.44,topY:-0.84,hop:0.55,waddle:1.25,float:0,feet:1,arm:"flipper"},
+};
+/* s83 內建服飾（原創搭配，不複製參考圖的角色／
+   衣著組合）：cloth 衣服、trim 衣緣、scarf 圍巾
+   （同時是腳下彩色圓影外圈色）、hat 帽子／頭飾、
+   motif 衣服正面小圖案、neckY 圍巾位置（避開嘴喙）。
+   之後新增角色照此表給一整套：衣服＋圍巾＋帽子／
+   頭飾缺一不可，顏色只引用 PALETTE。 */
+const CR_OUTFIT={
+  cat:{cloth:PALETTE.tealSofa,
+    trim:PALETTE.cream,scarf:PALETTE.warmYellow,
+    hat:PALETTE.lavender,motif:"heart",neckY:-0.335},
+  rabbit:{cloth:palMix(PALETTE.lavender,PALETTE.curtainBlue,0.25),
+    trim:PALETTE.cream,scarf:PALETTE.warmYellow,
+    hat:PALETTE.roseRed,motif:"flower",neckY:-0.335},
+  bear:{cloth:PALETTE.curtainBlue,
+    trim:PALETTE.warmYellow,scarf:PALETTE.coralOrange,
+    hat:PALETTE.roseRed,motif:"buttons",neckY:-0.335},
+  frog:{cloth:palMix(PALETTE.coralOrange,PALETTE.redCarpet,0.18),
+    trim:PALETTE.cream,scarf:PALETTE.skyBlue,
+    hat:PALETTE.mint,motif:"leaf",neckY:-0.33},
+  penguin:{cloth:palMix(PALETTE.tealSofa,PALETTE.mint,0.2),
+    trim:PALETTE.cream,scarf:PALETTE.lavender,
+    hat:PALETTE.warmYellow,motif:"snow",neckY:-0.4},
+  hamster:{cloth:palMix(PALETTE.curtainBlue,PALETTE.skyBlue,0.3),
+    trim:PALETTE.peachPink,scarf:PALETTE.coralOrange,
+    hat:PALETTE.warmWood,motif:"acorn",neckY:-0.335},
+  duck:{cloth:palMix(PALETTE.lavender,PALETTE.roseRed,0.18),
+    trim:PALETTE.cream,scarf:PALETTE.tealSofa,
+    hat:PALETTE.coralOrange,motif:"bubbles",neckY:-0.36},
 };
 /* 姿勢求解：把人物狀態（移動／表情／待機動作／攻擊／
    受擊／被抓）換算成生物的擠壓伸展參數。包絡量
@@ -606,14 +647,15 @@ function crLight(){
     sh:palMix(from.sh,to.sh,e),
     dim:from.dim+(to.dim-from.dim)*e};
 }
-/* 細筆畫描邊色（s79）：同色系深一階——以部位
-   自身填色加深、再混一點生物深色暖化，不純黑、
-   不灰；填色是漸層時退回生物深色 */
+/* 深棕描邊色（s83）：以部位自身填色加深、再往
+   深木色收，描邊清楚看得見筆畫、不純黑不灰；
+   填色是漸層時退回生物深色混深木 */
 function crInk(def,fill){
   if(typeof fill==="string"&&fill[0]==="#")
-    return palMix(palShade(fill,-0.42),
-      def?def.dark:PALETTE.deepWood,0.32);
-  return def?palMix(def.dark,def.c,0.18):PALETTE.deepWood;
+    return palMix(palShade(fill,-0.48),
+      PALETTE.deepWood,0.45);
+  return palMix(def?def.dark:PALETTE.deepWood,
+    PALETTE.deepWood,0.4);
 }
 function crGrad(g,def,cx,cy,rx,ry){
   /* 色階光影：光心在左上，往右下分四階硬邊
@@ -628,20 +670,19 @@ function crGrad(g,def,cx,cy,rx,ry){
   const gr=g.createRadialGradient(cx-rx*0.42,cy-ry*0.5,
     Math.max(0.04,rx*0.12),cx+rx*0.18,cy+ry*0.22,
     Math.max(rx,ry)*1.45);
-  gr.addColorStop(0,hi); gr.addColorStop(0.3,hi);
-  gr.addColorStop(0.31,mid); gr.addColorStop(0.56,mid);
-  gr.addColorStop(0.57,base); gr.addColorStop(0.8,base);
-  gr.addColorStop(0.81,shade); gr.addColorStop(0.94,shade);
+  gr.addColorStop(0,hi); gr.addColorStop(0.18,hi);
+  gr.addColorStop(0.19,mid); gr.addColorStop(0.42,mid);
+  gr.addColorStop(0.43,base); gr.addColorStop(0.7,base);
+  gr.addColorStop(0.71,shade); gr.addColorStop(0.9,shade);
   gr.addColorStop(0.95,deep); gr.addColorStop(1,deep);
   return gr;
 }
 function crStroke(g,def,w,fill){
-  /* s79 細筆畫描邊：同色系深色、線寬收細
-     （約 1 像素格）、濃度足夠看得見筆觸，
-     不純黑不粗，跟家具細描邊同一畫風 */
-  g.save(); g.globalAlpha*=0.85;
+  /* s83 深棕描邊：線寬加足、濃度拉滿，縮放
+     250% 也清楚；仍是深棕不是純黑粗線 */
+  g.save(); g.globalAlpha*=0.95;
   g.strokeStyle=crInk(def,fill);
-  g.lineWidth=(w||0.03)*0.62;
+  g.lineWidth=(w||0.03)*0.88;
   g.lineJoin="round"; g.lineCap="round"; g.stroke();
   g.restore();
 }
@@ -683,8 +724,8 @@ function crCapsule(g,x1,y1,x2,y2,w,fill,def){
 }
 function crLimb(g,x1,y1,x2,y2,w,fill,def){
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
-  g.save(); g.globalAlpha*=0.85;
-  g.strokeStyle=crInk(def,fill); g.lineWidth=w+0.024;
+  g.save(); g.globalAlpha*=0.95;
+  g.strokeStyle=crInk(def,fill); g.lineWidth=w+0.036;
   g.lineCap="round"; g.stroke(); g.restore();
   g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2);
   g.strokeStyle=fill; g.lineWidth=w; g.stroke();
@@ -718,6 +759,296 @@ function crStarShape(g,cx,cy,R,r,rot){
   }
   g.closePath();
 }
+
+/* ---- s83 服飾：衣服＋圍巾＋帽子／頭飾 ----
+   全部程式繪製、跟身體同一座標系，彈跳擠壓、
+   四方向、表情動作自動同步；色階筆觸＝短斜
+   筆畫＋硬邊色階，不做網格、不平塗單色大色塊。 */
+function crClothGrad(g,base,cx,cy,rx,ry){
+  const L=crLight();
+  const hi=palMix(palMix(base,PALETTE.cream,0.26),L.hl,0.2);
+  const mid=palMix(base,PALETTE.cream,0.07);
+  const shade=palMix(palShade(base,-0.28),L.sh,0.2);
+  const deep=palMix(palShade(base,-0.5),L.sh,0.28);
+  const gr=g.createRadialGradient(cx-rx*0.45,cy-ry*0.6,
+    Math.max(0.04,rx*0.14),cx+rx*0.2,cy+ry*0.3,
+    Math.max(rx,ry)*1.5);
+  gr.addColorStop(0,hi); gr.addColorStop(0.3,hi);
+  gr.addColorStop(0.31,mid); gr.addColorStop(0.58,mid);
+  gr.addColorStop(0.59,base); gr.addColorStop(0.8,base);
+  gr.addColorStop(0.81,shade); gr.addColorStop(0.94,shade);
+  gr.addColorStop(0.95,deep); gr.addColorStop(1,deep);
+  return gr;
+}
+/* 短筆觸紋理：確定性位置的斜短線（毛／羽／針織
+   筆意），避開規則網格 */
+function crBrush(g,pts,col,alpha,w){
+  g.save(); g.globalAlpha*=alpha;
+  g.strokeStyle=col; g.lineWidth=w||0.017;
+  g.lineCap="round";
+  pts.forEach(([x,y,len,ang])=>{
+    g.beginPath();
+    g.moveTo(x,y);
+    g.lineTo(x+Math.cos(ang)*len,y+Math.sin(ang)*len);
+    g.stroke();
+  });
+  g.restore();
+}
+function crMotif(g,P,x,y){
+  const def=P.def, o=CR_OUTFIT[def.kind];
+  g.save(); g.translate(x,y); g.scale(1.2,1.2);
+  if(o.motif==="heart"){
+    crHeart(g,0,0,0.055,palMix(PALETTE.roseRed,PALETTE.redCarpet,0.3));
+    crHighlight(g,-0.02,-0.025,0.018,0.01,-0.5,0.8);
+  }else if(o.motif==="flower"){
+    for(let i=0;i<5;i++){
+      const a=i/5*Math.PI*2-Math.PI/2;
+      crEll(g,Math.cos(a)*0.04,Math.sin(a)*0.04,
+        0.032,0.032,0,PALETTE.peachPink,def,0.016);
+    }
+    crEll(g,0,0,0.028,0.028,0,PALETTE.warmYellow,def,0.016);
+  }else if(o.motif==="buttons"){
+    [-0.045,0.045].forEach(dy=>{
+      crEll(g,0,dy,0.03,0.03,0,PALETTE.warmYellow,def,0.016);
+      g.fillStyle=crInk(def,PALETTE.warmYellow);
+      g.beginPath(); g.arc(0,dy,0.009,0,7); g.fill();
+    });
+  }else if(o.motif==="leaf"){
+    g.save(); g.rotate(-0.5);
+    crEll(g,0,0,0.045,0.075,0,PALETTE.mint,def,0.016);
+    g.strokeStyle=crInk(def,PALETTE.mint); g.lineWidth=0.013;
+    g.beginPath(); g.moveTo(0,0.07); g.lineTo(0,-0.07); g.stroke();
+    g.restore();
+  }else if(o.motif==="snow"){
+    g.strokeStyle=palMix(PALETTE.skyBlue,PALETTE.curtainBlue,0.3);
+    g.lineWidth=0.016; g.lineCap="round";
+    for(let i=0;i<3;i++){
+      const a=i/3*Math.PI;
+      g.beginPath();
+      g.moveTo(-Math.cos(a)*0.055,-Math.sin(a)*0.055);
+      g.lineTo(Math.cos(a)*0.055,Math.sin(a)*0.055);
+      g.stroke();
+    }
+    crEll(g,0,0,0.016,0.016,0,PALETTE.snowWhite,null);
+  }else if(o.motif==="acorn"){
+    crEll(g,0,0.025,0.042,0.055,0,PALETTE.warmWood,def,0.016);
+    g.beginPath(); g.ellipse(0,-0.025,0.05,0.028,0,Math.PI,0);
+    g.closePath(); g.fillStyle=PALETTE.deepWood; g.fill();
+    crStroke(g,def,0.016,PALETTE.deepWood);
+    g.strokeStyle=PALETTE.deepWood; g.lineWidth=0.014;
+    g.beginPath(); g.moveTo(0,-0.05);
+    g.quadraticCurveTo(0.02,-0.08,0.045,-0.085); g.stroke();
+  }else{ /* bubbles */
+    [[-0.035,0.02,0.032],[0.03,-0.025,0.042],[0.045,0.045,0.024]]
+      .forEach(([bx,by,r])=>{
+        g.save(); g.globalAlpha*=0.75;
+        crEll(g,bx,by,r,r,0,PALETTE.skyBlue,def,0.014);
+        g.restore();
+        crHighlight(g,bx-r*0.35,by-r*0.35,r*0.32,r*0.2,-0.5,0.9);
+      });
+  }
+  g.restore();
+}
+/* 衣服＋圍巾：裁進身體輪廓，下半身整件衣服
+   （正面奶油前片＋小圖案、背面條紋），圍巾
+   繞頸一圈＋垂尾＋流蘇，背面尾巴在背中央 */
+function crOutfit(g,P,rx,ry,cy,wob,flat){
+  const def=P.def, o=CR_OUTFIT[def.kind];
+  const side=P.view==="side", back=P.view==="back";
+  const topY=o.neckY+0.03;
+  g.save();
+  crBlob(g,0,cy,rx,ry,wob,P.t*2.2,flat);
+  g.clip();
+  /* 衣身色階 */
+  g.beginPath();
+  g.moveTo(-rx-0.03,topY+0.05);
+  g.quadraticCurveTo(0,topY-0.06,rx+0.03,topY+0.05);
+  g.lineTo(rx+0.03,0.04); g.lineTo(-rx-0.03,0.04);
+  g.closePath();
+  g.fillStyle=crClothGrad(g,o.cloth,0,topY+0.1,rx,0.22);
+  g.fill();
+  /* 針織筆觸（短斜線、錯落） */
+  crBrush(g,[[-0.3,topY+0.09,0.07,0.5],[-0.12,topY+0.06,0.06,0.4],
+    [0.08,topY+0.1,0.07,0.55],[0.26,topY+0.07,0.06,0.45],
+    [-0.24,topY+0.17,0.06,0.45],[0.18,topY+0.18,0.07,0.5],
+    [-0.05,topY+0.2,0.06,0.4],[0.32,topY+0.15,0.05,0.5]],
+    palMix(o.cloth,PALETTE.cream,0.55),0.5,0.016);
+  crBrush(g,[[-0.2,topY+0.13,0.06,0.5],[0.02,topY+0.15,0.06,0.45],
+    [0.24,topY+0.12,0.06,0.55],[-0.32,topY+0.19,0.05,0.45]],
+    palShade(o.cloth,-0.35),0.45,0.016);
+  if(back){
+    /* 背面兩道橫條紋 */
+    [topY+0.1,topY+0.17].forEach(y=>{
+      g.fillStyle=o.trim;
+      g.fillRect(-rx-0.03,y,rx*2+0.06,0.028);
+    });
+  }else{
+    /* 正面小圖案直接在衣服上（側面往前偏），
+       衣服色是主體、不被大色塊蓋掉 */
+    const px=side?P.dir*0.12:-0.05;
+    crMotif(g,P,px,topY+0.16);
+  }
+  /* 下擺衣緣＋縫線 */
+  g.fillStyle=o.trim;
+  g.fillRect(-rx-0.03,-0.04,rx*2+0.06,0.055);
+  g.save(); g.globalAlpha*=0.6;
+  g.strokeStyle=crInk(def,o.trim); g.lineWidth=0.013;
+  g.setLineDash([0.035,0.028]);
+  g.beginPath(); g.moveTo(-rx,-0.012); g.lineTo(rx,-0.012);
+  g.stroke(); g.restore();
+  g.restore();
+  /* 衣領上緣深棕描邊 */
+  g.beginPath();
+  g.moveTo(-rx*0.92,topY+0.035);
+  g.quadraticCurveTo(0,topY-0.055,rx*0.92,topY+0.035);
+  g.strokeStyle=crInk(def,o.cloth); g.lineWidth=0.026;
+  g.lineCap="round"; g.stroke();
+  /* 圍巾：繞頸帶＋條紋＋結＋垂尾流蘇 */
+  const sy=o.neckY, sw=rx*0.7;
+  const band=()=>{
+    g.beginPath();
+    g.moveTo(-sw,sy-0.032);
+    g.quadraticCurveTo(0,sy+0.028,sw,sy-0.032);
+    g.lineTo(sw,sy+0.032);
+    g.quadraticCurveTo(0,sy+0.095,-sw,sy+0.032);
+    g.closePath();
+  };
+  band();
+  g.fillStyle=crClothGrad(g,o.scarf,0,sy,sw,0.09);
+  g.fill(); crStroke(g,def,0.026,o.scarf);
+  g.save(); band(); g.clip();
+  g.fillStyle=palMix(o.scarf,PALETTE.cream,0.55);
+  [-0.62,-0.2,0.24,0.64].forEach(u=>
+    g.fillRect(u*sw-0.018,sy-0.07,0.036,0.2));
+  crBrush(g,[[-sw*0.7,sy+0.01,0.06,0.4],[0,sy+0.04,0.06,0.5],
+    [sw*0.55,sy,0.06,0.45]],
+    palShade(o.scarf,-0.3),0.4,0.014);
+  g.restore();
+  const tx=back?0:(side?P.dir*0.2:0.19);
+  const sway=Math.sin(P.t*3.2)*0.012*P.amp
+    +Math.sin(P.phase)*0.02*P.move*P.amp;
+  g.beginPath();
+  g.moveTo(tx-0.065,sy+0.05);
+  g.lineTo(tx+0.065,sy+0.05);
+  g.lineTo(tx+0.055+sway,-0.075);
+  g.lineTo(tx-0.055+sway,-0.075);
+  g.closePath();
+  g.fillStyle=crClothGrad(g,o.scarf,tx,sy+0.1,0.09,0.14);
+  g.fill(); crStroke(g,def,0.024,o.scarf);
+  g.fillStyle=palMix(o.scarf,PALETTE.cream,0.55);
+  g.fillRect(tx-0.058+sway*0.7,-0.11,0.116,0.03);
+  g.strokeStyle=crInk(def,o.scarf); g.lineWidth=0.014;
+  g.lineCap="round";
+  [-0.04,-0.013,0.013,0.04].forEach(dx=>{
+    g.beginPath();
+    g.moveTo(tx+dx+sway,-0.075);
+    g.lineTo(tx+dx+sway,-0.035);
+    g.stroke();
+  });
+  crEll(g,tx,sy+0.055,0.052,0.045,0,o.scarf,def,0.022);
+  crHighlight(g,tx-0.018,sy+0.035,0.02,0.011,-0.5,0.7);
+}
+/* 帽子／頭飾小物件（每隻不同、原創） */
+function crHat(g,P){
+  const def=P.def, k=def.kind, o=CR_OUTFIT[k];
+  const side=P.view==="side";
+  const ox=side?P.dir*0.07:0;
+  const bob=Math.sin(P.t*2.2)*0.006*P.amp;
+  g.save(); g.translate(ox,bob);
+  if(k==="cat"){ /* 薰衣草貝雷帽斜戴＋小梗 */
+    g.save(); g.translate(-0.07,-0.845); g.rotate(-0.16);
+    crEll(g,0,0,0.21,0.095,0,o.hat,def,0.026);
+    crEll(g,0,0.035,0.21,0.05,0,
+      palMix(o.hat,PALETTE.cream,0.35),null);
+    crBrush(g,[[-0.12,-0.03,0.07,0.3],[0.02,-0.05,0.07,0.25]],
+      palMix(o.hat,PALETTE.cream,0.6),0.6,0.015);
+    g.restore();
+    crEll(g,-0.07,-0.945,0.028,0.028,0,o.scarf,def,0.018);
+  }else if(k==="rabbit"){ /* 湖水青蝴蝶結＋小花 */
+    g.save(); g.translate(0.17,-0.83); g.rotate(0.18);
+    [-1,1].forEach(s=>{
+      g.beginPath();
+      g.moveTo(0,0); g.lineTo(s*0.11,-0.055);
+      g.lineTo(s*0.11,0.055); g.closePath();
+      g.fillStyle=crClothGrad(g,o.hat,s*0.05,0,0.09,0.07);
+      g.fill(); crStroke(g,def,0.022,o.hat);
+    });
+    crEll(g,0,0,0.035,0.035,0,PALETTE.warmYellow,def,0.018);
+    g.restore();
+    crEll(g,0.29,-0.78,0.032,0.032,0,PALETTE.peachPink,def,0.016);
+    crEll(g,0.29,-0.78,0.014,0.014,0,PALETTE.cream,null);
+  }else if(k==="bear"||k==="penguin"){ /* 毛帽＋帽簷＋毛球 */
+    const hy=k==="bear"?-0.83:-0.885;
+    g.beginPath();
+    g.ellipse(0,hy,0.235,0.2,0,Math.PI,0);
+    g.closePath();
+    g.fillStyle=crClothGrad(g,o.hat,0,hy-0.05,0.24,0.17);
+    g.fill(); crStroke(g,def,0.026,o.hat);
+    crBrush(g,[[-0.14,hy-0.1,0.07,0.6],[0,hy-0.13,0.07,0.5],
+      [0.13,hy-0.09,0.06,0.55]],
+      palMix(o.hat,PALETTE.cream,0.55),0.55,0.015);
+    g.beginPath();
+    g.ellipse(0,hy+0.01,0.25,0.055,0,0,7);
+    g.fillStyle=PALETTE.cream; g.fill();
+    crStroke(g,def,0.024,PALETTE.cream);
+    g.strokeStyle=palAlpha(crInk(def,PALETTE.cream),0.5);
+    g.lineWidth=0.012;
+    [-0.16,-0.08,0,0.08,0.16].forEach(dx=>{
+      g.beginPath(); g.moveTo(dx,hy-0.025);
+      g.lineTo(dx,hy+0.045); g.stroke();
+    });
+    crEll(g,0,hy-0.21,0.055,0.055,0,PALETTE.cream,def,0.02);
+    crHighlight(g,-0.02,hy-0.225,0.02,0.012,-0.5,0.8);
+  }else if(k==="frog"){ /* 小芽頭飾（不遮凸眼）＋葉片 */
+    g.strokeStyle=PALETTE.tealSofa; g.lineWidth=0.022;
+    g.lineCap="round";
+    g.beginPath(); g.moveTo(0,-0.8);
+    g.quadraticCurveTo(0.01,-0.88,0,-0.93); g.stroke();
+    [-1,1].forEach(s=>{
+      g.save(); g.translate(s*0.055,-0.945); g.rotate(s*0.7);
+      crEll(g,0,0,0.04,0.075,0,o.hat,def,0.02);
+      g.strokeStyle=crInk(def,o.hat); g.lineWidth=0.012;
+      g.beginPath(); g.moveTo(0,0.065); g.lineTo(0,-0.065);
+      g.stroke(); g.restore();
+    });
+  }else if(k==="hamster"){ /* 橡實帽＋小梗 */
+    g.beginPath();
+    g.ellipse(0,-0.815,0.23,0.145,0,Math.PI,0);
+    g.closePath();
+    g.fillStyle=crClothGrad(g,o.hat,0,-0.86,0.23,0.15);
+    g.fill(); crStroke(g,def,0.026,o.hat);
+    crBrush(g,[[-0.13,-0.87,0.06,0.5],[0.02,-0.9,0.06,0.45],
+      [0.13,-0.86,0.05,0.55]],
+      palShade(o.hat,-0.35),0.5,0.015);
+    g.beginPath();
+    g.ellipse(0,-0.805,0.24,0.045,0,0,7);
+    g.fillStyle=PALETTE.deepWood; g.fill();
+    crStroke(g,def,0.022,PALETTE.deepWood);
+    g.strokeStyle=PALETTE.deepWood; g.lineWidth=0.02;
+    g.lineCap="round";
+    g.beginPath(); g.moveTo(0,-0.94);
+    g.quadraticCurveTo(0.03,-0.99,0.07,-1.0); g.stroke();
+  }else if(k==="duck"){ /* 珊瑚水手帽斜戴＋緞帶 */
+    g.save(); g.translate(-0.1,-0.855); g.rotate(-0.14);
+    g.beginPath();
+    g.ellipse(0,0,0.2,0.11,0,Math.PI,0);
+    g.closePath();
+    g.fillStyle=crClothGrad(g,o.hat,0,-0.04,0.2,0.11);
+    g.fill(); crStroke(g,def,0.026,o.hat);
+    g.beginPath();
+    g.ellipse(0,0.012,0.21,0.045,0,0,7);
+    g.fillStyle=PALETTE.cream; g.fill();
+    crStroke(g,def,0.022,PALETTE.cream);
+    g.restore();
+    g.beginPath();
+    g.moveTo(0.08,-0.83); g.lineTo(0.16,-0.76);
+    g.lineTo(0.1,-0.72); g.lineTo(0.045,-0.79);
+    g.closePath();
+    g.fillStyle=o.scarf; g.fill();
+    crStroke(g,def,0.02,o.scarf);
+  }
+  g.restore();
+}
 /* ---- 表情（20 種）：眼睛＋眉毛＋嘴＋腮紅 ----
    臉中心 (fx,fy)、s＝臉縮放；side 時 far 眼縮小變淡 */
 function crEye(g,x,y,s,style,blink,t,side,inkCol){
@@ -725,11 +1056,15 @@ function crEye(g,x,y,s,style,blink,t,side,inkCol){
   g.save(); g.translate(x,y); g.scale(s,s);
   g.lineCap="round"; g.lineJoin="round";
   const dot=(dx,dy,r)=>{
+    /* s83 眼睛加大＋雙高光（左上大光點、右下小光點） */
     g.fillStyle=ink; g.beginPath();
-    g.ellipse(dx||0,dy||0,r||0.032,(r||0.032)*1.25,0,0,7);
+    g.ellipse(dx||0,dy||0,r||0.037,(r||0.037)*1.28,0,0,7);
     g.fill();
-    g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.45); g.beginPath();
-    g.arc((dx||0)-0.011,(dy||0)-0.016,0.011,0,7); g.fill();
+    g.fillStyle=palMix(PALETTE.snowWhite,PALETTE.cream,0.3);
+    g.beginPath();
+    g.arc((dx||0)-0.013,(dy||0)-0.02,0.0145,0,7); g.fill();
+    g.beginPath();
+    g.arc((dx||0)+0.014,(dy||0)+0.018,0.0075,0,7); g.fill();
   };
   const arc=(up)=>{
     g.strokeStyle=ink; g.lineWidth=0.027; g.beginPath();
@@ -790,7 +1125,7 @@ function crEye(g,x,y,s,style,blink,t,side,inkCol){
     case "eyeroll": dot(0,-0.03,0.028); break;
     case "think": dot(side*0.02,0,0.03); break;
     case "pout": dot(side*0.018,0.012,0.028); break;
-    default: dot(0,0,0.033);
+    default: dot(0,0,0.038);
   }
   g.restore();
 }
@@ -873,20 +1208,35 @@ function crFace(g,P,fx,fy,faceS){
   const eyeY=fy+(sh.eyeY-sh.cy)*faceS;
   const mouthY=fy+(sh.mouthY-sh.cy)*faceS;
   /* 腮紅 */
-  const blushA={shy:0.75,happy:0.45,love:0.7,excited:0.55,
-    laugh:0.5,plead:0.55,pout:0.65,tongue:0.5}[expr];
-  const blushBase=0.32;
-  g.save();
-  g.globalAlpha=blushA!==undefined?blushA:blushBase;
-  g.fillStyle=palMix(PALETTE.peachPink,PALETTE.roseRed,0.3);
+  /* s83 腮紅明顯：粉桃雙層（外層淡、內層濃）
+     ＋三道短斜筆觸，像像素腮紅不是平滑色暈 */
+  const blushA={shy:0.9,happy:0.65,love:0.85,excited:0.7,
+    laugh:0.65,plead:0.7,pout:0.8,tongue:0.65}[expr];
+  const blushBase=0.58;
+  const bA=blushA!==undefined?blushA:blushBase;
   [-1,1].forEach(s=>{
-    if(side&&s===-P.dir) g.globalAlpha*=0.45;
+    const a=bA*(side&&s===-P.dir?0.45:1);
+    const bx=fx+s*eyeDX*1.6, by=eyeY+0.09*faceS;
+    g.save(); g.globalAlpha=a*0.55;
+    g.fillStyle=PALETTE.peachPink;
     g.beginPath();
-    g.ellipse(fx+s*eyeDX*1.55,eyeY+0.085*faceS,
-      0.052*faceS,0.032*faceS,0,0,7);
+    g.ellipse(bx,by,0.072*faceS,0.044*faceS,0,0,7);
+    g.fill(); g.restore();
+    g.save(); g.globalAlpha=a;
+    g.fillStyle=palMix(PALETTE.peachPink,PALETTE.roseRed,0.45);
+    g.beginPath();
+    g.ellipse(bx,by,0.05*faceS,0.03*faceS,0,0,7);
     g.fill();
+    g.strokeStyle=palMix(PALETTE.roseRed,PALETTE.redCarpet,0.3);
+    g.lineWidth=0.011*faceS; g.lineCap="round";
+    [-0.028,0,0.028].forEach(dx=>{
+      g.beginPath();
+      g.moveTo(bx+(dx-0.012)*faceS,by+0.014*faceS);
+      g.lineTo(bx+(dx+0.012)*faceS,by-0.014*faceS);
+      g.stroke();
+    });
+    g.restore();
   });
-  g.restore();
   if(expr==="pout"){ /* 鼓起的臉頰 */
     [-1,1].forEach(s=>{
       crEll(g,fx+s*eyeDX*1.7,mouthY-0.01,
@@ -979,7 +1329,9 @@ function crHandPos(P,side){
 function crArmLimb(g,P,side,far){
   const def=P.def, sh=P.sh;
   const [hx,hy,sx,sy]=crHandPos(P,side);
-  const col=far?def.dark:def.c;
+  /* s83 袖子：肢體段是衣服袖管色，跟著小手擺 */
+  const cloth=CR_OUTFIT[def.kind].cloth;
+  const col=far?palShade(cloth,-0.3):cloth;
   g.save();
   if(far) g.globalAlpha=0.75;
   if(sh.arm==="stub"){
@@ -1004,9 +1356,9 @@ function crArmTip(g,P,side,far){
     g.translate(hx,hy); g.scale(side,1);
     g.rotate(1.02-a*0.42);
     g.beginPath();
-    g.moveTo(-0.2,0);
-    g.quadraticCurveTo(0.05,-0.11,0.24,0.01);
-    g.quadraticCurveTo(0.05,0.1,-0.2,0);
+    g.moveTo(-0.16,0);
+    g.quadraticCurveTo(0.03,-0.1,0.19,0.01);
+    g.quadraticCurveTo(0.03,0.09,-0.16,0);
     g.closePath();
     g.fillStyle=col; g.fill();
     crStroke(g,def,0.024);
@@ -1016,8 +1368,14 @@ function crArmTip(g,P,side,far){
     g.quadraticCurveTo(0.04,-0.03,0.17,0.01);
     g.strokeStyle=crInk(def,col); g.lineWidth=0.016;
     g.lineCap="round"; g.stroke();
-  }else{ /* stub 小手掌 */
-    crEll(g,hx,hy,0.078,0.078,0,
+    g.restore(); g.save();
+    if(far) g.globalAlpha=0.75;
+    crEll(g,hx-side*0.13,hy-0.03,0.055,0.075,side*0.4,
+      CR_OUTFIT[def.kind].trim,def,0.02);
+  }else{ /* stub 小手掌＋袖口 */
+    crEll(g,hx-side*0.035,hy-0.01,0.08,0.08,0,
+      CR_OUTFIT[def.kind].trim,def,0.022);
+    crEll(g,hx,hy,0.064,0.064,0,
       def.kind==="cat"||def.kind==="bear"
         ?def.belly:def.light,def,0.022);
   }
@@ -1196,7 +1554,21 @@ function crBody(g,P){
   /* 通用圓滾滾身體（色階光影＋細筆畫描邊） */
   crBlob(g,0,cy,rx,ry,wob,t*2.2,flat);
   g.fillStyle=crGrad(g,def,0,cy,rx,ry); g.fill();
-  crStroke(g,def,0.03);
+  crStroke(g,def,0.034);
+  /* s83 色階筆觸：頭側／頰邊短筆畫（毛羽筆意，
+     非網格），左上亮筆、右下暗筆跟光影同向 */
+  g.save();
+  crBlob(g,0,cy,rx,ry,wob,t*2.2,flat); g.clip();
+  crBrush(g,[[-rx*0.72,cy-ry*0.55,0.08,0.55],
+    [-rx*0.55,cy-ry*0.78,0.07,0.35],
+    [-rx*0.82,cy-ry*0.1,0.07,0.7],
+    [rx*0.6,cy-ry*0.72,0.06,0.4]],
+    palMix(def.light,PALETTE.cream,0.5),0.55,0.018);
+  crBrush(g,[[rx*0.74,cy+ry*0.05,0.07,0.65],
+    [rx*0.62,cy-ry*0.35,0.06,0.55],
+    [-rx*0.68,cy+ry*0.3,0.06,0.6]],
+    palShade(def.dark,-0.15),0.4,0.018);
+  g.restore();
   /* 肚皮 */
   if(!back){
     const bellyY=k==="penguin"?-0.34:-0.24;
@@ -1205,6 +1577,9 @@ function crBody(g,P){
       k==="penguin"?0.3:k==="frog"?0.19:0.2,
       0,def.belly,null);
   }
+  /* s83 衣服＋圍巾穿身上（蓋住下半身肚皮，
+     正面奶油前片取代裸肚皮） */
+  crOutfit(g,P,rx,ry,cy,wob,flat);
   if(k==="penguin"&&!back){
     /* 臉部白斑＋嘴喙 */
     const fx=side?P.dir*0.1:0;
@@ -1232,7 +1607,7 @@ function crBody(g,P){
     const beakInk={dark:palMix(PALETTE.warmWood,PALETTE.deepWood,0.35)};
     if(side){
       crEll(g,P.dir*0.36,-0.44,0.16,0.075,P.dir*0.08,
-        def.accent,beakInk,0.024);
+        palMix(PALETTE.warmYellow,PALETTE.coralOrange,0.45),beakInk,0.024);
       if(open)
         crEll(g,P.dir*0.34,-0.35,0.13,0.05,P.dir*0.3,
           palMix(PALETTE.coralOrange,PALETTE.cream,0.3),
@@ -1241,15 +1616,16 @@ function crBody(g,P){
       g.beginPath();
       g.arc(P.dir*0.42,-0.465,0.016,0,7); g.fill();
     }else{
-      crEll(g,0,-0.44,0.165,0.09,0,def.accent,beakInk,0.024);
+      crEll(g,0,-0.44,0.15,0.075,0,
+        palMix(PALETTE.warmYellow,PALETTE.coralOrange,0.45),beakInk,0.024);
       if(open)
         crEll(g,0,-0.345,0.12,0.055,0,
           palMix(PALETTE.coralOrange,PALETTE.cream,0.3),
           beakInk,0.02);
-      g.fillStyle=crInk(def,def.accent);
+      g.fillStyle=palAlpha(crInk(def,def.accent),0.6);
       [-1,1].forEach(s=>{
         g.beginPath();
-        g.arc(s*0.055,-0.465,0.016,0,7); g.fill();
+        g.arc(s*0.05,-0.462,0.01,0,7); g.fill();
       });
       /* 喙中線細筆畫 */
       g.strokeStyle=palAlpha(crInk(def,def.accent),0.55);
@@ -1264,7 +1640,7 @@ function crBody(g,P){
     if(k==="hamster"){
       /* 鼓鼓頰囊 */
       [-1,1].forEach(s=>{
-        crEll(g,s*0.3,-0.36,0.14,0.12,0,def.light,def,0.02);
+        crEll(g,s*0.29,-0.37,0.115,0.1,0,def.light,def,0.02);
       });
     }
     crEll(g,fx,-0.34,0.19,0.14,0,def.belly,null);
@@ -1290,7 +1666,7 @@ function crBody(g,P){
       g.beginPath(); g.ellipse(x,y,r,r*0.8,0,0,7); g.fill();
     });
   }
-  crHighlight(g,-rx*0.42,cy-ry*0.52,0.11,0.055,-0.5,0.5);
+  crHighlight(g,-rx*0.42,cy-ry*0.52,0.085,0.042,-0.5,0.34);
   /* 鼻子（臉部特徵，背面不畫；企鵝／鴨子嘴喙已畫） */
   if(!back){
     const fx=side?P.dir*0.12:0;
@@ -1351,8 +1727,8 @@ function crBody(g,P){
    （crGrad 左上高光→右下陰影階）；離屏像素再做
    crPixelShade——左上高光、右下色階陰影疊四季
    光線色（與家具同光源），只做乾淨色階量化、
-   不加任何網格抖動紋理（s82 使用者定版：不要
-   有網格），表面是平整色塊＋光影層次。像素格 1.55px 與場景圖
+   不加任何網格抖動紋理（不要有網格），表面是
+   平整色塊＋光影層次＋短筆觸。像素格與場景圖
    家具像素密度一致、高清不模糊。投影只留極淡
    一層貼地分離感，不再用大 shadowBlur 糊住輪廓。
    手腳一體式小擺動與放大 1.4 倍的顯示比例
@@ -1388,6 +1764,7 @@ function crDrawVector(g,P){
   }
   if(!back)
     crFace(g,P,fx,sh.cy,1);
+  crHat(g,P); /* s83 帽子／頭飾（背面也戴著） */
   /* Z 巴／X 踢軌跡弧 */
   if(P.slapArc>0){
     const p=P.slapArc;
@@ -1433,13 +1810,13 @@ function crPixelShade(og,w,h){
   let img;
   try{ img=og.getImageData(0,0,w,h); }catch(e){ return; }
   const d=img.data, L=crLight();
-  const hl=palRGB(L.hl), sh=palRGB(L.sh), Q=26;
+  const hl=palRGB(L.hl), sh=palRGB(L.sh), Q=18;
   /* 對角光階表：s=x+y 越小越靠左上（受光）、
      越大越靠右下（陰影），量化成 0.25 一階 */
   const band=new Float32Array(w+h);
   for(let sIdx=0;sIdx<w+h;sIdx++){
     const f=crClamp((0.46-sIdx/(w+h))*2.1,-1,1);
-    band[sIdx]=Math.round(f*4)/4;
+    band[sIdx]=Math.round(f*6)/6; /* s83 色階更細 */
   }
   for(let y=0;y<h;y++){
     let i=y*w*4;
@@ -1447,9 +1824,9 @@ function crPixelShade(og,w,h){
       if(d[i+3]<160) continue;
       const f=band[x+y];
       let r=d[i],g=d[i+1],b=d[i+2];
-      if(f>0){ const t=f*0.15;
+      if(f>0){ const t=f*0.18;
         r+=(hl[0]-r)*t; g+=(hl[1]-g)*t; b+=(hl[2]-b)*t;
-      }else if(f<0){ const t=-f*0.16;
+      }else if(f<0){ const t=-f*0.19;
         r+=(sh[0]-r)*t; g+=(sh[1]-g)*t; b+=(sh[2]-b)*t;
       }
       if(L.dim){ const t=L.dim*0.55;
@@ -1526,12 +1903,9 @@ function drawCreatureCanvas(g,look,view,expr,t,blink,w,h){
   const u=Math.min(w,h)*0.86;
   g.save();
   g.translate(w/2,h*0.94);
-  /* 地面影子：生物自身主色加深半透明 */
-  g.fillStyle=pxShadowColor(
-    CREATURES[normalizeLook(look).creature].c,.3);
-  g.beginPath();
-  g.ellipse(0,0,u*0.34,u*0.09,0,0,7);
-  g.fill();
+  /* 地面彩色圓影：圍巾色外圈＋自身主色內圈 */
+  const _pd=CREATURES[normalizeLook(look).creature];
+  pxShadow(g,0,0,u*0.48,.6,_pd.c,CR_OUTFIT[_pd.kind].scarf);
   g.scale(u,u);
   crDraw(g,P);
   g.restore();
@@ -1712,12 +2086,21 @@ function pxShadowColor(hex,alpha){
   return palAlpha(palMix(palShade(hex,-0.45),light,t),
     Math.min(1,alpha*a));
 }
-/* 貼地陰影：自身主色加深＋當季光線色（color＝
-   角色／物件主色，未給用深木），不純黑、邊緣銳利 */
-function pxShadow(g,x,y,rx,alpha,color){
+/* 貼地陰影（s83 彩色圓影）：外圈 accent 色
+   （角色圍巾色）＋內圈自身主色加深，兩圈都疊
+   當季光線色（pxShadowColor 四季陰影），不純黑、
+   邊緣銳利；未給 accent 時退回單圈主色影 */
+function pxShadow(g,x,y,rx,alpha,color,accent){
+  if(accent){
+    g.fillStyle=pxShadowColor(accent,alpha*0.85);
+    g.beginPath();
+    g.ellipse(x,y,rx,rx*0.38,0,0,7);
+    g.fill();
+  }
   g.fillStyle=pxShadowColor(color||PALETTE.deepWood,alpha);
   g.beginPath();
-  g.ellipse(x,y,rx,rx*0.36,0,0,7);
+  g.ellipse(x,y,rx*(accent?0.72:1),
+    rx*(accent?0.28:0.36),0,0,7);
   g.fill();
 }
 /* 遮擋層：把從原圖切出的家具像素重畫在底圖原位，
@@ -1748,8 +2131,9 @@ function pxDrawCharSprite(g,c,dt){
   const above=Math.max(0,c.pos.y-shadowY);
   const sp=P(c.pos.x,shadowY+0.02,c.pos.z);
   const shScale=clamp(1-above*0.15,0.42,1);
-  pxShadow(g,sp[0]+S*0.04,sp[1],S*0.36*shScale,0.34*shScale,
-    CREATURES[normalizeLook(c.look).creature].c);
+  const _def=CREATURES[normalizeLook(c.look).creature];
+  pxShadow(g,sp[0]+S*0.04,sp[1],S*0.5*shScale,0.55*shScale,
+    _def.c,CR_OUTFIT[_def.kind].scarf);
   const p=P(c.pos.x,c.pos.y,c.pos.z);
   const bobY=(c.bob||0)*S*0.7;
   /* 生物顯示尺寸（s73 減半、s75 再放大 1.4 倍）：
