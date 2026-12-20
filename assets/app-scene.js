@@ -498,8 +498,10 @@ function setFacing(c,tx,ty){
   if(Math.abs(qx)>.25) c.face=qx>0?1:-1;
   if(!reducedMotion&&c.turnT<=0) c.turnT=.09;
 }
-/* 人物像素繪製在 app-pixel.js；rig 只留相容空殼，
-   讓 removeChar／rebuildLook 等既有呼叫照常運作。 */
+/* 人物像素繪製在 app-pixel.js；c.rig 只留相容空殼，
+   讓 removeChar／rebuildLook 等既有呼叫照常運作。
+   骨骼動畫狀態在 c.pxRig（app-pixel.js），兩者不可
+   同名——s66 撞名害人物消失＋名牌不跟場景，s67 分開。 */
 function buildCharRig(c){
   return {root:{visible:true},shadowMesh:{visible:true},
     poopMesh:{visible:false},fxSprites:[]};
@@ -760,7 +762,10 @@ function resizeScene(force){
   computeView._m=null; /* overlays may have resized with the viewport */
   computeView();
   pixelResize();
-  if(sceneOK){ drawScene(); updateLabels(); }
+  if(sceneOK){
+    try{ drawScene(); }catch(e){ /* labels still follow */ }
+    updateLabels();
+  }
 }
 /* ResizeObserver 要跟著大廳所在文件走：原頁建立的 observer
    觀察被搬到子母文件的節點可能失效，搬移後在新文件重建。 */

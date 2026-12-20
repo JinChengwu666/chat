@@ -476,7 +476,8 @@ function pxRigPose(c){
   const ang={head:0,armL:0,armR:0,legL:0,legR:0};
   let tex="idle",flip=fx<-0.38?-1:1,dy=0,lean=0,breath=1;
   let rate=9,arc=null,poopHand=false;
-  const speed=c.rig?c.rig.speedSm:(c.groundSpeed||0);
+  const speed=(c.pxRig&&isFinite(c.pxRig.speedSm))
+    ?c.pxRig.speedSm:(c.groundSpeed||0);
   const moving=!!c.moving&&!c.hop&&!c.falling;
   const act=(c.act&&elapsed-c.act.start<c.act.dur)?c.act:null;
   if(c.act&&!act) c.act=null;
@@ -719,10 +720,20 @@ function pxCharSprite(c){
 function pxDrawRig(g,c,dt,hgt){
   const variant=pxCharVariant(c.look);
   const pose=pxRigPose(c);
-  if(!c.rig) c.rig={tex:pose.tex,prevTex:null,blend:1,
-    ang:{head:0,armL:0,armR:0,legL:0,legR:0},
-    dy:0,lean:0,breath:1,flipSm:pose.flip,speedSm:0};
-  const R=c.rig;
+  dt=(isFinite(dt)&&dt>0)?Math.min(dt,0.06):0.016;
+  /* 骨骼狀態存 c.pxRig，不可叫 c.rig：app-scene 的
+     buildCharRig／rebuildLook 早就把 c.rig 佔成相容
+     空殼（登入與換造型時塞入），s66 撞名後角度讀到
+     undefined 拋錯、transform 全 NaN——人物整隻不見，
+     且錯誤中斷主迴圈的 updateLabels，名牌徽章凍在
+     原畫面處不跟場景平移（s67 修復）。狀態形狀不對
+     或數值壞掉就重建，不讓壞狀態毒一輩子。 */
+  if(!c.pxRig||!c.pxRig.ang||!isFinite(c.pxRig.flipSm)
+     ||!isFinite(c.pxRig.blend))
+    c.pxRig={tex:pose.tex,prevTex:null,blend:1,
+      ang:{head:0,armL:0,armR:0,legL:0,legR:0},
+      dy:0,lean:0,breath:1,flipSm:pose.flip,speedSm:0};
+  const R=c.pxRig;
   R.speedSm+=(clamp(c.groundSpeed||0,0,7)-R.speedSm)
     *(1-Math.exp(-6*dt));
   if(pose.tex!==R.tex){
@@ -1238,7 +1249,11 @@ function pixelDraw(){
       draw:()=>pxDrawCharSprite(g,c,dt)});
   });
   ents.sort((a,b)=>a.depth-b.depth);
-  pxOrderEnts(ents,plateRect).forEach(e=>e.draw());
+  /* 單一人物／家具繪製出錯只跳過它自己，不中斷整幀
+     （s66 骨骼撞名拋錯曾連帶凍住名牌與後續繪製） */
+  pxOrderEnts(ents,plateRect).forEach(e=>{
+    try{ e.draw(); }catch(err){}
+  });
   if(markerObj.alpha>0){
     const mh=pxTerrainH(markerObj.x,markerObj.z,inRoom);
     const p=P(markerObj.x,mh+0.03,markerObj.z);

@@ -668,7 +668,9 @@ function loop(){
     for(let i=0;i<steps;i++) stepWorld(dt/steps);
   }catch(e){ /* keep rendering */ }
   computeView();
-  drawScene();
+  /* 繪製出錯也照常更新名牌：名牌位置跟場景座標（ox/oy/S）
+     同步，平移縮放時必須跟著場景走，不能被繪製錯誤凍住 */
+  try{ drawScene(); }catch(e){ /* keep labels following */ }
   updateLabels();
 }
 /* Move toward (nx,nz) under the floor-first gate (canMoveTo): blocked
