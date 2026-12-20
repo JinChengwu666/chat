@@ -96,8 +96,10 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
 /* s135 單人房上鎖按鈕：只在自己個人房顯示（hidden 由
    app-room.js 控制），置於場景底部中央（房內聊天輸入列
    已隱藏，不擋走動熱區）；未鎖白底「上鎖」、已鎖玫瑰紅
-   實底「已鎖定・解鎖」，狀態一眼分明。 */
-#roomLockBtn{position:absolute;left:50%;z-index:12;
+   實底「已鎖定・解鎖」，狀態一眼分明。
+   s142「回我的房間」鈕共用同一膠囊樣式與位置，只在
+   參觀他人房時顯示，兩顆永遠不會同時出現。 */
+#roomLockBtn,#myRoomBtn{position:absolute;left:50%;z-index:12;
   transform:translateX(-50%);
   bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   display:inline-flex;align-items:center;gap:7px;
@@ -109,18 +111,18 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
   box-shadow:0 8px 20px color-mix(in srgb,var(--pal-deep-wood) 42%,transparent),
     inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 85%,transparent);
   transition:transform .12s,background .15s}
-#roomLockBtn[hidden]{display:none!important}
-#roomLockBtn:hover{background:var(--pal-snow-white)}
-#roomLockBtn:active{transform:translateX(-50%) scale(.94)}
+#roomLockBtn[hidden],#myRoomBtn[hidden]{display:none!important}
+#roomLockBtn:hover,#myRoomBtn:hover{background:var(--pal-snow-white)}
+#roomLockBtn:active,#myRoomBtn:active{transform:translateX(-50%) scale(.94)}
 #roomLockBtn:disabled{opacity:.6;cursor:wait}
 #roomLockBtn.locked{
   background:linear-gradient(160deg,color-mix(in oklch,var(--pal-peach-pink) 60%,var(--pal-red-carpet)),color-mix(in oklch,var(--pal-rose-red) 52%,var(--pal-red-carpet)));
   color:var(--pal-snow-white);
   box-shadow:0 8px 20px color-mix(in srgb,color-mix(in srgb,var(--pal-rose-red) 55%,var(--pal-red-carpet)) 42%,transparent),
     inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 85%,transparent)}
-#roomLockBtn .tl{display:inline}
+#roomLockBtn .tl,#myRoomBtn .tl{display:inline}
 @media (max-width:820px){
-  #roomLockBtn{min-height:42px;padding:8px 16px;font-size:13px}
+  #roomLockBtn,#myRoomBtn{min-height:42px;padding:8px 16px;font-size:13px}
 }
 /* 在線名單鎖定中的參觀鈕：灰底鎖頭，點了提示房間已鎖定 */
 #online .visit-btn.locked{

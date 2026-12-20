@@ -107,7 +107,7 @@ assert.ok(!/sendTree\([^)]*reward/.test(treeJs),
   "廣播不帶獎勵金額");
 assert.match(read("assets/app-net.js"), /tree:1/);
 assert.match(read("assets/app-actions.js"), /treeHitTest/);
-assert.match(read("index.html"), /20261220s141/);
+assert.match(read("index.html"), /20261220s142/);
 assert.ok(!/20261220s139/.test(read("index.html")),
   "版本戳全升 s140");
 assert.match(read("index.html"), /盆栽.*澆水/);

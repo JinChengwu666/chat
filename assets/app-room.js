@@ -285,6 +285,13 @@ function syncRoomLockBtn(){
     +(myRoomLocked?"已鎖定・解鎖":"上鎖")+"</span>";
   refreshIcons();
 }
+/* s142 回我的房間鈕：只在參觀他人房時顯示，自己房
+   （有上鎖鈕）與大廳（工具列有個人房鈕）不顯示。 */
+function syncMyRoomBtn(){
+  const b=$("#myRoomBtn"); if(!b) return;
+  b.hidden=!isVisitingRoom();
+  b.style.display=isVisitingRoom()?"":"none";
+}
 /* 套用自己的鎖定狀態：按鈕、在線名單、presence 一起更新，
    別人畫面的參觀鈕立刻跟著變。 */
 function applyMyRoomLock(locked,opts){
@@ -555,6 +562,7 @@ function syncRoomChrome(){
     :"室內大廳：壁爐、書櫃、沙發與長桌，拖曳空白處移動大廳，點地面走動，抓起人物可放到沙發桌椅上，右鍵點人物開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去");
   syncRoomBtn();
   syncRoomLockBtn();
+  syncMyRoomBtn();
   /* 浮動小視窗標題跟著房間走，未讀數由 refreshUnreadBadge 維護 */
   if(floatWin&&!floatWin.closed&&typeof refreshUnreadBadge==="function")
     refreshUnreadBadge();
@@ -878,6 +886,14 @@ function onRemoteRoomChange(c,prevValue){
   if(selectedChar===c){ selectedChar=null; hidePops(); }
 }
 $("#roomLockBtn").onclick=()=>{ ac(); toggleRoomLock(); };
+/* s142：參觀中一鍵直回自己房，走既有 enterPersonalRoom
+   場景切換（leaveSceneSnapshot 不覆蓋大廳快照、
+   finishSceneSwitch 同步房頻道退舊房進自己房＋
+   presence＋位置，在線人數隨 presence 更新） */
+$("#myRoomBtn").onclick=()=>{
+  if(!isVisitingRoom()) return;
+  ac(); enterPersonalRoom();
+};
 $("#roomBtn").onclick=()=>{
   if(!inHall()) return;
   ac();

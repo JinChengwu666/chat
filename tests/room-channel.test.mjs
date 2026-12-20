@@ -86,8 +86,27 @@ assert.ok(room.includes("knownRoomEpochs"));
 assert.ok(room.includes("Net.syncRoomChannel()"),
   "切場景／上鎖同步房頻道");
 const index = read("index.html");
-assert.ok(index.includes("20261220s141"), "版本戳 s141");
-assert.ok(!index.includes("20261220s140"), "無 s140 殘留");
+assert.ok(index.includes("20261220s142"), "版本戳 s142");
+assert.ok(!index.includes("20261220s141"), "無 s141 殘留");
+
+/* --- s142 回我的房間鈕 --- */
+assert.ok(index.includes('id="myRoomBtn"'), "回我的房間鈕存在");
+assert.ok(index.includes("回我的房間"), "按鈕文字定版");
+assert.ok(room.includes("function syncMyRoomBtn()"));
+assert.ok(room.includes("b.hidden=!isVisitingRoom()"),
+  "只在參觀他人房顯示，自己房／大廳不顯示");
+assert.ok(room.includes("syncMyRoomBtn();"),
+  "syncRoomChrome 同步顯示狀態");
+assert.ok(room.includes('$("#myRoomBtn").onclick'));
+assert.ok(room.includes("if(!isVisitingRoom()) return;"),
+  "非參觀狀態點擊不動作");
+assert.ok(/myRoomBtn[\s\S]{0,400}enterPersonalRoom\(\)/.test(room),
+  "一鍵走既有 enterPersonalRoom 場景切換");
+/* enterPersonalRoom 不擋參觀狀態（只擋已在自己房／未進大廳），
+   finishSceneSwitch 同步房頻道＋presence，切換退舊房進自己房 */
+assert.ok(room.includes("if(inOwnRoom()||!inHall()) return false;"));
+assert.ok(room.includes("Net.syncRoomChannel();"));
+assert.ok(room.includes("Net.trackPresence();"));
 
 /* --- SQL 授權政策斷言 --- */
 const sql = read("assets/room-channel-security.sql");
