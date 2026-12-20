@@ -1,7 +1,9 @@
 /* 聊聊基地 — app-friends.js（s151 好友系統）
    在線夥伴名單按「加好友」送出邀請，對方接受才成為
-   好友（可拒絕）；好友名單顯示在線與離線好友，可
-   參觀房間、解除好友。好友離線且房間沒上鎖時，好友
+   好友（可拒絕）；單一名單（s152）：一人只出現一列
+   不分區，好友名字旁加「好友」標籤，離線好友同列
+   灰階顯示並保留參觀／留言入口，待處理邀請也在
+   同一名單。好友離線且房間沒上鎖時，好友
    可進他的個人房在留言簿留言；非好友離線不能進、
    上鎖時好友也不能新進入（已在房內者依 s150 留下）。
    權威全在後端 assets/friends.sql：邀請／接受／拒絕／
@@ -45,6 +47,22 @@ function sortFriendList(list,onlineUids){
   });
 }
 /* s151 pure:end */
+/* s152 pure:start（tests/room-occupants.test.mjs 抽測）
+   名單去重：一人只出現一列。在線的人已在在線夥伴列
+   （好友有標示、邀請可接受／拒絕、已邀請有等待
+   標示），好友區只列不在線的人（離線好友去留言、
+   離線邀請待處理），同一人不重複出現兩個狀態。 */
+function dedupeNotOnline(list,onlineUids){
+  const online=new Set(onlineUids||[]);
+  const seen=new Set();
+  return (list||[]).filter(p=>{
+    if(!p||!p.uid||online.has(p.uid)||seen.has(p.uid))
+      return false;
+    seen.add(p.uid);
+    return true;
+  });
+}
+/* s152 pure:end */
 
 const friendState={backend:null, /* null 未確認 true 可用 false SQL 未跑 */
   friends:[],incoming:[],outgoing:[],loaded:false,
@@ -316,13 +334,14 @@ async function removeFriend(uid,name,mode){
 /* 在線名單每人一顆好友鈕（app-chat renderOnline 產生
    按鈕、這裡處理點擊）：未加→送邀請、對方邀請我→
    接受、已邀請→提示等待、已是好友→提示（解除在
-   好友名單／右鍵選單）。 */
+   名單離線列／右鍵選單）。 */
 function friendButtonAction(c){
   if(!c||!c.uid) return;
   const rel=friendRelation(c.uid);
   if(rel==="friend"){
     connToast("你和"+c.name
-      +"已經是好友了，他離線時可在好友名單去他房間留言",
+      +"已經是好友了；他離線時名單上灰階顯示，"
+      +"可去他房間留言，右鍵人物可解除好友",
       null,4600);
     SFX.pop(); return;
   }
@@ -334,6 +353,13 @@ function friendButtonAction(c){
     SFX.pop(); return;
   }
   sendFriendRequest(c.uid,c.name);
+}
+/* 在線列拒絕邀請（s152 去重後邀請列只剩離線邀請者，
+   在線邀請者的接受／拒絕都在在線夥伴列） */
+function friendButtonReject(c){
+  if(!c||!c.uid) return;
+  if(friendRelation(c.uid)==="incoming")
+    respondFriendRequest(c.uid,false,c.name);
 }
 /* 右鍵人物選單的好友鈕狀態（app-ui openPersonPop 用） */
 function friendPopState(c){
@@ -361,10 +387,16 @@ function friendPopAction(c){
   }
   friendButtonAction(c);
 }
-/* 好友區渲染：在線名單面板下方，待處理邀請在最上面。
-   renderOnline 每次重畫在線列後呼叫這裡同步在線／
-   離線與上鎖狀態；DOM 用 textContent 組，不拼 HTML
-   塞暱稱，避免暱稱裡的符號破版。 */
+/* 單一名單渲染（s152）：一人一列不重複、不分區。
+   在線的人由 renderOnline 畫列（好友名字旁加「好友」
+   標籤、邀請接受／拒絕、已邀請等待標示都在該列）；
+   這裡把不在線的人補進同一名單：待處理邀請（接受／
+   拒絕）、離線好友（灰階＋好友標籤＋參觀房間留言＋
+   解除）、已送出邀請（取消）。列與在線列同用
+   person-wrap／person-chip，名稱字體跟在線夥伴一樣大。
+   renderOnline 每次重畫後呼叫這裡；重複呼叫先清掉
+   上次補的列，不疊加。DOM 用 textContent 組，不拼
+   HTML 塞暱稱，避免暱稱裡的符號破版。 */
 function renderFriends(){
   const badge=$("#friendBadge");
   const n=friendState.incoming.length;
@@ -374,9 +406,10 @@ function renderFriends(){
     badge.setAttribute("aria-label",
       n?"有 "+n+" 個好友邀請待處理":"");
   }
-  const invites=$("#friendInvites"),wrap=$("#friendSection");
-  if(!invites||!wrap) return;
-  invites.textContent=""; wrap.textContent="";
+  const wrap=$("#online");
+  if(!wrap) return;
+  wrap.querySelectorAll(".friend-extra-row")
+    .forEach(el=>el.remove());
   if(!entered||myIdentity.kind!=="member") return;
 
   const mkBtn=(label,cls,fn,aria)=>{
@@ -386,21 +419,34 @@ function renderFriends(){
     b.onclick=()=>{ ac(); fn(); };
     return b;
   };
-  const personRow=(p,sub)=>{
-    const row=document.createElement("div");
-    row.className="friend-row";
+  const noteRow=(text)=>{
+    const note=document.createElement("div");
+    note.className="friend-note friend-extra-row";
+    note.textContent=text;
+    wrap.appendChild(note);
+  };
+  /* 與在線列同一套 person-chip：名稱字體一樣大；
+     離線灰階，名字旁可加好友標籤 */
+  const personRow=(p,sub,isFriend)=>{
+    const row=document.createElement("span");
+    row.className="person-wrap friend-extra-row";
     const chip=document.createElement("span");
-    chip.className="friend-chip";
+    chip.className="person-chip offline";
     const ava=document.createElement("span");
-    ava.className="ava";
+    ava.className="ava offline";
     const look=(typeof normalizeLook==="function")
       ?normalizeLook(p.avatar||{}):null;
     ava.style.background=(look&&look.outfit)||"#e8a2b4";
     ava.textContent=(p.nickname||"夥")[0];
     const nm=document.createElement("span");
-    nm.className="friend-name";
+    nm.className="person-name";
     nm.textContent=p.nickname||"夥伴";
     chip.append(ava,nm);
+    if(isFriend){
+      const tag=document.createElement("small");
+      tag.className="friend-tag"; tag.textContent="好友";
+      chip.appendChild(tag);
+    }
     if(sub){
       const s=document.createElement("small");
       s.className="friend-sub"; s.textContent=sub;
@@ -410,13 +456,19 @@ function renderFriends(){
     return row;
   };
 
-  if(friendState.incoming.length){
-    const title=document.createElement("div");
-    title.className="online-title friend-title";
-    title.textContent="好友邀請（"+friendState.incoming.length+"）";
-    invites.appendChild(title);
-    friendState.incoming.forEach(p=>{
-      const row=personRow(p,"想加你好友");
+  if(friendState.backend===false){
+    noteRow("好友系統尚未啟用，請管理員跑 "
+      +"assets/friends.sql。");
+    return;
+  }
+  if(!friendState.loaded) return;
+
+  /* 去重：在線的人已在名單上，只補不在線的人 */
+  const onlineUids=chars.filter(c=>c.remote&&!c.npcSlime&&c.uid)
+    .map(c=>c.uid);
+  dedupeNotOnline(friendState.incoming,onlineUids)
+    .forEach(p=>{
+      const row=personRow(p,"想加你好友",false);
       const busy=friendState.busy.has(p.uid);
       const ok=mkBtn("接受","friend-act accept",
         ()=>respondFriendRequest(p.uid,true,p.nickname),
@@ -426,53 +478,16 @@ function renderFriends(){
         "拒絕"+(p.nickname||"夥伴")+"的好友邀請");
       ok.disabled=no.disabled=busy;
       row.append(ok,no);
-      invites.appendChild(row);
+      wrap.appendChild(row);
     });
-  }
-
-  const title=document.createElement("div");
-  title.className="online-title friend-title";
-  title.textContent="我的好友";
-  wrap.appendChild(title);
-
-  if(friendState.backend===false){
-    const note=document.createElement("div");
-    note.className="friend-note";
-    note.textContent="好友系統尚未啟用，請管理員跑 "
-      +"assets/friends.sql。";
-    wrap.appendChild(note);
-    return;
-  }
-  if(!friendState.loaded){
-    const note=document.createElement("div");
-    note.className="friend-note";
-    note.textContent="載入好友名單中…";
-    wrap.appendChild(note);
-    return;
-  }
-  if(!friendState.friends.length
-     &&!friendState.outgoing.length){
-    const note=document.createElement("div");
-    note.className="friend-note";
-    note.textContent="還沒有好友，點在線夥伴旁的加好友鈕邀請吧。";
-    wrap.appendChild(note);
-    return;
-  }
-
-  const onlineUids=chars.filter(c=>c.remote&&!c.npcSlime&&c.uid)
-    .map(c=>c.uid);
-  sortFriendList(friendState.friends,onlineUids).forEach(p=>{
-    const c=friendOnlineChar(p.uid);
-    const online=!!c;
+  /* 離線好友：灰階列＋參觀房間（留言）＋解除好友。
+     只顯示粗狀態，不顯示上鎖（上鎖圖示只給房主自己
+     看，點參觀才知道鎖定進不來） */
+  sortFriendList(dedupeNotOnline(friendState.friends,
+    onlineUids),onlineUids).forEach(p=>{
     const visiting=typeof isVisitingRoom==="function"
       &&isVisitingRoom()&&currentRoomOwnerUid()===p.uid;
-    /* 只顯示粗狀態，不顯示上鎖（上鎖圖示只給房主
-       自己看，點參觀才知道鎖定進不來） */
-    const sub=online?(c.inRoom?"在線・個人房":"在線")
-      :"離線・可去留言";
-    const row=personRow(p,sub);
-    const dot=row.querySelector(".ava");
-    if(dot) dot.classList.toggle("offline",!online);
+    const row=personRow(p,"離線・可去留言",true);
     const visit=mkBtn(
       friendVisitLabel({visiting}),
       "visit-btn",
@@ -481,8 +496,7 @@ function renderFriends(){
         if(typeof enterVisitRoom==="function")
           enterVisitRoom(p.uid,p.nickname||"夥伴");
       },
-      "參觀"+(p.nickname||"夥伴")+"的個人房"
-        +(online?"":"，在留言簿留言"));
+      "參觀"+(p.nickname||"夥伴")+"的個人房，在留言簿留言");
     const confirming=friendState.confirmRemoveUid===p.uid;
     const rm=mkBtn(confirming?"確定解除？":"解除",
       "friend-act"+(confirming?" danger":""),
@@ -493,13 +507,14 @@ function renderFriends(){
     row.append(visit,rm);
     wrap.appendChild(row);
   });
-  friendState.outgoing.forEach(p=>{
-    const row=personRow(p,"已邀請，等待接受");
-    const cancel=mkBtn("取消邀請","friend-act",
-      ()=>removeFriend(p.uid,p.nickname,"cancel"),
-      "取消送給"+(p.nickname||"夥伴")+"的好友邀請");
-    cancel.disabled=friendState.busy.has(p.uid);
-    row.appendChild(cancel);
-    wrap.appendChild(row);
-  });
+  dedupeNotOnline(friendState.outgoing,onlineUids)
+    .forEach(p=>{
+      const row=personRow(p,"已邀請，等待接受",false);
+      const cancel=mkBtn("取消邀請","friend-act",
+        ()=>removeFriend(p.uid,p.nickname,"cancel"),
+        "取消送給"+(p.nickname||"夥伴")+"的好友邀請");
+      cancel.disabled=friendState.busy.has(p.uid);
+      row.appendChild(cancel);
+      wrap.appendChild(row);
+    });
 }

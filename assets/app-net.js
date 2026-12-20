@@ -29,6 +29,14 @@
      識別、上鎖與 epoch，改版客戶端也推不出配對；
      房內成員彼此由
      私有房頻道 presence／位置事件辨認。
+   - 同房互見修復（s152）：上鎖／請離換 epoch 的通知
+     （roomlock／roomkick）一律送目前訂閱中的房頻道
+     （房內成員都在那裡），不排進換 epoch 後的新頻道
+     ——舊版上鎖先換 epoch 再送通知，通知被排進新
+     頻道、訪客留在舊頻道收不到，兩邊 presence 同步
+     把對方清掉，變成同房互看不到主體。換頻道加入
+     新房頻道後 presence 寬限幾秒保留原同房成員，
+     等對方換過來，不閃消失。
    - 上鎖留人＋請離（s150）：上鎖狀態不廣播給房外
      （上鎖圖示只給房主自己看，參觀鈕點了才知道
      鎖定）；房主上鎖／請離只廣播 roomlock／roomkick
@@ -86,6 +94,32 @@ function roomEventAccept(via,sceneValue,secure,myScene){
   return !sceneValue||sceneValue==="hall";
 }
 /* s141 pure:end */
+/* s152 pure:start（tests/room-occupants.test.mjs 抽測）
+   同房互見：上鎖／請離換 epoch 的通知（roomlock／
+   roomkick）必須送目前訂閱中的房頻道——房內成員都在
+   那裡等通知換頻道；若照一般事件排進換 epoch 後的
+   新頻道，訪客留在舊頻道收不到，兩邊 presence 同步
+   把對方清掉，同房互看不到主體（s151 bug）。一般房內
+   事件照舊：topic 對上才送、對不上排隊等新頻道。
+   換頻道後 presence 寬限：剛加入新房頻道時對方可能
+   還沒換過來，原本同房的人先保留幾秒，等 presence／
+   位置事件確認；寬限過了還不在名單上才清掉。 */
+function roomSendTarget(event,currentTopic,expectedTopic,
+    roomSubscribed){
+  if((event==="roomlock"||event==="roomkick")
+     &&roomSubscribed&&currentTopic)
+    return "current";
+  if(roomSubscribed&&currentTopic
+     &&currentTopic===expectedTopic)
+    return "current";
+  return "queue";
+}
+function roomOccupantKept(inside,wasInScene,now,graceUntil){
+  if(inside) return true;
+  return !!(wasInScene&&typeof graceUntil==="number"
+    &&now<graceUntil);
+}
+/* s152 pure:end */
 /* s143 pure:start（tests/attack-sync.test.mjs 抽測）
    抓取權威位置：被抓者分頁 hidden／縮小到工具列時，
    rAF 凍結、位置計時器被瀏覽器節流，他送出的 pos
@@ -122,6 +156,8 @@ Net=(function(){
   let pinnedRoomOwner=null, pinnedRoomEpoch=null;
   let roomChannel=null, roomTopic=null, roomSubscribed=false;
   let occupantOwnerUid=null; /* inMyScene 對應的房主 */
+  /* s152 換頻道 presence 寬限截止時刻＋寬限後校正計時器 */
+  let roomPresenceGraceUntil=0, roomPresenceRecheckTimer=null;
   let roomSyncToken=0, roomRetryTimer=null, roomRetryCount=0;
   let roomChannelState=null; /* joining／subscribed／errored */
   let roomSyncPromise=null, roomSyncKey=null;
@@ -244,8 +280,11 @@ Net=(function(){
       const expectedTopic=roomChannelTopic(
         currentRoomOwnerUid(),
         effectiveRoomEpoch(currentRoomOwnerUid()));
-      if(roomChannel&&roomSubscribed
-         &&roomTopic===expectedTopic){
+      /* s152 roomlock／roomkick 通知送目前房頻道（成員
+         都在那裡），不排進換 epoch 後的新頻道，訪客才
+         收得到換頻道通知、留在房內互看得到 */
+      if(roomChannel&&roomSendTarget(event,roomTopic,
+           expectedTopic,roomSubscribed)==="current"){
         try{ roomChannel.send({type:"broadcast",event,
           payload:full}); }catch(e){}
       }else{
@@ -452,6 +491,10 @@ Net=(function(){
         roomSubscribed=true; roomChannelState="subscribed";
         roomRetryCount=0;
         roomFailWarned=false;
+        /* s152 剛換進（新 epoch）房頻道：同房的人可能
+           還在換頻道路上，presence 寬限 6 秒先保留，
+           對方加入後 presence／pos 會確認，寬限後校正 */
+        roomPresenceGraceUntil=Date.now()+6000;
         flushPendingRoomSends();
         try{ await ch.track({uid:myIdentity.uid,
           session:SESSION_ID}); }catch(e){}
@@ -537,19 +580,39 @@ Net=(function(){
         if(meta&&meta.uid) uids.add(meta.uid);
       });
     });
-    let changed=false;
+    let changed=false, keptByGrace=false;
+    const now=Date.now();
     chars.forEach(c=>{
       if(!c.remote||c.npcSlime||!c.uid) return;
       const inside=uids.has(c.uid);
-      if(!!c.inMyScene!==inside){
-        c.inMyScene=inside; changed=true;
-        if(!inside&&typeof onRemoteRoomChange==="function")
+      /* s152 換頻道寬限內原本同房的人先保留，等對方
+         換進新頻道；寬限過了還不在名單上才清掉 */
+      const kept=roomOccupantKept(inside,!!c.inMyScene,
+        now,roomPresenceGraceUntil);
+      if(kept&&!inside) keptByGrace=true;
+      if(!!c.inMyScene!==kept){
+        c.inMyScene=kept; changed=true;
+        if(!kept&&typeof onRemoteRoomChange==="function")
           onRemoteRoomChange(c,c.roomValue);
       }
     });
     if(changed){ renderOnline(); refreshLabels(); }
+    /* 有人靠寬限保留：寬限結束再校正一次，真的離開
+       的人不會無限期殘留 */
+    if(keptByGrace&&!roomPresenceRecheckTimer){
+      roomPresenceRecheckTimer=setTimeout(()=>{
+        roomPresenceRecheckTimer=null;
+        if(roomChannel===ch&&inPersonalRoom())
+          syncRoomPresence(ch);
+      },Math.max(200,roomPresenceGraceUntil-Date.now()+200));
+    }
   }
   function clearRoomOccupants(){
+    roomPresenceGraceUntil=0;
+    if(roomPresenceRecheckTimer){
+      clearTimeout(roomPresenceRecheckTimer);
+      roomPresenceRecheckTimer=null;
+    }
     chars.forEach(c=>{ if(c.remote) c.inMyScene=false; });
   }
   /* 兩條頻道共用同一組接收處理；via 供 s141 守門。

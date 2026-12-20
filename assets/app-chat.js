@@ -718,14 +718,15 @@ function renderOnline(){
        對應角色，不把 uid 寫進 DOM */
     const rel=(canVisit&&typeof friendRelation==="function")
       ?friendRelation(c.uid):"none";
+    /* s152 好友只在名字旁加「好友」標籤（見下方
+       friendTag），不再另加按鈕、名單不重複列 */
     const friendBtn=!canVisit?""
-      :rel==="friend"
-        ?'<button class="friend-btn is-friend" data-friend="'+idx
-          +'" aria-label="已和'+esc(c.name)+'是好友" title="已是好友">'
-          +'<i data-lucide="user-check"></i></button>'
+      :rel==="friend"?""
       :rel==="incoming"
         ?'<button class="friend-btn accept" data-friend="'+idx
           +'" aria-label="接受'+esc(c.name)+'的好友邀請" title="接受好友邀請">接受</button>'
+          +'<button class="friend-btn reject" data-friend-reject="'+idx
+          +'" aria-label="拒絕'+esc(c.name)+'的好友邀請" title="拒絕好友邀請">拒絕</button>'
       :rel==="outgoing"
         ?'<button class="friend-btn waiting" data-friend="'+idx
           +'" aria-label="已邀請'+esc(c.name)+'，等待接受" title="已邀請，等待接受">'
@@ -737,6 +738,7 @@ function renderOnline(){
     +'<button class="person-chip" data-mention="'+esc(c.name)+'" aria-label="@'+esc(c.name)+(roomTag?"，"+roomTag:"")+'">'
     +'<span class="ava" style="background:'+avatarColor(c)+'">'+esc(c.name[0])+"</span>"
     +'<span class="person-name">'+esc(c.name)+(c.isMe?"（我）":"")+"</span>"
+    +(rel==="friend"?'<small class="friend-tag">好友</small>':"")
     +glyph+"<small>"+s.label+"</small>"
     +(roomTag?'<small class="room-tag">'+roomTag+"</small>":"")
     +"</button>"
@@ -774,7 +776,15 @@ function renderOnline(){
     if(typeof friendButtonAction==="function")
       friendButtonAction(c);
   });
-  /* s151 好友區（邀請／好友名單）跟著在線狀態同步 */
+  /* s152 在線列拒絕邀請（去重後邀請列只剩離線邀請者） */
+  $$("#online [data-friend-reject]").forEach(b=>b.onclick=()=>{
+    const c=chars[parseInt(b.dataset.friendReject,10)];
+    if(!c||!c.uid) return;
+    ac();
+    if(typeof friendButtonReject==="function")
+      friendButtonReject(c);
+  });
+  /* s152 單一名單：離線好友／邀請補進同一名單 */
   if(typeof renderFriends==="function") renderFriends();
   refreshLabels();
 }

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261221s151">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261221s152">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261221s151"></script>
+<script src="assets/app-icon.js?v=20261221s152"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -40,20 +40,20 @@
        app-auth.js    身分證登入／申請／入口
        app-npc.js     NPC 史萊姆（s138：21 怪盜姆德冬夜個人房 35%／22 乞丐老萊整點半點大廳 50%，各出現 6 分鐘、主持廣播位置台詞、右鍵抓獲／賭博後端 RPC 定案，房間上鎖不擋姆德且鎖房優先台詞；assets/npc.sql 未跑只提示不發獎不扣款）
        app-guestbook.js 留言簿（s147：點個人房書桌上的書開留言簿，每間房一本、留言永存最新在上、系統時間 2026/12/21  02:20，後端 assets/guestbook.sql 定案，上鎖房房主與 admitted 房內訪客能讀寫；SQL 未跑只提示未啟用）
-       app-friends.js 好友系統（s151：在線夥伴送邀請、對方接受才成為好友可拒絕，好友名單在線／離線＋參觀房間＋解除好友；好友離線未上鎖可進房留言、非好友離線不能進、上鎖好友也不能新進；後端 assets/friends.sql 定案＋在線心跳，SQL 未跑只提示未啟用）
+       app-friends.js 好友系統（s151 邀請接受、s152 單一名單一人一列好友標籤＋離線灰階參觀留言、同房互見修復見 app-net；好友離線未上鎖可進房留言、非好友離線不能進、上鎖好友也不能新進；後端 assets/friends.sql 定案＋在線心跳，SQL 未跑只提示未啟用）
        app-tree.js    盆栽果樹（s139：個人房固定盆栽五階段、右鍵澆水、機會上限5每10分鐘累積1離線也累積、果樹20%落果金幣給澆水者、後端 assets/tree.sql 定案；程式小動作 sway／落葉／果實微光／澆水晃動水滴／落果彈跳入土）
        app-init.js    初始化
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261221s151"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261221s151">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261221s151">
-<link rel="stylesheet" href="assets/app-style.css?v=20261221s151">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261221s151">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261221s151">
-<link rel="stylesheet" href="assets/app-float.css?v=20261221s151">
-<link rel="stylesheet" href="assets/app-room.css?v=20261221s151">
+<script src="assets/app-boot.js?v=20261221s152"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261221s152">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261221s152">
+<link rel="stylesheet" href="assets/app-style.css?v=20261221s152">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261221s152">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261221s152">
+<link rel="stylesheet" href="assets/app-float.css?v=20261221s152">
+<link rel="stylesheet" href="assets/app-room.css?v=20261221s152">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -82,22 +82,21 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261221s151"></script>
+      <script src="assets/app-snapshot.js?v=20261221s152"></script>
       <div id="labels"></div>
       <div id="guestbookTip" hidden>📖 留言簿</div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
         <div id="onlineWrap">
           <button type="button" class="chip" id="onlineToggle" aria-haspopup="true" aria-expanded="false" title="在線名單"><span class="dot conn-dot"></span><span class="chip-title">聊聊基地-大廳・</span><span id="onlineCount">1</span> 人在線<span class="conn-txt">連線中</span><span id="friendBadge" role="status" aria-label=""></span><i data-lucide="chevron-down"></i></button>
-          <div id="onlinePanel" role="menu" aria-label="在線名單與好友">
-            <!-- s151 好友：待處理邀請在最上面，在線夥伴
-                 每人一顆加好友鈕，下方好友名單（在線／
-                 離線、參觀房間、解除好友），app-friends.js
-                 渲染；離線好友未上鎖可進房留言 -->
-            <div id="friendInvites"></div>
-            <div class="online-title">在線夥伴</div>
+          <div id="onlinePanel" role="menu" aria-label="夥伴名單與好友">
+            <!-- s152 單一名單：一人一列不重複。好友名字旁
+                 加「好友」標籤，離線好友同列灰階顯示並
+                 保留參觀／留言入口，待處理邀請也在同一
+                 名單（app-friends.js 補列）；不再分在線
+                 夥伴／我的好友兩區 -->
+            <div class="online-title">夥伴名單</div>
             <div id="online"></div>
-            <div id="friendSection"></div>
           </div>
         </div>
         <div class="toolbox">
@@ -582,23 +581,23 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261221s151"></script>
-<script src="assets/app-slime.js?v=20261221s151"></script>
-<script src="assets/app-pixel.js?v=20261221s151"></script>
-<script src="assets/app-scene.js?v=20261221s151"></script>
-<script src="assets/app-actions.js?v=20261221s151"></script>
-<script src="assets/app-room.js?v=20261221s151"></script>
-<script src="assets/app-chat.js?v=20261221s151"></script>
-<script src="assets/app-ui.js?v=20261221s151"></script>
-<script src="assets/app-float.js?v=20261221s151"></script>
-<script src="assets/app-panels.js?v=20261221s151"></script>
-<script src="assets/app-net.js?v=20261221s151"></script>
-<script src="assets/app-auth.js?v=20261221s151"></script>
-<script src="assets/app-npc.js?v=20261221s151"></script>
-<script src="assets/app-tree.js?v=20261221s151"></script>
-<script src="assets/app-guestbook.js?v=20261221s151"></script>
-<script src="assets/app-friends.js?v=20261221s151"></script>
-<script src="assets/app-init.js?v=20261221s151"></script>
-<script src="assets/app-update.js?v=20261221s151"></script>
+<script src="assets/app-core.js?v=20261221s152"></script>
+<script src="assets/app-slime.js?v=20261221s152"></script>
+<script src="assets/app-pixel.js?v=20261221s152"></script>
+<script src="assets/app-scene.js?v=20261221s152"></script>
+<script src="assets/app-actions.js?v=20261221s152"></script>
+<script src="assets/app-room.js?v=20261221s152"></script>
+<script src="assets/app-chat.js?v=20261221s152"></script>
+<script src="assets/app-ui.js?v=20261221s152"></script>
+<script src="assets/app-float.js?v=20261221s152"></script>
+<script src="assets/app-panels.js?v=20261221s152"></script>
+<script src="assets/app-net.js?v=20261221s152"></script>
+<script src="assets/app-auth.js?v=20261221s152"></script>
+<script src="assets/app-npc.js?v=20261221s152"></script>
+<script src="assets/app-tree.js?v=20261221s152"></script>
+<script src="assets/app-guestbook.js?v=20261221s152"></script>
+<script src="assets/app-friends.js?v=20261221s152"></script>
+<script src="assets/app-init.js?v=20261221s152"></script>
+<script src="assets/app-update.js?v=20261221s152"></script>
 </body>
 </html>
