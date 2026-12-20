@@ -203,7 +203,7 @@ function applyMemberProfile(data){
      只剩舊快照相容，後端已不再接受前端寫入） */
   const av=data.avatar||{};
   setBackpackData(data.coins!=null?data.coins:av.coins,
-    data.items!=null?data.items:av.items);
+    data.items!=null?data.items:av.items,data.owned_slimes);
 }
 /* ---- 入口畫面狀態 ---- */
 let regAvailable=[], regLetter=null, pendingIdentity=null;
@@ -695,7 +695,8 @@ async function trySavedLogin(saved){
          後端權威資料，快照顯示值一律換成後端回傳 */
       const av=profile.avatar||{};
       setBackpackData(profile.coins!=null?profile.coins:av.coins,
-        profile.items!=null?profile.items:av.items);
+        profile.items!=null?profile.items:av.items,
+        profile.owned_slimes);
     }
     const nick=dirty?me.name
       :String(profile.nickname||saved.nickname||"大廳成員").slice(0,12);

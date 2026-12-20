@@ -343,7 +343,10 @@ function updateSavedProfile(){
   const cur=readCurrentSavedLogin(); if(!cur) return;
   if(myIdentity.letter&&cur.letter!==myIdentity.letter) return;
   cur.nickname=me.name; cur.avatar=avatarPayload(); cur.status=myStatus;
-  cur.coins=myCoins; cur.items=myItems; /* 顯示快取，後端為準 */
+  /* 商城預覽模擬中不把試玩金幣／示範物品寫進快照 */
+  if(!window.__shopSim){
+    cur.coins=myCoins; cur.items=myItems; /* 顯示快取，後端為準 */
+  }
   delete cur.pin; /* 數字加密存雲端，本機快照不留明碼 */
   writeSavedLogin(cur,cur.store);
 }
@@ -674,11 +677,15 @@ function statusIconHTML(key){
   return '<span class="sdot" style="background:'+s.color+'"></span>'
     +statusGlyphHTML(key);
 }
+/* 角色種類 kind 三選一：free 免費預設開通（十隻元素
+   史萊姆，圖鑑 DEX_ENTRIES）、npc NPC 史萊姆（場景
+   裡互動、不能變造型、不進造型列表）、shop 商城付費
+   開通（買了才已認識，見 app-panels 商城段）。 */
 const NPC_DEFS=[
- {id:"npc1",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{slime:"leaf"}},
- {id:"npc2",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{slime:"ice"}},
- {id:"npc3",name:"咪咪",status:"online",pos:[3.1,1.42], look:{slime:"fire"}},
- {id:"npc4",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{slime:"earth"}},
+ {id:"npc1",kind:"npc",name:"小葵",status:"welcome", pos:[-5.2,-2.9], look:{slime:"leaf"}},
+ {id:"npc2",kind:"npc",name:"阿哲",status:"online",pos:[3.4,-1.3],look:{slime:"ice"}},
+ {id:"npc3",kind:"npc",name:"咪咪",status:"online",pos:[3.1,1.42], look:{slime:"fire"}},
+ {id:"npc4",kind:"npc",name:"老陳",status:"working",  pos:[-5.6,1.8],look:{slime:"earth"}},
 ];
 /* 用戶資料一律以資料庫（身分證）為準，不再讀本機舊資料；
    順手清掉舊版留在這台電腦的暱稱／造型／狀態。 */
