@@ -264,6 +264,9 @@ const PX_ROOM_ITEMS=[
   {kind:"block",name:"床邊盆栽",x:-0.2,z:4.7,w:1.4,d:1.4,h:1.6,top:0,baseY:0,occl:"room-床邊盆栽",occlRect:[0.2983,0.6853,0.0695,0.1038]},
   {kind:"block",name:"前景花盆",x:4.1,z:5.8,w:1.1,d:1.1,h:1.1,top:0,baseY:0,occl:"room-前景花盆",occlRect:[0.4161,0.7870,0.0567,0.0754]},
   {kind:"block",name:"前景盆栽",x:5.8,z:5.0,w:1.5,d:1.5,h:1.7,top:0,baseY:0,occl:"room-前景盆栽",occlRect:[0.4739,0.8043,0.0967,0.1231]},
+  /* s139 盆栽果樹：獨立圖層（app-tree.js 畫），這裡只給小碰撞，
+     人物繞開不穿模；無 occl 遮擋層，深度排序由 treeDraw 實體處理 */
+  {kind:"block",name:"盆栽果樹",x:6.55,z:4.45,w:0.8,d:0.8,h:2.05,top:0,baseY:0},
 ];
 
 /* ================= 地形高度 ================= */
@@ -764,6 +767,14 @@ function pxOrderEnts(ents,plateRect){
         &&Math.abs(pa[1]-pb[1])<1.0*S) edge(i,j);
       continue;
     }
+    if(a.tree||b.tree){
+      const ci=a.char?i:(b.char?j:-1), ti=a.tree?i:j;
+      if(ci>=0){
+        const c=(a.char?a:b).char;
+        if(c.pos.x+c.pos.z>=TREE_POS.x+TREE_POS.z) edge(ti,ci); else edge(ci,ti);
+      }
+      continue;
+    }
     const charEnt=a.char?a:b, propEnt=a.prop?a:b;
     const ci=a.char?i:j, pi=a.prop?i:j;
     if(!pxCharOverlapsProp(charEnt.char,propEnt.prop,plateRect))
@@ -847,6 +858,8 @@ function pixelDraw(){
     ents.push({prop:it,depth:it.x+it.z+(it.d+it.w)*0.12,
       draw:()=>pxDrawProp(g,it,plateRect,fromId,toId,fadeE,inRoom)});
   });
+  if(inRoom&&typeof treeDraw==="function")
+    ents.push({tree:true,depth:TREE_POS.x+TREE_POS.z,draw:()=>treeDraw(g)});
   chars.forEach(c=>{
     if(!charVisibleInScene(c)) return;
     ents.push({char:c,depth:c.pos.x+c.pos.z,

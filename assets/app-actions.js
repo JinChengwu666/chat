@@ -1648,6 +1648,8 @@ sceneEl.addEventListener("contextmenu",e=>{
   if(c&&!(c.thrownBy||c.flyingThrow)){
     openPersonPop(c,e.clientX,e.clientY); SFX.pop();
     if(!c.npcSlime) wave(c); /* NPC 右鍵只有抓獲／賭博，不揮手 */
+  }else if(typeof treeHitTest==="function"&&treeHitTest(e)){
+    openTreePop(e.clientX,e.clientY); SFX.pop();
   }else hidePops();
 });
 sceneEl.addEventListener("dblclick",e=>{ e.preventDefault(); resetView(); });

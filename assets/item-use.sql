@@ -51,7 +51,7 @@ alter table public.wallet_ledger
   add constraint wallet_ledger_kind_check check (kind in
     ('grant_coins', 'spend_coins', 'grant_item', 'consume_item',
      'redeem_coins', 'redeem_item', 'buy_shop', 'use_item',
-     'npc_reward', 'npc_gamble'));
+     'npc_reward', 'npc_gamble', 'tree_fruit'));
 
 -- ------------------------------------------------------------
 -- use_item：道具使用單一交易

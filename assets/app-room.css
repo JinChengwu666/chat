@@ -129,3 +129,14 @@ body.float-mode #app.personal-room .chip .chip-title{display:inline}
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--pal-snow-white) 70%,transparent)}
 #online .visit-btn.locked:hover{
   background:color-mix(in srgb,var(--pal-deep-wood) 30%,var(--pal-snow-white))}
+
+/* s139 澆水機會晶片（個人房底部、上鎖鈕上方） */
+#treeWaterChip{position:absolute;left:50%;z-index:12;
+  transform:translateX(-50%);
+  bottom:calc(72px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  padding:6px 14px;border-radius:999px;
+  border:1.5px solid color-mix(in srgb,var(--pal-snow-white) 92%,transparent);
+  background:color-mix(in srgb,#7FB3D5 32%,var(--pal-snow-white));
+  color:var(--ink);font-size:13px;font-weight:900;white-space:nowrap;
+  box-shadow:0 6px 16px color-mix(in srgb,var(--pal-deep-wood) 35%,transparent)}
+#treeWaterChip[hidden]{display:none!important}

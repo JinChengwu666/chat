@@ -125,7 +125,7 @@ function stylePreviewLoop(){
 }
 function openStylePanel(){
   if(typeof npcFetchEncounters==="function")
-    npcFetchEncounters(true); /* NPC 遇過解鎖狀態（不擋開面板） */
+    npcFetchEncounters(true); /* NPC 已遇過標記（不擋開面板、不鎖內容） */
   styleTab="dex";
   styleSelId=normalizeLook(myLook).slime;
   dexPreloadCg(); /* 背景預載十隻 CG，點選詳情多半已就緒 */
@@ -240,7 +240,7 @@ let styleTab="dex", styleSelId=null, dexFilter="all";
    登入／get_my_wallet／buy_shop_item 回傳時同步進來；
    前端改這個集合改不了後端，重新整理就以後端為準。
    角色種類 kind 三選一（見 DEX_ENTRIES 註解）：
-   free 免費預設全員已認識、npc 遇過才解鎖且不能
+   free 免費預設全員已認識、npc 圖鑑全顯示（沒遇過也看 CG／本體／故事，不寫怎麼遇到、讓玩家從故事推測，遇過加已遇過標記）且不能
    選造型、shop 市集買了才從陌生人變已認識。 */
 let myOwnedSlimes=new Set(); /* 後端 owned_slimes（買過的商城造型 id） */
 let myMetNpcs=new Set(); /* s138 後端 npc_encounters（遇過的 NPC id） */
@@ -251,8 +251,12 @@ function setNpcEncounters(list){
       &&document.querySelector("#styleOverlay.show"))
     buildStylePanel(true,true);
 }
+/* s139：NPC 圖鑑不鎖內容——沒遇過也直接顯示 CG、本體
+   與完整故事（不加怎麼遇到欄位，讓玩家自己從故事推測），
+   遇過只多「已遇過」標記；
+   市集未買維持陌生人剪影規則不變 */
 const dexUnlocked=e=>!!e.unlocked||myOwnedSlimes.has(e.id)
-  ||(e.kind==="npc"&&myMetNpcs.has(e.id));
+  ||e.kind==="npc";
 let dexFlipIn=false; /* 換選一隻才播翻轉進場，
    CG 載入／同隻重畫不重播 */
 function equipSlime(id){
@@ -340,6 +344,8 @@ function buildStylePanel(keepListScroll,keepDetailScroll){
         +(un?esc(e.name):"陌生人")+'">'
         +(e.kind==="npc"
           ?'<span class="dex-npc">NPC</span>':"")
+        +(e.kind==="npc"&&myMetNpcs.has(e.id)
+          ?'<span class="dex-using">已遇過</span>':"")
         +(e.kind!=="npc"&&un&&curId===e.id
           ?'<span class="dex-using">使用中</span>':"")
         +(un
@@ -429,6 +435,8 @@ function renderStyleDetail(){
     +(un?esc(e.name):"？？？")
     +(e.kind==="npc"
       ?' <span class="dex-npc-badge">NPC</span>':"")
+    +(e.kind==="npc"&&myMetNpcs.has(e.id)
+      ?' <span class="dex-npc-badge">已遇過</span>':"")
     +"</h3>"
     +(un
       ?'<span class="dex-trait">'+esc(e.trait)+"</span>":"")
@@ -444,7 +452,6 @@ function renderStyleDetail(){
         +dexField("種族背景",e.story)
         +dexField("經歷",e.life)
         +dexField("性格",e.personality||e.trait)
-        +(e.encounter?dexField("出現方式",e.encounter):"")
         +dexField("喜好",e.likes)
         +dexField("恐懼",e.fears)
         +dexField("與其他史萊姆的關係",e.relations)
@@ -502,7 +509,7 @@ const WORLD_STORY={
     {icon:"clock",title:"四季輪轉：世界的呼吸",body:[
       "聊聊界的時間走得比外面快：每十分鐘，世界就輕輕呼吸一次，景色依序換成夏日、夏夜、冬日、冬夜，全界同步，誰都不能偷跑。窗外的雪、壁爐的火、午後的陽光都跟著輪轉——所以在大廳待上一個下午，就像陪這個世界過完了一整年。"]},
     {icon:"book-open",title:"圖鑑與尚未抵達的族群",body:[
-      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在市集裡等著被認識，用金幣就能把牠們接回大廳。編號 21 與 22 留給兩位只在特定時刻現身的訪客——他們不賣、不抽、不能變成造型，親自遇見了，圖鑑才會亮起他們的名字；市集的新朋友從 23 號接著編。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
+      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在市集裡等著被認識，用金幣就能把牠們接回大廳。編號 21 與 22 留給兩位只在特定時刻現身的訪客——他們不賣、不抽、不能變成造型，圖鑑裡看得到他們的故事，至於何時何地碰面，就靠旅人自己從故事裡推測了；市集的新朋友從 23 號接著編。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
   ],
   foot:"圖鑑收錄進度會隨著新族群開通慢慢增加。下一隻抵達大廳的，會是誰呢？",
 };
@@ -656,7 +663,7 @@ DEX_ENTRIES.push(
   fears:"光被遮住、通道坍塌、孤單",
   relations:"水晶史萊姆是它的礦道搭檔；暗黑史萊姆說它的光不刺眼；和熔岩史萊姆一起守護礦坑最深處的秘密。"},
   /* 21–22 NPC（s138）：不能選造型、不進市集與召喚池；
-     圖鑑標 NPC，遇過才解鎖 CG 與故事，未遇黑剪影。 */
+     圖鑑標 NPC，沒遇過也直接顯示 CG、本體與完整故事（不寫怎麼遇到，讓玩家從故事推測），遇過加已遇過標記。 */
   {no:21,id:"mude",name:"怪盜姆德",stars:5,kind:"npc",
    unlocked:false,shape:[72,84,-4],clue:"冬夜的窗邊，紅圍巾與小禮帽的影子一閃而過。",
    trait:"狡黠又守信的冬夜訪客",
@@ -667,7 +674,7 @@ DEX_ENTRIES.push(
    likes:"月光、鎖扣上的喀噠聲、熱牛奶、拼布棉被、紅圍巾、被誇身手好",
    fears:"被當成真的賊、強光照臉、圍巾勾到窗框、道歉袋空空、老萊提起舊債",
    relations:"與乞丐老萊是老搭檔也是舊債主，兩人一見面就鬥嘴；暗黑史萊姆是影子井邊的親戚，教他藏身卻嫌他太吵；月亮史萊姆替他在冬夜留月光路標；雪史萊姆值班的雪夜最適合藏腳印；星空史萊姆早早替他留了 21 號的位置。",
-   encounter:"每個冬夜時段開始，每間有人在的個人房有 35% 機率出現 6 分鐘；房間上鎖也進得去。右鍵點他選「抓獲」，每人每次出現限一次，他會留下道歉禮物後對你消失。",
+   encounter:"冬夜時段開始，每間有人在的個人房有 35% 機率出現 6 分鐘（房間上鎖也進得去）。右鍵點他選「抓獲」，每人每次出現限一次，他會留下道歉禮物後對你消失。",
    cg:"assets/slime/cg/mude.webp.txt?v=20261220s138",layered:true},
   {no:22,id:"laolai",name:"乞丐老萊",stars:4,kind:"npc",
    unlocked:false,shape:[82,72,3],clue:"大廳門口的燈下，破碗與骰子聲若隱若現。",
@@ -679,7 +686,7 @@ DEX_ENTRIES.push(
    likes:"熱茶、骰子聲、門口的燈、補丁、聽人說運氣故事、金幣的叮噹聲",
    fears:"賒帳欠債、被趕走、破碗摔碎、被所有人忽略、姆德拆穿他藏金幣的地方",
    relations:"與怪盜姆德是老搭檔也是舊債主，姆德的道歉袋有一半是被他逼出來的；土史萊姆替他縫過披肩補丁；鋼史萊姆修過他的破碗與拐杖尖，只收一聲謝謝；天使史萊姆在小本子上記著他欠的不是錢，是熱鬧；太陽史萊姆說整點與半點的鐘聲，就是老萊該出現的訊號。",
-   encounter:"每小時 :00 與 :30 有 50% 機率出現在大廳 6 分鐘。右鍵點他選「賭博」，每人每次出現限一次：80% 輸掉 10 金幣、20% 贏得 50 金幣；金幣不足 10 不能賭，他也不賒帳。",
+   encounter:"每小時整點與半點（:00／:30）有 50% 機率出現在大廳 6 分鐘。右鍵點他選「賭博」，每人每次出現限一次：80% 輸掉 10 金幣、20% 贏得 50 金幣；金幣不足 10 不能賭，他也不賒帳。",
    cg:"assets/slime/cg/laolai.webp.txt?v=20261220s138",layered:true},
  {no:23,id:"pudding",name:"布丁史萊姆",kind:"shop",unlocked:false,shape:[84,66,4],clue:"布丁甜點屋的櫥窗裡，有個布丁在偷偷搖晃。",
   trait:"軟乎乎・治癒系",origin:"布丁甜點屋・焦糖廚房",

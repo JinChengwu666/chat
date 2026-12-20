@@ -84,7 +84,7 @@ Net=(function(){
      這裡再擋一層保底。 */
   const ROOM_PRIVATE_EVENTS={pos:1,bubble:1,sticker:1,emoji:1,
     expr:1,wave:1,jump:1,grab:1,gesture:1,attack:1,
-    npc:1,"npc-action":1};
+    npc:1,"npc-action":1,tree:1};
   function othersInMyRoom(){
     const mine=presenceRoomValue();
     return chars.some(c=>c.remote&&!c.npcSlime
@@ -318,6 +318,11 @@ Net=(function(){
     if(typeof npcReceiveAction==="function") npcReceiveAction(p);
   }
   /* 後登入者廣播 kick：同身分證的先前登入者收到就下線（只帶不公開 uid） */
+  /* s139 盆栽：同房澆水／階段／落果同步（不帶獎勵金額） */
+  function onTree(p){
+    if(!p||p.room!==presenceRoomValue()) return;
+    if(typeof treeReceive==="function") treeReceive(p);
+  }
   function onKick(p){
     if(!p||!entered||myIdentity.kind!=="member") return;
     /* 只被主張較晚的登入踢（claimWins）：同分頁重新
@@ -623,6 +628,7 @@ Net=(function(){
         .on("broadcast",{event:"roomlock"},({payload})=>onRoomLock(payload))
         .on("broadcast",{event:"npc"},({payload})=>onNpcState(payload))
         .on("broadcast",{event:"npc-action"},({payload})=>onNpcAction(payload))
+        .on("broadcast",{event:"tree"},({payload})=>onTree(payload))
         .on("postgres_changes",
           {event:"INSERT",schema:"public",table:"messages"},
           ({new:row})=>renderRow(row,true))
@@ -722,6 +728,11 @@ Net=(function(){
         {room:payload.room||presenceRoomValue()})); },
     sendNpcAction:payload=>{ if(payload)
       send("npc-action",Object.assign({},payload,
+        {room:payload.room||presenceRoomValue()})); },
+    /* s139 盆栽澆水同步：階段／落果給同房看，金額不廣播；
+       獨處個人房由 ROOM_PRIVATE_EVENTS 擋下不外流 */
+    sendTree:payload=>{ if(payload)
+      send("tree",Object.assign({},payload,
         {room:payload.room||presenceRoomValue()})); }};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
