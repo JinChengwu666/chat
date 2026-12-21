@@ -3665,18 +3665,21 @@ grant execute on function public.water_tree(uuid)
 --    不發獎、不扣款、不解鎖圖鑑；補跑這份 SQL 後立刻
 --    變真互動，不必再推一次前端。
 --
--- 規則（前端 assets/app-npc.js 同一套，台北時間為準）：
+-- 規則（前端 assets/app-npc.js 同一套，台北時間為準；
+-- s168 改定機率／時長／獎勵，增量小段
+-- assets/npc-rates-s168.sql 只重建 npc_event_error 與
+-- interact_npc 兩支函數，跑那一小段即可同步）：
 -- 1. 怪盜姆德：每個冬夜時段（四景輪換第 4 格）開始，
---    每間個人房以「時間種子＋房主 uid」擲 35%，中了在
---    該房出現 6 分鐘。房間上鎖也進得去（鎖只擋玩家
---    參觀，不擋怪盜）。右鍵「抓獲」每人每次出現限
---    一次，後端抽道歉禮物：
---      史萊姆召喚券 ×1 10%／金幣 ×3 15%／金幣 ×50 10%／
---      金幣 ×30 15%／金幣 ×20 20%／小型金幣罐 ×1 30%
+--    每間有人在的個人房以「時間種子＋房主 uid」各擲
+--    20%，中了在該房出現 4 分鐘。房間上鎖也進得去
+--    （鎖只擋玩家參觀，不擋怪盜）。右鍵「抓獲」每人
+--    每次出現限一次，後端抽道歉禮物：
+--      史萊姆召喚券 ×1 10%／金幣 ×3 20%／金幣 ×50 5%／
+--      金幣 ×30 10%／金幣 ×20 20%／小型金幣罐 ×1 35%
 --    背包滿／單格達上限時不算抓獲，清出空間可再抓。
--- 2. 乞丐老萊：每小時 :00／:30 以時間種子擲 50%，
---    中了在大廳出現 6 分鐘。右鍵「賭博」每人每次出現
---    限一次：80% 輸扣 10 金幣、20% 贏加 50 金幣；
+-- 2. 乞丐老萊：每小時 :00／:30 以時間種子擲 25%，
+--    中了在大廳出現 3 分鐘。右鍵「賭博」每人每次出現
+--    限一次：90% 輸扣 10 金幣、10% 贏加 50 金幣；
 --    金幣不足 10 不可賭、不扣款、不算已賭。
 -- 3. 遇過才解鎖圖鑑：mark_npc_encounter 驗證出現窗口
 --    與種子後記錄遇見；interact_npc 也會一併記錄。
@@ -3761,7 +3764,10 @@ grant execute on function public.npc_hash32(text)
 -- ------------------------------------------------------------
 -- 3. 事件驗證：台北時間窗口＋event_key＋出現種子＋房主存在
 --    回傳 null＝通過；否則回傳錯誤碼給前端顯示。
---    姆德不查 room_locked：上鎖房間他照樣進得去。
+--    姆德照樣進得了上鎖房（出現不擋），但 s169 起抓獲／
+--    遇見標記驗呼叫者有權進這間房（房主，或沒被請離且
+--    未上鎖／admitted 房內訪客，與房頻道授權同一條），
+--    房外直接呼叫 RPC 領不到獎勵。
 -- ------------------------------------------------------------
 create or replace function public.npc_event_error(
   p_npc_id text, p_event_key text, p_room_owner_uid uuid)
@@ -3777,6 +3783,7 @@ declare
   v_slot int;
   v_expected text;
   v_chance int;
+  v_active interval;
 begin
   if p_npc_id = 'mude' then
     if p_room_owner_uid is null then
@@ -3787,6 +3794,39 @@ begin
                       and approved) then
       return 'invalid';
     end if;
+    -- s169 資安：姆德照樣進得了上鎖房，但抓獲／遇見
+    -- 標記只認真的有權進這間房的人（與房頻道授權同一
+    -- 條：房主，或沒被請離且未上鎖／已在房內名單）。
+    -- 房外的人就算知道房主 uid 直接呼叫 RPC，也領不到
+    -- 獎勵、解不了圖鑑。
+    if not exists (
+      select 1
+        from public.members owner
+        join public.members me
+          on me.auth_uid = auth.uid() and me.approved
+       where owner.auth_uid = p_room_owner_uid
+         and owner.approved
+         and (
+           owner.auth_uid = auth.uid()
+           or (
+             not exists (
+               select 1 from public.room_guests g
+                where g.owner_letter = owner.letter
+                  and g.guest_letter = me.letter
+                  and g.state = 'kicked')
+             and (
+               not owner.room_locked
+               or exists (
+                 select 1 from public.room_guests g
+                  where g.owner_letter = owner.letter
+                    and g.guest_letter = me.letter
+                    and g.state = 'admitted')
+             )
+           )
+         )
+    ) then
+      return 'locked';
+    end if;
     v_slot := floor((extract(hour from v_now) * 60
       + extract(minute from v_now)) / 10)::int % 4;
     if v_slot <> 3 then
@@ -3795,7 +3835,8 @@ begin
     v_start := date_trunc('hour', v_now)
       + floor(extract(minute from v_now) / 10)::int
         * interval '10 minutes';
-    v_chance := 35;
+    v_chance := 20;
+    v_active := interval '4 minutes';
     v_expected := 'mude:'
       || to_char(v_start, 'YYYYMMDD-HH24MI')
       || ':' || p_room_owner_uid::text;
@@ -3807,14 +3848,15 @@ begin
       + case when extract(minute from v_now) < 30
              then interval '0 minutes'
              else interval '30 minutes' end;
-    v_chance := 50;
+    v_chance := 25;
+    v_active := interval '3 minutes';
     v_expected := 'laolai:'
       || to_char(v_start, 'YYYYMMDD-HH24MI') || ':hall';
   else
     return 'invalid';
   end if;
 
-  if v_now < v_start or v_now >= v_start + interval '6 minutes' then
+  if v_now < v_start or v_now >= v_start + v_active then
     return 'not_active';
   end if;
   if coalesce(p_event_key, '') <> v_expected then
@@ -3979,19 +4021,21 @@ begin
   end if;
 
   if p_npc_id = 'mude' then
-    -- 道歉禮物機率表（總和 100%）
+    -- 道歉禮物機率表（總和 100%，s168：召喚券 10／
+    -- 金幣 3 枚 20／50 枚 5／30 枚 10／20 枚 20／
+    -- 小型金幣罐 35）
     v_roll := random() * 100;
     if v_roll < 10 then
       v_item_id := 'summon-ticket';
       v_item_name := '史萊姆召喚券';
       v_item_icon := '🎟️';
-    elsif v_roll < 25 then
+    elsif v_roll < 30 then
       v_coin_delta := 3;
     elsif v_roll < 35 then
       v_coin_delta := 50;
-    elsif v_roll < 50 then
+    elsif v_roll < 45 then
       v_coin_delta := 30;
-    elsif v_roll < 70 then
+    elsif v_roll < 65 then
       v_coin_delta := 20;
     else
       v_item_id := 'coin-jar-small';
@@ -4073,7 +4117,8 @@ begin
           '[]'::jsonb));
     end if;
 
-    v_won := random() < 0.20;
+    -- s168：90% 輸扣 10、10% 贏加 50
+    v_won := random() < 0.10;
     v_coin_delta := case when v_won then 50 else -10 end;
     v_result := jsonb_build_object(
       'type', 'gamble', 'won', v_won,

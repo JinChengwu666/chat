@@ -8,7 +8,22 @@
    小動作全程式動畫：樹葉輕搖 sway、偶爾落葉、果實微光、
    澆水樹身晃動＋水滴、落果果實掉落彈跳入土＋枯萎淡出。
    同房即時同步走共用頻道 tree 事件（獨處不外流比照 NPC），
-   獎勵金額只給澆水者本人，廣播不帶金額。 */
+   獎勵金額只給澆水者本人，廣播不帶金額。
+   s167：澆水改左鍵點盆栽直接澆（按下當下播澆水壺灑水
+   動畫，不等伺服器回覆），右鍵選單只留查看資訊（階段名
+   ＋澆水機會倒計時），機會不足跳明確提示不播動畫；
+   同房別人收到 tree 廣播一樣播灑水動畫。
+   s169：修同房兩人看到不同階段（一人果樹、一人幼苗）。
+   根因：進房只向後端抓一次房主樹狀態，之後全靠 tree
+   廣播，漏接一次（房頻道加入中／presence 未到被獨處
+   守門擋下／分頁背景節流）就永遠停在舊階段不再校正；
+   且換房未抓到前會先畫上一間房的樹、舊查詢晚回來還
+   能蓋掉廣播帶來的新階段。修法只動本檔：進房 250ms
+   內以房主後端狀態為準抓取、未抓到前不畫別間房的樹
+   （右鍵標題顯示載入中）、在房期間每 4 秒向後端校正
+   一次、收到廣播後立刻向後端確認、查詢序號擋舊回覆
+   蓋新狀態、回前景立刻校正。即時路徑（presence／房
+   頻道／進出房）完全未動，不用跑 SQL。 */
 "use strict";
 
 /* ---------- 純判定（自動測試直接載這份檔驗證） ---------- */
@@ -96,10 +111,18 @@ let treeNextInSec=null;      /* 下次累積秒數（後端給，本地倒數）
 let treeNextAtMs=0;
 let treeBusy=false;
 let treeFetchFor=null,treeFetchPending=false,waterFetchPending=false;
+/* s169 同房階段同步：後端房主狀態為準的校正節奏與序號。
+   treeStateSeq 每次套用新狀態 +1，查詢出發時記下、回來
+   時變了代表期間有澆水／廣播帶來更新的狀態，舊回覆
+   丟棄不蓋；treeFetchSeq 只認最後一次查詢（換房舊查詢
+   晚回來不套用）。 */
+const TREE_RESYNC_MS=4000;
+let treeStateSeq=0,treeFetchSeq=0;
+let treeFetchPendingOwner=null,treeLastFetchAt=0;
 let treeLastWaterFetch=0;
 const treeAnim={waterUntil:0,shakeUntil:0,growUntil:0,
   fruitDropStart:0,prevStage:1,leaves:[],drops:[],
-  lastLeafAt:0,lastDropSpawn:0};
+  lastLeafAt:0,lastDropSpawn:0,canStart:0};
 const treeImgs={};
 function treeLoadImgs(){
   if(typeof document==="undefined") return;
@@ -122,6 +145,11 @@ function treeImgReady(img){
    果樹微光閃爍；落果果實掉落彈跳入土、枯樹淡出換種子。 */
 function treeDraw(g){
   if(typeof inPersonalRoom!=="function"||!inPersonalRoom()) return;
+  /* s169：只畫這間房房主的樹。換房後後端狀態還沒抓到
+     前先不畫，絕不拿上一間房（或自己房）的階段頂替，
+     免得同房兩人看到不同棵樹；tick 250ms 內會抓到。 */
+  if(!treeState.loaded
+     ||treeState.ownerUid!==currentRoomOwnerUid()) return;
   const now=performance.now();
   const p=P(TREE_POS.x,0,TREE_POS.z);
   const hgt=2.05*S, wid=hgt*512/640;
@@ -204,25 +232,108 @@ function treeDraw(g){
       g.restore();
     }
   }
-  /* 澆水水滴 */
-  if(now<treeAnim.waterUntil&&!reducedMotion){
-    if(now-treeAnim.lastDropSpawn>50){
+  /* s167 灑水動畫：澆水壺滑入盆栽左上方、傾斜灑水，
+     水滴自壺嘴弧線落到盆土、土面泛起水紋，壺再退場。
+     左鍵點下當下就播（treeWater 先播再等 RPC），同房
+     別人收到 tree 廣播也播同一套。 */
+  const canT=treeAnim.canStart
+    ?(now-treeAnim.canStart)/1300:1;
+  const sprinkling=canT>=0.18&&canT<=0.85;
+  if(sprinkling&&now<treeAnim.waterUntil&&!reducedMotion){
+    if(now-treeAnim.lastDropSpawn>30){
       treeAnim.lastDropSpawn=now;
-      for(let i=0;i<3;i++) treeAnim.drops.push({
-        x:p[0]+(Math.random()-0.5)*wid*0.7,
-        y:p[1]-hgt*(0.85+Math.random()*0.25),
-        vy:S*(0.012+Math.random()*0.01),born:now});
+      for(let i=0;i<4;i++) treeAnim.drops.push({
+        x:p[0]-wid*0.16+(Math.random()-0.5)*S*0.08,
+        y:p[1]-hgt*1.04+(Math.random()-0.5)*S*0.05,
+        vx:S*(0.00035+Math.random()*0.00045),
+        vy:S*(0.00002+Math.random()*0.00012),born:now});
     }
   }
-  treeAnim.drops=treeAnim.drops.filter(d=>now-d.born<650);
-  if(treeAnim.drops.length){
+  const soilY=p[1]-hgt*0.13;
+  treeAnim.drops=treeAnim.drops.filter(d=>{
+    const age=now-d.born;
+    return age<700&&d.y+d.vy*age+S*0.000008*age*age<soilY;
+  });
+  if(treeAnim.drops.length&&!reducedMotion){
     g.save();
-    g.fillStyle="rgba(127,179,213,.85)";
     treeAnim.drops.forEach(d=>{
-      const y=d.y+d.vy*(now-d.born)/16;
+      const age=now-d.born;
+      const x=d.x+d.vx*age;
+      const y=d.y+d.vy*age+S*0.000008*age*age;
+      g.fillStyle="rgba(127,179,213,.9)";
       g.beginPath();
-      g.ellipse(d.x,y,S*0.028,S*0.05,0,0,7); g.fill();
+      g.ellipse(x,y,S*0.026,S*0.048,0.35,0,7); g.fill();
+      g.fillStyle="rgba(255,255,255,.8)";
+      g.beginPath();
+      g.ellipse(x-S*0.008,y-S*0.016,S*0.009,S*0.016,0.35,0,7);
+      g.fill();
     });
+    g.restore();
+  }
+  /* 土面水紋：灑水期間一圈圈擴散 */
+  if(sprinkling&&!reducedMotion){
+    g.save();
+    for(let i=0;i<3;i++){
+      const rt=((now/520)+i/3)%1;
+      g.strokeStyle="rgba(127,179,213,"+(0.55*(1-rt))+")";
+      g.lineWidth=Math.max(1,S*0.02);
+      g.beginPath();
+      g.ellipse(p[0],soilY+S*0.02,
+        wid*(0.10+0.22*rt),wid*(0.035+0.07*rt),0,0,7);
+      g.stroke();
+    }
+    g.restore();
+  }
+  /* 澆水壺本體（程式繪製，傾斜以壺身中心為軸） */
+  if(canT<1&&!reducedMotion){
+    const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
+    const inT=ease(canT/0.18), outT=ease((canT-0.85)/0.15);
+    const tilt=0.52*ease((canT-0.14)/0.22)*(1-outT);
+    const cx=p[0]-wid*0.52-S*0.34*(1-inT)-S*0.30*outT;
+    const cy=p[1]-hgt*1.06-S*0.16*(1-inT)-S*0.22*outT
+      +Math.sin(now/180)*S*0.012;
+    const u=S; /* 壺尺寸單位 */
+    g.save();
+    g.globalAlpha=Math.min(inT,1-outT)*0.98;
+    g.translate(cx,cy); g.rotate(tilt);
+    g.lineWidth=Math.max(1.4,u*0.035);
+    g.strokeStyle="#41604a"; g.lineJoin="round";
+    /* 提把 */
+    g.beginPath();
+    g.arc(-u*0.05,-u*0.30,u*0.30,Math.PI*0.95,Math.PI*2.05);
+    g.stroke();
+    /* 壺嘴（斜管＋蓮蓬頭） */
+    g.fillStyle="#6fae7e";
+    g.beginPath();
+    g.moveTo(u*0.22,-u*0.10); g.lineTo(u*0.58,-u*0.34);
+    g.lineTo(u*0.66,-u*0.22); g.lineTo(u*0.30,u*0.08);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle="#8fc79b";
+    g.beginPath();
+    g.ellipse(u*0.64,-u*0.30,u*0.13,u*0.075,-0.7,0,7);
+    g.fill(); g.stroke();
+    /* 壺身 */
+    g.fillStyle="#7fbc8d";
+    g.beginPath();
+    if(g.roundRect) g.roundRect(-u*0.34,-u*0.30,u*0.68,u*0.58,u*0.14);
+    else g.rect(-u*0.34,-u*0.30,u*0.68,u*0.58);
+    g.fill(); g.stroke();
+    /* 壺口與水面 */
+    g.fillStyle="#5d9670";
+    g.beginPath();
+    g.ellipse(-u*0.05,-u*0.30,u*0.20,u*0.065,0,0,7);
+    g.fill(); g.stroke();
+    g.fillStyle="rgba(127,179,213,.9)";
+    g.beginPath();
+    g.ellipse(-u*0.05,-u*0.305,u*0.15,u*0.045,0,0,7);
+    g.fill();
+    /* 身上水滴圖案＋高光 */
+    g.fillStyle="rgba(255,255,255,.85)";
+    g.beginPath();
+    g.ellipse(-u*0.02,u*0.02,u*0.055,u*0.09,0,0,7); g.fill();
+    g.fillStyle="rgba(255,255,255,.35)";
+    g.beginPath();
+    g.ellipse(-u*0.20,-u*0.05,u*0.07,u*0.18,0.15,0,7); g.fill();
     g.restore();
   }
   /* 偶爾落葉（幼樹以上） */
@@ -281,13 +392,22 @@ function treeHitTest(e){
 }
 function treePlayWaterAnim(fruited,stageChanged){
   const now=performance.now();
-  treeAnim.waterUntil=now+900;
-  treeAnim.shakeUntil=now+900;
-  if(fruited) treeAnim.fruitDropStart=now+250;
+  treeAnim.waterUntil=now+1300;
+  treeAnim.shakeUntil=now+1100;
+  /* 壺已在灑就不重播進場（左鍵先播、RPC 成功後接續） */
+  if(!treeAnim.canStart||now-treeAnim.canStart>=1300)
+    treeAnim.canStart=now;
+  if(fruited) treeAnim.fruitDropStart=now+450;
   else if(stageChanged) treeAnim.growUntil=now+650;
+}
+/* 澆水失敗（機會不足／連不上）：收掉灑水動畫，不假裝成功 */
+function treeStopWaterAnim(){
+  treeAnim.waterUntil=0; treeAnim.canStart=0;
+  treeAnim.drops=[];
 }
 function treeApplyState(ownerUid,stage,count,opts){
   opts=opts||{};
+  treeStateSeq++; /* s169：舊查詢回來時靠它分辨新舊 */
   const prevStage=treeState.stage;
   treeState.ownerUid=ownerUid;
   treeState.stage=Math.min(5,Math.max(1,stage|0||1));
@@ -311,19 +431,28 @@ function treeNextText(){
   return treeWaterText(treeMyChances,treeNextInSecNow());
 }
 /* s140：澆水機會只顯示在右鍵盆栽選單（底部晶片已移除）；
-   選單開著時每秒 tick 更新倒計時，到點刷新後機會數與
-   澆水鈕可用狀態一起更新。 */
+   s167 右鍵選單只查看資訊，開著時每秒 tick 更新倒計時。 */
+/* s169：右鍵標題只認這間房房主已抓到的階段；還沒抓到
+   顯示載入中，不拿上一間房的階段名頂替。tick 每 250ms
+   同步，抓到後開著的選單標題自己更新。 */
+function treePopTitle(){
+  const ownerUid=(typeof currentRoomOwnerUid==="function")
+    ?currentRoomOwnerUid():null;
+  const mine=myIdentity.uid&&ownerUid===myIdentity.uid;
+  const ready=treeState.loaded&&treeState.ownerUid===ownerUid;
+  return (mine?"我的":"房主的")+"盆栽・"
+    +(ready?treeStageName(treeState.stage):"載入中");
+}
 function treeSyncPopInfo(){
   if(typeof document==="undefined") return;
   const pop=document.querySelector("#treePop");
   if(!pop||!pop.classList.contains("show")) return;
+  const name=document.querySelector("#treePopName");
+  if(name) name.textContent=treePopTitle();
   const info=document.querySelector("#treePopInfo");
   if(info) info.textContent=treeBackendEnabled===false
     ?"盆栽後端尚未啟用（待管理員跑 tree.sql）"
     :treeNextText()||"澆水機會載入中…";
-  const btn=document.querySelector("#treeWaterBtn");
-  if(btn) btn.disabled=treeBusy||treeMyChances===0
-    ||treeBackendEnabled===false;
 }
 function treeApplyWater(r){
   if(!r) return;
@@ -362,31 +491,64 @@ async function treeFetchRoomState(force){
   }
   const ownerUid=currentRoomOwnerUid();
   if(!ownerUid) return;
-  if(!force&&treeFetchFor===ownerUid&&treeState.loaded) return;
-  if(treeFetchPending) return;
+  const now=Date.now();
+  /* s169：已抓到這間房的狀態也不是一勞永逸——每 4 秒
+     向後端校正一次，漏接澆水廣播（房頻道加入中／
+     presence 未到／背景節流）最多 4 秒自己對齊房主
+     的樹，不再同房兩人各看各的階段。 */
+  if(!force&&treeFetchFor===ownerUid&&treeState.loaded
+     &&treeState.ownerUid===ownerUid
+     &&(treeBackendEnabled===false
+        ||now-treeLastFetchAt<TREE_RESYNC_MS)) return;
+  if(treeFetchPending&&treeFetchPendingOwner===ownerUid)
+    return;
   if(!ONLINE||myIdentity.kind!=="member"||!myIdentity.auth){
     /* 未登入完成先顯示種子，登入後 tick 會補抓 */
     if(treeState.ownerUid!==ownerUid)
       treeApplyState(ownerUid,1,0,{});
     return;
   }
-  treeFetchPending=true;
+  const seq=++treeFetchSeq;
+  const stateSeqAtStart=treeStateSeq;
+  treeFetchPending=true; treeFetchPendingOwner=ownerUid;
+  treeLastFetchAt=now;
   try{
     const r=await rpc("get_tree_state",
       {p_owner_uid:ownerUid},true);
+    /* 換房／更新的查詢已出發：這份回覆作廢，不套用、
+       也不把 treeFetchFor 指到舊房主身上 */
+    if(seq!==treeFetchSeq) return;
+    if(currentRoomOwnerUid()!==ownerUid) return;
+    if(treeStateSeq!==stateSeqAtStart){
+      /* 查詢期間有人澆水（自己或同房廣播）帶來更新的
+         階段：舊回覆丟棄不蓋，下個 tick 立刻向後端
+         再確認一次，以房主後端狀態為準 */
+      treeLastFetchAt=0; return;
+    }
     if(r&&r.ok){
       treeBackendEnabled=true;
       treeFetchFor=ownerUid;
-      if(currentRoomOwnerUid()===ownerUid)
-        treeApplyState(ownerUid,r.stage,r.water_count,{});
+      treeLastFetchAt=Date.now();
+      treeApplyState(ownerUid,r.stage,r.water_count,{});
+    }else if(treeState.ownerUid!==ownerUid||!treeState.loaded){
+      treeLastFetchAt=0; /* 還沒抓到這間房：下個 tick 重試 */
     }
   }catch(e){
+    if(seq!==treeFetchSeq||currentRoomOwnerUid()!==ownerUid)
+      return;
     if(rpcNotEnabled(e)){
       treeBackendEnabled=false; treeFetchFor=ownerUid;
       if(treeState.ownerUid!==ownerUid)
         treeApplyState(ownerUid,1,0,{});
+    }else if(treeState.ownerUid!==ownerUid||!treeState.loaded){
+      treeLastFetchAt=0; /* 還沒抓到這間房：下個 tick 重試 */
     }
-  }finally{ treeFetchPending=false; }
+    /* 已有這間房狀態時查詢失敗：保留畫面，4 秒後校正重試 */
+  }finally{
+    if(seq===treeFetchSeq){
+      treeFetchPending=false; treeFetchPendingOwner=null;
+    }
+  }
 }
 function treeTick(){
   if(typeof inPersonalRoom!=="function") return;
@@ -400,17 +562,15 @@ function treeTick(){
      &&treeNextAtMs&&Date.now()>=treeNextAtMs)
     treeFetchWater(true);
 }
-/* ---------- 右鍵選單與澆水 ---------- */
+/* ---------- 左鍵澆水／右鍵查看資訊（s167） ---------- */
+/* 右鍵選單只查看資訊：階段名＋澆水機會，澆水改左鍵點盆栽 */
 function openTreePop(x,y){
   const pop=$("#treePop"); if(!pop) return;
-  const mine=myIdentity.uid
-    &&currentRoomOwnerUid()===myIdentity.uid;
   /* s166：標題只顯示「我的盆栽・幼苗」這類階段名，
-     所有階段都不加（n/2）階段數 */
-  $("#treePopName").textContent=(mine?"我的":"房主的")+"盆栽・"
-    +treeStageName(treeState.stage);
-  $("#treeWaterLabel").textContent=treeBusy?"澆水中…"
-    :treeState.stage===5?"澆水（20% 落果）":"澆水";
+     所有階段都不加（n/2）階段數；s169 還沒抓到這間
+     房房主狀態時顯示載入中並立刻向後端確認 */
+  $("#treePopName").textContent=treePopTitle();
+  treeFetchRoomState(true);
   placePop(pop,x,y);
   treeSyncPopInfo();
   treeFetchWater(true);
@@ -425,17 +585,31 @@ async function treeWater(){
       "warn",5200);
     return;
   }
-  if(treeMyChances===0){
-    connToast(treeNextText()+"，先等等再澆。","warn",5200);
+  if(treeBackendEnabled===false){
+    connToast("盆栽後端尚未啟用，現在還不能澆水；"
+      +"不會扣機會、也不會發金幣。","warn",5600);
     SFX.err(); return;
   }
   treeBusy=true; hidePops();
+  /* 機會數還不知道先問後端，免得沒機會還播灑水動畫 */
+  if(treeMyChances===null) await treeFetchWater(true);
+  if(treeMyChances===0){
+    treeBusy=false;
+    connToast("澆水機會不足："+treeNextText()
+      +"，先等等再澆。","warn",5600);
+    treeAnim.shakeUntil=performance.now()+350;
+    SFX.err(); return;
+  }
+  /* s167：點下當下就播灑水動畫，不等伺服器回覆；
+     失敗時 treeStopWaterAnim 收掉，不假裝成功 */
+  treePlayWaterAnim(false,false);
+  SFX.pop();
   try{
     const r=await rpc("water_tree",{p_owner_uid:ownerUid},true);
     if(r&&r.ok){
       treeBackendEnabled=true;
       treeApplyWater(r);
-      treeFetchFor=ownerUid;
+      treeFetchFor=ownerUid; treeLastFetchAt=Date.now();
       const fruited=!!r.fruited;
       treeApplyState(ownerUid,r.stage,r.water_count,
         {animate:true,fruited});
@@ -466,8 +640,10 @@ async function treeWater(){
     }
     const err=r&&r.error;
     if(r) treeApplyWater(r);
+    treeStopWaterAnim();
     if(err==="no_chances"){
-      connToast(treeNextText()+"，機會用完了。","warn",5600);
+      connToast("澆水機會不足："+treeNextText()
+        +"，先等等再澆。","warn",5600);
       SFX.err();
     }else if(err==="not_approved"){
       connToast("登入狀態已失效，請重新登入後再澆水。",
@@ -480,6 +656,7 @@ async function treeWater(){
         +"若金幣已變動，以背包顯示為準。","err",6200);
     }
   }catch(e){
+    treeStopWaterAnim();
     if(rpcNotEnabled(e)){
       treeBackendEnabled=false; treeMyChances=null;
       treeSyncPopInfo(); treeWarnBackend();
@@ -490,7 +667,7 @@ async function treeWater(){
     }
   }finally{ treeBusy=false; }
 }
-/* 同房別人澆水：播動畫＋新階段（金額不廣播、看不到） */
+/* 同房別人澆水：播灑水動畫＋新階段（金額不廣播、看不到） */
 function treeReceive(p){
   if(!p||typeof inPersonalRoom!=="function"
      ||!inPersonalRoom()) return;
@@ -499,16 +676,24 @@ function treeReceive(p){
   treeFetchFor=p.ownerUid;
   treeApplyState(p.ownerUid,p.stage,p.water_count,
     {animate:true,fruited:!!p.fruited});
+  /* s169：廣播先即時播動畫與新階段，下個 tick 再向
+     後端確認一次（澆水 RPC 已定案才廣播，後端就是
+     房主的樹），廣播遺失／重播都不會讓階段走偏 */
+  treeLastFetchAt=0;
   if(p.fruited)
     connToast("🍎 盆栽落果了，回到種子重新成長。",null,4600);
 }
 
 if(typeof document!=="undefined"){
   treeLoadImgs();
-  setInterval(treeTick,1000);
+  /* s169：250ms tick 讓進房後立刻抓房主樹狀態（查詢
+     本身有 pending＋4 秒校正節奏擋著，不會打爆後端） */
+  setInterval(treeTick,250);
   document.addEventListener("visibilitychange",()=>{
-    if(!document.hidden){ treeFetchWater(true); treeTick(); }
+    if(!document.hidden){
+      treeFetchWater(true);
+      treeFetchRoomState(true); /* 回前景立刻對齊房主的樹 */
+      treeTick();
+    }
   });
-  const wb=document.querySelector("#treeWaterBtn");
-  if(wb) wb.onclick=()=>{ ac(); treeWater(); };
 }

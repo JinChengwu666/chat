@@ -1542,10 +1542,14 @@ sceneEl.addEventListener("pointerdown",e=>{
      於場景拖曳）；中鍵與留言簿熱區照舊不抓人，沒按到
      人物才平移場景，場景拖曳保留。 */
   const c=e.button===1||onBook?null:pickChar(e,true);
+  /* s167 左鍵點盆栽直接澆水：沒按到人物才算點盆栽
+     （人物站在盆栽前照常抓人），拖曳超過門檻改平移 */
+  const onTree=e.button===0&&!onBook&&!c
+    &&typeof treeHitTest==="function"&&treeHitTest(e);
   const now=performance.now();
   const isDbl=e.detail===2||
     (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
-  sceneDrag={mode:onBook?"guestbook":"pending",char:c,startX:e.clientX,startY:e.clientY,
+  sceneDrag={mode:onBook?"guestbook":onTree?"tree":"pending",char:c,startX:e.clientX,startY:e.clientY,
     pan0:{x:pan.x,y:pan.y},id:e.pointerId,button:e.button,dbl:isDbl,
     refY:c?c.pos.y+0.52:0.52,
     threshold:e.pointerType==="touch"?9:6,
@@ -1569,7 +1573,9 @@ sceneEl.addEventListener("pointermove",e=>{
     if(e.pointerType==="mouse"&&e.buttons===0){
       const onBook=typeof guestbookHitTest==="function"
         &&guestbookHitTest(e);
-      sceneEl.style.cursor=onBook||pickChar(e)?"pointer":"grab";
+      const onTree=typeof treeHitTest==="function"
+        &&treeHitTest(e);
+      sceneEl.style.cursor=onBook||onTree||pickChar(e)?"pointer":"grab";
       const tip=$("#guestbookTip");
       if(tip){
         tip.hidden=!onBook;
@@ -1585,7 +1591,7 @@ sceneEl.addEventListener("pointermove",e=>{
   const d=sceneDrag;
   const dx=e.clientX-d.startX, dy=e.clientY-d.startY;
   const dist=Math.hypot(dx,dy);
-  if(d.mode==="guestbook"&&dist>d.threshold){
+  if((d.mode==="guestbook"||d.mode==="tree")&&dist>d.threshold){
     d.mode="pan"; viewManual=true;
     sceneEl.classList.add("panning");
     appWin().cancelAnimationFrame(_viewAnim);
@@ -1660,6 +1666,13 @@ function endPointer(e,cancelled){
   if(d.mode==="guestbook"){
     lastTap={t:0,x:0,y:0};
     if(typeof openGuestbook==="function") openGuestbook();
+    return;
+  }
+  /* s167 左鍵輕點盆栽直接澆水＋灑水動畫（連點連澆，
+     不當雙擊重置視角；機會不足由 treeWater 跳提示） */
+  if(d.mode==="tree"){
+    lastTap={t:0,x:0,y:0};
+    if(typeof treeWater==="function") treeWater();
     return;
   }
   /* a short tap that never crossed the drag threshold */

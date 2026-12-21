@@ -1,10 +1,11 @@
 /* 聊聊基地 — app-npc.js（s138，載入順序見 index.html，勿調換）
    No.21 怪盜姆德／No.22 乞丐老萊：種類 NPC，不能選造型、
    不進市集與召喚池；圖鑑遇過才解鎖 CG 與故事，未遇黑剪影。
-   出現判定以台北時間為全員共同時鐘（與後端 npc.sql 同一套
-   FNV-1a 種子）：姆德在每個冬夜時段前 6 分鐘、每間有人在的
-   個人房各擲 35%（房間上鎖也進得去，鎖只擋玩家參觀）；
-   老萊在每小時 :00／:30 後 6 分鐘、擲 50% 出現在大廳。
+   出現判定以台北時間為全員共同時鐘（與後端同一套 FNV-1a
+   種子，backend-canonical.sql B13／npc-rates-s168.sql）：
+   s168 改定——姆德在每個冬夜時段前 4 分鐘、每間有人在的
+   個人房各擲 20%（房間上鎖也進得去，鎖只擋玩家參觀）；
+   老萊在每小時 :00／:30 後 3 分鐘、擲 25% 出現在大廳。
    位置與台詞由同場景第一人主持廣播，主持離開自動交接；
    抓獲禮物、賭博輸贏、每人每次限一次一律後端 RPC 定案，
    SQL 未跑只提示、不發獎、不扣款、不假裝成功。
@@ -12,27 +13,27 @@
 "use strict";
 
 /* ---------- 純判定（自動測試直接載這份檔驗證） ---------- */
-const NPC_ACTIVE_MS=6*60*1000;
 const NPC_TAIPEI_OFFSET_MS=8*60*60*1000;
+/* s168：姆德出現 4 分鐘、老萊出現 3 分鐘（後端同值） */
 const NPC_APPEARANCE={
-  mude:{chance:35,action:"抓獲"},
-  laolai:{chance:50,action:"賭博"},
+  mude:{chance:20,activeMs:4*60*1000,action:"抓獲"},
+  laolai:{chance:25,activeMs:3*60*1000,action:"賭博"},
 };
 /* 姆德道歉禮物機率表（總和 100%，後端 npc.sql 同一份） */
 const NPC_MUDE_REWARDS=[
   {type:"item",item_id:"summon-ticket",name:"史萊姆召喚券",
    icon:"🎟️",qty:1,chance:10},
-  {type:"coins",coins:3,chance:15},
-  {type:"coins",coins:50,chance:10},
-  {type:"coins",coins:30,chance:15},
+  {type:"coins",coins:3,chance:20},
+  {type:"coins",coins:50,chance:5},
+  {type:"coins",coins:30,chance:10},
   {type:"coins",coins:20,chance:20},
   {type:"item",item_id:"coin-jar-small",name:"小型金幣罐",
-   icon:"🏺",qty:1,chance:30},
+   icon:"🏺",qty:1,chance:35},
 ];
-/* 老萊賭博（總和 100%）：80% 輸扣 10、20% 贏加 50 */
+/* 老萊賭博（總和 100%）：90% 輸扣 10、10% 贏加 50 */
 const NPC_LAOLAI_GAMBLE=[
-  {won:false,coin_delta:-10,chance:80},
-  {won:true,coin_delta:50,chance:20},
+  {won:false,coin_delta:-10,chance:90},
+  {won:true,coin_delta:50,chance:10},
 ];
 const NPC_DIALOGUE={
   mude:{
@@ -155,23 +156,25 @@ function npcStartStamp(startMs){
     +pad(p.hour)+pad(p.minute);
 }
 /* 冬夜＝四景輪換第 4 格（夏日→夏夜→冬日→冬夜，每 10 分鐘）；
-   只在該時段前 6 分鐘活躍，時段開始即擲一次。 */
+   只在該時段前 4 分鐘活躍，時段開始即擲一次。 */
 function npcMudeWindow(ms){
   const p=npcTaipeiParts(ms);
   const slotStartMinute=Math.floor(p.minute/10)*10;
   const slotIndex=Math.floor((p.hour*60+p.minute)/10)%4;
   if(slotIndex!==3) return null;
   const start=npcTaipeiStartEpoch(p,slotStartMinute);
-  if(ms<start||ms>=start+NPC_ACTIVE_MS) return null;
-  return {start,end:start+NPC_ACTIVE_MS,scene:"winter-night"};
+  const active=NPC_APPEARANCE.mude.activeMs;
+  if(ms<start||ms>=start+active) return null;
+  return {start,end:start+active,scene:"winter-night"};
 }
-/* 老萊：每小時 :00／:30 開始，前 6 分鐘活躍。 */
+/* 老萊：每小時 :00／:30 開始，前 3 分鐘活躍。 */
 function npcLaolaiWindow(ms){
   const p=npcTaipeiParts(ms);
   const slotStartMinute=p.minute<30?0:30;
   const start=npcTaipeiStartEpoch(p,slotStartMinute);
-  if(ms<start||ms>=start+NPC_ACTIVE_MS) return null;
-  return {start,end:start+NPC_ACTIVE_MS,scene:"hall"};
+  const active=NPC_APPEARANCE.laolai.activeMs;
+  if(ms<start||ms>=start+active) return null;
+  return {start,end:start+active,scene:"hall"};
 }
 function npcEventKey(npcId,startMs,roomOwnerUid){
   return npcId+":"+npcStartStamp(startMs)+":"
@@ -710,6 +713,10 @@ async function npcInteract(c){
         ?"這個道具在背包已達上限，清出數量後再抓姆德；這次不算抓獲。"
         :"背包格子滿了，清出空格後再抓姆德；這次不算抓獲。",
         "warn",6400);
+      SFX.err();
+    }else if(err==="locked"){
+      connToast("這間房已上鎖，或你不在房內，不能抓姆德；"
+        +"這次不算抓獲。","warn",5600);
       SFX.err();
     }else if(err==="not_active"||err==="not_appearing"){
       connToast(c.name+"這次沒有真的出現，或已經離開了。",
