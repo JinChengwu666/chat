@@ -1,4 +1,5 @@
-/* 聊聊基地 — app-admin.js（s162 新增，載入順序見 index.html，勿調換） */
+/* 聊聊基地 — app-admin.js（s162 新增、s163 修健康即時更新，
+   載入順序見 index.html，勿調換） */
 "use strict";
 /* ================= 管理員後台（s162） =================
    市集上架／下架／改價、看會員、解鎖帳號、備份、
@@ -18,9 +19,20 @@
    admin_health_summary（分頁可見時），有異常亮
    紅點＋站內提示（s162 鈴鐺與系統通知已移除）；
    不寄 email、不註冊外部服務，人不在網站上
-   不會收到推播。 */
+   不會收到推播。
+   s163 修「備份完健康頁還說沒備份、按重新整理
+   沒反應」：健康摘要讀的是 pg_cron 每 10 分鐘
+   寫的紀錄，重讀同一筆當然不變。現在開健康
+   分頁、按重新整理、備份／解鎖／改市集後都走
+   admin_refresh_health 即時重跑檢查再回摘要；
+   每 5 分鐘輪詢維持只讀摘要（不掩蓋排程停擺）。
+   即時檢查 SQL（assets/admin-health-refresh.sql）
+   未跑時退回摘要並明講可能落後，備份成功另把
+   本機健康狀態的最後備份與備份警告即時對齊。
+   重新整理鈕有處理中／已更新時間回饋，不再
+   按了像沒按。 */
 
-/* s162 pure:start */
+/* s163 pure:start */
 function adminPriceError(v){
   const n=Number(v);
   if(!Number.isInteger(n)||n<1||n>999999999) return "invalid";
@@ -47,13 +59,35 @@ function adminAlertKey(health){
   return (health&&health.status||"unknown")+"|"
     +adminAlertsOf(health).map(a=>a.code).join(",");
 }
-/* s162 pure:end */
+/* s163：備份剛成功時，把本機健康狀態即時對齊
+   （後端紀錄要等下一次檢查才更新，不能讓健康頁
+   繼續說沒備份）；只動備份相關警告與最後備份
+   時間，其他異常照舊，狀態依剩餘警告重算。 */
+function adminHealthAfterBackup(health,iso){
+  if(!health||!iso) return health;
+  const t=new Date(iso).getTime();
+  if(Number.isNaN(t)) return health;
+  const d=health.detail||(health.detail={});
+  const prev=d.last_backup_at
+    ?new Date(d.last_backup_at).getTime():0;
+  if(prev>=t) return health;
+  d.last_backup_at=iso;
+  if(Array.isArray(d.alerts)){
+    d.alerts=d.alerts.filter(a=>
+      a.code!=="no_backup"&&a.code!=="backup_stale");
+    health.status=d.alerts.some(a=>a.level==="fail")
+      ?"fail":d.alerts.length?"warn":"ok";
+  }
+  return health;
+}
+/* s163 pure:end */
 
 let adminState={known:false,isAdmin:false,sim:false,letter:null};
 let adminTab="catalog", adminPending=false;
 let adminCatalog=[], adminMembers=[];
 let adminBackup=null, adminHealth=null;
 let adminHealthTimer=null, adminLastAlertKey="";
+let adminFreshMissing=false; /* s163 即時檢查 SQL 未跑 */
 let adminUnlockConfirm=null; /* 待確認解鎖的英文 */
 let adminSimSnapshots=[];
 
@@ -113,6 +147,7 @@ function resetAdminState(){
   adminCatalog=[]; adminMembers=[];
   adminBackup=null; adminHealth=null;
   adminLastAlertKey=""; adminUnlockConfirm=null;
+  adminFreshMissing=false;
   adminSimSnapshots=[];
   clearInterval(adminHealthTimer); adminHealthTimer=null;
   const ov=$("#adminOverlay");
@@ -176,10 +211,22 @@ document.addEventListener("visibilitychange",()=>{
      &&adminState.isAdmin&&!adminState.sim)
     checkAdminHealth(true);
 });
-async function checkAdminHealth(notify){
+/* fresh=true（s163）：先叫後端即時重跑健康檢查
+   再回摘要，備份／解鎖完立刻反映；即時檢查 SQL
+   未跑（not_enabled）退回只讀摘要並記住，本次
+   登入不再重問，重新整理時明講可能落後。
+   輪詢 fresh=false 只讀摘要，不掩蓋排程停擺。 */
+async function checkAdminHealth(notify,fresh){
   if(!adminState.isAdmin||adminState.sim) return null;
-  const r=await adminRpc("admin_health_summary",{});
-  if(!r||!r.ok) return null;
+  let r=null;
+  if(fresh&&!adminFreshMissing){
+    r=await adminRpc("admin_refresh_health",{});
+    if(r&&r.error==="not_enabled"){
+      adminFreshMissing=true; r=null;
+    }
+  }
+  if(!r) r=await adminRpc("admin_health_summary",{});
+  if(!r||!r.ok) return r||null;
   adminHealth=r;
   syncAdminBtn();
   const alerts=adminAlertsOf(r);
@@ -207,8 +254,11 @@ function openAdmin(){
   SFX.pop();
   loadAdminTab(adminTab);
 }
-async function loadAdminTab(tab){
-  if(adminPending) return;
+/* opts.announce（s163 重新整理鈕）：完成後在狀態列
+   明講已更新時間，成功失敗都有回饋，不再按了
+   像沒按。健康分頁每次載入都即時重查（fresh）。 */
+async function loadAdminTab(tab,opts){
+  if(adminPending) return false;
   if(adminState.sim){
     if(tab==="catalog"&&!adminCatalog.length)
       adminCatalog=adminSimCatalog();
@@ -221,30 +271,50 @@ async function loadAdminTab(tab){
         daily_lock_count:0,room_locked:false,created_at:null}];
     if(tab==="backup")
       adminBackup={snapshots:adminSimSnapshots,jobs:null};
-    if(tab==="health")
-      adminHealth={status:"unknown",checked_at:null,
+    if(tab==="health"){
+      const last=adminSimSnapshots[0];
+      adminHealth={status:"warn",
+        checked_at:new Date().toISOString(),
         detail:{alerts:[{code:"sim",level:"warn",
-          message:"預覽模擬：SQL 跑完後這裡顯示真實健康檢查"}]},
+          message:"預覽模擬：SQL 跑完後這裡顯示真實健康檢查"}],
+          last_backup_at:last?last.taken_at:null},
         recent:[],audit:[]};
+    }
     renderAdmin();
-    return;
+    if(opts&&opts.announce)
+      setAdminStatus("已更新 "+adminNowClock()
+        +"（預覽模擬）","ok");
+    return true;
   }
   adminPending=true; renderAdmin();
   let r=null;
   if(tab==="catalog") r=await adminRpc("admin_list_catalog",{});
   else if(tab==="members") r=await adminRpc("admin_list_members",{});
   else if(tab==="backup") r=await adminRpc("admin_backup_status",{});
-  else if(tab==="health") r=await checkAdminHealth(false);
+  else if(tab==="health") r=await checkAdminHealth(false,true);
   adminPending=false;
   if(r&&r.ok){
     if(tab==="catalog") adminCatalog=r.items||[];
     else if(tab==="members") adminMembers=r.members||[];
     else if(tab==="backup") adminBackup=r;
-    setAdminStatus("");
+    if(opts&&opts.announce){
+      if(tab==="health"&&adminFreshMissing)
+        setAdminStatus("已更新 "+adminNowClock()
+          +"，但即時健康檢查尚未啟用（SQL 未跑），"
+          +"狀態可能落後最多 10 分鐘。","warn");
+      else
+        setAdminStatus("已更新 "+adminNowClock(),"ok");
+    }else setAdminStatus("");
   }else if(r){
     setAdminStatus(adminErrText(r.error),"err");
   }
   renderAdmin();
+  return !!(r&&r.ok);
+}
+function adminNowClock(){
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return p(d.getHours())+":"+p(d.getMinutes())
+    +":"+p(d.getSeconds());
 }
 function adminSimNote(){
   return adminState.sim
@@ -508,6 +578,7 @@ async function saveAdminCatalog(kind,id,price,active){
       +(nextActive?"上架中":"已下架")+"、🪙 "
       +nextPrice.toLocaleString("zh-TW"),"ok");
     SFX.pop();
+    checkAdminHealth(false,true); /* s163 健康即時對齊 */
   }else{
     setAdminStatus(adminErrText(r&&r.error),"err");
     SFX.err();
@@ -530,7 +601,7 @@ async function unlockAdminMember(letter){
       +"，請他重新登入。","ok");
     SFX.pop();
     loadAdminTab("members");
-    checkAdminHealth(false);
+    checkAdminHealth(false,true); /* s163 即時重查 */
   }else{
     setAdminStatus(adminErrText(r&&r.error),"err");
     SFX.err(); renderAdmin();
@@ -543,7 +614,12 @@ async function runAdminBackup(){
     adminSimSnapshots.unshift({id:Date.now(),label:"manual",
       taken_at:now,table_count:16,total_rows:0});
     adminBackup={snapshots:adminSimSnapshots,jobs:null};
-    setAdminStatus("預覽模擬：備份完成（未寫資料庫）","ok");
+    if(adminHealth){
+      adminHealthAfterBackup(adminHealth,now);
+      adminHealth.checked_at=now; syncAdminBtn();
+    }
+    setAdminStatus("預覽模擬：備份完成，健康狀態已更新"
+      +"（未寫資料庫）","ok");
     SFX.pop(); renderAdmin(); return;
   }
   adminPending=true; renderAdmin();
@@ -551,11 +627,23 @@ async function runAdminBackup(){
   const r=await adminRpc("admin_run_backup",{});
   adminPending=false;
   if(r&&r.ok){
+    /* s163：備份完立刻即時重查健康，健康頁與紅點
+       不再停在備份前的「還沒有任何備份」；即時檢查
+       SQL 未跑時退回摘要，再把本機狀態對齊這次
+       備份，警告照樣立刻消失。 */
+    const doneAt=new Date().toISOString();
+    SFX.pop();
+    await loadAdminTab("backup");
+    await checkAdminHealth(false,true);
+    if(adminHealth){
+      adminHealthAfterBackup(adminHealth,doneAt);
+      adminLastAlertKey=adminAlertKey(adminHealth);
+      syncAdminBtn();
+      if(adminTab==="health") renderAdmin();
+    }
     setAdminStatus("備份完成："+(r.tables||[]).length
       +" 張表、共 "+Number(r.total_rows||0)
-      .toLocaleString("zh-TW")+" 列。","ok");
-    SFX.pop();
-    loadAdminTab("backup");
+      .toLocaleString("zh-TW")+" 列，健康狀態已更新。","ok");
   }else{
     setAdminStatus(adminErrText(r&&r.error),"err");
     SFX.err(); renderAdmin();
@@ -605,6 +693,23 @@ $$("[data-admin-tab]").forEach(b=>b.onclick=()=>{
   loadAdminTab(adminTab);
 });
 const adminRefreshBtn=$("#adminRefresh");
-if(adminRefreshBtn) adminRefreshBtn.onclick=()=>{
-  setAdminStatus(""); loadAdminTab(adminTab);
+if(adminRefreshBtn) adminRefreshBtn.onclick=async()=>{
+  /* s163：按下立刻有回饋（鈕變「重新整理中…」＋
+     狀態列），完成明講已更新時間；健康分頁走
+     即時重查，不是重讀 10 分鐘前的舊紀錄。 */
+  if(adminRefreshBtn.disabled) return;
+  if(adminPending){
+    setAdminStatus("處理中，請稍等一下再重新整理。","info");
+    return;
+  }
+  const oldText=adminRefreshBtn.textContent;
+  adminRefreshBtn.disabled=true;
+  adminRefreshBtn.textContent="重新整理中…";
+  setAdminStatus("重新整理中…","info");
+  try{
+    await loadAdminTab(adminTab,{announce:true});
+  }finally{
+    adminRefreshBtn.disabled=false;
+    adminRefreshBtn.textContent=oldText;
+  }
 };

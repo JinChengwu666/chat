@@ -18,6 +18,7 @@
 .admin-refresh{min-height:36px;padding:5px 14px;border-radius:999px;
   border:1.5px solid var(--line);background:var(--pal-snow-white);
   font-size:13px;font-weight:800;color:var(--ink2);cursor:pointer}
+.admin-refresh:disabled{opacity:.55;cursor:wait}
 .admin-sim-note{margin:0 0 14px;padding:10px 14px;border-radius:16px;
   background:color-mix(in srgb,var(--pal-warm-yellow) 32%,var(--pal-snow-white));
   border:1.5px dashed color-mix(in srgb,var(--pal-warm-yellow) 65%,var(--pal-milk-tea-brown));
@@ -79,6 +80,7 @@
 .admin-status.ok{background:color-mix(in srgb,var(--pal-mint) 40%,var(--pal-snow-white));color:var(--ink)}
 .admin-status.err{background:color-mix(in srgb,var(--pal-coral-orange) 26%,var(--pal-snow-white));color:var(--ink)}
 .admin-status.info{background:color-mix(in srgb,var(--pal-cream) 60%,var(--pal-snow-white));color:var(--ink2)}
+.admin-status.warn{background:color-mix(in srgb,var(--pal-warm-yellow) 38%,var(--pal-snow-white));color:var(--ink)}
 .admin-health-head{display:flex;align-items:center;gap:12px;
   flex-wrap:wrap;margin-bottom:12px}
 .admin-health-status{font-size:19px;font-weight:900;color:var(--ink)}

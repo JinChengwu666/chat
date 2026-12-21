@@ -5768,6 +5768,10 @@ begin
   if coalesce((r ->> 'ok')::boolean, false) then
     perform public.admin_log(v_actor, 'run_backup',
       coalesce(r ->> 'snapshot_id', ''), r);
+    -- s163：備份完立刻重跑健康檢查，健康頁／紅點
+    -- 不再停在備份前的「還沒有任何備份」舊紀錄
+    -- （run_health_check 在 B19，呼叫時才解析）。
+    perform public.run_health_check();
   end if;
   return r;
 end;
@@ -5909,6 +5913,10 @@ end $$;
 -- 前端每 5 分鐘問 admin_health_summary，有異常亮
 -- 紅點＋站內提示（s162 鈴鐺與系統通知已移除）。人不在網站上
 -- 不會收到推播，這是免費與個資紅線下的誠實邊界。
+-- s163：摘要只讀排程紀錄會落後（備份完健康頁還說
+-- 沒備份），新增 admin_refresh_health 給管理員即時
+-- 重跑檢查；手動備份成功後也自動重跑一次。已上線
+-- 環境只需跑 assets/admin-health-refresh.sql 一段。
 -- ------------------------------------------------------------
 create table if not exists public.health_checks (
   id         bigint generated always as identity primary key,
@@ -6081,6 +6089,27 @@ begin
 end;
 $$;
 
+-- 管理員：即時健康檢查（s163）。健康摘要只讀
+-- pg_cron 每 10 分鐘寫的紀錄，備份完立刻看健康
+-- 頁會停在舊狀態；前端開健康分頁／按重新整理／
+-- 備份解鎖後改呼叫這支，先即時重跑檢查再回摘要。
+-- 權限同其他 admin_*：後端驗 is_admin，非管理員
+-- 回 not_admin；run_health_check 本身仍不給前端。
+create or replace function public.admin_refresh_health()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  perform public.run_health_check();
+  return public.admin_health_summary();
+end;
+$$;
+
 revoke execute on function public.run_health_check()
   from public, anon, authenticated;
 grant execute on function public.run_health_check()
@@ -6088,6 +6117,10 @@ grant execute on function public.run_health_check()
 revoke execute on function public.admin_health_summary()
   from public, anon;
 grant execute on function public.admin_health_summary()
+  to authenticated;
+revoke execute on function public.admin_refresh_health()
+  from public, anon;
+grant execute on function public.admin_refresh_health()
   to authenticated;
 
 -- 健康檢查排程：每 10 分鐘一次
@@ -6200,6 +6233,8 @@ revoke execute on function public.admin_export_backup(bigint) from public, anon;
 grant execute on function public.admin_export_backup(bigint) to authenticated;
 revoke execute on function public.admin_health_summary() from public, anon;
 grant execute on function public.admin_health_summary() to authenticated;
+revoke execute on function public.admin_refresh_health() from public, anon;
+grant execute on function public.admin_refresh_health() to authenticated;
 
 -- 判定函數政策裡也會呼叫，service_role 一併給
 grant execute on function public.is_approved_member()
