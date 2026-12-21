@@ -1004,14 +1004,12 @@ Net=(function(){
       if(!rows.length){
         /* 空清單有兩種：真的沒訊息，或通行證失效被
            RLS 擋下。向後端確認身分分辨，不猜。 */
-        let authOk=null;
-        try{
-          const mine=await rpc("my_member_letter",{},true);
-          authOk=(mine===myIdentity.letter);
-        }catch(e){
-          if(typeof rpcNotEnabled==="function"
-            &&rpcNotEnabled(e)) authOk=true; /* 後端未啟用不擋 */
-        }
+        /* s155：改走 myBindingOk（get_my_member）——
+           my_member_letter 沒給 authenticated EXECUTE，
+           舊呼叫永遠 42501 被當問不到，空清單一律跳
+           歡迎假裝沒事 */
+        const authOk=(typeof myBindingOk==="function")
+          ?await myBindingOk().catch(()=>null):null;
         if(authOk===false&&!_retried){
           retryAfterHeal=true; retryNeedsRescue=true;
           return;
@@ -1115,6 +1113,32 @@ Net=(function(){
   }
   async function insertMsg(m){
     if(m.msg_id) seenMsgIds.add(m.msg_id); /* 自己的回音不重複顯示 */
+    /* s155 送出前身分閘門：診斷一／三證明後端綁定與
+       政策正常，42501 是送出時 session 不是綁定帳號。
+       使用者主動送的訊息（聊天／貼圖）insert 前先向
+       後端確認目前 session 綁的就是我這張身分證，
+       身分不對先救援重新綁定再驗，驗過才送；驗不過
+       不 insert、誠實回登入口手動登入（文字留輸入
+       框），不再先送被拒跳 42501。狀態通知不是使用者
+       主動送的，不走閘門（失敗由下方三段救援處理，
+       不踢人）。 */
+    if((m.kind||"chat")!=="status"
+        &&typeof ensureBoundSessionForSend==="function"){
+      if(!client) client=await getSbClient().catch(()=>null);
+      const bound=await ensureBoundSessionForSend()
+        .catch(()=>false);
+      if(!bound){
+        if(typeof sessionExpired==="function"){
+          sessionExpired("登入身分對不上，訊息沒有送出；"
+            +"請重新輸入身分證登入，文字還在輸入框");
+        }else{
+          connToast("登入狀態異常，訊息沒有送出；"
+            +"文字還在輸入框，請登出後重新登入","err",6200);
+        }
+        return false;
+      }
+      if(!client) client=await getSbClient().catch(()=>null);
+    }
     /* 沒有 Auth session 先自動救援綁定，救不回才不送 */
     if(!client||!authSession){
       if(typeof rescueAuthBinding==="function")

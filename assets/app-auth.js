@@ -35,6 +35,26 @@ function randomName(avoid){
   const pool=RANDOM_NAMES.filter(n=>!used.has(n));
   return pick(pool.length?pool:RANDOM_NAMES);
 }
+/* ---- 目前 client session 的 access token（s155）----
+   只認 sbClient 目前裝著的 session：insert／select 走
+   client、RPC 走這裡，兩邊必須是同一張通行證，驗證
+   的身分才等於送出的身分。舊版 client 沒 session 時
+   退回 authSession 變數裡的殘值——那張 token 可能已
+   被註銷或屬於別的帳號，RPC 驗的是它、insert 用的
+   卻是 anon／別的 session，驗證與送出身分分家，
+   正是 42501 查不到兇手的原因。getSession 順便把
+   authSession 同步成 client 的真相，不再兩份各說各話。 */
+async function currentAccessToken(){
+  if(!sbClient) return null;
+  try{
+    const {data}=await sbClient.auth.getSession();
+    if(data&&data.session){
+      authSession=data.session;
+      return data.session.access_token;
+    }
+  }catch(e){}
+  return null;
+}
 /* ---- Supabase RPC（PostgREST）---- */
 async function rpc(fn,args,useAuth){
   if(!ONLINE){ const e=new Error("offline"); e.code="OFFLINE"; throw e; }
@@ -43,11 +63,7 @@ async function rpc(fn,args,useAuth){
   if(useAuth){
     /* 用通行證呼叫（例如 update_my_member）：身分由後端
        從 JWT 的 auth.uid() 判斷，不送 4 個數字 */
-    let token=authSession&&authSession.access_token;
-    if(sbClient){
-      try{ const {data}=await sbClient.auth.getSession();
-        if(data&&data.session) token=data.session.access_token; }catch(e){}
-    }
+    const token=await currentAccessToken();
     if(token) headers.Authorization="Bearer "+token;
   }
   const res=await fetch(CONFIG.supabase.url+"/rest/v1/rpc/"+fn,{
@@ -73,11 +89,7 @@ async function memberAuth(payload,useAuth){
   if(useAuth){
     /* my_pin 用：帶通行證，函數自己驗證、只認 auth.uid
        綁定的那一張身分證，拿不到別人的數字 */
-    let token=(authSession&&authSession.access_token)||null;
-    if(sbClient){
-      try{ const {data}=await sbClient.auth.getSession();
-        if(data&&data.session) token=data.session.access_token; }catch(e){}
-    }
+    const token=await currentAccessToken();
     if(token) headers.Authorization="Bearer "+token;
   }
   const ctrl=("AbortController" in window)?new AbortController():null;
@@ -113,7 +125,11 @@ async function fetchMyPinFromCloud(){
   myPinFetch=(async()=>{
     try{
       const r=await memberAuth({action:"my_pin"},true);
-      const pin=(r&&r.ok)?validPin(r.pin):null;
+      /* s155：session 若是別人的，my_pin 回的是別人的
+         數字——套上去救援會拿別人的數字登我的帳號，
+         bad_pin 計入鎖定。回傳英文對不上就不收。 */
+      const pin=(r&&r.ok&&r.letter===letter)
+        ?validPin(r.pin):null;
       /* 取回期間已登出／換人就不要套上去 */
       if(pin&&myIdentity.kind==="member"
          &&myIdentity.letter===letter){
@@ -151,20 +167,78 @@ async function fetchMyPinFromCloud(){
       重複呼叫仍回上次結果，同一串救援不連打兩次。
    3. 救援登入成功不等於綁定修好（後端函數未更新、
       別的分頁又改綁都會假成功）：裝上新通行證後向
-      後端驗 my_member_letter 對得上才算成功。 */
+      後端驗綁定對得上才算成功（s155 起走
+      get_my_member，見 myBindingOk）。 */
 let authRescuePromise=null, authRescueLastAt=0,
   authRescueLastOk=false, authRescueLastErr="";
 /* 後端眼中我綁的是不是我這張身分證：true 對上、
-   false 對不上（綁定壞了）、null 問不到（網路／後端
-   函數未啟用，不拿來踢人） */
+   false 對不上（session uid 沒綁這張／未核准／綁的
+   是別人）、null 問不到（網路錯誤，不拿來踢人）。
+   s155 改用 get_my_member 驗，不再用 my_member_letter：
+   2026-12-21 診斷三實測 my_member_letter 的 EXECUTE
+   只給 postgres／service_role、沒給 authenticated，
+   前端每次呼叫都吃 42501 被當成「問不到」，救援驗證
+   與回登入口判定全變空轉（殭屍狀態真兇之一）。
+   get_my_member 診斷三確認 authenticated 有 EXECUTE，
+   且只認 auth.uid 綁定＋approved、回傳 letter，
+   正好是綁定驗證要的答案；token 走
+   currentAccessToken，與 insert 同一張 session。 */
 async function myBindingOk(){
   if(!ONLINE||myIdentity.kind!=="member") return null;
   try{
-    const mine=await rpc("my_member_letter",{},true);
-    return mine===myIdentity.letter;
+    const r=await rpc("get_my_member",{},true);
+    if(r&&r.ok) return r.letter===myIdentity.letter;
+    if(r&&r.ok===false) return false; /* not_approved */
+    return null;
   }catch(e){
+    /* 後端還沒建 get_my_member（舊版）：不擋，交給
+       session 帳號信箱核對與 insert 政策把關 */
     return rpcNotEnabled(e)?true:null;
   }
+}
+/* ---- s155 送出前身分閘門 ----
+   診斷一（4 帳號綁定＋核准全正常）與診斷三（函數／
+   政策單一版本）證明後端判定沒壞，42501 是前端送出
+   時手上的 session 不是綁定帳號。送訊息前先向後端
+   確認目前 session 綁的就是我這張身分證，確認了才
+   insert；身分不對先救援重新綁定、再驗一次，驗過
+   才送，驗不過回 false 由呼叫端回登入口手動登入，
+   不再先送被拒、跳 42501 才猜。驗證結果以 access
+   token 為鍵快取 5 分鐘：同一張通行證身分不會變，
+   連續聊天不每則多打一支 RPC；token 一換（續期／
+   救援／換帳號）立刻重驗。後端問不到（網路）時退回
+   本地核對：session 帳號信箱對得上且 token 還活著
+   才放行，insert 政策仍是最後把關。 */
+let boundVerifiedToken=null, boundVerifiedAt=0;
+async function ensureBoundSessionForSend(){
+  if(!ONLINE||myIdentity.kind!=="member") return false;
+  if(typeof ensureFreshAuth==="function")
+    await ensureFreshAuth(false).catch(()=>false);
+  const localOk=()=>!!authSession
+    &&sessionLetter(authSession)===myIdentity.letter
+    &&authTokenAlive();
+  if(localOk()&&boundVerifiedToken===authSession.access_token
+      &&Date.now()-boundVerifiedAt<300000)
+    return true;
+  let ok=await myBindingOk().catch(()=>null);
+  if(ok===true&&authSession){
+    boundVerifiedToken=authSession.access_token;
+    boundVerifiedAt=Date.now();
+    return true;
+  }
+  if(ok===null&&localOk()) return true;
+  /* 身分不對（或本地也對不上）：先講一聲再救援，
+     不讓人按了送出沒反應（s154 實測第一下無回饋） */
+  connToast("登入身分確認中，稍等一下…","warn",5200);
+  if(await rescueAuthBinding(true).catch(()=>false)){
+    ok=await myBindingOk().catch(()=>null);
+    if(ok!==false&&localOk()){
+      boundVerifiedToken=authSession.access_token;
+      boundVerifiedAt=Date.now();
+      return true;
+    }
+  }
+  return false;
 }
 async function rescueAuthBinding(force){
   if(!ONLINE||myIdentity.kind!=="member"
@@ -197,7 +271,7 @@ async function rescueAuthBinding(force){
       }
       if(myIdentity.kind!=="member"
         ||myIdentity.letter!==letter) return false;
-      if(!await applyAuthSession(r.session)){
+      if(!await applyAuthSession(r.session,letter)){
         authRescueLastErr="session_failed";
         return false;
       }
@@ -451,7 +525,7 @@ $("#loginPanel").addEventListener("submit",async e=>{
     catch(_){ return entryFail(
       "登入服務暫時連不上，請稍後再按一次登入；一直連不上請聯絡管理員"); }
     if(r&&r.ok){
-      const authed=await applyAuthSession(r.session);
+      const authed=await applyAuthSession(r.session,m[1]);
       if(!authed) return entryFail(
         "登入通行證建立失敗，請稍後再試；一直失敗請聯絡管理員");
     }
@@ -556,7 +630,7 @@ $("#registerPanel").addEventListener("submit",async e=>{
     catch(_){ return entryFail(
       "申請服務暫時連不上，請稍後再按一次申請；一直連不上請聯絡管理員"); }
     if(r&&r.ok){
-      const authed=await applyAuthSession(r.session);
+      const authed=await applyAuthSession(r.session,regLetter);
       if(!authed) return entryFail(
         "身分證已申請完成，但通行證建立失敗，請改用身分證登入");
     }
@@ -767,35 +841,30 @@ async function trySavedLogin(saved){
         :"自動登入連不上，請手動登入。",!!bad);
     }
     authSession=data.session;
+    /* s155：存下紀錄的 letter 與 token 必須是同一人——
+       session 帳號信箱不是綁定帳號 member-<英文> 就
+       不進大廳（混合紀錄／別帳號殘留 session），清掉
+       存下登入回入口手動登入重新綁定，不帶錯身分
+       進大廳當殭屍。核對過才 setAuth／回寫 token。 */
+    if(sessionLetter(data.session)!==saved.letter){
+      authSession=null;
+      try{ await client.auth.signOut({scope:"local"}); }
+      catch(e){}
+      return fail("存下的登入已失效，請重新登入。",true);
+    }
     try{ client.realtime.setAuth(authSession.access_token); }catch(e){}
     updateSavedSession(authSession);
-    const user=data.session.user||data.user||{};
-    const metaLetter=(user.app_metadata||{}).lobby_letter;
-    const mailLetter=/^member-([a-z])@example\.com$/i
-      .exec(user.email||"");
-    const letter=(metaLetter||(mailLetter&&mailLetter[1])||"")
-      .toUpperCase();
-    if(letter!==saved.letter)
-      return fail("存下的登入已失效，請重新登入。",true);
     /* 資料優先向後端拿最新（get_my_member，見
        security-upgrade.sql）；後端還沒建這個函數時，
-       先驗證核准狀態，再用本機快照進大廳 */
+       session 帳號已核對過，用本機快照進大廳 */
     let profile=null;
     try{
       const r=await rpc("get_my_member",{},true);
-      if(r&&r.ok) profile=r;
+      if(r&&r.ok&&r.letter===saved.letter) profile=r;
       else return fail("存下的登入已失效，請重新登入。",true);
     }catch(e){
       if(!rpcNotEnabled(e))
         return fail("自動登入連不上，請手動登入。",false);
-      try{
-        const mine=await rpc("my_member_letter",{},true);
-        if(mine!==saved.letter)
-          return fail("存下的登入已失效，請重新登入。",true);
-      }catch(e2){
-        if(!rpcNotEnabled(e2))
-          return fail("自動登入連不上，請手動登入。",false);
-      }
       profile={nickname:saved.nickname,avatar:saved.avatar,
         status:saved.status,coins:saved.coins,items:saved.items};
     }

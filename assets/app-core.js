@@ -327,14 +327,48 @@ function saveSavedLogin(profile,remember){
   savedLoginStore=kind;
   return true;
 }
+/* s155 session 是哪個綁定帳號的：member-auth 發的
+   通行證信箱固定 member-<英文>@example.com（診斷一
+   確認綁定帳號信箱就是這個格式），以信箱為準、
+   app_metadata 標記為輔。信箱不是這個格式＝不是
+   綁定帳號的 session（別的帳號／殘留身分），回 null，
+   不拿它送訊息。 */
+function sessionLetter(session){
+  const u=session&&session.user;
+  if(!u) return null;
+  const mail=/^member-([a-z])@example\.com$/i.exec(u.email||"");
+  if(mail) return mail[1].toUpperCase();
+  if(u.email) return null;
+  const meta=String((u.app_metadata||{}).lobby_letter||"")
+    .toUpperCase();
+  return /^[A-Z]$/.test(meta)?meta:null;
+}
+/* 手上 session 明確是別張身分證綁定帳號的（畫面身分
+   與通行證身分不一致）：這種 session 送訊息必被
+   政策擋（member_letter 對不上，42501），續期也只
+   會續到別人的帳號，必須重新綁定登入換回自己的。
+   sessionLetter 判不出來（user 物件缺失）不算錯帳號，
+   交給送出前的後端驗證（get_my_member）定案。 */
+function authSessionWrongAccount(){
+  if(!authSession||!myIdentity.letter) return false;
+  const sl=sessionLetter(authSession);
+  return !!sl&&sl!==myIdentity.letter;
+}
 /* 通行證自動續期時同步新 token，存下的登入才不會用到舊的 */
 function updateSavedSession(session){
   if(!session||!session.refresh_token) return;
   const cur=readCurrentSavedLogin(); if(!cur) return;
   /* 同瀏覽器另一分頁登入了不同帳號、存下登入已換人：
      不把我的 token 蓋進對方的紀錄（letter 與 token
-     混在一起會讓對方自動登入壞掉） */
+     混在一起會讓對方自動登入壞掉）。s155 再加一道：
+     直接認 session 自己的帳號信箱——登入當下
+     myIdentity 還沒設定（SIGNED_IN 先到），舊守衛
+     在那一刻是空的，新帳號 token 會被寫進舊紀錄，
+     形成 letter 與 token 不同人的混合紀錄，之後
+     自動登入／採用 token 就裝上別人的 session。 */
   if(myIdentity.letter&&cur.letter!==myIdentity.letter) return;
+  const sl=sessionLetter(session);
+  if(sl&&cur.letter!==sl) return;
   cur.access_token=session.access_token;
   cur.refresh_token=session.refresh_token;
   cur.expires_at=session.expires_at||0;
@@ -383,8 +417,13 @@ async function getSbClient(){
   })();
   return sbClientPromise;
 }
-/* 把 member-auth 發的 session 裝進 client（登入通行證） */
-async function applyAuthSession(session){
+/* 把 member-auth 發的 session 裝進 client（登入通行證）。
+   s155：expectLetter 是這次登入的身分證英文，裝上後
+   核對 session 帳號信箱就是綁定帳號
+   member-<英文>@example.com 才算登入成功；對不上
+   就把剛裝上的 session 卸掉回 false，不帶著別人的
+   身分進大廳（進去也送不了訊息、還會冒名）。 */
+async function applyAuthSession(session,expectLetter){
   if(!session||!session.access_token||!session.refresh_token)
     return false;
   const client=await getSbClient();
@@ -393,6 +432,11 @@ async function applyAuthSession(session){
     access_token:session.access_token,
     refresh_token:session.refresh_token});
   if(error||!data||!data.session) return false;
+  if(expectLetter&&sessionLetter(data.session)!==expectLetter){
+    authSession=null;
+    try{ await client.auth.signOut({scope:"local"}); }catch(e){}
+    return false;
+  }
   authSession=data.session;
   try{ client.realtime.setAuth(authSession.access_token); }catch(e){}
   return true;
@@ -441,12 +485,18 @@ function authErrorDead(e){
 }
 async function ensureFreshAuth(force){
   if(!ONLINE) return false;
-  if(!force&&authTokenFresh()) return true;
+  /* s155：token 新鮮但身分是別人的不算可用——續期只會
+     把別人的 session 續下去，送出照樣 42501。錯帳號
+     一律進自癒：採用存下登入的正確 token，或救援
+     重新綁定登入換回自己的 session。 */
+  if(!force&&authTokenFresh()&&!authSessionWrongAccount())
+    return true;
   if(authHealPromise) return authHealPromise;
   authHealPromise=(async()=>{
     const client=await getSbClient();
     if(!client) return false;
-    if(!force&&authTokenFresh()) return true;
+    if(!force&&authTokenFresh()&&!authSessionWrongAccount())
+      return true;
     authHealing=true;
     let dead=false;
     try{
@@ -462,11 +512,20 @@ async function ensureFreshAuth(force){
           refresh_token:saved.refresh_token});
         if(r&&r.data&&r.data.session){
           authSession=r.data.session;
-          try{ client.realtime.setAuth(
-            authSession.access_token); }catch(e){}
-          updateSavedSession(authSession);
-          if(authTokenFresh()) return true;
-          /* 採用後仍快過期：往下用目前 session 真續期 */
+          if(authSessionWrongAccount()){
+            /* 存下紀錄 letter 是我的、token 卻是別人的
+               （混合紀錄）：採用到的不是綁定帳號
+               session，卸掉走救援重新綁定，不拿它送 */
+            dead=true; authSession=null;
+            try{ await client.auth.signOut({scope:"local"}); }
+            catch(e){}
+          }else{
+            try{ client.realtime.setAuth(
+              authSession.access_token); }catch(e){}
+            updateSavedSession(authSession);
+            if(authTokenFresh()) return true;
+            /* 採用後仍快過期：往下用目前 session 真續期 */
+          }
         }else if(r&&r.error&&authErrorDead(r.error)){
           dead=true;
         }
@@ -478,25 +537,35 @@ async function ensureFreshAuth(force){
          refreshSession()（不帶參數、用 client 目前
          session under lock，避免拿舊 token 重用整串
          註銷）主動換新。 */
-      if(!dead&&(force||!authTokenFresh())){
+      if(!dead&&(force||!authTokenFresh()
+          ||authSessionWrongAccount())){
         const {data,error}=await client.auth.refreshSession();
         if(data&&data.session){
           authSession=data.session;
-          try{ client.realtime.setAuth(
-            authSession.access_token); }catch(e){}
-          updateSavedSession(authSession);
-          return true;
+          if(authSessionWrongAccount()){
+            /* 續到的還是別人的 session：卸掉走救援 */
+            dead=true; authSession=null;
+            try{ await client.auth.signOut({scope:"local"}); }
+            catch(e){}
+          }else{
+            try{ client.realtime.setAuth(
+              authSession.access_token); }catch(e){}
+            updateSavedSession(authSession);
+            return true;
+          }
         }
         if(error&&authErrorDead(error)) dead=true;
-        else if(authTokenAlive()) return true; /* 暫時連不上但 token 還活著 */
-      }else if(authTokenFresh()){
+        else if(authTokenAlive()&&!authSessionWrongAccount())
+          return true; /* 暫時連不上但 token 還活著 */
+        else if(authSessionWrongAccount()) dead=true;
+      }else if(authTokenFresh()&&!authSessionWrongAccount()){
         return true;
       }
       /* 通行證已死（或手上根本沒有）：用記憶體裡的
          身分證自動重新登入綁定救帳號（rescueAuthBinding
          在 app-auth.js）；救不回才誠實回登入口，不再
          留在大廳當殭屍（看得到畫面、訊息送不出去）。 */
-      if(dead||!authSession){
+      if(dead||!authSession||authSessionWrongAccount()){
         if(typeof rescueAuthBinding==="function"
             &&await rescueAuthBinding().catch(()=>false))
           return true;
@@ -508,12 +577,12 @@ async function ensureFreshAuth(force){
         }
         return false;
       }
-      return authTokenAlive();
+      return authTokenAlive()&&!authSessionWrongAccount();
     }catch(e){
       if(authErrorDead(e)&&typeof rescueAuthBinding==="function"
           &&await rescueAuthBinding().catch(()=>false))
         return true;
-      return authTokenAlive();
+      return authTokenAlive()&&!authSessionWrongAccount();
     }finally{
       authHealing=false;
     }
