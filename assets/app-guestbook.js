@@ -169,7 +169,7 @@ async function guestbookLoad(more){
     if(rpcNotEnabled(e)){
       guestbookState.backendEnabled=false;
       guestbookSetStatus("留言簿尚未啟用：請管理員跑 "
-        +"assets/guestbook.sql，跑完就能留言。","warn");
+        +"assets/backend-canonical.sql 整理段，跑完就能留言。","warn");
     }else{
       guestbookSetStatus("留言簿連不上伺服器，請稍後再試。",
         "err");
@@ -233,7 +233,7 @@ async function guestbookPost(){
     if(rpcNotEnabled(e)){
       guestbookState.backendEnabled=false;
       guestbookSetStatus("留言簿尚未啟用：請管理員跑 "
-        +"assets/guestbook.sql，跑完就能留言。","warn");
+        +"assets/backend-canonical.sql 整理段，跑完就能留言。","warn");
     }else{
       guestbookSetStatus("留言連不上伺服器，請稍後再試；"
         +"沒有確認成功前，不會假裝留言好了。","err");
@@ -260,7 +260,7 @@ async function guestbookDelete(entry){
     if(rpcNotEnabled(e)){
       guestbookState.backendEnabled=false;
       guestbookSetStatus("留言簿尚未啟用：請管理員跑 "
-        +"assets/guestbook.sql。","warn");
+        +"assets/backend-canonical.sql 整理段。","warn");
       guestbookSyncForm();
     }else{
       guestbookSetStatus("刪除連不上伺服器，請稍後再試。","err");

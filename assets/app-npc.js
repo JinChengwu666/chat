@@ -576,7 +576,7 @@ async function npcMarkEncounter(rt){
 function npcWarnBackend(){
   if(npcBackendWarned) return;
   npcBackendWarned=true;
-  connToast("NPC 後端尚未啟用：請管理員跑 assets/npc.sql；"
+  connToast("NPC 後端尚未啟用：請管理員跑 assets/backend-canonical.sql 整理段；"
     +"在那之前不會發獎、不會扣款，圖鑑也先不解鎖。",
     "warn",7200);
 }

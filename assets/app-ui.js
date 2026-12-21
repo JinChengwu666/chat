@@ -93,7 +93,9 @@ $("#soundBtn").onclick=()=>{ soundOn=!soundOn; store.set("sound",soundOn);
 const CONN_STATES={
   local:{dot:"conn-green",text:"本機 demo"},
   connecting:{dot:"conn-yellow",text:"連線中"},
-  connected:{dot:"conn-green",text:"連線中"},
+  /* s156：已連線不顯示文字（綠燈即代表連上），
+     舊版誤寫「連線中」，連上後標籤卡住不消失 */
+  connected:{dot:"conn-green",text:""},
   reconnecting:{dot:"conn-yellow",text:"重新連線中"},
   interrupted:{dot:"conn-yellow",text:"連線中斷，重新連線中"},
   failed:{dot:"conn-red",text:"連線失敗"},

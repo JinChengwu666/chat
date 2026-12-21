@@ -100,6 +100,7 @@ Net=(function(){
   let reconnectTimer=null, reconnectAttempt=0, connectInFlight=null;
   let needsResync=false, everSubscribed=false;
   let historyLoaded=false, historyLoading=false, posTimer=null, firstSync=true;
+  let historyPendingForce=false; /* s156 載入中又被要求補載：排隊不丟棄 */
   let lastPosSent=0, lastSentKey="", lastExpr="", lastExprAt=0;
   let insertWarnedAt=0, greeted=false;
   let lastWakeHealAt=0, wakeHealInFlight=false;
@@ -979,18 +980,34 @@ Net=(function(){
        身分還核准：不核准就自癒續期後重讀一次，還不
        行就誠實提示登入異常，不跳歡迎訊息假裝沒事，
        也不清掉畫面上既有的紀錄。 */
-    if(historyLoading||(historyLoaded&&!force&&!_retried)
+    if(historyLoading){
+      /* s156：載入中收到補載要求（重連／回前景／救援後）
+         先排隊，這次載完再補跑一次，不直接丟棄——
+         舊版丟棄後 historyLoaded 已是 true，更早的
+         歷史就永遠補不回來 */
+      if(force) historyPendingForce=true;
+      return;
+    }
+    if((historyLoaded&&!force&&!_retried)
       ||!client||!authSession) return;
     historyLoading=true;
     pruneChatWindow(); /* 重連補載前先清掉已逾 4 小時的 */
-    /* 重載快照已畫出的訊息先登記去重，歷史合併不重複 */
-    messages.forEach(m=>{
-      if(m.msg_id) seenMsgIds.add(m.msg_id);
-    });
+    /* s156 去重清單以「目前畫面上／暫存裡真的有的訊息」
+       為準重建：登出清空聊天後 seenMsgIds 舊版從不清除，
+       同頁重新登入時歷史每一則都被當重複擋掉、只剩
+       新訊息（更早歷史沒載入真兇）。不在畫面上的舊 id
+       移除，歷史合併就能重新畫回來；還在畫面上的照常
+       去重，不重複顯示。 */
+    const presentIds=new Set();
+    messages.forEach(m=>{ if(m.msg_id) presentIds.add(m.msg_id); });
     if(typeof hallMessages!=="undefined"&&hallMessages)
       hallMessages.forEach(m=>{
-        if(m.msg_id) seenMsgIds.add(m.msg_id);
+        if(m.msg_id) presentIds.add(m.msg_id);
       });
+    seenMsgIds.forEach(id=>{
+      if(!presentIds.has(id)) seenMsgIds.delete(id);
+    });
+    presentIds.forEach(id=>seenMsgIds.add(id));
     let retryAfterHeal=false, retryNeedsRescue=false;
     try{
       if(typeof ensureFreshAuth==="function")
@@ -1013,6 +1030,20 @@ Net=(function(){
         if(authOk===false&&!_retried){
           retryAfterHeal=true; retryNeedsRescue=true;
           return;
+        }
+        /* s156：authOk=null 是「問不到」（網路／函數錯誤），
+           不是「真的沒訊息」。舊版當空清單跳歡迎並設
+           historyLoaded，歷史就此不再補載。先自癒重讀
+           一次，還問不到就誠實提示且不設 loaded，
+           之後重連／回前景還能補回來。 */
+        if(authOk===null&&!_retried){
+          retryAfterHeal=true;
+          return;
+        }
+        if(authOk===null){
+          connToast("聊天紀錄暫時讀不到，稍後會自動再試",
+            "warn",5200);
+          return; /* 不設 historyLoaded */
         }
         if(authOk===false){
           setConnectionState("failed");
@@ -1077,6 +1108,10 @@ Net=(function(){
         :"聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
     }finally{
       historyLoading=false;
+      if(historyPendingForce&&!retryAfterHeal){
+        historyPendingForce=false;
+        loadHistory(true);
+      }
       if(retryAfterHeal){
         /* s153：先真續期，還不行就自動重新綁定帳號
            再重讀（綁定脫鉤時續期換到的還是未核准
@@ -1448,6 +1483,8 @@ Net=(function(){
     if(posTimer){ clearInterval(posTimer); posTimer=null; }
     chars.filter(c=>c.remote).slice().forEach(removeChar);
     firstSync=true; historyLoaded=false; lastSentKey=""; greeted=false;
+    /* s156：登出／斷線清去重清單，重新登入歷史才畫得回來 */
+    seenMsgIds.clear(); historyPendingForce=false;
     await teardownChannel();
     renderOnline(); refreshLabels();
   }

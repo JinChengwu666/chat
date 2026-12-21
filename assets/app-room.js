@@ -408,7 +408,7 @@ async function kickRoomGuest(c){
       ?"已請離"+name+(myRoomLocked
         ?"；上鎖期間他不能再進來，解鎖後可以參觀"
         :"；他暫時不能再進來，上鎖再解鎖後可以參觀")
-      :"已請離"+name+"；後端尚未啟用 room-kick.sql，"
+      :"已請離"+name+"；後端尚未啟用 backend-canonical.sql 整理段，"
         +"改版客戶端可能仍聽得到房內活動，請管理員跑該檔",
       secure?null:"warn",secure?4200:6200);
   };

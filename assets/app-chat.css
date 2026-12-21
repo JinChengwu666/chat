@@ -370,6 +370,8 @@
 .chip[data-conn="connecting"] .conn-txt,.chip[data-conn="reconnecting"] .conn-txt,
 .chip[data-conn="interrupted"] .conn-txt{color:color-mix(in srgb,var(--pal-deep-wood) 72%,var(--pal-warm-yellow))}
 .chip[data-conn="failed"] .conn-txt{color:var(--pal-red-carpet)}
+/* s156 已連線只留綠燈，文字標籤消失不卡住 */
+.chip[data-conn="connected"] .conn-txt{display:none}
 #connToast{position:absolute;left:16px;z-index:8;pointer-events:none;
   bottom:calc(58px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   background:var(--glass-dark);border:var(--glass-rim-dark);color:var(--ink);

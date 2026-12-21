@@ -337,7 +337,7 @@ function treeApplyWater(r){
 function treeWarnBackend(){
   if(treeBackendWarned) return;
   treeBackendWarned=true;
-  connToast("盆栽後端尚未啟用：請管理員跑 assets/tree.sql；"
+  connToast("盆栽後端尚未啟用：請管理員跑 assets/backend-canonical.sql 整理段；"
     +"在那之前澆水不會扣機會、也不會發金幣。","warn",7200);
 }
 /* ---------- 後端查詢 ---------- */
