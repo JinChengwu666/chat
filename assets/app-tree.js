@@ -255,8 +255,8 @@ function treeDraw(g){
     g.save();
     g.font="700 "+Math.max(11,Math.round(S*0.30))+"px sans-serif";
     g.textAlign="center";
-    const label=treeStageName(stage)
-      +(stage<5?" "+treeState.count+"/2":"");
+    /* s166：階段標籤只顯示階段名，不顯示（n/2）階段數 */
+    const label=treeStageName(stage);
     const tw=g.measureText(label).width;
     g.fillStyle="rgba(70,45,25,.55)";
     const lx=p[0]-tw/2-7,ly=p[1]-hgt-S*0.34;
@@ -405,9 +405,10 @@ function openTreePop(x,y){
   const pop=$("#treePop"); if(!pop) return;
   const mine=myIdentity.uid
     &&currentRoomOwnerUid()===myIdentity.uid;
+  /* s166：標題只顯示「我的盆栽・幼苗」這類階段名，
+     所有階段都不加（n/2）階段數 */
   $("#treePopName").textContent=(mine?"我的":"房主的")+"盆栽・"
-    +treeStageName(treeState.stage)
-    +(treeState.stage<5?"（"+treeState.count+"/2）":"");
+    +treeStageName(treeState.stage);
   $("#treeWaterLabel").textContent=treeBusy?"澆水中…"
     :treeState.stage===5?"澆水（20% 落果）":"澆水";
   placePop(pop,x,y);

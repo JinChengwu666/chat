@@ -1,5 +1,7 @@
 # 大廳聊天室 — 上線步驟（GitHub Pages + Supabase，全部免費）
 
+> s166（2026-12-21）：個人房盆栽標題拿掉階段數——使用者截圖「我的盆栽・幼苗（1/2）」不要（1/2），只顯示「我的盆栽・幼苗」；每一個階段都拿掉（n/2），所有階段標題都不顯示階段數。只改 `assets/app-tree.js` 兩處顯示文字：右鍵盆栽選單標題（`openTreePop` 的 `#treePopName`，自己房「我的盆栽・階段名」、參觀房「房主的盆栽・階段名」）與盆栽上方階段小標籤（`treeDraw` 的 label），種子／幼苗／幼樹／大樹／果樹五階段一律只顯示階段名。澆水進階判定（每澆兩次進一階）、後端計數、澆水機會與即時同步完全不動；澆水成功提示裡的進度文字不是標題，保留不變。測試 `tests/tree.test.mjs` 新增 s166 檢查（標題與標籤不帶階段數、版本戳 s166），`tests/admin-backup-health.test.mjs` 版本戳斷言同步 s166。版本戳 `20261221s166`。預覽版，未推送公開版；即時路徑完全未動，不用跑 SQL。
+>
 > s165（2026-12-21）：s164 檢查後台鈕仍未完全隱藏，再硬化——確認管理員前按鈕根本不進 DOM。`index.html` 拿掉靜態 `#adminBtn`，`app-admin.js` `syncAdminBtn` 只在後端 `admin_whoami` 回 `is_admin===true` 後才動態建立按鈕（個人房鈕左邊、點擊建鈕時綁、圖示即時刷新；浮動視窗用 `appDoc()` 建在正確文件），非管理員／未登入／問不到一律移除節點，不再只靠 `hidden`＋CSS 藏（樣式沒載入、快取舊檔或被蓋掉都不會露出來）；`#adminBtn[hidden]` CSS 保留當第二道。未登入狀態驗證：DOM 無 `#adminBtn`、工具列無「後台」。版本戳 `20261221s165`。預覽版，未推送公開版；即時路徑完全未動，不用跑 SQL。
 >
 > s164（2026-12-21）：修「一般玩家有後台按鈕」（使用者 s163 上線後實測截圖：一般玩家工具列看得到「後台」鈕）。根因：按鈕本來就有 `hidden`、`syncAdminBtn` 也只對管理員取消隱藏，但 `.toolbtn{display:inline-flex}` 蓋掉了瀏覽器對 `[hidden]` 的 `display:none`，hidden 設了也照樣顯示給所有人（後端 `admin_*` 有驗 is_admin、點了進不去，但不該看得到）。修法：`assets/app-admin.css` 補 `#adminBtn[hidden]{display:none!important}`；同版拿掉 s162「後端未啟用自動切本機預覽模擬」（後端已啟用，模擬入口會讓所有登入者看到後台鈕），按鈕只認後端 `admin_whoami` 回的 `is_admin===true`，非管理員／問不到／未啟用一律完全隱藏，`openAdmin` 同步只認管理員。`assets/正規化總冊.md` 管理員權限條款同步，測試 `tests/admin-backup-health.test.mjs` 新增 s164 接線檢查（hidden CSS、只認 is_admin、無自動模擬）。版本戳 `20261221s164`。預覽版，未推送公開版；即時路徑完全未動，不用跑 SQL。
