@@ -694,70 +694,70 @@ DEX_ENTRIES.push(
     自己在管理員後台上架改價；下架期間買不到、召喚
     抽不到，未擁有只看剪影＋？？？。 */
  {no:23,id:"wind",price:100,listed:false,shopColor:"#2A9D8F",name:"風史萊姆",kind:"shop",unlocked:false,shape:[76,74,7],clue:"風鈴塔樓的鈴沒風也響，好像有人剛從高處經過。",
-  trait:"自由爽朗・坐不住",job:"信使・引路人",origin:"風的驛站・信使站房與風鈴塔樓",cg:"assets/slime/cg/wind.webp.txt?v=20261222s170",stars:3,layered:true,
+  trait:"自由爽朗・坐不住",job:"信使・引路人",origin:"風的驛站・信使站房與風鈴塔樓",cg:"assets/slime/cg/wind.webp.txt?v=20261222s171",stars:3,layered:true,
   story:"自然界元素族，第一陣穿過高原的風凝結而成，身體透明帶著流動紋，走到哪裡都像帶著一陣清風。",
   life:"她在風口替旅行者指路，把遠方的消息吹進基地；雷電信差跑的那條路線，是她先吹開的。",
   personality:"自由爽朗、坐不住，說話像風一樣快，笑聲先到、人後到。",
   likes:"高處、遠方消息、吹動風鈴",fears:"完全靜止的空氣",
   relations:"雷電史萊姆的前輩，路線是她吹開的；和聲音史萊姆是傳話搭檔。"},
  {no:24,id:"rain",price:100,listed:false,shopColor:"#5D8AA8",name:"雨史萊姆",kind:"shop",unlocked:false,shape:[74,78,-3],clue:"雨棚長廊下有人捧著熱湯，雨聲裡好像有人在陪你哭。",
-  trait:"溫柔包容・愛哭也愛笑",job:"療癒師・聽雨人",origin:"雲下小鎮療癒所・雨棚長廊與橋屋",cg:"assets/slime/cg/rain.webp.txt?v=20261222s170",stars:3,layered:true,
+  trait:"溫柔包容・愛哭也愛笑",job:"療癒師・聽雨人",origin:"雲下小鎮療癒所・雨棚長廊與橋屋",cg:"assets/slime/cg/rain.webp.txt?v=20261222s171",stars:3,layered:true,
   story:"自然界元素族，第一場讓人安心哭出來的雨凝結而成，身體帶著細細的雨絲紋。",
   life:"她在小鎮屋簷下陪人聽雨，把難過一點一點沖淡；雨停之後，她把天空交給彩虹。",
   personality:"溫柔包容、愛哭也愛笑，陪人難過時從不催人好起來。",
   likes:"屋簷雨聲、熱湯",fears:"乾旱、被嫌麻煩",
   relations:"水史萊姆的親戚；彩虹史萊姆的搭檔，雨停就換她上場。"},
  {no:25,id:"fog",price:100,listed:false,shopColor:"#9B8EC4",name:"霧史萊姆",kind:"shop",unlocked:false,shape:[84,68,0],clue:"湖畔霧鐘樓的鐘聲悶悶的，清晨的湖面白得像有人在鋪棉被。",
-  trait:"安靜神秘・體貼",job:"守霧人・引夢前哨",origin:"霧之谷守霧塔・湖畔霧鐘樓",cg:"assets/slime/cg/fog.webp.txt?v=20261222s170",stars:3,layered:true,
+  trait:"安靜神秘・體貼",job:"守霧人・引夢前哨",origin:"霧之谷守霧塔・湖畔霧鐘樓",cg:"assets/slime/cg/fog.webp.txt?v=20261222s171",stars:3,layered:true,
   story:"自然界元素族，清晨湖面霧氣凝結而成，身體乳白半透明，邊緣總是輕輕散開。",
   life:"她在湖畔把太刺眼的清晨包柔，讓早起的人慢慢醒來；影子井口那層霧，是她留的。",
   personality:"安靜神秘、體貼，話不多，但總在你需要安靜的時候出現。",
   likes:"清晨、湖面、安靜",fears:"強風吹散自己",
   relations:"風史萊姆的冤家、暗黑史萊姆的鄰居、晨光史萊姆的搭檔。"},
  {no:26,id:"dawn",price:100,listed:false,shopColor:"#E8A93D",name:"晨光史萊姆",kind:"shop",unlocked:false,shape:[76,76,0],clue:"報曉鐘塔的鐘還沒敲，塔頂已經先亮起一小團奶金色的光。",
-  trait:"元氣溫柔・守時",job:"報曉者・晨鐘守護",origin:"晨光坡報曉鐘塔・晨鐘樓",cg:"assets/slime/cg/dawn.webp.txt?v=20261222s170",stars:4,layered:true,
+  trait:"元氣溫柔・守時",job:"報曉者・晨鐘守護",origin:"晨光坡報曉鐘塔・晨鐘樓",cg:"assets/slime/cg/dawn.webp.txt?v=20261222s171",stars:4,layered:true,
   story:"天象時刻族，世界第一道晨光凝結而成，身體奶金透明，像把日出前最溫柔的那一刻裝進了果凍裡。",
   life:"她每天在太陽交班前先亮起來，叫醒睡過頭的人；太陽的早餐，是她先熱的。",
   personality:"元氣溫柔、守時，叫人起床的聲音永遠比鬧鐘好聽。",
   likes:"日出、早餐香",fears:"睡過頭、陰天",
   relations:"太陽史萊姆的妹妹、月亮史萊姆交班的見證人、天使史萊姆的晨鐘搭檔。"},
  {no:27,id:"dusk",price:100,listed:false,shopColor:"#D96C5F",name:"黃昏史萊姆",kind:"shop",unlocked:false,shape:[78,74,-5],clue:"歸途驛站的燈塔剛亮，送行長廊盡頭有抹橘粉色的光在等晚歸的人。",
-  trait:"溫柔感傷・可靠",job:"歸途嚮導・送行者",origin:"黃昏海岸歸途驛站・燈塔與送行長廊",cg:"assets/slime/cg/dusk.webp.txt?v=20261222s170",stars:4,layered:true,
+  trait:"溫柔感傷・可靠",job:"歸途嚮導・送行者",origin:"黃昏海岸歸途驛站・燈塔與送行長廊",cg:"assets/slime/cg/dusk.webp.txt?v=20261222s171",stars:4,layered:true,
   story:"天象時刻族，最後一道暖色夕光凝結而成，身體是橘粉漸層，像天空捨不得收走的那抹顏色。",
   life:"她在海岸送歸鳥回家，把晚歸人的影子拉長，陪他走完最後一段路。",
   personality:"溫柔感傷、可靠，送行時從不催人，只把燈提得更亮一點。",
   likes:"夕陽、歸鳥、晚風",fears:"天黑得太快",
   relations:"月亮史萊姆的姐姐、晨光史萊姆的對照、老萊門口的常客。"},
  {no:28,id:"dream",price:100,listed:false,shopColor:"#4B3A8A",name:"夢境史萊姆",kind:"shop",unlocked:false,shape:[74,80,4],clue:"影子井邊的守護小屋亮著小燈，井口飄著一顆一顆沒說完的夢。",
-  trait:"溫柔神秘・話少",job:"夢境守護者・泡夢師",origin:"影子井夢境守護所・井邊守護小屋",cg:"assets/slime/cg/dream.webp.txt?v=20261222s170",stars:5,layered:true,
+  trait:"溫柔神秘・話少",job:"夢境守護者・泡夢師",origin:"影子井夢境守護所・井邊守護小屋",cg:"assets/slime/cg/dream.webp.txt?v=20261222s171",stars:5,layered:true,
   story:"概念族，沒說完的話沉進影子井、變成夢凝結而成，身體深藍帶著星點，像把整片夜空裝進了果凍裡。",
   life:"她在夢的淺灘撿拾別人的夢，把太難過的夢泡淡，把好夢留給失眠的人。",
   personality:"溫柔神秘、話少，聽夢的時候比誰都專心。",
   likes:"安靜的夜、好夢",fears:"夢被遺忘",
   relations:"姆德的舊識、暗黑史萊姆的同源、星空史萊姆的守夜搭檔。"},
  {no:29,id:"memory",price:100,listed:false,shopColor:"#4FB8A5",name:"記憶史萊姆",kind:"shop",unlocked:false,shape:[72,78,-4],clue:"星塵天文台的記憶迴廊裡，有幾片透亮的光碎片自己拼成了故事。",
-  trait:"博學溫柔・念舊",job:"記憶編纂者・故事修復師",origin:"星塵天文台記憶迴廊・天文台與編纂室",cg:"assets/slime/cg/memory.webp.txt?v=20261222s170",stars:5,layered:true,
+  trait:"博學溫柔・念舊",job:"記憶編纂者・故事修復師",origin:"星塵天文台記憶迴廊・天文台與編纂室",cg:"assets/slime/cg/memory.webp.txt?v=20261222s171",stars:5,layered:true,
   story:"概念族，被認真記住的故事凝結而成，身體透亮帶著光紋與碎片，每一片都是一段捨不得忘記的事。",
   life:"她在記憶迴廊收集快被遺忘的故事碎片，把它們拼回完整的光；星空編圖鑑時，總向她借記憶。",
   personality:"博學溫柔、念舊，記得每個人的故事，也記得故事裡的人。",
   likes:"老故事、星光碎片",fears:"故事被遺忘、路消失",
   relations:"星空史萊姆的搭檔、天使史萊姆小本子的來源。"},
  {no:30,id:"time",price:100,listed:false,shopColor:"#A87F52",name:"時間史萊姆",kind:"shop",unlocked:false,shape:[74,80,0],clue:"四景鐘塔裡有四扇窗，交界的那一格，刻度光環輕輕跳了一下。",
-  trait:"沉穩神秘・公平",job:"守時者・心跳記錄者",origin:"四景鐘塔・鐘塔內部與四景窗",cg:"assets/slime/cg/time.webp.txt?v=20261222s170",stars:5,layered:true,
+  trait:"沉穩神秘・公平",job:"守時者・心跳記錄者",origin:"四景鐘塔・鐘塔內部與四景窗",cg:"assets/slime/cg/time.webp.txt?v=20261222s171",stars:5,layered:true,
   story:"概念族，四格輪轉的間隔凝結而成，身體透明帶著刻度紋，是世界心跳與心跳之間的那一小段安靜。",
   life:"她守在夏日、夏夜、冬日、冬夜的交界，數世界的心跳；誰借了時間，她都記得。",
   personality:"沉穩神秘、公平，對誰都一樣準時，也一樣溫柔。",
   likes:"準時、心跳聲",fears:"四格停轉",
   relations:"太陽、月亮、雪與夜行族的守心見證人；姆德四分鐘與老萊三分鐘的記錄者。"},
  {no:31,id:"sound",price:100,listed:false,shopColor:"#E07A8A",name:"聲音史萊姆",kind:"shop",unlocked:false,shape:[76,74,6],clue:"回音館的長廊裡，你說的話會被輕輕回一句，好像有人在認真聽。",
-  trait:"活潑敏感・愛回話",job:"回音保存者・傳話人",origin:"聲音溪谷回音館・傳話亭與回音長廊",cg:"assets/slime/cg/sound.webp.txt?v=20261222s170",stars:3,layered:true,
+  trait:"活潑敏感・愛回話",job:"回音保存者・傳話人",origin:"聲音溪谷回音館・傳話亭與回音長廊",cg:"assets/slime/cg/sound.webp.txt?v=20261222s171",stars:3,layered:true,
   story:"概念族，第一句話的回音凝結而成，身體帶著一圈一圈的波紋，說話時整個人都輕輕震動。",
   life:"她在回音壁保存每一句認真說出口的話；大廳聊天有回音，是她在回應。",
   personality:"活潑敏感、愛回話，聽見有人說話就忍不住接一句。",
   likes:"聊天、歌聲、風鈴",fears:"完全的沉默",
   relations:"風史萊姆的搭檔、留言簿的聲音保存者、所有聊天者的朋友。"},
  {no:32,id:"shadow",price:100,listed:false,shopColor:"#3B2160",name:"影子史萊姆",kind:"shop",unlocked:false,shape:[72,82,-6],clue:"夜幕森林的井口守衛小屋前，月光下有一道影子站得比誰都直。",
-  trait:"安靜忠誠・守密",job:"影子守衛・守密人",origin:"夜幕森林影子守衛所・井口守衛小屋與圍牆",cg:"assets/slime/cg/shadow.webp.txt?v=20261222s170",stars:5,layered:true,
+  trait:"安靜忠誠・守密",job:"影子守衛・守密人",origin:"夜幕森林影子守衛所・井口守衛小屋與圍牆",cg:"assets/slime/cg/shadow.webp.txt?v=20261222s171",stars:5,layered:true,
   story:"概念族，月光下第一道影子凝結而成，身體深紫透明，邊緣像影子一樣輕輕拉長。",
   life:"她守著影子井口，收藏全界的影子；姆德藏東西的地方由她看守，她從不說藏了什麼。",
   personality:"安靜忠誠、守密，答應不說的事，連夢話都不說。",
@@ -1330,7 +1330,7 @@ let backpackPage=0;
    desc，改效果敘述改這裡就好。 */
 const USABLE_ITEMS={
   "summon-ticket":{name:"史萊姆召喚券",icon:"🎟️",unit:"張",
-    desc:"95%原身型、5%裝扮型平均隨機，已擁有折算市集價×1.5金幣"},
+    desc:"隨機召喚1史萊姆，已擁有則給予1.5倍身價金"},
   "coin-jar-small":{name:"小型金幣罐",icon:"🏺",unit:"個",
     desc:"隨機開啟開出 5–25 金幣"},
 };
@@ -1654,7 +1654,7 @@ function openItemPop(id,x,y){
   }
   const slot=myItems.find(v=>v.id===id);
   const held=slot?Math.max(0,parseInt(slot.qty,10)||0):0;
-  const unowned=id==="summon-ticket"?shopSlimes().length:null;
+  const poolSize=id==="summon-ticket"?summonPool().length:null;
   itemPopId=id;
   itemPopMax=itemUseMax(id);
   itemPopQty=itemPopMax>0?1:0;
@@ -1665,12 +1665,8 @@ function openItemPop(id,x,y){
   $("#itemPopDesc").textContent=def.desc;
   const note=$("#itemPopNote");
   let noteTxt="";
-  if(id==="summon-ticket"&&unowned===0)
-    noteTxt="市集史萊姆都已經擁有了，召喚券不會消耗。";
-  else if(id==="summon-ticket"&&itemPopMax<held)
-    noteTxt="目前還可召喚 "+unowned
-      +" 隻尚未擁有的市集史萊姆，最多一次使用 "
-      +itemPopMax+" 張。";
+  if(id==="summon-ticket"&&poolSize===0)
+    noteTxt="目前沒有上架中的造型史萊姆，召喚券先留著（沒有消耗）。";
   note.textContent=noteTxt;
   note.hidden=!noteTxt;
   m.classList.add("show");
@@ -1820,6 +1816,7 @@ const SHOP_ITEMS=[
   desc:USABLE_ITEMS["coin-jar-small"].desc},
 ];
 let shopTab="slime", shopConfirmId=null, shopPending=false;
+let shopQty={}; /* 消耗品一次買多數量（s171），每種各自記 */
 let shopSim=false; /* 本機預覽模擬中（後端未啟用） */
 /* s162 後端目錄覆蓋層：開市集讀 get_shop_catalog，
    價格／上下架以它為準（管理員後台改了立刻反映）；
@@ -1908,8 +1905,18 @@ function shopCardSlime(e){
         +"</button>")
     +"</article>";
 }
+function shopItemQty(it){
+  const owned=myItems.find(x=>x.id===it.id);
+  const room=9999-(owned?owned.qty:0);
+  const affordMax=it.price>0?Math.floor(myCoins/it.price):0;
+  const max=Math.max(1,Math.min(room,affordMax||1));
+  const qty=clamp(parseInt(shopQty[it.id],10)||1,1,max);
+  shopQty[it.id]=qty;
+  return {qty,max,total:it.price*qty};
+}
 function shopCardItem(it){
-  const afford=myCoins>=it.price;
+  const {qty,max,total}=shopItemQty(it);
+  const afford=myCoins>=total&&qty<=max;
   const confirming=shopConfirmId==="item:"+it.id;
   const owned=myItems.find(x=>x.id===it.id);
   return '<article class="shop-card-item">'
@@ -1919,15 +1926,23 @@ function shopCardItem(it){
     +(owned?'<span class="shop-owned">背包 ×'+owned.qty+"</span>":"")
     +"</div>"
     +'<div class="shop-desc">'+esc(it.desc)+"</div>"
+    +'<div class="shop-qty" aria-label="購買數量">'
+    +'<button type="button" data-shop-qty-minus="'+it.id+'"'
+    +(qty<=1||shopPending?" disabled":"")+'>－</button>'
+    +'<input type="number" inputmode="numeric" min="1" max="'+max
+    +'" value="'+qty+'" data-shop-qty-input="'+it.id
+    +'" aria-label="購買數量">'
+    +'<button type="button" data-shop-qty-plus="'+it.id+'"'
+    +(qty>=max||shopPending?" disabled":"")+'>＋</button></div>'
     +(confirming
       ?'<div class="shop-confirm"><span>🪙 '
-        +it.price.toLocaleString("zh-TW")+" 買 1 個？</span>"
+        +total.toLocaleString("zh-TW")+" 買 "+qty+" 個？</span>"
         +'<button type="button" class="shop-buy" data-shop-buy="item:'
         +it.id+'"'+(shopPending?" disabled":"")+">確認購買</button>"
         +'<button type="button" class="shop-cancel" data-shop-cancel="1">再想想</button></div>'
       :'<button type="button" class="shop-buy" data-shop-confirm="item:'
         +it.id+'"'+(afford?"":" disabled")+">🪙 "
-        +it.price.toLocaleString("zh-TW")
+        +total.toLocaleString("zh-TW")
         +"</button>")
     +"</article>";
 }
@@ -1965,9 +1980,27 @@ function renderShop(){
   $$("#shopGrid [data-shop-cancel]").forEach(b=>b.onclick=()=>{
     shopConfirmId=null; SFX.pop(); renderShop();
   });
+  $$("#shopGrid [data-shop-qty-minus]").forEach(b=>b.onclick=()=>{
+    const id=b.dataset.shopQtyMinus;
+    shopQty[id]=(parseInt(shopQty[id],10)||1)-1;
+    shopConfirmId=null; SFX.pop(); renderShop();
+  });
+  $$("#shopGrid [data-shop-qty-plus]").forEach(b=>b.onclick=()=>{
+    const id=b.dataset.shopQtyPlus;
+    shopQty[id]=(parseInt(shopQty[id],10)||1)+1;
+    shopConfirmId=null; SFX.pop(); renderShop();
+  });
+  $$("#shopGrid [data-shop-qty-input]").forEach(inp=>{
+    inp.onchange=()=>{
+      shopQty[inp.dataset.shopQtyInput]=
+        parseInt(inp.value,10)||1;
+      shopConfirmId=null; renderShop();
+    };
+  });
   $$("#shopGrid [data-shop-buy]").forEach(b=>b.onclick=()=>{
     const parts=b.dataset.shopBuy.split(":");
-    buyShop(parts[0],parts[1]);
+    buyShop(parts[0],parts[1],
+      parts[0]==="item"?(parseInt(shopQty[parts[1]],10)||1):1);
   });
   refreshIcons();
 }
@@ -1979,7 +2012,8 @@ function enterShopSim(){
   myCoins+=1000; /* 試玩金幣，只在本頁顯示 */
   renderBackpack();
 }
-function shopSimBuy(kind,id){
+function shopSimBuy(kind,id,qty){
+  qty=kind==="item"?clamp(parseInt(qty,10)||1,1,9999):1;
   enterShopSim();
   if(kind==="slime"){
     const e=DEX_ENTRIES.find(x=>x.id===id);
@@ -1993,31 +2027,37 @@ function shopSimBuy(kind,id){
   }
   const it=shopItemsList().find(x=>x.id===id);
   if(!it) return {ok:false,error:"not_found"};
-  if(myCoins<it.price) return {ok:false,error:"insufficient"};
+  if(myCoins<it.price*qty) return {ok:false,error:"insufficient"};
   const slot=myItems.find(x=>x.id===id);
   if(!slot&&myItems.length>=BACKPACK_PAGES*BACKPACK_PER_PAGE)
     return {ok:false,error:"backpack_full"};
-  if(slot&&slot.qty>=9999) return {ok:false,error:"overflow"};
-  myCoins-=it.price;
-  if(slot) slot.qty+=1;
-  else myItems.push({id:it.id,name:it.name,icon:it.icon,qty:1});
+  if((slot?slot.qty:0)+qty>9999) return {ok:false,error:"overflow"};
+  myCoins-=it.price*qty;
+  if(slot) slot.qty+=qty;
+  else myItems.push({id:it.id,name:it.name,icon:it.icon,qty});
   renderBackpack();
-  return {ok:true,granted_item:it.id};
+  return {ok:true,granted_item:it.id,granted_qty:qty};
 }
-async function buyShop(kind,id){
+async function buyShop(kind,id,qty){
+  qty=kind==="item"?clamp(parseInt(qty,10)||1,1,9999):1;
   if(shopPending) return;
   shopPending=true; renderShop();
   setShopStatus("購買中…","info");
   const letter=myIdentity.letter;
   let r;
   if(shopSim){
-    r=shopSimBuy(kind,id);
+    r=shopSimBuy(kind,id,qty);
   }else{
-    r=await walletRpc("buy_shop_item",
-      {p_kind:kind,p_item_id:id});
+    /* 買 1 個走舊簽名（s171 SQL 跑完前也能買）；
+       多數量走 p_qty 新簽名，後端一次扣總價入帳 N 個 */
+    r=await walletRpc("buy_shop_item",qty>1
+      ?{p_kind:kind,p_item_id:id,p_qty:qty}
+      :{p_kind:kind,p_item_id:id});
+    if(r&&!r.ok&&r.error==="not_enabled"&&qty>1)
+      r={ok:false,error:"multi_not_enabled"};
     /* 後端未啟用：切預覽模擬示範，不假裝真買到 */
-    if(r&&!r.ok&&r.error==="not_enabled")
-      r=shopSimBuy(kind,id);
+    else if(r&&!r.ok&&r.error==="not_enabled")
+      r=shopSimBuy(kind,id,qty);
   }
   shopPending=false; shopConfirmId=null;
   if(myIdentity.kind!=="member"||myIdentity.letter!==letter)
@@ -2035,7 +2075,7 @@ async function buyShop(kind,id){
     }else{
       const it=shopItemsList().find(x=>x.id===id);
       const slot=myItems.find(x=>x.id===id);
-      setShopStatus("買到"+(it?it.name:"物品")
+      setShopStatus("買到"+(it?it.name:"物品")+" ×"+qty
         +"，已放進背包"+(slot?"（目前 ×"+slot.qty+"）":"")+"。"
         +(shopSim?"（預覽模擬）":""),"ok");
       SFX.wave(); confettiBurst(45);
@@ -2048,6 +2088,7 @@ async function buyShop(kind,id){
       overflow:"這個物品在背包已達上限。",
       not_found:"這個商品已下架，重新整理市集看看。",
       not_approved:"登入狀態已失效，請重新登入後再買。",
+      multi_not_enabled:"一次買多數量尚未啟用，請聯絡管理員跑 s171 SQL，或先買 1 個。",
     };
     setShopStatus(msgs[(r&&r.error)]
       ||"連不上伺服器，請稍後再試；若金幣已扣，商品會在背包／圖鑑裡。",

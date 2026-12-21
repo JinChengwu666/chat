@@ -1,6 +1,13 @@
 -- ============================================================
 -- 聊聊基地：後端權威總冊 backend-canonical.sql
--- 版本：backend-canonical v6（2026-12-22，對應前端 s170）
+-- 版本：backend-canonical v7（2026-12-22，對應前端 s171）
+-- v7 新增：市集消耗品一次買多數量（s171 使用者定版）：
+-- buy_shop_item 加 p_qty（消耗品 1–9999，後端一次扣
+-- 總價 price×p_qty、入帳 p_qty 個，金幣不足／單格超
+-- 9999 不扣款；造型 p_qty 必須為 1、每帳號限購 1 不
+-- 變）。舊兩參數簽名保留為 wrapper（買 1 個），舊前端
+-- 與 s171 SQL 跑完前的單買照常。增量小段
+-- assets/shop-multi-buy-s171.sql 同步（發布後整段跑一次）。
 -- v6 新增：召喚券再改定（s170 使用者定版，取代 v4
 -- 舊版限未擁有抽選）：95% 原身型／5% 裝扮型、型內上架中
 -- 全部角色（含已擁有）平均隨機；未擁有開通、已擁有
@@ -2880,7 +2887,7 @@ select public.create_redeem_code(
 --    價格或偽造請求都買不到便宜。改價／上下架改這份
 --    檔案重跑，或直接在 SQL Editor update 這張表
 --    （記得前端 app-panels.js 的顯示價格也要跟著改）。
--- 3. buy_shop_item(種類, 商品id) 購買（authenticated）：
+-- 3. buy_shop_item(種類, 商品id, 數量) 購買（authenticated）：
 --    身分只認通行證 auth.uid()；鎖會員列後在同一個
 --    交易內驗目錄、上限（造型上限 1、背包 30 格、
 --    單格 9999）、餘額，扣款＋發貨一次完成——連點、
@@ -3041,7 +3048,9 @@ end;
 $$;
 
 -- ------------------------------------------------------------
--- 4. buy_shop_item：商城購買單一交易
+-- 4. buy_shop_item：商城購買單一交易（s171 加 p_qty：
+--    消耗品一次買多數量、一次扣總價入帳 N 個；造型
+--    p_qty 必須為 1。舊兩參數 wrapper 見函數後）
 --    回傳 {ok, coins, items, owned_slimes, granted_*}
 --    或 {ok:false, error}，error 對照前端訊息：
 --    insufficient 金幣不足／already_owned 造型已買過／
@@ -3049,7 +3058,7 @@ $$;
 --    not_found 商品不存在或已下架／not_approved 未登入
 -- ------------------------------------------------------------
 create or replace function public.buy_shop_item(
-  p_kind text, p_item_id text)
+  p_kind text, p_item_id text, p_qty int)
 returns jsonb
 language plpgsql
 security definer
@@ -3062,9 +3071,12 @@ declare
   v_owned jsonb;
   e jsonb;
   v_found boolean := false;
+  v_total bigint;
 begin
   if p_kind not in ('slime', 'item')
-     or coalesce(p_item_id, '') !~ '^[a-z0-9-]{1,40}$' then
+     or coalesce(p_item_id, '') !~ '^[a-z0-9-]{1,40}$'
+     or coalesce(p_qty, 0) < 1 or p_qty > 9999
+     or (p_kind = 'slime' and p_qty <> 1) then
     return jsonb_build_object('ok', false, 'error', 'not_found');
   end if;
 
@@ -3098,14 +3110,14 @@ begin
     for e in select value from jsonb_array_elements(r.items) loop
       if e->>'id' = p_item_id and not v_found then
         v_found := true;
-        if coalesce((e->>'qty')::int, 0) >= 9999 then
+        if coalesce((e->>'qty')::int, 0) + p_qty > 9999 then
           return jsonb_build_object(
             'ok', false, 'error', 'overflow',
             'coins', r.coins, 'items', r.items,
             'owned_slimes', r.owned_slimes);
         end if;
         v_items := v_items || jsonb_build_array(jsonb_set(
-          e, '{qty}', to_jsonb(coalesce((e->>'qty')::int, 0) + 1)));
+          e, '{qty}', to_jsonb(coalesce((e->>'qty')::int, 0) + p_qty)));
       else
         v_items := v_items || jsonb_build_array(e);
       end if;
@@ -3119,12 +3131,13 @@ begin
       end if;
       v_items := v_items || jsonb_build_array(jsonb_build_object(
         'id', c.item_id, 'name', left(c.name, 12),
-        'icon', left(c.icon, 4), 'qty', 1));
+        'icon', left(c.icon, 4), 'qty', p_qty));
     end if;
     v_items := public.clean_wallet_items(v_items);
   end if;
 
-  if r.coins < c.price then
+  v_total := c.price::bigint * p_qty;
+  if r.coins < v_total then
     return jsonb_build_object(
       'ok', false, 'error', 'insufficient',
       'coins', r.coins, 'items', r.items,
@@ -3136,7 +3149,7 @@ begin
     else r.owned_slimes end;
 
   update public.members
-     set coins = coins - c.price,
+     set coins = coins - v_total,
          items = v_items,
          owned_slimes = v_owned
    where letter = r.letter
@@ -3145,8 +3158,11 @@ begin
   insert into public.wallet_ledger
     (letter, kind, coin_delta, balance_after,
      item_id, item_qty, reason)
-  values (r.letter, 'buy_shop', -c.price, r.coins,
-          c.item_id, 1, '商城購買：' || c.name);
+  values (r.letter, 'buy_shop', -v_total, r.coins,
+          c.item_id, p_qty,
+          '商城購買：' || c.name
+            || case when p_qty > 1
+               then ' ×' || p_qty else '' end);
 
   return jsonb_build_object(
     'ok', true, 'coins', r.coins, 'items', r.items,
@@ -3154,17 +3170,31 @@ begin
     'granted_slime', case when p_kind = 'slime'
       then p_item_id else null end,
     'granted_item', case when p_kind = 'item'
-      then p_item_id else null end);
+      then p_item_id else null end,
+    'granted_qty', p_qty);
 end;
 $$;
+
+-- 舊兩參數簽名 wrapper：舊前端／s171 SQL 跑完前買 1 個照常
+create or replace function public.buy_shop_item(
+  p_kind text, p_item_id text)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$ select public.buy_shop_item(p_kind, p_item_id, 1) $$;
 
 revoke execute on function public.get_my_wallet()
   from public, anon;
 revoke execute on function public.buy_shop_item(text, text)
   from public, anon;
+revoke execute on function public.buy_shop_item(text, text, int)
+  from public, anon;
 grant execute on function public.get_my_wallet()
   to authenticated;
 grant execute on function public.buy_shop_item(text, text)
+  to authenticated;
+grant execute on function public.buy_shop_item(text, text, int)
   to authenticated;
 
 -- ------------------------------------------------------------
@@ -6328,6 +6358,8 @@ revoke execute on function public.consume_item(text, int) from public, anon;
 grant execute on function public.consume_item(text, int) to authenticated;
 revoke execute on function public.buy_shop_item(text, text) from public, anon;
 grant execute on function public.buy_shop_item(text, text) to authenticated;
+revoke execute on function public.buy_shop_item(text, text, int) from public, anon;
+grant execute on function public.buy_shop_item(text, text, int) to authenticated;
 revoke execute on function public.use_item(text) from public, anon;
 grant execute on function public.use_item(text) to authenticated;
 revoke execute on function public.redeem_code(text) from public, anon;

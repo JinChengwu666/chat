@@ -97,7 +97,7 @@ assert.equal(
   ctx2.__c.find(x => x.item_id === "pudding").active, false); n++;
 
 /* --- SQL：管理員權限後端驗證 --- */
-ok(sql.includes("backend-canonical v6"), "後端總冊 v5");
+ok(sql.includes("backend-canonical v7"), "後端總冊 v5");
 ok(/add column if not exists is_admin boolean not null default false/
   .test(sql), "is_admin 欄位預設 false");
 for (const fn of ["admin_list_catalog", "admin_update_catalog",
@@ -211,9 +211,9 @@ for (const tab of ["catalog", "members", "backup", "health"]) {
   ok(index.includes('data-admin-tab="' + tab + '"'),
     "分頁 " + tab);
 }
-ok(index.includes("assets/app-admin.js?v=20261222s170"),
+ok(index.includes("assets/app-admin.js?v=20261222s171"),
   "app-admin 載入＋版本戳");
-ok(index.includes("assets/app-admin.css?v=20261222s170"),
+ok(index.includes("assets/app-admin.css?v=20261222s171"),
   "app-admin.css 載入＋版本戳");
 ok(!index.includes("20261221s167"), "舊版本戳無殘留");
 /* s164：一般玩家看不到後台鈕——.toolbtn 的 display
@@ -272,7 +272,7 @@ ok(getCat.includes("is_approved_member"),
   "目錄只給已核准會員");
 
 /* --- 規格文件同步 --- */
-ok(spec.includes("正規化總冊 v5"), "總冊 v5");
+ok(spec.includes("正規化總冊 v6"), "總冊 v5");
 ok(spec.includes("B17") && spec.includes("B18")
   && spec.includes("B19"), "總冊登記 B17–B19");
 

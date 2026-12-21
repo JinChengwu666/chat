@@ -80,12 +80,12 @@ assert.ok(panels.includes("Math.ceil(\n      shopEffectivePrice(\"slime\",e.id,e
 assert.equal(Math.ceil(95*1.5),143); assert.equal(Math.ceil(90*1.5),135);
 /* 道具敘述寫明新機率；圖鑑不標類型（無 type 欄位呈現） */
 assert.ok(panels.includes(
-  'desc:"95%原身型、5%裝扮型平均隨機，已擁有折算市集價×1.5金幣"'),
+  'desc:"隨機召喚1史萊姆，已擁有則給予1.5倍身價金"'),
   "道具敘述新機率");
 assert.ok(!panels.includes('dexField("類型"'), "圖鑑不標類型");
 
 /* ---- 後端總冊 v6 ---- */
-assert.ok(sql.includes("backend-canonical v6"), "後端總冊 v6");
+assert.ok(sql.includes("backend-canonical v7"), "後端總冊 v6");
 assert.ok(sql.includes("add column if not exists slime_type"),
   "目錄加 slime_type 欄位");
 for (const id of ["moon","sun","sakura","snow","rainbow",
@@ -137,7 +137,7 @@ assert.equal(grabFn(inc), grabFn(sql),
   "增量 use_item 與總冊 B11 逐字一致");
 
 /* ---- 文件同步、舊敘述清除 ---- */
-assert.ok(norm.includes("正規化總冊 v5"), "正規化總冊 v5");
+assert.ok(norm.includes("正規化總冊 v6"), "正規化總冊 v6");
 assert.ok(norm.includes("95% 原身型（11–20）／5% 裝扮型（23–32）"),
   "總冊召喚機率");
 assert.ok(readme.includes("95% 原身型（11–20）／5% 裝扮型（23–32）"),
