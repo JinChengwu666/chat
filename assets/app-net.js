@@ -101,7 +101,8 @@ Net=(function(){
   let needsResync=false, everSubscribed=false;
   let historyLoaded=false, historyLoading=false, posTimer=null, firstSync=true;
   let lastPosSent=0, lastSentKey="", lastExpr="", lastExprAt=0;
-  let insertWarned=false, greeted=false;
+  let insertWarnedAt=0, greeted=false;
+  let lastWakeHealAt=0, wakeHealInFlight=false;
   /* s141 房頻道狀態：secureMode null 未探測／true 資安
      啟用／false SQL 未跑房內同步暫停。secureVersion：
      1＝s141 舊授權（上鎖換 epoch 且訪客進不了新頻道，
@@ -395,6 +396,12 @@ Net=(function(){
     if(roomChannel&&roomTopic===topic)
       roomRetryCount=0; /* errored 卡死：手動 sync 重建 */
     if(roomChannel) await teardownRoomChannel();
+    if(token!==roomSyncToken||!inPersonalRoom()
+       ||currentRoomOwnerUid()!==ownerUid) return;
+    /* s152：加入私有房頻道前先自癒通行證，背景節流
+       token 過期時不拿過期 token 加入被拒 */
+    if(typeof ensureFreshAuth==="function")
+      await ensureFreshAuth(false).catch(()=>false);
     if(token!==roomSyncToken||!inPersonalRoom()
        ||currentRoomOwnerUid()!==ownerUid) return;
     try{ client.realtime.setAuth(authSession.access_token); }
@@ -962,11 +969,17 @@ Net=(function(){
     if(live) saveChatSnapshot(); /* 重載保留聊天，隨時最新 */
     return div;
   }
-  async function loadHistory(force){
+  async function loadHistory(force,_retried){
     /* 聊天紀錄只用通行證讀：沒有 Auth session 就不讀。
        force＝斷線恢復後補載：靠 msg_id 去重，只補進
-       斷線期間漏掉的訊息，不重複顯示既有的。 */
-    if(historyLoading||(historyLoaded&&!force)
+       斷線期間漏掉的訊息，不重複顯示既有的。
+       s152：讀之前先確保通行證新鮮（背景節流時自動
+       續期沒跑，過期 token 讀歷史會被 RLS 擋成空清單，
+       看起來像紀錄被清空）。讀到空清單先向後端確認
+       身分還核准：不核准就自癒續期後重讀一次，還不
+       行就誠實提示登入異常，不跳歡迎訊息假裝沒事，
+       也不清掉畫面上既有的紀錄。 */
+    if(historyLoading||(historyLoaded&&!force&&!_retried)
       ||!client||!authSession) return;
     historyLoading=true;
     pruneChatWindow(); /* 重連補載前先清掉已逾 4 小時的 */
@@ -978,21 +991,46 @@ Net=(function(){
       hallMessages.forEach(m=>{
         if(m.msg_id) seenMsgIds.add(m.msg_id);
       });
+    let retryAfterHeal=false;
     try{
+      if(typeof ensureFreshAuth==="function")
+        await ensureFreshAuth(false);
       const {data,error}=await client.from("messages")
         .select("msg_id,client_id,name,text,kind,sticker,status,color,created_at")
         .gte("created_at",chatWindowCutoffISO(Date.now()))
         .order("created_at",{ascending:false}).limit(100);
       if(error) throw error;
       const rows=(data||[]).slice().reverse(); /* 最近 4 小時內、最多 100 則 */
-      historyLoaded=true;
       if(!rows.length){
+        /* 空清單有兩種：真的沒訊息，或通行證失效被
+           RLS 擋下。向後端確認身分分辨，不猜。 */
+        let authOk=null;
+        try{
+          const mine=await rpc("my_member_letter",{},true);
+          authOk=(mine===myIdentity.letter);
+        }catch(e){
+          if(typeof rpcNotEnabled==="function"
+            &&rpcNotEnabled(e)) authOk=true; /* 後端未啟用不擋 */
+        }
+        if(authOk===false&&!_retried){
+          retryAfterHeal=true;
+          return;
+        }
+        if(authOk===false){
+          setConnectionState("failed");
+          connToast("登入狀態異常，聊天紀錄讀不到；"
+            +"請登出後重新登入，一直這樣請聯絡管理員",
+            "err",6200);
+          return; /* 不設 historyLoaded，修好後還能補載 */
+        }
+        historyLoaded=true;
         if(!((typeof roomChatKey!=="undefined"&&roomChatKey)
              ?(hallMessages||[]).length:messages.length))
           addMsg("sys","",
             "🏠 歡迎來到大廳客廳，點地板可以走動，人物可以抓起來玩",true);
         return;
       }
+      historyLoaded=true;
       /* 與畫面上既有訊息（重載快照＋連線期間即時訊息）
          合併：比既有最早一則還舊的補在上方、比既有
          最新一則還新的（重載期間別人送的）接在下方，
@@ -1031,15 +1069,37 @@ Net=(function(){
         msgsEl.scrollTop=prevTop+(anchor.offsetTop-anchorTop);
       saveChatSnapshot();
     }catch(e){
+      if(!_retried&&typeof ensureFreshAuth==="function"
+        &&await ensureFreshAuth(true).catch(()=>false)){
+        retryAfterHeal=true;
+        return;
+      }
       connToast(force&&historyLoaded
         ?"斷線期間的聊天訊息同步失敗，稍後會再試"
         :"聊天紀錄載入失敗，請稍後重新整理再試","warn",5200);
-    }finally{ historyLoading=false; }
+    }finally{
+      historyLoading=false;
+      if(retryAfterHeal){
+        if(typeof ensureFreshAuth==="function")
+          await ensureFreshAuth(true).catch(()=>false);
+        loadHistory(true,true);
+      }
+    }
   }
+  /* s152：回傳 true 才算真的送出。呼叫端（大廳聊天／
+     貼圖）等這裡寫入成功才畫訊息與跳泡泡，不再先畫
+     再寫、失敗只跳一次提示造成假送出。寫入被拒先
+     自癒通行證重試一次（背景節流 token 過期是最
+     常見原因），還失敗就誠實提示（節流 8 秒不洗版，
+     但不再像舊版一輩子只提示一次）。 */
   async function insertMsg(m){
     if(m.msg_id) seenMsgIds.add(m.msg_id); /* 自己的回音不重複顯示 */
     /* 訊息只用通行證寫：沒有 Auth session 就不送 */
-    if(!client||!authSession) return;
+    if(!client||!authSession){
+      connToast("登入狀態異常，訊息沒有送出；"
+        +"請登出後重新登入","err",6200);
+      return false;
+    }
     /* member_letter 只送給後端核對發話者身分（防冒名），
        不顯示、查詢也不撈它；後端政策要求它等於登入者
        自己的英文，缺了或不符都會被拒。 */
@@ -1048,13 +1108,28 @@ Net=(function(){
       text:String(m.text||"").slice(0,200),kind:m.kind||"chat",
       sticker:m.sticker||null,status:m.status||null,
       color:myLook.outfit,member_letter:myIdentity.letter||null};
-    try{
-      const {error}=await client.from("messages").insert(row);
-      if(error) throw error;
-    }catch(e){
-      if(!insertWarned){ insertWarned=true;
-        connToast("訊息沒存進資料庫，請稍後再試；一直失敗請聯絡管理員","warn",5200); }
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        if(typeof ensureFreshAuth==="function")
+          await ensureFreshAuth(attempt>0);
+        const {error}=await client.from("messages").insert(row);
+        if(error) throw error;
+        return true;
+      }catch(e){
+        /* msg_id 唯一：重複鍵代表上一筆其實已存進去
+           （回應遺失），當送出成功，不誤報失敗 */
+        if(e&&e.code==="23505") return true;
+        if(attempt===0) continue; /* 自癒後重試一次 */
+        if(Date.now()-insertWarnedAt>8000){
+          insertWarnedAt=Date.now();
+          connToast("訊息沒存進資料庫，沒有送出；"
+            +"文字還在輸入框，稍後再按一次送出，"
+            +"一直失敗請聯絡管理員","warn",6200);
+        }
+        return false;
+      }
     }
+    return false;
   }
   /* ---------- position broadcast (10x/s + heartbeat) ---------- */
   function sendPos(force){
@@ -1211,8 +1286,18 @@ Net=(function(){
       BackendAdapter.client=client;
       intentionalClose=false;
       /* 私有頻道：後端 realtime 政策只放行已核准會員，
-         沒登入的人加入不了、也廣播不了。每次重連都用
-         最新通行證（自動續期後 authSession 已更新）。 */
+         沒登入的人加入不了、也廣播不了。s152：每次
+         （重）連前先自癒通行證——舊版拿已過期 token
+         加入被拒、退避重連又拿同一張過期 token，永遠
+         連不回來；現在先續期再加入。 */
+      if(typeof ensureFreshAuth==="function")
+        await ensureFreshAuth(false).catch(()=>false);
+      if(intentionalClose||!entered) return null;
+      if(!authSession){
+        setConnectionState("failed");
+        connToast("登入通行證已失效，請登出後重新登入","err",5200);
+        return null;
+      }
       try{ client.realtime.setAuth(authSession.access_token); }
       catch(e){}
       /* presence key＝帳號識別＋分頁 SESSION_ID：同瀏覽器
@@ -1280,7 +1365,53 @@ Net=(function(){
     await teardownChannel();
     renderOnline(); refreshLabels();
   }
+  /* s152 回到前景自癒：最小化／切換視窗／子母畫面
+     期間計時器被節流，通行證可能已過期、即時連線
+     可能半死（畫面還亮綠燈但收不到也送不出）。回來
+     先自癒通行證；token 曾過期或連線不在訂閱狀態就
+     拆掉重連（重連後 resyncAfterReconnect 補載歷史
+     與 presence）；token 新鮮且連線正常就補載一次
+     歷史，補回背景期間漏掉的訊息。節流 20 秒，
+     focus 連續觸發不重複打後端。 */
+  async function wakeHeal(){
+    if(intentionalClose||!entered||!ONLINE) return;
+    if(wakeHealInFlight) return;
+    const wasFresh=(typeof authTokenFresh==="function")
+      ?authTokenFresh():true;
+    if(wasFresh&&channel&&subscribed
+      &&Date.now()-lastWakeHealAt<20000) return;
+    wakeHealInFlight=true; lastWakeHealAt=Date.now();
+    try{
+      const ok=(typeof ensureFreshAuth==="function")
+        ?await ensureFreshAuth(false).catch(()=>false):true;
+      if(intentionalClose||!entered) return;
+      if(!ok||!authSession){
+        /* 通行證真的失效：誠實顯示失敗，SIGNED_OUT
+           會帶回登入口，不留在大廳假裝連線中 */
+        setConnectionState("failed");
+        return;
+      }
+      if(!channel||!subscribed){
+        retryNow(true);
+        return;
+      }
+      if(!wasFresh){
+        /* token 過期過：舊連線授權已不可信，拆掉以
+           新 token 重連，歷史與 presence 一併補齊 */
+        needsResync=true; subscribed=false;
+        setConnectionState("interrupted");
+        await teardownChannel();
+        if(!intentionalClose&&entered) connect();
+        return;
+      }
+      syncPresence(); sendPos(true);
+      loadHistory(true);
+      if(secureMode===false) secureMode=null;
+      syncRoomChannel();
+    }finally{ wakeHealInFlight=false; }
+  }
   return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
+    wakeHeal,
     syncRoomChannel,noteRoomLockTransition,noteSecureVersion2,
     /* 回到分頁時主動重同步一次 presence：背景期間若被瀏覽器
        凍結而漏掉 sync 事件，人數立刻校正（未訂閱不跑，
@@ -1378,10 +1509,14 @@ document.addEventListener("visibilitychange",()=>{
   if(!document.hidden&&Net){ Net.resyncPresence();
     /* s143：hidden 期間被抓／被放下，回來立刻送目前
        位置（已站在放下位置），不重播舊動作 */
-    Net.sendPos(true); }
+    Net.sendPos(true);
+    /* s152：回前景自癒通行證／連線／歷史補載 */
+    if(Net.wakeHeal) Net.wakeHeal(); }
 });
-window.addEventListener("focus",()=>{ if(Net) Net.resyncPresence(); });
-window.addEventListener("pageshow",()=>{ if(Net) Net.resyncPresence(); });
+window.addEventListener("focus",()=>{ if(Net){
+  Net.resyncPresence(); if(Net.wakeHeal) Net.wakeHeal(); } });
+window.addEventListener("pageshow",()=>{ if(Net){
+  Net.resyncPresence(); if(Net.wakeHeal) Net.wakeHeal(); } });
 /* 網路恢復立刻重連（退避歸零），不等退避計時器 */
 window.addEventListener("online",()=>{ if(Net) Net.retryNow(true); });
 

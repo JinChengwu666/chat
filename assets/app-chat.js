@@ -789,11 +789,18 @@ function npcReply(userText){
     if(Math.random()<.4) wave(c);
   },450+delay);
 }
-function sendChat(text){
+/* s152 大廳送出改確認制：先寫資料庫、成功才畫訊息
+   與跳泡泡（addMsg 內的 showBubble 會廣播）。舊版先
+   畫再寫，通行證失效時自己看得到、別人看不到、重登
+   消失，假送出。失敗回傳 false，文字留在輸入框讓
+   人再按一次，不用重打。房內對話照舊 broadcast。 */
+let chatSending=false;
+async function sendChat(text){
   text=text.trim().slice(0,120); if(!text) return false;
   /* 重新整理直達大廳、背景驗證還沒完成：先不送（文字留在
      輸入框），連線補上後再按一次送出，不假裝送成功 */
   if(ONLINE&&!entered) return false;
+  if(chatSending) return false; /* 寫入中防連按重送 */
   const mid=ONLINE?newMsgId():null;
   /* s146 在房內：房內對話，只給同房的人看，走房頻道
      broadcast，不寫資料庫、不進大廳聊天 */
@@ -804,24 +811,34 @@ function sendChat(text){
       Net.sendRoomChat({msg_id:mid,text});
     return true;
   }
+  if(ONLINE&&Net){
+    chatSending=true;
+    try{
+      const ok=await Net.insertMsg({msg_id:mid,kind:"chat",text});
+      if(!ok) return false; /* 提示已由 insertMsg 跳出 */
+    }finally{ chatSending=false; }
+  }
   addMsg("me",me.name,text,false,mid?{msg_id:mid}:null); SFX.send();
-  /* bubble reaches everyone via Broadcast (showBubble hook);
-     the log line is stored in the messages table */
-  if(ONLINE&&Net) Net.insertMsg({msg_id:mid,kind:"chat",text});
-  else npcReply(text);
+  if(!ONLINE) npcReply(text);
   return true;
 }
-$("#composer").addEventListener("submit",e=>{
+$("#composer").addEventListener("submit",async e=>{
   e.preventDefault();
   const inp=$("#chatInput");
-  if(sendChat(inp.value)){ inp.value=""; saveChatSnapshot(); }
+  const text=inp.value;
+  if(await sendChat(text)){
+    /* 送出期間人已開始打下一句就不清掉新文字 */
+    if(inp.value===text) inp.value="";
+    saveChatSnapshot();
+  }
   inp.focus();
 });
 /* stickers: pick one and it sends immediately — big sticker in the
    log, big sticker bubble + expression over my head */
-function sendSticker(def){
+async function sendSticker(def){
   if(!def) return false;
   if(ONLINE&&!entered) return false; /* 背景驗證中，連線後再送 */
+  if(chatSending) return false;
   const mid=ONLINE?newMsgId():null;
   /* s146 房內貼圖：同房才看得到，不寫資料庫 */
   if(roomChatKey){
@@ -833,12 +850,19 @@ function sendSticker(def){
         text:def.label});
     return true;
   }
+  /* s152 同聊天：寫入成功才顯示與跳貼圖泡泡 */
+  if(ONLINE&&Net){
+    chatSending=true;
+    try{
+      const ok=await Net.insertMsg({msg_id:mid,kind:"sticker",
+        sticker:def.id,text:def.label});
+      if(!ok) return false;
+    }finally{ chatSending=false; }
+  }
   addMsg("me",me.name,def.label,false,
     mid?{sticker:def.id,msg_id:mid}:{sticker:def.id});
   SFX.send();
-  if(ONLINE&&Net)
-    Net.insertMsg({msg_id:mid,kind:"sticker",sticker:def.id,text:def.label});
-  else npcReply(def.label);
+  if(!ONLINE) npcReply(def.label);
   return true;
 }
 function setStickerOpen(open){
@@ -856,9 +880,9 @@ function setStickerOpen(open){
     +'style="--sb:'+s.bg+'" aria-label="送出貼圖：'+s.label+'">'
     +'<span class="se stk-'+s.id+'">'+s.emo+"</span></button>"
   ).join("");
-  $$("#stickerGrid [data-sticker]").forEach(b=>b.onclick=e=>{
+  $$("#stickerGrid [data-sticker]").forEach(b=>b.onclick=async e=>{
     e.stopPropagation();
-    if(sendSticker(stickerById(b.dataset.sticker))){
+    if(await sendSticker(stickerById(b.dataset.sticker))){
       setStickerOpen(false);
       $("#chatInput").focus();
     }

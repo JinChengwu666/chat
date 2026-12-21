@@ -399,6 +399,68 @@ async function clearAuthSession(){
     catch(e){} }
 }
 
+/* ---- s152 通行證自癒：背景／最小化／子母畫面期間
+   瀏覽器節流計時器，supabase 自動續期沒跑，access
+   token 過期後畫面還在大廳、連線燈還亮，但讀歷史被
+   RLS 擋成空清單、寫訊息被拒（殭屍狀態）。任何讀寫
+   聊天與加入私有頻道前先確保 token 還新鮮：快過期
+   就主動續期，不等自動計時器。
+   多分頁共用同一份存下登入時，別的分頁可能已續期並
+   把新 token 寫回存下登入：先採用存下登入的新 token，
+   不要拿自己手上舊的 refresh token 再續一次——舊
+   token 重用會被後端判定異常、整串通行證一起註銷，
+   那正是帳號跟聊天室脫鉤、重登也救不回的路徑。
+   force=true：不管效期都重新確認一次（寫入被拒後
+   自癒重試用）。回傳 true＝手上有可用通行證。 ---- */
+let authHealPromise=null;
+function authTokenFresh(){
+  return !!(authSession&&authSession.access_token
+    &&authSession.expires_at
+    &&authSession.expires_at*1000>Date.now()+90000);
+}
+async function ensureFreshAuth(force){
+  if(!ONLINE) return false;
+  if(!force&&authTokenFresh()) return true;
+  if(authHealPromise) return authHealPromise;
+  authHealPromise=(async()=>{
+    const client=await getSbClient();
+    if(!client||!authSession) return false;
+    if(!force&&authTokenFresh()) return true;
+    try{
+      const saved=readCurrentSavedLogin();
+      if(saved&&saved.refresh_token
+        &&authSession.refresh_token
+        &&saved.refresh_token!==authSession.refresh_token
+        &&(!myIdentity.letter
+          ||saved.letter===myIdentity.letter)){
+        const r=await client.auth.setSession({
+          access_token:saved.access_token,
+          refresh_token:saved.refresh_token});
+        if(r&&r.data&&r.data.session){
+          authSession=r.data.session;
+          try{ client.realtime.setAuth(
+            authSession.access_token); }catch(e){}
+          updateSavedSession(authSession);
+          return true;
+        }
+      }
+      const {data,error}=await client.auth.getSession();
+      if(data&&data.session){
+        authSession=data.session;
+        try{ client.realtime.setAuth(
+          authSession.access_token); }catch(e){}
+        updateSavedSession(authSession);
+        return authTokenFresh()
+          ||!!authSession.access_token;
+      }
+      if(error) return false;
+      return false; /* session 已被註銷：SIGNED_OUT 會回入口 */
+    }catch(e){ return false; }
+  })();
+  try{ return await authHealPromise; }
+  finally{ authHealPromise=null; }
+}
+
 /* ================= utils / storage ================= */
 /* 浮動（子母畫面）時大廳節點搬到另一個視窗文件，查詢要
    同時找原分頁與浮動視窗，否則搬過去後所有 $("#...") 都
