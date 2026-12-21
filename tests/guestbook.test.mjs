@@ -12,7 +12,7 @@ const actions = read("assets/app-actions.js");
 const room = read("assets/app-room.js");
 const css = read("assets/app-room.css");
 const index = read("index.html");
-const sql = read("assets/guestbook.sql");
+const sql = read("assets/backend-canonical.sql");
 
 /* --- 純判定：時間格式／排序／字數 --- */
 const m = gb.match(
@@ -55,15 +55,15 @@ assert.match(gb, /PX_MAPS\.courtyard/, "熱區對準個人房底圖");
 assert.match(actions,
   /const onBook=e\.button===0\s*\n?\s*&&typeof guestbookHitTest==="function"&&guestbookHitTest\(e\);/,
   "左鍵點書判定");
-assert.match(actions, /mode:onBook\?"guestbook":"pending"/,
+assert.match(actions, /mode:onBook\?"guestbook":onTree\?"tree":"pending"/,
   "點書不進抓取／走路");
 assert.match(actions,
   /if\(d\.mode==="guestbook"\)\{[\s\S]*?openGuestbook\(\)/,
   "短點書開留言簿");
 assert.match(actions,
-  /if\(d\.mode==="guestbook"&&dist>d\.threshold\)\{\s*\n?\s*d\.mode="pan"/,
+  /if\(\(d\.mode==="guestbook"\|\|d\.mode==="tree"\)&&dist>d\.threshold\)\{\s*\n?\s*d\.mode="pan"/,
   "拖曳改平移不開留言簿");
-assert.match(actions, /sceneEl\.style\.cursor=onBook\|\|pickChar\(e\)\?"pointer":"grab"/,
+assert.match(actions, /sceneEl\.style\.cursor=onBook\|\|onTree\|\|pickChar\(e\)\?"pointer":"grab"/,
   "hover 書本 pointer 游標");
 assert.match(index, /id="guestbookTip" hidden>📖 留言簿</,
   "hover 提示留言簿");
@@ -91,7 +91,7 @@ assert.match(css, /#guestbookTip\{/, "hover 提示樣式");
 /* --- 未啟用降級：提示跑 SQL、不假裝成功 --- */
 assert.match(gb, /rpcNotEnabled\(e\)[\s\S]*?留言簿尚未啟用：請管理員跑 /,
   "SQL 未跑提示未啟用");
-assert.match(gb, /assets\/guestbook\.sql/);
+assert.match(gb, /assets\/backend-canonical\.sql/);
 assert.match(gb, /guestbookState\.backendEnabled===false/,
   "未啟用停用輸入與送出");
 
@@ -104,8 +104,8 @@ assert.match(sql, /enable row level security/);
 assert.match(sql, /revoke all on table public\.room_guestbook from anon, authenticated/);
 assert.match(sql, /auth_uid = auth\.uid\(\) and approved/,
   "只放行已核准會員");
-assert.match(sql, /if v_locked and me_letter <> owner_letter then\s*\n?\s*err := 'locked'/,
-  "上鎖房只有房主能讀寫");
+assert.match(sql, /v_state = 'kicked'\s*\n?\s*or \(v_locked and v_state is distinct from 'admitted'\)/,
+  "s150 上鎖房房主與 admitted 房內訪客能讀寫，被請離者擋下");
 assert.match(sql, /order by g\.created_at desc, g\.id desc/,
   "後端最新在上");
 assert.match(sql, /interval '5 seconds'/, "後端防刷 5 秒");
@@ -120,9 +120,9 @@ assert.doesNotMatch(sql, /delete from public\.room_guestbook\s*\n?\s*where creat
   "留言永存不自動清理");
 
 /* --- 版本戳 --- */
-assert.match(index, /20261220s149/);
-assert.match(index, /app-guestbook\.js\?v=20261220s149/);
+assert.match(index, /20261222s172/);
+assert.match(index, /app-guestbook\.js\?v=20261222s172/);
 assert.doesNotMatch(index, /20261220s146/, "無 s146 版本戳殘留");
-assert.match(read("assets/app-tree.js"), /20261220s149/);
+assert.match(read("assets/app-tree.js"), /20261221s154/);
 
 console.log("guestbook tests passed");

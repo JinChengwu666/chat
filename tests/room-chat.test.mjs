@@ -125,9 +125,9 @@ assert.match(chatCss, /#roomChatNotice\{flex:none/,
 assert.match(chatCss, /#roomChatNotice\[hidden\]\{display:none\}/,
   "隱藏時不佔位、版面不跳");
 
-/* --- 版本戳 s149、無 s148 殘留 --- */
-assert.match(index, /20261220s149/);
-assert.doesNotMatch(index, /20261220s148/);
-assert.match(read("assets/app-tree.js"), /20261220s149/);
+/* --- 版本戳 s152、無 s149 殘留 --- */
+assert.match(index, /20261222s172/);
+assert.doesNotMatch(index, /20261220s149/);
+assert.match(read("assets/app-tree.js"), /20261221s154/);
 
 console.log("room-chat: all passed");

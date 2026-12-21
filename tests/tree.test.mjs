@@ -83,7 +83,7 @@ a = T.treeAccrue(2, T0, T0 - 5 * MIN);
 assert.equal(a.chances, 2);
 
 /* --- 後端 SQL 與前端同表同步 --- */
-const sql = read("assets/tree.sql");
+const sql = read("assets/backend-canonical.sql");
 assert.match(sql, /random\(\) < 0\.20/);
 assert.match(sql, /random\(\) \* 110/);
 for (const [roll, coins] of [[25, 1], [45, 3], [60, 7], [75, 9],
@@ -94,8 +94,7 @@ assert.match(sql, /else 21 end/);
 assert.match(sql, /'tree_fruit'/);
 assert.match(sql, /chances between 0 and 5/);
 assert.match(sql, /interval '10 minutes'/);
-for (const f of ["assets/shop.sql", "assets/item-use.sql",
-    "assets/redeem-codes.sql", "assets/npc.sql"])
+for (const f of ["assets/backend-canonical.sql"])
   assert.match(read(f), /'tree_fruit'/, f + " 帳本 kind 同步");
 
 /* --- 前端整合：右鍵、廣播不帶金額、獨處不外流 --- */
@@ -107,10 +106,58 @@ assert.ok(!/sendTree\([^)]*reward/.test(treeJs),
   "廣播不帶獎勵金額");
 assert.match(read("assets/app-net.js"), /tree:1/);
 assert.match(read("assets/app-actions.js"), /treeHitTest/);
-assert.match(read("index.html"), /20261220s149/);
-assert.ok(!/20261220s145/.test(read("index.html")),
-  "版本戳全升 s140");
+assert.match(read("index.html"), /20261222s172/);
+assert.ok(!/20261221s167/.test(read("index.html")),
+  "舊版本戳無殘留");
+/* s167：左鍵點盆栽直接澆水＋灑水動畫，右鍵只查看資訊，
+   機會不足有明確提示，同房廣播播同一套灑水動畫 */
+const actionsJs = read("assets/app-actions.js");
+assert.match(actionsJs, /onTree\?"tree"/,
+  "s167 左鍵按下盆栽進 tree 模式");
+assert.match(actionsJs, /d\.mode==="tree"[\s\S]{0,120}treeWater\(\)/,
+  "s167 左鍵輕點盆栽直接澆水");
+assert.match(actionsJs, /openTreePop\(e\.clientX,e\.clientY\)/,
+  "s167 右鍵盆栽查看資訊保留");
+assert.ok(!/treeWaterBtn/.test(read("index.html")),
+  "s167 右鍵選單無澆水鈕");
+assert.ok(!/treeWaterBtn|treeWaterLabel/.test(treeJs),
+  "s167 澆水鈕接線已移除");
+assert.match(treeJs, /canStart/, "s167 澆水壺灑水動畫");
+assert.match(treeJs, /澆水機會不足：/,
+  "s167 機會不足明確提示");
+assert.match(treeJs, /treePlayWaterAnim\(false,false\)/,
+  "s167 點下當下先播灑水動畫");
+assert.match(treeJs, /treeStopWaterAnim\(\)/,
+  "s167 澆水失敗收掉動畫不假裝成功");
+/* s166：所有階段標題都不顯示（n/2）階段數——
+   右鍵選單標題只到階段名、盆栽上方標籤只到階段名 */
+assert.ok(!/treePopName"\)\.textContent=[^;]*\/2/.test(treeJs),
+  "s166 選單標題不帶階段數");
+assert.ok(!/const label=treeStageName\(stage\)\s*\+/.test(treeJs),
+  "s166 階段標籤不帶階段數");
 assert.match(read("index.html"), /盆栽.*澆水/);
+/* s169：同房兩人看到不同階段修復——進房以房主後端狀態
+   為準、未抓到不畫別間房的樹、在房定期校正、舊查詢
+   不蓋新狀態（與 s168 NPC 機率改定合併同一預覽版） */
+assert.match(treeJs, /TREE_RESYNC_MS=4000/,
+  "s169 在房每 4 秒向後端校正房主樹狀態");
+assert.match(treeJs,
+  /treeState\.ownerUid!==currentRoomOwnerUid\(\)\) return;/,
+  "s169 未抓到這間房狀態前不畫別間房的樹");
+assert.match(treeJs, /treeStateSeq!==stateSeqAtStart/,
+  "s169 查詢期間有新階段時舊回覆丟棄不蓋");
+assert.match(treeJs, /seq!==treeFetchSeq/,
+  "s169 換房舊查詢晚回來不套用");
+assert.match(treeJs, /setInterval\(treeTick,250\)/,
+  "s169 進房 250ms 內抓房主樹狀態");
+assert.match(treeJs, /盆栽・"\s*\n?\s*\+\(ready\?treeStageName/,
+  "s169 右鍵標題只認這間房已抓到的階段");
+assert.match(treeJs, /"載入中"/,
+  "s169 未抓到時右鍵標題顯示載入中不頂替");
+assert.match(treeJs, /treeFetchRoomState\(true\); \/\* 回前景/,
+  "s169 回前景立刻對齊房主的樹");
+assert.ok(!/20261221s168/.test(read("index.html")),
+  "s169 舊版本戳無殘留");
 
 /* --- s139 NPC 圖鑑全顯示、不寫怎麼遇到，市集規則不變 --- */
 const panels = read("assets/app-panels.js");

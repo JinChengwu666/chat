@@ -36,7 +36,7 @@ assert.ok(panels.includes("myCoins<it.price*qty")
   "模擬：總價扣款、單格 9999 上限");
 
 /* 後端：p_qty 驗證、總價、造型限 1、wrapper */
-assert.ok(sql.includes("backend-canonical v7"), "後端總冊 v7");
+assert.ok(sql.includes("backend-canonical v8"), "後端總冊 v8");
 assert.ok(sql.includes("p_kind text, p_item_id text, p_qty int"),
   "buy_shop_item 三參數");
 assert.ok(sql.includes("coalesce(p_qty, 0) < 1 or p_qty > 9999")
@@ -75,9 +75,9 @@ assert.ok(!panels.includes("尚未擁有的市集史萊姆")
   && !panels.includes("市集史萊姆都已經擁有了"),
   "舊未擁有敘述清除");
 
-/* 版本戳 s171 */
-assert.ok((index.match(/20261222s171/g) || []).length >= 28,
-  "版本戳 s171 全站一致");
-assert.ok(!index.includes("20261222s170"), "舊版本戳無殘留");
+/* 版本戳 s172 */
+assert.ok((index.match(/20261222s172/g) || []).length >= 28,
+  "版本戳 s172 全站一致");
+assert.ok(!index.includes("20261222s171"), "舊版本戳無殘留");
 
 console.log("shop-multi-buy: all ok");

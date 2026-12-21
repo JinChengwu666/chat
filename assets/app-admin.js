@@ -125,16 +125,8 @@ function adminSimCatalog(){
     slime("steel","鋼鐵史萊姆","⚙️",90,true,18),
     slime("pearl","珍珠史萊姆","🦪",100,true,19),
     slime("ruby","紅寶石史萊姆","♦️",105,true,20),
-    slime("pudding","布丁史萊姆","🍮",400,false,23),
-    slime("honey","蜂蜜史萊姆","🍯",450,false,32),
     item("summon-ticket","史萊姆召喚券","🎟️",80,true,1),
     item("coin-jar-small","小型金幣罐","🏺",12,true,2),
-    item("marshmallow","烤棉花糖","🍡",30,false,11),
-    item("hot-cocoa","熱可可","☕",40,false,12),
-    item("bubble-water","泡泡水","🫧",35,false,13),
-    item("star-candy","星星糖","⭐",50,false,14),
-    item("pudding-cup","焦糖布丁","🍮",60,false,15),
-    item("lucky-clover","幸運四葉草","🍀",120,false,16),
   ];
 }
 function setAdminStatus(msg,kind){

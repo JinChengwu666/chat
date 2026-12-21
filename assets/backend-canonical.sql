@@ -1,6 +1,13 @@
 -- ============================================================
 -- 聊聊基地：後端權威總冊 backend-canonical.sql
--- 版本：backend-canonical v7（2026-12-22，對應前端 s171）
+-- 版本：backend-canonical v8（2026-12-22，對應前端 s172）
+-- v8 新增：刪除舊預設殘留八列（s172 使用者定版）：
+-- 布丁／蜂蜜史萊姆兩隻＋舊六種道具（烤棉花糖／熱可可／
+-- 泡泡水／星星糖／焦糖布丁／幸運四葉草，皆早已下架）
+-- 種子列刪除，B10 加 delete 清既有目錄八列（只刪這八列，
+-- 不動 23–32、召喚券、金幣罐與其他目錄）。增量小段
+-- assets/remove-pudding-honey-s172.sql 同步（發布後整段
+-- 跑一次，尾巴驗證 2 列 ✅）。
 -- v7 新增：市集消耗品一次買多數量（s171 使用者定版）：
 -- buy_shop_item 加 p_qty（消耗品 1–9999，後端一次扣
 -- 總價 price×p_qty、入帳 p_qty 個，金幣不足／單格超
@@ -2955,26 +2962,17 @@ values
   ('slime', 'steel',    '鋼鐵史萊姆',   '⚙️',  90, 1, true, 18, 'original'),
   ('slime', 'pearl',    '珍珠史萊姆',   '🦪',  100, 1, true, 19, 'original'),
   ('slime', 'ruby',     '紅寶石史萊姆', '♦️', 105, 1, true, 20, 'original'),
-  -- 舊商城布丁／蜂蜜下架（s119 主人定版：商城只留
-  -- 11–20 定價表十隻；重跑這份會同步 active=false，
-  -- 買不到、召喚券也抽不到）。s138 編號 21／22 是
-  -- NPC 怪盜姆德／乞丐老萊，不進 shop_catalog。
-  -- s170 起 23–32 改為自然界・元素・概念型十隻
-  -- （下方第二段 insert，預設下架）；布丁／蜂蜜舊列
-  -- 保留下架、slime_type 為 null，不再對應圖鑑編號、
-  -- 也不進召喚池。
-  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, false, 23, null),
-  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, false, 32, null),
+  -- s172：布丁／蜂蜜史萊姆種子列已刪除（使用者定版，
+  -- 不再是預設資料；既有目錄列由下方 delete 清除）。
+  -- s138 編號 21／22 是 NPC 怪盜姆德／乞丐老萊，
+  -- 不進 shop_catalog。s170 起 23–32 為自然界・
+  -- 元素・概念型十隻（下方第二段 insert，預設下架）。
   -- 消耗品先兩個（s114）：可買無數次、背包疊數量
   ('item', 'summon-ticket',  '史萊姆召喚券', '🎟️', 80, null, true, 1, null),
   ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  12, null, true, 2, null),
-  -- 舊消耗品先下架（重跑這份會同步 active=false）
-  ('item', 'marshmallow',  '烤棉花糖',   '🍡',  30, null, false, 11, null),
-  ('item', 'hot-cocoa',    '熱可可',     '☕',  40, null, false, 12, null),
-  ('item', 'bubble-water', '泡泡水',     '🫧',  35, null, false, 13, null),
-  ('item', 'star-candy',   '星星糖',     '⭐',  50, null, false, 14, null),
-  ('item', 'pudding-cup',  '焦糖布丁',   '🍮',  60, null, false, 15, null),
-  ('item', 'lucky-clover', '幸運四葉草', '🍀', 120, null, false, 16, null)
+  -- s172：舊六種道具種子列已刪除（烤棉花糖／熱可可／
+  -- 泡泡水／星星糖／焦糖布丁／幸運四葉草，使用者
+  -- 定版；既有目錄列由下方 delete 清除）
 on conflict (kind, item_id) do update
   set name = excluded.name,
       icon = excluded.icon,
@@ -2983,6 +2981,14 @@ on conflict (kind, item_id) do update
       active = excluded.active,
       sort = excluded.sort,
       slime_type = excluded.slime_type;
+
+-- s172 刪除舊預設殘留八列（布丁／蜂蜜史萊姆＋舊六種
+-- 道具；只刪這八列，不動其他目錄；冪等，重跑無副作用。
+-- 增量小段 assets/remove-pudding-honey-s172.sql 同步）
+delete from public.shop_catalog
+where (kind = 'slime' and item_id in ('pudding', 'honey'))
+   or (kind = 'item' and item_id in ('marshmallow', 'hot-cocoa',
+       'bubble-water', 'star-candy', 'pudding-cup', 'lucky-clover'));
 
 -- 23–32 自然界・元素・概念型（s170 進站、預設下架）：
 -- 價格 100 金幣只是佔位，使用者自己在管理員後台
@@ -3204,7 +3210,7 @@ grant execute on function public.buy_shop_item(text, text, int)
 --                     where kind = 'slime' and item_id = 'moon';
 --                   （前端 app-panels.js 顯示價記得同步改）
 --   下架：          update public.shop_catalog set active = false
---                     where kind = 'item' and item_id = 'star-candy';
+--                     where kind = 'item' and item_id = 'coin-jar-small';
 --   查購買紀錄：    select * from public.wallet_ledger
 --                     where kind = 'buy_shop' order by created_at desc;
 --   查誰買了什麼：  select letter, owned_slimes from public.members;

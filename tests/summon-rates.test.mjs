@@ -85,7 +85,7 @@ assert.ok(panels.includes(
 assert.ok(!panels.includes('dexField("類型"'), "圖鑑不標類型");
 
 /* ---- 後端總冊 v6 ---- */
-assert.ok(sql.includes("backend-canonical v7"), "後端總冊 v6");
+assert.ok(sql.includes("backend-canonical v8"), "後端總冊 v6");
 assert.ok(sql.includes("add column if not exists slime_type"),
   "目錄加 slime_type 欄位");
 for (const id of ["moon","sun","sakura","snow","rainbow",
@@ -137,7 +137,7 @@ assert.equal(grabFn(inc), grabFn(sql),
   "增量 use_item 與總冊 B11 逐字一致");
 
 /* ---- 文件同步、舊敘述清除 ---- */
-assert.ok(norm.includes("正規化總冊 v6"), "正規化總冊 v6");
+assert.ok(norm.includes("正規化總冊 v7"), "正規化總冊 v7");
 assert.ok(norm.includes("95% 原身型（11–20）／5% 裝扮型（23–32）"),
   "總冊召喚機率");
 assert.ok(readme.includes("95% 原身型（11–20）／5% 裝扮型（23–32）"),

@@ -1,5 +1,5 @@
-/* s138 NPC 自動測試：出現種子一致性、時段窗口、機率表、
-   每人一次、圖鑑／市集／召喚池安全、台詞庫。
+/* s138 NPC 自動測試（s168 機率改定同步）：出現種子一致性、
+   時段窗口、機率表、每人一次、圖鑑／市集／召喚池安全、台詞庫。
    執行：node tests/npc-events.test.mjs */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ const read = p => readFileSync(new URL(p, root), "utf8");
 
 /* 載入 app-npc.js 純判定段（document 未定義時不啟動 tick） */
 const src = read("assets/app-npc.js")
-  + "\n;globalThis.__npc={NPC_ACTIVE_MS,NPC_APPEARANCE,"
+  + "\n;globalThis.__npc={NPC_APPEARANCE,"
   + "NPC_MUDE_REWARDS,NPC_LAOLAI_GAMBLE,NPC_DIALOGUE,"
   + "npcTaipeiParts,npcMudeWindow,npcLaolaiWindow,"
   + "npcEventKey,npcHash32,npcRoll10000,npcAppears,"
@@ -27,7 +27,7 @@ const taipei = (y, mo, d, h, mi, s = 0) =>
 assert.equal(N.npcHash32(""), 2166136261);
 assert.equal(N.npcHash32("a"), 3826002220);
 assert.equal(N.npcHash32("foobar"), 3214735720);
-const npcSql = read("assets/npc.sql");
+const npcSql = read("assets/backend-canonical.sql");
 assert.match(npcSql, /2166136261/);
 assert.match(npcSql, /16777619/);
 assert.match(npcSql, /4294967295/);
@@ -40,7 +40,7 @@ assert.equal(keyA, "mude:20261220-0030:" + roomA);
 for (let i = 0; i < 50; i++) {
   assert.equal(N.npcRoll10000(keyA), N.npcRoll10000(keyA));
   assert.equal(N.npcAppears("mude", keyA),
-    N.npcRoll10000(keyA) < 3500);
+    N.npcRoll10000(keyA) < 2000);
 }
 /* 不同房間各自擲：樣本中結果有出現也有不出現 */
 let seenYes = 0, seenNo = 0;
@@ -50,8 +50,8 @@ for (let i = 0; i < 400; i++) {
   const k = N.npcEventKey("mude", taipei(2026, 12, 20, 0, 30), uid);
   if (N.npcAppears("mude", k)) seenYes++; else seenNo++;
 }
-assert.ok(seenYes > 80 && seenYes < 200,
-  "姆德 35% 分布合理：" + seenYes + "/400");
+assert.ok(seenYes > 40 && seenYes < 130,
+  "姆德 20% 分布合理：" + seenYes + "/400");
 assert.ok(seenNo > 0, "不是每間房都出現");
 let laolaiYes = 0;
 for (let d = 1; d <= 400; d++) {
@@ -60,18 +60,20 @@ for (let d = 1; d <= 400; d++) {
   assert.match(k, /^laolai:\d{8}-\d{4}:hall$/);
   if (N.npcAppears("laolai", k)) laolaiYes++;
 }
-assert.ok(laolaiYes > 140 && laolaiYes < 260,
-  "老萊 50% 分布合理：" + laolaiYes + "/400");
-assert.equal(N.NPC_APPEARANCE.mude.chance, 35);
-assert.equal(N.NPC_APPEARANCE.laolai.chance, 50);
+assert.ok(laolaiYes > 55 && laolaiYes < 155,
+  "老萊 25% 分布合理：" + laolaiYes + "/400");
+assert.equal(N.NPC_APPEARANCE.mude.chance, 20);
+assert.equal(N.NPC_APPEARANCE.laolai.chance, 25);
+assert.equal(N.NPC_APPEARANCE.mude.activeMs, 4 * 60 * 1000);
+assert.equal(N.NPC_APPEARANCE.laolai.activeMs, 3 * 60 * 1000);
 
-/* --- 姆德冬夜窗口：四景第 4 格前 6 分鐘 --- */
+/* --- 姆德冬夜窗口：四景第 4 格前 4 分鐘（s168） --- */
 /* 台北 00:30 是冬夜格（slot 3），00:20 夏夜、00:40 夏日 */
 let w = N.npcMudeWindow(taipei(2026, 12, 20, 0, 30, 0));
 assert.ok(w && w.start === taipei(2026, 12, 20, 0, 30));
-assert.equal(w.end - w.start, 6 * 60 * 1000);
-assert.ok(N.npcMudeWindow(taipei(2026, 12, 20, 0, 35, 59)));
-assert.equal(N.npcMudeWindow(taipei(2026, 12, 20, 0, 36, 0)), null);
+assert.equal(w.end - w.start, 4 * 60 * 1000);
+assert.ok(N.npcMudeWindow(taipei(2026, 12, 20, 0, 33, 59)));
+assert.equal(N.npcMudeWindow(taipei(2026, 12, 20, 0, 34, 0)), null);
 assert.equal(N.npcMudeWindow(taipei(2026, 12, 20, 0, 29, 59)), null);
 assert.equal(N.npcMudeWindow(taipei(2026, 12, 20, 0, 20)), null);
 assert.equal(N.npcMudeWindow(taipei(2026, 12, 20, 0, 40)), null);
@@ -85,14 +87,15 @@ assert.equal(JSON.stringify(
     return [p.day, p.hour, p.minute]; })()),
   JSON.stringify([20, 0, 32]));
 
-/* --- 老萊整點／半點窗口 --- */
+/* --- 老萊整點／半點窗口：前 3 分鐘（s168） --- */
 w = N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 0, 0));
 assert.ok(w && w.start === taipei(2026, 12, 20, 14, 0));
-assert.ok(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 5, 59)));
-assert.equal(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 6, 0)), null);
+assert.equal(w.end - w.start, 3 * 60 * 1000);
+assert.ok(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 2, 59)));
+assert.equal(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 3, 0)), null);
 assert.ok(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 30)));
-assert.ok(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 35, 59)));
-assert.equal(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 36)), null);
+assert.ok(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 32, 59)));
+assert.equal(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 33)), null);
 assert.equal(N.npcLaolaiWindow(taipei(2026, 12, 20, 14, 15)), null);
 
 /* --- 機率表總和 100% --- */
@@ -100,17 +103,39 @@ assert.equal(N.NPC_MUDE_REWARDS
   .reduce((a, r) => a + r.chance, 0), 100);
 assert.equal(JSON.stringify(
   N.NPC_MUDE_REWARDS.map(r => r.chance)),
-  JSON.stringify([10, 15, 10, 15, 20, 30]));
+  JSON.stringify([10, 20, 5, 10, 20, 35]));
 assert.equal(N.NPC_LAOLAI_GAMBLE
   .reduce((a, r) => a + r.chance, 0), 100);
 assert.equal(JSON.stringify(N.NPC_LAOLAI_GAMBLE
   .map(r => [r.won, r.coin_delta, r.chance])),
-  JSON.stringify([[false, -10, 80], [true, 50, 20]]));
-/* 後端機率門檻與前端表一致 */
-for (const t of ["v_roll < 10", "v_roll < 25", "v_roll < 35",
-                 "v_roll < 50", "v_roll < 70",
-                 "random() < 0.20", "r.coins < 10"])
-  assert.ok(npcSql.includes(t), "npc.sql 含 " + t);
+  JSON.stringify([[false, -10, 90], [true, 50, 10]]));
+/* 後端機率門檻與前端表一致（s168 累積門檻
+   10／30／35／45／65、賭博贏 10%） */
+for (const t of ["v_roll < 10", "v_roll < 30", "v_roll < 35",
+                 "v_roll < 45", "v_roll < 65",
+                 "random() < 0.10", "r.coins < 10",
+                 "v_chance := 20", "v_chance := 25",
+                 "interval '4 minutes'",
+                 "interval '3 minutes'"])
+  assert.ok(npcSql.includes(t), "backend-canonical 含 " + t);
+/* s168 小段 SQL：兩支函數與總冊 B13 內容完全一致，
+   使用者只跑這一小段就與總冊同步 */
+const ratesSql = read("assets/npc-rates-s168.sql");
+const fnOf = (sql, name) => {
+  const i = sql.indexOf(
+    "create or replace function public." + name + "(");
+  assert.ok(i >= 0, name + " 存在");
+  return sql.slice(i, sql.indexOf("$$;", i) + 3);
+};
+for (const name of ["npc_event_error", "interact_npc"])
+  assert.equal(fnOf(ratesSql, name), fnOf(npcSql, name),
+    name + " 小段與總冊一致");
+assert.match(ratesSql, /先發布 s168 前端，再跑這段/);
+/* 圖鑑遇見說明同步新機率／時長 */
+const panelsText = read("assets/app-panels.js");
+assert.match(panelsText, /20% 機率出現 4 分鐘/);
+assert.match(panelsText, /25% 機率出現在大廳 3 分鐘/);
+assert.match(panelsText, /90% 輸掉 10 金幣、10% 贏得 50 金幣/);
 
 /* --- 每人每次限一次：後端主鍵＋already_done，前端完成集 --- */
 assert.match(npcSql,
@@ -119,15 +144,29 @@ assert.match(npcSql, /already_done/);
 assert.match(npcSql, /for update/);
 assert.match(npcSql, /auth\.uid\(\)/);
 assert.match(npcSql, /Asia\/Taipei/);
-/* 鎖房不擋姆德：後端不查 room_locked */
-assert.ok(!/room_locked/.test(
-  npcSql.split("npc_event_error")[1].split("$$;")[0]
-    .replace(/--.*$/gm, "")),
-  "npc_event_error 不以房間上鎖擋姆德");
+/* s169 資安：姆德照樣進上鎖房，但抓獲／遇見標記驗
+   呼叫者有權進這間房（房主，或沒被請離且未上鎖／
+   admitted 房內訪客），房外直接呼叫 RPC 領不到獎勵 */
+const npcEventFn = fnOf(npcSql, "npc_event_error")
+  .replace(/--.*$/gm, "");
+assert.match(npcEventFn, /room_guests/,
+  "s169 npc_event_error 查房內名單");
+assert.match(npcEventFn, /state = 'kicked'/,
+  "s169 被請離者不能抓姆德");
+assert.match(npcEventFn, /not owner\.room_locked/,
+  "s169 未上鎖房訪客照常可抓");
+assert.match(npcEventFn, /state = 'admitted'/,
+  "s169 上鎖房 admitted 房內訪客可抓");
+assert.match(npcEventFn, /return 'locked'/,
+  "s169 房外呼叫回 locked 不發獎");
+assert.match(read("assets/npc-rates-s168.sql"),
+  /room_guests/, "s169 小段 SQL 同步房內授權");
+assert.match(read("assets/app-npc.js"), /err==="locked"/,
+  "s169 前端 locked 明確提示不算抓獲");
 const npcJs = read("assets/app-npc.js");
 assert.match(npcJs, /npcCompletedEvents/);
 assert.match(npcJs, /鎖得住人，鎖不住我/);
-assert.match(npcJs, /npc\.sql/); /* SQL 未跑降級提示 */
+assert.match(npcJs, /backend-canonical\.sql/); /* SQL 未跑降級提示 */
 
 /* --- 台詞庫：每類至少 5 句，含指定原句 --- */
 for (const cat of ["appear", "locked", "wander", "caught",
@@ -159,16 +198,15 @@ assert.equal(N.isNpcChar({}), false);
 const panels = read("assets/app-panels.js");
 assert.match(panels, /\{no:21,id:"mude"[^}]*kind:"npc"/s);
 assert.match(panels, /\{no:22,id:"laolai"[^}]*kind:"npc"/s);
-assert.match(panels, /\{no:23,id:"pudding"/);
-assert.match(panels, /\{no:32,id:"honey"/);
+assert.match(panels, /\{no:23,id:"wind",price:100,listed:false/);
+assert.match(panels, /\{no:32,id:"shadow",price:100,listed:false/);
 assert.match(panels,
-  /e\.kind==="shop"&&e\.price&&!myOwnedSlimes\.has\(e\.id\)/);
-assert.match(panels,
-  /DEX_ENTRIES\.filter\(x=>x\.kind==="shop"&&x\.price\)/);
+  /const shopSlimes=\(\)=>DEX_ENTRIES\.filter\(e=>/);
+assert.match(panels, /shopCatalogActive\("slime",e\.id\)/);
 assert.match(panels, /if\(id==="mude"\|\|id==="laolai"\) return/);
 assert.match(panels, /e\.kind!=="npc"&&dexUnlocked\(e\)/);
 assert.match(panels, /myMetNpcs/);
-const shopSql = read("assets/shop.sql");
+const shopSql = read("assets/backend-canonical.sql");
 assert.ok(!/'slime', 'mude'/.test(shopSql)
   && !/'slime', 'laolai'/.test(shopSql),
   "NPC 不進 shop_catalog");
@@ -181,9 +219,9 @@ assert.match(actions, /c\.npcSlime\|\|!charVisibleInScene\(c\)/);
 assert.match(actions, /forced\.npcSlime/);
 assert.match(actions, /c\.thrownBy\|\|c\.flyingThrow\|\|c\.npcSlime/);
 
-/* --- 素材清單：22 隻，NPC 本體＋七表情檔案存在 --- */
+/* --- 素材清單：32 隻（s170 加 23–32），NPC 本體＋七表情檔案存在 --- */
 const manifest = JSON.parse(read("assets/slime/manifest.json"));
-assert.equal(manifest.characters.length, 22);
+assert.equal(manifest.characters.length, 32);
 for (const id of ["mude", "laolai"]) {
   const e = manifest.characters.find(c => c.id === id);
   assert.ok(e, id + " 在 manifest");

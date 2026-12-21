@@ -38,14 +38,14 @@ for (const ev of ["pos","bubble","sticker","expr","emoji",
     "npc-action","tree"]) {
   assert.equal(R.roomEventRoute(ev, "hall", true), "lobby", ev);
   assert.equal(R.roomEventRoute(ev, ROOM, true), "room", ev);
-  /* SQL 未跑：暫走舊共用頻道（提示＋不白屏） */
-  assert.equal(R.roomEventRoute(ev, ROOM, false), "lobby", ev);
-  /* 探測中：先排隊，不外流到共用頻道 */
+  /* SQL 未跑／探測中：排隊暫停同步，絕不走共用頻道外流 */
+  assert.equal(R.roomEventRoute(ev, ROOM, false), "queue", ev);
   assert.equal(R.roomEventRoute(ev, ROOM, null), "queue", ev);
 }
-/* 全域通知永遠走大廳（訪客被請回、單一登入踢人） */
+/* 全域通知永遠走大廳（請離、上鎖留人、單一登入踢人） */
 assert.equal(R.roomEventRoute("kick", ROOM, true), "lobby");
 assert.equal(R.roomEventRoute("roomlock", ROOM, true), "lobby");
+assert.equal(R.roomEventRoute("roomkick", ROOM, true), "lobby");
 assert.equal(R.roomEventRoute("pos", null, true), "lobby");
 
 /* 接收守門：看我目前場景，資安啟用時房內只認房頻道 */
@@ -61,9 +61,12 @@ assert.equal(R.roomEventAccept("lobby", null, true, "hall"), true,
   "大廳舊版無 room 攻擊相容");
 assert.equal(R.roomEventAccept("lobby", ROOM, true, "hall"), false);
 assert.equal(R.roomEventAccept("room", "hall", true, "hall"), false);
-/* 未啟用：舊行為全收（相容過渡） */
-assert.equal(R.roomEventAccept("lobby", ROOM, false, ROOM), true);
-assert.equal(R.roomEventAccept("lobby", ROOM, null, ROOM), true);
+/* 未啟用／探測中：共用頻道塞進來的房內事件一律丟棄，
+   個人房只認私有房頻道（s150 安全收緊） */
+assert.equal(R.roomEventAccept("lobby", ROOM, false, ROOM), false);
+assert.equal(R.roomEventAccept("lobby", ROOM, null, ROOM), false);
+assert.equal(R.roomEventAccept("room", ROOM, false, ROOM), true);
+assert.equal(R.roomEventAccept("lobby", "hall", false, "hall"), true);
 
 /* --- 前端接線斷言 --- */
 assert.ok(net.includes('client.channel(topic,{config:{private:true'),
@@ -86,7 +89,7 @@ assert.ok(room.includes("knownRoomEpochs"));
 assert.ok(room.includes("Net.syncRoomChannel()"),
   "切場景／上鎖同步房頻道");
 const index = read("index.html");
-assert.ok(index.includes("20261220s149"), "版本戳 s148");
+assert.ok(index.includes("20261222s172"), "版本戳 s152");
 assert.ok(!index.includes("20261220s145"), "無 s145 殘留");
 
 /* --- s142 離開參觀鈕＋二選一選單 --- */
@@ -136,12 +139,17 @@ assert.ok(room.includes("Net.syncRoomChannel();"));
 assert.ok(room.includes("Net.trackPresence();"));
 
 /* --- SQL 授權政策斷言 --- */
-const sql = read("assets/room-channel-security.sql");
+const sql = read("assets/backend-canonical.sql");
 for (const frag of [
   "can_join_room_channel",
   "room_channel_security_ready",
   "room_epoch",
-  "owner.auth_uid = auth.uid() or not owner.room_locked",
+  "owner.auth_uid = auth.uid()",
+  "g.state = 'kicked'",
+  "g.state = 'admitted'",
+  "not owner.room_locked",
+  "kick_room_guest",
+  "'version', 2",
   "owner.room_epoch = split_part(p_topic, ':', 3)::bigint",
   "me.auth_uid = auth.uid() and me.approved",
   '"approved members can receive room"',
@@ -150,7 +158,6 @@ for (const frag of [
   "on realtime.messages for insert to authenticated",
   "realtime.messages.extension = 'broadcast'",
   "case when p_locked and not room_locked then 1 else 0 end",
-  "drop function if exists public.room_channel_security_ready()",
 ]) assert.ok(sql.includes(frag), "SQL 含 " + frag);
 /* 房頻道政策不放 presence（在線名單維持大廳一份） */
 const roomPolicies = sql.match(
@@ -164,7 +171,7 @@ assert.ok(sql.includes(
 assert.ok(sql.includes("select case"),
   "cast 前 CASE 驗格式，lobby topic 不 throw");
 /* room-lock.sql 同步 epoch，重跑不回退 */
-const lock = read("assets/room-lock.sql");
+const lock = read("assets/backend-canonical.sql");
 assert.ok(lock.includes("room_epoch"));
 assert.ok(lock.includes(
   "case when p_locked and not room_locked then 1 else 0 end"));
