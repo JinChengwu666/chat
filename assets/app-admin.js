@@ -1,5 +1,6 @@
-/* 聊聊基地 — app-admin.js（s162 新增、s163 修健康即時更新，
-   載入順序見 index.html，勿調換） */
+/* 聊聊基地 — app-admin.js（s162 新增、s163 修健康即時更新、
+   s164／s165 修非管理員看得到後台鈕，載入順序見
+   index.html，勿調換） */
 "use strict";
 /* ================= 管理員後台（s162） =================
    市集上架／下架／改價、看會員、解鎖帳號、備份、
@@ -10,11 +11,11 @@
    is_admin_member()（auth.uid 綁定＋approved＋
    is_admin），非管理員一律回 not_admin；這裡隱藏
    按鈕只是介面，不是防線，偽造請求也過不了後端。
-   SQL 還沒跑（admin_whoami 不存在）時切本機預覽
-   模擬：目錄用 B10 預設值、會員只顯示自己、
-   操作只改本頁並明確標示，不寫任何真資料，
-   重新整理還原。正式推送順序是先跑完 SQL 分段、
-   指定管理員，再推前端（見 README s162 條目）。
+   s162 時 SQL 還沒跑（admin_whoami 不存在）會切
+   本機預覽模擬給所有登入者看入口；s164 起後端
+   已啟用、拿掉自動模擬：按鈕只認後端回的
+   is_admin===true，非管理員／問不到／未啟用一律
+   完全隱藏，模擬碼保留但不再自動開啟。
    異常通知：管理員登入後每 5 分鐘問一次
    admin_health_summary（分頁可見時），有異常亮
    紅點＋站內提示（s162 鈴鐺與系統通知已移除）；
@@ -30,7 +31,21 @@
    未跑時退回摘要並明講可能落後，備份成功另把
    本機健康狀態的最後備份與備份警告即時對齊。
    重新整理鈕有處理中／已更新時間回饋，不再
-   按了像沒按。 */
+   按了像沒按。
+   s164 修「一般玩家有後台按鈕」：根因是 CSS
+   .toolbtn{display:inline-flex} 蓋掉 [hidden] 的
+   display:none，hidden 設了也照樣顯示（後端有擋、
+   點了進不去，但不該看得到）。app-admin.css 補
+   #adminBtn[hidden]{display:none!important}；
+   同版拿掉 s162 的自動預覽模擬開啟（後端未啟用
+   時所有登入者都看得到模擬入口），按鈕只給後端
+   判定 is_admin===true 的管理員。
+   s165 再硬化：s164 檢查仍不完全隱藏（只靠 CSS
+   藏，樣式沒載入／快取舊檔／被蓋掉就露出來），
+   改成確認管理員前按鈕根本不進 DOM——index.html
+   不再有靜態 #adminBtn，syncAdminBtn 只在
+   is_admin===true 後才建立按鈕，非管理員／未登入
+   直接移除節點。CSS 隱藏規則保留當第二道。 */
 
 /* s163 pure:start */
 function adminPriceError(v){
@@ -128,19 +143,42 @@ function setAdminStatus(msg,kind){
   el.className="admin-status"+(msg?" show "+(kind||"info"):"");
 }
 function syncAdminBtn(){
-  const b=$("#adminBtn"); if(!b) return;
-  b.hidden=!(adminState.isAdmin||adminState.sim);
+  /* s165：確認管理員前按鈕不進 DOM（不靠 hidden／
+     CSS 藏）；非管理員把節點整個移除，未登入與
+     一般玩家畫面上完全沒有後台鈕 */
+  let b=$("#adminBtn");
+  if(!adminState.isAdmin){ if(b) b.remove(); return; }
+  if(!b){
+    const doc=appDoc();
+    b=doc.createElement("button");
+    b.className="toolbtn"; b.id="adminBtn";
+    b.title="管理員後台：市集／會員／備份／健康";
+    b.setAttribute("aria-label","管理員後台");
+    b.innerHTML='<i data-lucide="shield-check"></i>'
+      +'<span class="tl">後台</span>'
+      +'<span id="adminBadge" role="status"'
+      +' aria-label="" hidden></span>';
+    b.onclick=()=>openAdmin();
+    const room=$("#roomBtn");
+    if(room&&room.parentNode)
+      room.parentNode.insertBefore(b,room);
+    else{
+      const box=$(".toolbox");
+      if(!box) return;
+      box.appendChild(b);
+    }
+    refreshIcons();
+  }
+  b.hidden=false;
   const alerts=adminAlertsOf(adminHealth);
   const badge=$("#adminBadge");
   if(badge){
     badge.hidden=!alerts.length;
     badge.textContent=alerts.length?String(alerts.length):"";
   }
-  b.title=adminState.sim
-    ?"管理員後台（預覽模擬：SQL 尚未啟用）"
-    :alerts.length
-      ?"管理員後台：有 "+alerts.length+" 個異常待處理"
-      :"管理員後台：市集／會員／備份／健康";
+  b.title=alerts.length
+    ?"管理員後台：有 "+alerts.length+" 個異常待處理"
+    :"管理員後台：市集／會員／備份／健康";
 }
 function resetAdminState(){
   adminState={known:false,isAdmin:false,sim:false,letter:null};
@@ -178,9 +216,10 @@ function adminErrText(error){
   };
   return msgs[error]||"操作失敗，請稍後再試。";
 }
-/* 登入後問一次身分：管理員才顯示按鈕並開始異常輪詢；
-   後端未啟用切預覽模擬（只在預覽版看得到，正式推送
-   前先跑 SQL，見檔頭順序） */
+/* 登入後問一次身分：後端判定 is_admin===true 才顯示
+   按鈕並開始異常輪詢；非管理員、後端未啟用、連不上
+   一律不顯示（s164 拿掉 s162 自動預覽模擬開啟，
+   一般玩家完全看不到後台入口） */
 async function initAdminState(){
   resetAdminState();
   if(myIdentity.kind!=="member"||!myIdentity.auth) return;
@@ -189,12 +228,10 @@ async function initAdminState(){
   if(myIdentity.kind!=="member"||myIdentity.letter!==letter)
     return;
   if(r&&r.ok){
-    adminState={known:true,isAdmin:!!r.is_admin,
+    adminState={known:true,isAdmin:r.is_admin===true,
       sim:false,letter};
-  }else if(r&&r.error==="not_enabled"){
-    adminState={known:true,isAdmin:true,sim:true,letter};
   }else{
-    return; /* 連不上先不顯示，開個人資料或重登再問 */
+    return; /* 問不到先不顯示，開個人資料或重登再問 */
   }
   syncAdminBtn();
   if(adminState.isAdmin&&!adminState.sim){
@@ -246,7 +283,7 @@ async function checkAdminHealth(notify,fresh){
 
 /* ---------- 後台面板 ---------- */
 function openAdmin(){
-  if(!adminState.isAdmin&&!adminState.sim) return;
+  if(!adminState.isAdmin) return;
   adminUnlockConfirm=null;
   setAdminStatus("");
   renderAdmin();
@@ -683,7 +720,7 @@ async function downloadAdminBackup(){
     +"不要上傳或傳給任何人。","ok");
   SFX.pop(); renderAdmin();
 }
-$("#adminBtn").onclick=()=>openAdmin();
+/* s165：後台鈕動態建立，點擊在 syncAdminBtn 建鈕時綁 */
 $$("[data-admin-tab]").forEach(b=>b.onclick=()=>{
   adminTab=b.dataset.adminTab;
   adminUnlockConfirm=null;

@@ -1,7 +1,15 @@
-/* 聊聊基地 — app-admin.css（s162 管理員後台，載入順序見 index.html） */
+/* 聊聊基地 — app-admin.css（s162 管理員後台、s164／
+   s165 修非管理員看得到後台鈕，載入順序見 index.html） */
 /* 沿用市集的奶油玻璃卡與 dex-chip 分頁籤；列式排版
    方便掃讀，顏色一律引用 --pal-* 色盤不寫死色碼 */
 #adminBtn{position:relative}
+/* s164：.toolbtn 的 display:inline-flex 會蓋掉瀏覽器
+   對 [hidden] 的 display:none，按鈕有 hidden 卻照樣
+   顯示給所有玩家（點了進不去，但不該看得到）。
+   s165 起按鈕確認管理員前不進 DOM（app-admin.js
+   syncAdminBtn 動態建立／移除），這條 CSS 留作
+   第二道防線。 */
+#adminBtn[hidden]{display:none!important}
 #adminBadge{position:absolute;top:-6px;right:-6px;min-width:19px;
   height:19px;padding:0 5px;border-radius:999px;display:inline-flex;
   align-items:center;justify-content:center;font-size:11px;
