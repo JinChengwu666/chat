@@ -1,5 +1,5 @@
 {
- "version": 7,
+ "version": 8,
  "characters": [
   {
    "id": "water",
@@ -327,6 +327,146 @@
     "expressions-core/laolai-angry.webp.txt?v=20261220s138",
     "expressions-core/laolai-heart.webp.txt?v=20261220s138",
     "expressions-core/laolai-dizzy.webp.txt?v=20261220s138"
+   ]
+  },
+  {
+   "id": "wind",
+   "name": "風史萊姆",
+   "sprite": "sprites/wind.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/wind-happy.webp.txt?v=20261222s170",
+    "expressions-core/wind-blink.webp.txt?v=20261222s170",
+    "expressions-core/wind-sleep.webp.txt?v=20261222s170",
+    "expressions-core/wind-surprised.webp.txt?v=20261222s170",
+    "expressions-core/wind-angry.webp.txt?v=20261222s170",
+    "expressions-core/wind-heart.webp.txt?v=20261222s170",
+    "expressions-core/wind-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "rain",
+   "name": "雨史萊姆",
+   "sprite": "sprites/rain.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/rain-happy.webp.txt?v=20261222s170",
+    "expressions-core/rain-blink.webp.txt?v=20261222s170",
+    "expressions-core/rain-sleep.webp.txt?v=20261222s170",
+    "expressions-core/rain-surprised.webp.txt?v=20261222s170",
+    "expressions-core/rain-angry.webp.txt?v=20261222s170",
+    "expressions-core/rain-heart.webp.txt?v=20261222s170",
+    "expressions-core/rain-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "fog",
+   "name": "霧史萊姆",
+   "sprite": "sprites/fog.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/fog-happy.webp.txt?v=20261222s170",
+    "expressions-core/fog-blink.webp.txt?v=20261222s170",
+    "expressions-core/fog-sleep.webp.txt?v=20261222s170",
+    "expressions-core/fog-surprised.webp.txt?v=20261222s170",
+    "expressions-core/fog-angry.webp.txt?v=20261222s170",
+    "expressions-core/fog-heart.webp.txt?v=20261222s170",
+    "expressions-core/fog-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "dawn",
+   "name": "晨光史萊姆",
+   "sprite": "sprites/dawn.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/dawn-happy.webp.txt?v=20261222s170",
+    "expressions-core/dawn-blink.webp.txt?v=20261222s170",
+    "expressions-core/dawn-sleep.webp.txt?v=20261222s170",
+    "expressions-core/dawn-surprised.webp.txt?v=20261222s170",
+    "expressions-core/dawn-angry.webp.txt?v=20261222s170",
+    "expressions-core/dawn-heart.webp.txt?v=20261222s170",
+    "expressions-core/dawn-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "dusk",
+   "name": "黃昏史萊姆",
+   "sprite": "sprites/dusk.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/dusk-happy.webp.txt?v=20261222s170",
+    "expressions-core/dusk-blink.webp.txt?v=20261222s170",
+    "expressions-core/dusk-sleep.webp.txt?v=20261222s170",
+    "expressions-core/dusk-surprised.webp.txt?v=20261222s170",
+    "expressions-core/dusk-angry.webp.txt?v=20261222s170",
+    "expressions-core/dusk-heart.webp.txt?v=20261222s170",
+    "expressions-core/dusk-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "dream",
+   "name": "夢境史萊姆",
+   "sprite": "sprites/dream.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/dream-happy.webp.txt?v=20261222s170",
+    "expressions-core/dream-blink.webp.txt?v=20261222s170",
+    "expressions-core/dream-sleep.webp.txt?v=20261222s170",
+    "expressions-core/dream-surprised.webp.txt?v=20261222s170",
+    "expressions-core/dream-angry.webp.txt?v=20261222s170",
+    "expressions-core/dream-heart.webp.txt?v=20261222s170",
+    "expressions-core/dream-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "memory",
+   "name": "記憶史萊姆",
+   "sprite": "sprites/memory.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/memory-happy.webp.txt?v=20261222s170",
+    "expressions-core/memory-blink.webp.txt?v=20261222s170",
+    "expressions-core/memory-sleep.webp.txt?v=20261222s170",
+    "expressions-core/memory-surprised.webp.txt?v=20261222s170",
+    "expressions-core/memory-angry.webp.txt?v=20261222s170",
+    "expressions-core/memory-heart.webp.txt?v=20261222s170",
+    "expressions-core/memory-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "time",
+   "name": "時間史萊姆",
+   "sprite": "sprites/time.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/time-happy.webp.txt?v=20261222s170",
+    "expressions-core/time-blink.webp.txt?v=20261222s170",
+    "expressions-core/time-sleep.webp.txt?v=20261222s170",
+    "expressions-core/time-surprised.webp.txt?v=20261222s170",
+    "expressions-core/time-angry.webp.txt?v=20261222s170",
+    "expressions-core/time-heart.webp.txt?v=20261222s170",
+    "expressions-core/time-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "sound",
+   "name": "聲音史萊姆",
+   "sprite": "sprites/sound.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/sound-happy.webp.txt?v=20261222s170",
+    "expressions-core/sound-blink.webp.txt?v=20261222s170",
+    "expressions-core/sound-sleep.webp.txt?v=20261222s170",
+    "expressions-core/sound-surprised.webp.txt?v=20261222s170",
+    "expressions-core/sound-angry.webp.txt?v=20261222s170",
+    "expressions-core/sound-heart.webp.txt?v=20261222s170",
+    "expressions-core/sound-dizzy.webp.txt?v=20261222s170"
+   ]
+  },
+  {
+   "id": "shadow",
+   "name": "影子史萊姆",
+   "sprite": "sprites/shadow.png.txt?v=20261222s170",
+   "expressions": [
+    "expressions-core/shadow-happy.webp.txt?v=20261222s170",
+    "expressions-core/shadow-blink.webp.txt?v=20261222s170",
+    "expressions-core/shadow-sleep.webp.txt?v=20261222s170",
+    "expressions-core/shadow-surprised.webp.txt?v=20261222s170",
+    "expressions-core/shadow-angry.webp.txt?v=20261222s170",
+    "expressions-core/shadow-heart.webp.txt?v=20261222s170",
+    "expressions-core/shadow-dizzy.webp.txt?v=20261222s170"
    ]
   }
  ],

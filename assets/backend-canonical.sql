@@ -1,6 +1,26 @@
 -- ============================================================
 -- 聊聊基地：後端權威總冊 backend-canonical.sql
--- 版本：backend-canonical v2（2026-12-21，對應前端 s162）
+-- 版本：backend-canonical v6（2026-12-22，對應前端 s170）
+-- v6 新增：召喚券再改定（s170 使用者定版，取代 v4
+-- 舊版限未擁有抽選）：95% 原身型／5% 裝扮型、型內上架中
+-- 全部角色（含已擁有）平均隨機；未擁有開通、已擁有
+-- 折算市集物價 price 金幣入帳；一型無上架 fallback
+-- 另一型，兩型皆無上架不消耗。增量小段同步。
+-- v5 新增：序號種子 GOLD5（B9 段尾，金幣 9999、
+-- per_member 每帳號一次，照 NEWCHAT 機制；增量小段
+-- assets/slime-23-32-catalog-s170.sql 同步，發布後整段
+-- 跑一次就含 GOLD5，重跑不重置已兌換紀錄）。
+-- v4 新增：召喚券機率改定（s170 使用者定版）：先擲
+-- 95% 原身型（11–20）／5% 裝扮型（23–32）選型，
+-- 型內平均隨機；抽選限未擁有且 active（後已改版），一型無可抽改抽
+-- 另一型，兩型皆無不消耗。目錄加 slime_type 欄位
+-- （original／dressed），取代舊價格反比權重。增量小段
+-- assets/slime-23-32-catalog-s170.sql 同步（目錄＋型別
+-- ＋use_item 一次跑完）。
+-- v3 新增：B10 市集目錄加 23–32 自然界・元素・概念型
+-- 十隻（預設下架 active=false、價格 100 金幣佔位，
+-- 使用者自己在管理員後台上架改價；增量小段
+-- assets/slime-23-32-catalog-s170.sql，內容與 B10 同步）。
 -- v2 新增：B17 管理員後台、B18 備份、B19 監控
 -- （規格見 assets/正規化總冊.md v2 第 7、12、13、14 類）。
 --
@@ -2815,6 +2835,18 @@ grant execute on function public.redeem_code(text)
 -- ============================================================
 
 -- ------------------------------------------------------------
+-- 序號種子：GOLD5（s170 使用者定版，照 NEWCHAT 機制）
+-- 獎勵金幣 9999、per_member 每帳號限兌換一次、不設到期。
+-- 冪等：重跑回 code_taken，不重複建立、不改獎勵，
+-- 已兌換紀錄（redeem_redemptions）完全不動。
+-- ------------------------------------------------------------
+select public.create_redeem_code(
+  p_code  => 'GOLD5',
+  p_mode  => 'per_member',
+  p_coins => 9999,
+  p_note  => 'GOLD5 活動序號：金幣9999，每帳號一次');
+
+-- ------------------------------------------------------------
 -- B10 市集（源：shop.sql；含商品目錄同步，見檔頭警告）
 -- ------------------------------------------------------------
 -- ============================================================
@@ -2881,8 +2913,18 @@ create table if not exists public.shop_catalog (
                                or limit_per_account >= 1),
   active            boolean not null default true,
   sort              int not null default 0,
+  -- 召喚分型（s170）：original＝原身型（11–20）、
+  -- dressed＝裝扮型（23–32）；道具與舊下架列為 null，
+  -- 不進召喚池。圖鑑不標類型，這欄只給後端抽選用。
+  slime_type        text check (slime_type is null
+                               or slime_type in ('original', 'dressed')),
   primary key (kind, item_id)
 );
+-- 既有表補欄（重跑總冊冪等）
+alter table public.shop_catalog
+  add column if not exists slime_type text
+    check (slime_type is null
+           or slime_type in ('original', 'dressed'));
 alter table public.shop_catalog enable row level security;
 revoke all on table public.shop_catalog from anon, authenticated;
 grant select, insert, update, delete
@@ -2891,44 +2933,77 @@ grant select, insert, update, delete
 -- 上架清單（預覽定價，正式上線前可改；前端顯示價在
 -- app-panels.js：造型 price 欄＋SHOP_ITEMS，兩邊要一致）
 insert into public.shop_catalog
-  (kind, item_id, name, icon, price, limit_per_account, active, sort)
+  (kind, item_id, name, icon, price, limit_per_account, active, sort,
+   slime_type)
 values
-  -- 造型史萊姆 11–20（s114 上架；s115 依主人定價表
+  -- 造型史萊姆 11–20（原身型 original）（s114 上架；s115 依主人定價表
   -- 110/115/120/95/90/95/95/90/100/105）
-  ('slime', 'moon',     '月亮史萊姆',   '🌙',  110, 1, true, 11),
-  ('slime', 'sun',      '太陽史萊姆',   '☀️',  115, 1, true, 12),
-  ('slime', 'sakura',   '櫻花史萊姆',   '🌸',  120, 1, true, 13),
-  ('slime', 'snow',     '雪史萊姆',     '❄️',  95, 1, true, 14),
-  ('slime', 'rainbow',  '彩虹史萊姆',   '🌈', 90, 1, true, 15),
-  ('slime', 'crystal',  '水晶史萊姆',   '🔮',  95, 1, true, 16),
-  ('slime', 'magma',    '熔岩史萊姆',   '🌋',  95, 1, true, 17),
-  ('slime', 'steel',    '鋼鐵史萊姆',   '⚙️',  90, 1, true, 18),
-  ('slime', 'pearl',    '珍珠史萊姆',   '🦪',  100, 1, true, 19),
-  ('slime', 'ruby',     '紅寶石史萊姆', '♦️', 105, 1, true, 20),
+  ('slime', 'moon',     '月亮史萊姆',   '🌙',  110, 1, true, 11, 'original'),
+  ('slime', 'sun',      '太陽史萊姆',   '☀️',  115, 1, true, 12, 'original'),
+  ('slime', 'sakura',   '櫻花史萊姆',   '🌸',  120, 1, true, 13, 'original'),
+  ('slime', 'snow',     '雪史萊姆',     '❄️',  95, 1, true, 14, 'original'),
+  ('slime', 'rainbow',  '彩虹史萊姆',   '🌈', 90, 1, true, 15, 'original'),
+  ('slime', 'crystal',  '水晶史萊姆',   '🔮',  95, 1, true, 16, 'original'),
+  ('slime', 'magma',    '熔岩史萊姆',   '🌋',  95, 1, true, 17, 'original'),
+  ('slime', 'steel',    '鋼鐵史萊姆',   '⚙️',  90, 1, true, 18, 'original'),
+  ('slime', 'pearl',    '珍珠史萊姆',   '🦪',  100, 1, true, 19, 'original'),
+  ('slime', 'ruby',     '紅寶石史萊姆', '♦️', 105, 1, true, 20, 'original'),
   -- 舊商城布丁／蜂蜜下架（s119 主人定版：商城只留
   -- 11–20 定價表十隻；重跑這份會同步 active=false，
   -- 買不到、召喚券也抽不到）。s138 編號 21／22 是
-  -- NPC 怪盜姆德／乞丐老萊，不進 shop_catalog；
-  -- 未上架市集族群改從 23 號接著編（布丁 23、蜂蜜 32）
-  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, false, 23),
-  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, false, 32),
+  -- NPC 怪盜姆德／乞丐老萊，不進 shop_catalog。
+  -- s170 起 23–32 改為自然界・元素・概念型十隻
+  -- （下方第二段 insert，預設下架）；布丁／蜂蜜舊列
+  -- 保留下架、slime_type 為 null，不再對應圖鑑編號、
+  -- 也不進召喚池。
+  ('slime', 'pudding',  '布丁史萊姆',   '🍮',  400, 1, false, 23, null),
+  ('slime', 'honey',    '蜂蜜史萊姆',   '🍯',  450, 1, false, 32, null),
   -- 消耗品先兩個（s114）：可買無數次、背包疊數量
-  ('item', 'summon-ticket',  '史萊姆召喚券', '🎟️', 80, null, true, 1),
-  ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  12, null, true, 2),
+  ('item', 'summon-ticket',  '史萊姆召喚券', '🎟️', 80, null, true, 1, null),
+  ('item', 'coin-jar-small', '小型金幣罐',   '🏺',  12, null, true, 2, null),
   -- 舊消耗品先下架（重跑這份會同步 active=false）
-  ('item', 'marshmallow',  '烤棉花糖',   '🍡',  30, null, false, 11),
-  ('item', 'hot-cocoa',    '熱可可',     '☕',  40, null, false, 12),
-  ('item', 'bubble-water', '泡泡水',     '🫧',  35, null, false, 13),
-  ('item', 'star-candy',   '星星糖',     '⭐',  50, null, false, 14),
-  ('item', 'pudding-cup',  '焦糖布丁',   '🍮',  60, null, false, 15),
-  ('item', 'lucky-clover', '幸運四葉草', '🍀', 120, null, false, 16)
+  ('item', 'marshmallow',  '烤棉花糖',   '🍡',  30, null, false, 11, null),
+  ('item', 'hot-cocoa',    '熱可可',     '☕',  40, null, false, 12, null),
+  ('item', 'bubble-water', '泡泡水',     '🫧',  35, null, false, 13, null),
+  ('item', 'star-candy',   '星星糖',     '⭐',  50, null, false, 14, null),
+  ('item', 'pudding-cup',  '焦糖布丁',   '🍮',  60, null, false, 15, null),
+  ('item', 'lucky-clover', '幸運四葉草', '🍀', 120, null, false, 16, null)
 on conflict (kind, item_id) do update
   set name = excluded.name,
       icon = excluded.icon,
       price = excluded.price,
       limit_per_account = excluded.limit_per_account,
       active = excluded.active,
-      sort = excluded.sort;
+      sort = excluded.sort,
+      slime_type = excluded.slime_type;
+
+-- 23–32 自然界・元素・概念型（s170 進站、預設下架）：
+-- 價格 100 金幣只是佔位，使用者自己在管理員後台
+-- 上架改價。重跑總冊只同步名稱／圖示／排序／上限，
+-- 不覆蓋 price 與 active，使用者上架改價後重跑
+-- 總冊不會被打回下架（與上方舊目錄同步規則不同，
+-- 是刻意的）。下架期間 buy_shop_item 買不到、
+-- use_item 召喚池只抽 active 也抽不到。
+insert into public.shop_catalog
+  (kind, item_id, name, icon, price, limit_per_account, active, sort,
+   slime_type)
+values
+  ('slime', 'wind', '風史萊姆', '🍃', 100, 1, false, 23, 'dressed'),
+  ('slime', 'rain', '雨史萊姆', '🌧️', 100, 1, false, 24, 'dressed'),
+  ('slime', 'fog', '霧史萊姆', '🌫️', 100, 1, false, 25, 'dressed'),
+  ('slime', 'dawn', '晨光史萊姆', '🌅', 100, 1, false, 26, 'dressed'),
+  ('slime', 'dusk', '黃昏史萊姆', '🌇', 100, 1, false, 27, 'dressed'),
+  ('slime', 'dream', '夢境史萊姆', '💭', 100, 1, false, 28, 'dressed'),
+  ('slime', 'memory', '記憶史萊姆', '📖', 100, 1, false, 29, 'dressed'),
+  ('slime', 'time', '時間史萊姆', '⏳', 100, 1, false, 30, 'dressed'),
+  ('slime', 'sound', '聲音史萊姆', '🔔', 100, 1, false, 31, 'dressed'),
+  ('slime', 'shadow', '影子史萊姆', '🌑', 100, 1, false, 32, 'dressed')
+on conflict (kind, item_id) do update
+  set name = excluded.name,
+      icon = excluded.icon,
+      limit_per_account = excluded.limit_per_account,
+      sort = excluded.sort,
+      slime_type = excluded.slime_type;
 
 -- 帳本 kind 放行商城購買（保留兌換序號與 s138 NPC 兩種，
 -- 見 redeem-codes.sql；沒跑過那份也沒關係）
@@ -3134,15 +3209,16 @@ grant execute on function public.buy_shop_item(text, text)
 --   偽造請求、連點、兩台裝置同時用同一張券，都抽不
 --   到想要的結果、也消耗不了第二次。
 --
---   1. 史萊姆召喚券（summon-ticket）：
---      從 shop_catalog 裡「上架中、且這帳號尚未擁有」
---      的造型史萊姆隨機召喚一隻，權重 = 1 / 價格
---      （越便宜機率越高、越貴越低；商城只留 11–20
---      定價表十隻，例：90 金幣約 11.2%、120 金幣約
---      8.4%，以全未擁有十隻計）。
---      召喚到就寫進 owned_slimes（圖鑑變已認識、商城
---      消失），消耗 1 張券。全部都擁有了就回
---      all_owned 且不消耗券。
+--   1. 史萊姆召喚券（summon-ticket，s170 機率改定）：
+--      先擲型別：95% 原身型（11–20，slime_type=
+--      'original'）、5% 裝扮型（23–32，'dressed'），
+--      型內從上架中全部角色（含已擁有）平均隨機抽一隻
+--      （價格不影響機率）。某一型沒有上架角色改抽另一
+--      型；兩型都沒有上架就回 all_owned（沿用舊錯誤碼）
+--      且不消耗券。1–10 免費預設與 21–22 NPC 不在目錄、
+--      不進召喚池。下架角色抽不到，上架才進池。
+--      抽到未擁有寫進 owned_slimes 開通；抽到已擁有
+--      折算該隻市集物價 price × 1.5 金幣入帳（無條件進位取整）。消耗 1 張券。
 --   2. 小型金幣罐（coin-jar-small）：
 --      開出 5–25 金幣，權重 = 0.8 ^ |金額 - 10|
 --      （離 10 越近機率越高、越遠越低；例：10 約
@@ -3172,7 +3248,7 @@ alter table public.wallet_ledger
 --   回傳 {ok, coins, items, owned_slimes, used_item,
 --         granted_slime / granted_coins}
 --   或 {ok:false, error}，error 對照前端訊息：
---   all_owned 商城史萊姆全擁有了（不消耗券）／
+--   all_owned 兩型皆無上架角色（不消耗券）／
 --   insufficient_item 背包沒有這個道具／
 --   not_usable 不是可使用道具／not_approved 未登入
 -- ------------------------------------------------------------
@@ -3190,6 +3266,8 @@ declare
   v_slime text;
   v_slime_name text;
   v_slime_price bigint;
+  v_type text;
+  v_dup boolean := false;
   v_coins int := 0;
 begin
   if p_item_id not in ('summon-ticket', 'coin-jar-small') then
@@ -3231,17 +3309,32 @@ begin
   v_items := public.clean_wallet_items(v_items);
 
   if p_item_id = 'summon-ticket' then
-    -- 召喚池：上架中且尚未擁有的造型史萊姆；
-    -- 權重 1/價格，用指數競賽抽（-ln(隨機數)×價格
-    -- 最小者中獎，機率正比於 1/價格），後端抽、
-    -- 前端改不了。全擁有了不消耗券直接退回。
+    -- 召喚池（s170 改定）：先擲 95% 原身型／5% 裝扮型
+    -- 選型，型內從上架中全部角色（含已擁有）平均隨機
+    -- 抽一隻，後端抽、前端改不了。該型無上架角色改抽
+    -- 另一型；兩型皆無上架不消耗券退回（下方 all_owned，
+    -- 沿用舊錯誤碼，前端文案已改）。抽到未擁有直接開通，
+    -- 已擁有折算該隻市集物價 price × 1.5 金幣入帳（無條件進位取整）。
+    v_type := case when random() < 0.95
+                   then 'original' else 'dressed' end;
     select c.item_id, c.name, c.price
       into v_slime, v_slime_name, v_slime_price
       from public.shop_catalog c
      where c.kind = 'slime' and c.active
-       and not (r.owned_slimes @> jsonb_build_array(c.item_id))
-     order by -ln(1 - random()) * c.price
+       and c.slime_type = v_type
+     order by random()
      limit 1;
+    if v_slime is null then
+      select c.item_id, c.name, c.price
+        into v_slime, v_slime_name, v_slime_price
+        from public.shop_catalog c
+       where c.kind = 'slime' and c.active
+         and c.slime_type = case v_type
+                              when 'original' then 'dressed'
+                              else 'original' end
+       order by random()
+       limit 1;
+    end if;
     if v_slime is null then
       return jsonb_build_object(
         'ok', false, 'error', 'all_owned',
@@ -3249,25 +3342,36 @@ begin
         'owned_slimes', r.owned_slimes);
     end if;
 
+    v_dup := r.owned_slimes @> jsonb_build_array(v_slime);
+    v_coins := case when v_dup
+                    then ceil(coalesce(v_slime_price, 0) * 1.5)::int else 0 end;
+
     update public.members
        set items = v_items,
-           owned_slimes = owned_slimes || jsonb_build_array(v_slime)
+           coins = least(coins + v_coins, 999999999),
+           owned_slimes = case when v_dup then owned_slimes
+             else owned_slimes || jsonb_build_array(v_slime) end
      where letter = r.letter
      returning * into r;
 
     insert into public.wallet_ledger
       (letter, kind, coin_delta, balance_after,
        item_id, item_qty, reason)
-    values (r.letter, 'use_item', 0, r.coins,
+    values (r.letter, 'use_item', v_coins, r.coins,
             p_item_id, -1,
-            '使用史萊姆召喚券：召喚' || v_slime_name);
+            '使用史萊姆召喚券：召喚' || v_slime_name
+            || case when v_dup
+                 then '（已擁有，折算市集價×1.5 +'
+                      || v_coins || ' 金幣）' else '' end);
 
     return jsonb_build_object(
       'ok', true, 'coins', r.coins, 'items', r.items,
       'owned_slimes', r.owned_slimes,
       'used_item', p_item_id,
       'granted_slime', v_slime,
-      'granted_slime_price', v_slime_price);
+      'granted_slime_price', v_slime_price,
+      'duplicate', v_dup,
+      'granted_coins', v_coins);
   end if;
 
   -- 小型金幣罐：5–25 金幣，權重 0.8^|金額-10|，
@@ -3308,10 +3412,11 @@ grant execute on function public.use_item(text)
 --   查使用紀錄：  select * from public.wallet_ledger
 --                   where kind = 'use_item'
 --                   order by created_at desc;
---   查召喚池：    select item_id, name, price
+--   查召喚池：    select item_id, name, slime_type, price
 --                   from public.shop_catalog
 --                   where kind = 'slime' and active
---                   order by price;
+--                     and slime_type is not null
+--                   order by slime_type, sort;
 -- ------------------------------------------------------------
 
 -- ------------------------------------------------------------
@@ -5441,7 +5546,7 @@ begin
     select jsonb_agg(jsonb_build_object(
              'kind', kind, 'item_id', item_id, 'name', name,
              'icon', icon, 'price', price, 'active', active,
-             'sort', sort)
+             'sort', sort, 'slime_type', slime_type)
            order by kind, sort, item_id)
       from public.shop_catalog), '[]'::jsonb));
 end;
@@ -5463,7 +5568,8 @@ begin
     select jsonb_agg(jsonb_build_object(
              'kind', kind, 'item_id', item_id, 'name', name,
              'icon', icon, 'price', price, 'active', active,
-             'limit_per_account', limit_per_account, 'sort', sort)
+             'limit_per_account', limit_per_account, 'sort', sort,
+             'slime_type', slime_type)
            order by kind, sort, item_id)
       from public.shop_catalog), '[]'::jsonb));
 end;

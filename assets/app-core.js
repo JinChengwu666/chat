@@ -777,6 +777,19 @@ const SLIMES=[
     normalizeLook 預設拒絕玩家穿上（見下方）。 */
  {id:"mude",name:"怪盜姆德",kind:"mude",c:"#4B2E83",light:"#8B6FC7",dark:"#24143F",belly:"#EFE6FA",accent:"#B23A48"},
  {id:"laolai",name:"乞丐老萊",kind:"laolai",c:"#C9A27E",light:"#E8CCA8",dark:"#8B5A2B",belly:"#FAF0E0",accent:"#F4C95D"},
+ /* 23–32 自然界・元素・概念型（s170 進站、預設下架）：
+    裝扮型本體七表情靜態圖＋程式呼吸彈跳粒子，
+    不做 idle／hop 動畫檔（照 11–20 方式） */
+ {id:"wind",name:"風史萊姆",kind:"wind",c:"#8FD0B2",light:"#D8F2E4",dark:"#2A9D8F",belly:"#F2FBE6",accent:"#7FB3D5"},
+ {id:"rain",name:"雨史萊姆",kind:"rain",c:"#7FB3D5",light:"#D6EAF8",dark:"#4A7CA5",belly:"#EFF6FC",accent:"#8FD0B2"},
+ {id:"fog",name:"霧史萊姆",kind:"fog",c:"#B8A9D9",light:"#EDE9F5",dark:"#7A68A8",belly:"#FAF8FD",accent:"#F1E3C6"},
+ {id:"dawn",name:"晨光史萊姆",kind:"dawn",c:"#F4C95D",light:"#FBE8B0",dark:"#C98F1F",belly:"#FFF6DE",accent:"#F2A0A8"},
+ {id:"dusk",name:"黃昏史萊姆",kind:"dusk",c:"#F1948A",light:"#FBD9D3",dark:"#B23A48",belly:"#FDECEA",accent:"#F4C95D"},
+ {id:"dream",name:"夢境史萊姆",kind:"dream",c:"#5B4B9E",light:"#C9BFF2",dark:"#2E2560",belly:"#EDE9FB",accent:"#F2A0A8"},
+ {id:"memory",name:"記憶史萊姆",kind:"memory",c:"#76D7C4",light:"#D2F2EA",dark:"#3E9C86",belly:"#EFFBF7",accent:"#B8A9D9"},
+ {id:"time",name:"時間史萊姆",kind:"time",c:"#C9A27E",light:"#E8CCA8",dark:"#8B5A2B",belly:"#FAF0E0",accent:"#76D7C4"},
+ {id:"sound",name:"聲音史萊姆",kind:"sound",c:"#F2A0A8",light:"#FBD9DE",dark:"#C46A76",belly:"#FFF0F1",accent:"#7FB3D5"},
+ {id:"shadow",name:"影子史萊姆",kind:"shadow",c:"#4B2E83",light:"#8B6FC7",dark:"#24143F",belly:"#EFE6FA",accent:"#B8A9D9"},
 ];
 /* 相容別名：既有程式以 CREATURES[look.creature] 取
    名稱／主色，現在就是十隻史萊姆 */

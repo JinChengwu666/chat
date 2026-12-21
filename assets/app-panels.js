@@ -445,6 +445,7 @@ function renderStyleDetail(){
     +(un
       ?'<div class="dex-detail-bottom">'
         +dexField("發源地",e.origin)
+        +(e.job?dexField("職業",e.job):"")
         +dexField("種族背景",e.story)
         +dexField("經歷",e.life)
         +dexField("性格",e.personality||e.trait)
@@ -478,7 +479,10 @@ $("#styleBtn").onclick=()=>openStylePanel();
    標 NPC 且遇過才解鎖，見 app-npc.js）、
    shop＝市集付費開通（price 為金幣價、每帳號上限 1，
    買後市集消失、圖鑑變已認識；沒寫 price 的尚未
-   上架；市集新角色從 No.23 接著編）。已認識
+   上架；listed:false＝預設下架（s170 起 23–32 新十隻，
+   後端目錄未讀到時也不進市集／召喚池，使用者在
+   管理員後台上架後以後端 active 為準）；市集新角色
+   從 No.23 接著編）。已認識
    （unlocked、市集買到或遇過 NPC）顯示
    CG 卡（定版呈現：每隻只上一張乾淨 CG 情境照，
    擬人化像素風、參考經歷、滿版 1408×1760，
@@ -505,7 +509,7 @@ const WORLD_STORY={
     {icon:"clock",title:"四季輪轉：世界的呼吸",body:[
       "聊聊界的時間走得比外面快：每十分鐘，世界就輕輕呼吸一次，景色依序換成夏日、夏夜、冬日、冬夜，全界同步，誰都不能偷跑。窗外的雪、壁爐的火、午後的陽光都跟著輪轉——所以在大廳待上一個下午，就像陪這個世界過完了一整年。"]},
     {icon:"book-open",title:"圖鑑與尚未抵達的族群",body:[
-      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在市集裡等著被認識，用金幣就能把牠們接回大廳。編號 21 與 22 留給兩位只在特定時刻現身的訪客——他們不賣、不抽、不能變成造型，圖鑑裡看得到他們的故事，至於何時何地碰面，就靠旅人自己從故事裡推測了；市集的新朋友從 23 號接著編。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
+      "星空史萊姆負責編纂這本圖鑑。目前已有十個族群免費開通、旅人可以直接選它們的姿態；另外十個族群在市集裡等著被認識，用金幣就能把牠們接回大廳。編號 21 與 22 留給兩位只在特定時刻現身的訪客——他們不賣、不抽、不能變成造型，圖鑑裡看得到他們的故事，至於何時何地碰面，就靠旅人自己從故事裡推測了；23 到 32 號是自然界、元素與概念凝結的新族群，各自守著一份工作，剪影已經先抵達圖鑑，等市集開門那天再正式見面。更遠的地方還有許多族群正在路上：它們的身影先以黑剪影出現在圖鑑裡，名字與故事被星塵封印著。等它們抵達大廳的那天，剪影會染上顏色，封印的故事也會一頁一頁揭曉。"]},
   ],
   foot:"圖鑑收錄進度會隨著新族群開通慢慢增加。下一隻抵達大廳的，會是誰呢？",
 };
@@ -684,66 +688,81 @@ DEX_ENTRIES.push(
    relations:"與怪盜姆德是老搭檔也是舊債主，姆德的道歉袋有一半是被他逼出來的；土史萊姆替他縫過披肩補丁；鋼史萊姆修過他的破碗與拐杖尖，只收一聲謝謝；天使史萊姆在小本子上記著他欠的不是錢，是熱鬧；太陽史萊姆說整點與半點的鐘聲，就是老萊該出現的訊號。",
    encounter:"每小時整點與半點（:00／:30）有 25% 機率出現在大廳 3 分鐘。右鍵點他選「賭博」，每人每次出現限一次：90% 輸掉 10 金幣、10% 贏得 50 金幣；金幣不足 10 不能賭，他也不賒帳。",
    cg:"assets/slime/cg/laolai.webp.txt?v=20261220s138",layered:true},
- {no:23,id:"pudding",name:"布丁史萊姆",kind:"shop",unlocked:false,shape:[84,66,4],clue:"布丁甜點屋的櫥窗裡，有個布丁在偷偷搖晃。",
-  trait:"軟乎乎・治癒系",origin:"布丁甜點屋・焦糖廚房",
-  story:"布丁族誕生在甜點屋的焦糖廚房，身體是滑嫩的布丁，頭頂淋著一層焦糖。",
-  life:"它每天在櫥窗裡練習搖晃的節奏，據說看它搖晃三分鐘，煩惱就會少一半。",
-  likes:"焦糖、被輕輕戳、下午茶時光",fears:"被吃掉、冰箱太冷凍僵",
-  relations:"抹茶史萊姆的甜點搭檔；大家都想戳它，它其實很享受。"},
- {no:24,id:"matcha",name:"抹茶史萊姆",kind:"shop",unlocked:false,shape:[76,72,-3],clue:"抹茶茶園的清晨，茶香最濃的地方有個綠色身影。",
-  trait:"沉穩雅致・茶道家",origin:"抹茶茶園・石磨小屋",
-  story:"抹茶族誕生在茶園的石磨小屋，身體是細緻的抹茶粉凝成的，帶著淡淡茶香。",
-  life:"它每天清晨替茶園的史萊姆點一碗抹茶，說茶要慢慢喝，話也要慢慢說。",
-  likes:"點茶、清晨的茶園、安靜的對話",fears:"被熱水沖散、茶粉受潮結塊",
-  relations:"布丁史萊姆的搭檔，一苦一甜；葉史萊姆常來討教茶的事。"},
- {no:25,id:"strawberry",name:"草莓史萊姆",kind:"shop",unlocked:false,shape:[72,78,6],clue:"草莓溫室裡，最紅的那顆草莓好像長了眼睛。",
-  trait:"甜美活潑・人氣王",origin:"草莓溫室・陽光苗床",
-  story:"草莓族誕生在溫室的陽光苗床，身體是熟透的草莓，籽是它的小雀斑。",
-  life:"它是溫室裡的明星，每天被參觀的史萊姆圍著拍照，已經學會了三種招牌姿勢。",
-  likes:"曬太陽、被稱讚可愛、草莓牛奶",fears:"被鳥啄、過熟變軟",
-  relations:"櫻花史萊姆的粉紅同盟；布丁史萊姆想和它組草莓布丁。"},
- {no:26,id:"chocolate",name:"巧克力史萊姆",kind:"shop",unlocked:false,shape:[78,70,-6],clue:"可可工坊的香味飄出來時，門口有個棕色身影在等。",
-  trait:"濃郁溫暖・浪漫主義",origin:"可可工坊・調溫台",
-  story:"巧克力族誕生在可可工坊的調溫台，身體是絲滑的巧克力，溫度剛好時會閃著光澤。",
-  life:"它相信巧克力能解決大多數煩惱，口袋裡永遠備著一小塊，準備送給心情不好的人。",
-  likes:"送人巧克力、溫暖的房間、情歌",fears:"融化、被說太甜膩",
-  relations:"草莓史萊姆的經典搭檔；火史萊姆在它身邊時它要躲遠一點。"},
- {no:27,id:"watermelon",name:"西瓜史萊姆",kind:"shop",unlocked:false,shape:[86,68,0],clue:"夏日瓜田的涼亭下，有顆西瓜在自己乘涼。",
-  trait:"爽朗大方・夏日代表",origin:"夏日瓜田・涼亭邊",
-  story:"西瓜族誕生在夏日瓜田的涼亭邊，身體是冰涼多汁的西瓜，籽是它收藏的小石頭。",
-  life:"它每年夏天在涼亭辦西瓜大會，負責把自己冰到最涼，讓大家貼著它吃西瓜。",
-  likes:"夏天、冰鎮、熱鬧的涼亭",fears:"被切開、冬天沒人理它",
-  relations:"冰史萊姆的夏日搭檔；雪史萊姆羨慕它不怕熱鬧。"},
- {no:28,id:"maple",name:"楓葉史萊姆",kind:"shop",unlocked:false,shape:[74,76,7],clue:"楓紅山道的落葉堆裡，有片楓葉會自己翻身。",
-  trait:"詩意敏感・秋日旅人",origin:"楓紅山道・落葉驛站",
-  story:"楓葉族誕生在楓紅山道的落葉驛站，身體封存著一整片秋天的紅。",
-  life:"它每年秋天沿著山道旅行，把最美的楓葉夾進信裡寄給各族群的朋友。",
-  likes:"秋風、寫信、落葉堆裡打滾",fears:"葉子褪色、信寄丟",
-  relations:"葉史萊姆的秋天親戚；櫻花史萊姆和它約好交換季節的信。"},
- {no:29,id:"pumpkin",name:"南瓜史萊姆",kind:"shop",unlocked:false,shape:[84,72,0],clue:"豐收祭的南瓜田裡，最大的南瓜在偷偷發光。",
-  trait:"搞怪愛玩・節慶咖",origin:"南瓜田・豐收祭廣場",
-  story:"南瓜族誕生在豐收祭的南瓜田，身體是圓滾滾的南瓜，肚子裡藏著一盞小燈。",
-  life:"它每年豐收祭都負責扮鬼嚇人，卻總是先被自己的影子嚇到，成為祭典的固定笑點。",
-  likes:"節慶、扮鬼、南瓜派",fears:"被做成南瓜派、肚子裡的燈熄掉",
-  relations:"燈籠史萊姆的夜晚搭檔；暗黑史萊姆說它一點都不恐怖。"},
- {no:30,id:"lantern",name:"燈籠史萊姆",kind:"shop",unlocked:false,shape:[70,82,0],clue:"燈籠老街的夜市裡，有盞燈籠會自己飄去買小吃。",
-  trait:"溫暖好客・夜市嚮導",origin:"燈籠老街・夜市入口",
-  story:"燈籠族誕生在燈籠老街的夜市入口，身體是一盞會發光的紙燈籠，照亮整條老街。",
-  life:"它每晚在夜市入口迎接客人，記得每一攤小吃的位置，是老街最受歡迎的嚮導。",
-  likes:"夜市小吃、熱鬧的街道、替人照路",fears:"下雨淋濕紙身、燈火熄滅",
-  relations:"南瓜史萊姆的節慶搭檔；月亮史萊姆常和它比誰比較亮。"},
- {no:31,id:"cloud",name:"雲朵史萊姆",kind:"shop",unlocked:false,shape:[88,64,-4],clue:"雲朵牧場的天空上，有朵雲在低空慢慢散步。",
-  trait:"悠閒隨性・做夢家",origin:"雲朵牧場・低空草原",
-  story:"雲朵族誕生在雲朵牧場的低空草原，身體是蓬鬆的雲，形狀隨心情變化。",
-  life:"它每天在牧場上空散步，順便把雲朵捏成各種形狀，給地面的史萊姆猜謎。",
-  likes:"發呆、變形狀、被風推著走",fears:"下雨把自己下光、被吹太遠回不了家",
-  relations:"彩虹史萊姆的天氣搭檔；天使史萊姆常在它身上午睡。"},
- {no:32,id:"honey",name:"蜂蜜史萊姆",kind:"shop",unlocked:false,shape:[76,74,5],clue:"花蜜工坊的門口，甜香最濃的地方有個金色身影。",
-  trait:"甜蜜勤勞・小幫手",origin:"蜂蜜蜂巢・花蜜工坊",
-  story:"蜂蜜族誕生在花蜜工坊，身體是金黃透亮的蜂蜜，走過的地方都留著甜香。",
-  life:"它每天幫蜜蜂搬運花蜜，工坊的蜂蜜罐都是它一罐罐裝好的，手指永遠甜甜的。",
-  likes:"花香、幫忙、甜甜的東西",fears:"被螞蟻圍攻、身體變得太黏走不動",
-  relations:"櫻花與草莓史萊姆的花蜜供應者；布丁史萊姆想請它淋蜂蜜。"},
+ /* 23–32 自然界・元素・概念型（s170 進站、預設下架）：
+    CG 與裝扮型本體七表情已入站，圖鑑先有編號與剪影，
+    市集 listed:false 下架、價格 100 金幣佔位，使用者
+    自己在管理員後台上架改價；下架期間買不到、召喚
+    抽不到，未擁有只看剪影＋？？？。 */
+ {no:23,id:"wind",price:100,listed:false,shopColor:"#2A9D8F",name:"風史萊姆",kind:"shop",unlocked:false,shape:[76,74,7],clue:"風鈴塔樓的鈴沒風也響，好像有人剛從高處經過。",
+  trait:"自由爽朗・坐不住",job:"信使・引路人",origin:"風的驛站・信使站房與風鈴塔樓",cg:"assets/slime/cg/wind.webp.txt?v=20261222s170",stars:3,layered:true,
+  story:"自然界元素族，第一陣穿過高原的風凝結而成，身體透明帶著流動紋，走到哪裡都像帶著一陣清風。",
+  life:"她在風口替旅行者指路，把遠方的消息吹進基地；雷電信差跑的那條路線，是她先吹開的。",
+  personality:"自由爽朗、坐不住，說話像風一樣快，笑聲先到、人後到。",
+  likes:"高處、遠方消息、吹動風鈴",fears:"完全靜止的空氣",
+  relations:"雷電史萊姆的前輩，路線是她吹開的；和聲音史萊姆是傳話搭檔。"},
+ {no:24,id:"rain",price:100,listed:false,shopColor:"#5D8AA8",name:"雨史萊姆",kind:"shop",unlocked:false,shape:[74,78,-3],clue:"雨棚長廊下有人捧著熱湯，雨聲裡好像有人在陪你哭。",
+  trait:"溫柔包容・愛哭也愛笑",job:"療癒師・聽雨人",origin:"雲下小鎮療癒所・雨棚長廊與橋屋",cg:"assets/slime/cg/rain.webp.txt?v=20261222s170",stars:3,layered:true,
+  story:"自然界元素族，第一場讓人安心哭出來的雨凝結而成，身體帶著細細的雨絲紋。",
+  life:"她在小鎮屋簷下陪人聽雨，把難過一點一點沖淡；雨停之後，她把天空交給彩虹。",
+  personality:"溫柔包容、愛哭也愛笑，陪人難過時從不催人好起來。",
+  likes:"屋簷雨聲、熱湯",fears:"乾旱、被嫌麻煩",
+  relations:"水史萊姆的親戚；彩虹史萊姆的搭檔，雨停就換她上場。"},
+ {no:25,id:"fog",price:100,listed:false,shopColor:"#9B8EC4",name:"霧史萊姆",kind:"shop",unlocked:false,shape:[84,68,0],clue:"湖畔霧鐘樓的鐘聲悶悶的，清晨的湖面白得像有人在鋪棉被。",
+  trait:"安靜神秘・體貼",job:"守霧人・引夢前哨",origin:"霧之谷守霧塔・湖畔霧鐘樓",cg:"assets/slime/cg/fog.webp.txt?v=20261222s170",stars:3,layered:true,
+  story:"自然界元素族，清晨湖面霧氣凝結而成，身體乳白半透明，邊緣總是輕輕散開。",
+  life:"她在湖畔把太刺眼的清晨包柔，讓早起的人慢慢醒來；影子井口那層霧，是她留的。",
+  personality:"安靜神秘、體貼，話不多，但總在你需要安靜的時候出現。",
+  likes:"清晨、湖面、安靜",fears:"強風吹散自己",
+  relations:"風史萊姆的冤家、暗黑史萊姆的鄰居、晨光史萊姆的搭檔。"},
+ {no:26,id:"dawn",price:100,listed:false,shopColor:"#E8A93D",name:"晨光史萊姆",kind:"shop",unlocked:false,shape:[76,76,0],clue:"報曉鐘塔的鐘還沒敲，塔頂已經先亮起一小團奶金色的光。",
+  trait:"元氣溫柔・守時",job:"報曉者・晨鐘守護",origin:"晨光坡報曉鐘塔・晨鐘樓",cg:"assets/slime/cg/dawn.webp.txt?v=20261222s170",stars:4,layered:true,
+  story:"天象時刻族，世界第一道晨光凝結而成，身體奶金透明，像把日出前最溫柔的那一刻裝進了果凍裡。",
+  life:"她每天在太陽交班前先亮起來，叫醒睡過頭的人；太陽的早餐，是她先熱的。",
+  personality:"元氣溫柔、守時，叫人起床的聲音永遠比鬧鐘好聽。",
+  likes:"日出、早餐香",fears:"睡過頭、陰天",
+  relations:"太陽史萊姆的妹妹、月亮史萊姆交班的見證人、天使史萊姆的晨鐘搭檔。"},
+ {no:27,id:"dusk",price:100,listed:false,shopColor:"#D96C5F",name:"黃昏史萊姆",kind:"shop",unlocked:false,shape:[78,74,-5],clue:"歸途驛站的燈塔剛亮，送行長廊盡頭有抹橘粉色的光在等晚歸的人。",
+  trait:"溫柔感傷・可靠",job:"歸途嚮導・送行者",origin:"黃昏海岸歸途驛站・燈塔與送行長廊",cg:"assets/slime/cg/dusk.webp.txt?v=20261222s170",stars:4,layered:true,
+  story:"天象時刻族，最後一道暖色夕光凝結而成，身體是橘粉漸層，像天空捨不得收走的那抹顏色。",
+  life:"她在海岸送歸鳥回家，把晚歸人的影子拉長，陪他走完最後一段路。",
+  personality:"溫柔感傷、可靠，送行時從不催人，只把燈提得更亮一點。",
+  likes:"夕陽、歸鳥、晚風",fears:"天黑得太快",
+  relations:"月亮史萊姆的姐姐、晨光史萊姆的對照、老萊門口的常客。"},
+ {no:28,id:"dream",price:100,listed:false,shopColor:"#4B3A8A",name:"夢境史萊姆",kind:"shop",unlocked:false,shape:[74,80,4],clue:"影子井邊的守護小屋亮著小燈，井口飄著一顆一顆沒說完的夢。",
+  trait:"溫柔神秘・話少",job:"夢境守護者・泡夢師",origin:"影子井夢境守護所・井邊守護小屋",cg:"assets/slime/cg/dream.webp.txt?v=20261222s170",stars:5,layered:true,
+  story:"概念族，沒說完的話沉進影子井、變成夢凝結而成，身體深藍帶著星點，像把整片夜空裝進了果凍裡。",
+  life:"她在夢的淺灘撿拾別人的夢，把太難過的夢泡淡，把好夢留給失眠的人。",
+  personality:"溫柔神秘、話少，聽夢的時候比誰都專心。",
+  likes:"安靜的夜、好夢",fears:"夢被遺忘",
+  relations:"姆德的舊識、暗黑史萊姆的同源、星空史萊姆的守夜搭檔。"},
+ {no:29,id:"memory",price:100,listed:false,shopColor:"#4FB8A5",name:"記憶史萊姆",kind:"shop",unlocked:false,shape:[72,78,-4],clue:"星塵天文台的記憶迴廊裡，有幾片透亮的光碎片自己拼成了故事。",
+  trait:"博學溫柔・念舊",job:"記憶編纂者・故事修復師",origin:"星塵天文台記憶迴廊・天文台與編纂室",cg:"assets/slime/cg/memory.webp.txt?v=20261222s170",stars:5,layered:true,
+  story:"概念族，被認真記住的故事凝結而成，身體透亮帶著光紋與碎片，每一片都是一段捨不得忘記的事。",
+  life:"她在記憶迴廊收集快被遺忘的故事碎片，把它們拼回完整的光；星空編圖鑑時，總向她借記憶。",
+  personality:"博學溫柔、念舊，記得每個人的故事，也記得故事裡的人。",
+  likes:"老故事、星光碎片",fears:"故事被遺忘、路消失",
+  relations:"星空史萊姆的搭檔、天使史萊姆小本子的來源。"},
+ {no:30,id:"time",price:100,listed:false,shopColor:"#A87F52",name:"時間史萊姆",kind:"shop",unlocked:false,shape:[74,80,0],clue:"四景鐘塔裡有四扇窗，交界的那一格，刻度光環輕輕跳了一下。",
+  trait:"沉穩神秘・公平",job:"守時者・心跳記錄者",origin:"四景鐘塔・鐘塔內部與四景窗",cg:"assets/slime/cg/time.webp.txt?v=20261222s170",stars:5,layered:true,
+  story:"概念族，四格輪轉的間隔凝結而成，身體透明帶著刻度紋，是世界心跳與心跳之間的那一小段安靜。",
+  life:"她守在夏日、夏夜、冬日、冬夜的交界，數世界的心跳；誰借了時間，她都記得。",
+  personality:"沉穩神秘、公平，對誰都一樣準時，也一樣溫柔。",
+  likes:"準時、心跳聲",fears:"四格停轉",
+  relations:"太陽、月亮、雪與夜行族的守心見證人；姆德四分鐘與老萊三分鐘的記錄者。"},
+ {no:31,id:"sound",price:100,listed:false,shopColor:"#E07A8A",name:"聲音史萊姆",kind:"shop",unlocked:false,shape:[76,74,6],clue:"回音館的長廊裡，你說的話會被輕輕回一句，好像有人在認真聽。",
+  trait:"活潑敏感・愛回話",job:"回音保存者・傳話人",origin:"聲音溪谷回音館・傳話亭與回音長廊",cg:"assets/slime/cg/sound.webp.txt?v=20261222s170",stars:3,layered:true,
+  story:"概念族，第一句話的回音凝結而成，身體帶著一圈一圈的波紋，說話時整個人都輕輕震動。",
+  life:"她在回音壁保存每一句認真說出口的話；大廳聊天有回音，是她在回應。",
+  personality:"活潑敏感、愛回話，聽見有人說話就忍不住接一句。",
+  likes:"聊天、歌聲、風鈴",fears:"完全的沉默",
+  relations:"風史萊姆的搭檔、留言簿的聲音保存者、所有聊天者的朋友。"},
+ {no:32,id:"shadow",price:100,listed:false,shopColor:"#3B2160",name:"影子史萊姆",kind:"shop",unlocked:false,shape:[72,82,-6],clue:"夜幕森林的井口守衛小屋前，月光下有一道影子站得比誰都直。",
+  trait:"安靜忠誠・守密",job:"影子守衛・守密人",origin:"夜幕森林影子守衛所・井口守衛小屋與圍牆",cg:"assets/slime/cg/shadow.webp.txt?v=20261222s170",stars:5,layered:true,
+  story:"概念族，月光下第一道影子凝結而成，身體深紫透明，邊緣像影子一樣輕輕拉長。",
+  life:"她守著影子井口，收藏全界的影子；姆德藏東西的地方由她看守，她從不說藏了什麼。",
+  personality:"安靜忠誠、守密，答應不說的事，連夢話都不說。",
+  likes:"月光、安靜角落",fears:"影子被遺忘、強光",
+  relations:"暗黑史萊姆的同源、姆德的守密人、夢境史萊姆的鄰居。"}
 );
 const _dexCgCache=new Map(); /* cg 路徑 -> object URL */
 const dexNoTxt=e=>"No."+String(e.no).padStart(3,"0");
@@ -954,6 +973,37 @@ const CG_PARTICLES={
   laolai:{shape:"dust",colors:["#E8CCA8","#F4C95D","#C9A27E"],
     dir:"float",speed:[8,20],count:24,size:[2,5],sway:.6,
     spin:0,alpha:.75,glow:.5,twinkle:.45},
+  /* 23–32 自然界・元素・概念型（s170） */
+  wind:{shape:"petal",colors:["#D8F2E4","#8FD0B2","#7FB3D5"],
+    dir:"side",speed:[18,40],count:22,size:[3,7],sway:1,
+    spin:1.8,alpha:.8,glow:.2,twinkle:.2},
+  rain:{shape:"bubble",colors:["#D6EAF8","#7FB3D5","#FFFFFF"],
+    dir:"down",speed:[20,42],count:26,size:[2.5,6],sway:.5,
+    spin:0,alpha:.75,glow:.3,twinkle:.25},
+  fog:{shape:"mote",colors:["#EDE9F5","#B8A9D9","#FFFFFF"],
+    dir:"side",speed:[5,14],count:24,size:[3,7],sway:.8,
+    spin:0,alpha:.5,glow:.25,twinkle:.3},
+  dawn:{shape:"mote",colors:["#FBE8B0","#F4C95D","#F2A0A8"],
+    dir:"up",speed:[10,26],count:26,size:[2.5,6],sway:.5,
+    spin:0,alpha:.9,glow:.9,twinkle:.6},
+  dusk:{shape:"mote",colors:["#FBD9D3","#F1948A","#F4C95D"],
+    dir:"down",speed:[8,20],count:24,size:[2.5,6],sway:.7,
+    spin:0,alpha:.85,glow:.75,twinkle:.55},
+  dream:{shape:"star",colors:["#C9BFF2","#F2A0A8","#FFFFFF"],
+    dir:"float",speed:[5,14],count:26,size:[2.5,6],sway:.5,
+    spin:.4,alpha:.9,glow:.85,twinkle:.9},
+  memory:{shape:"star",colors:["#D2F2EA","#76D7C4","#B8A9D9"],
+    dir:"float",speed:[6,16],count:24,size:[2,5.5],sway:.5,
+    spin:.5,alpha:.9,glow:.8,twinkle:.9},
+  time:{shape:"mote",colors:["#E8CCA8","#C9A27E","#76D7C4"],
+    dir:"float",speed:[4,10],count:20,size:[2,5],sway:.3,
+    spin:.3,alpha:.8,glow:.6,twinkle:.7},
+  sound:{shape:"bubble",colors:["#FBD9DE","#F2A0A8","#7FB3D5"],
+    dir:"up",speed:[10,24],count:22,size:[3,7],sway:.7,
+    spin:0,alpha:.8,glow:.45,twinkle:.4},
+  shadow:{shape:"mote",colors:["#8B6FC7","#B8A9D9","#4B2E83"],
+    dir:"float",speed:[5,13],count:24,size:[2.5,6],sway:.5,
+    spin:.3,alpha:.7,glow:.6,twinkle:.7},
 };
 /* 形狀繪製表：g=ctx、r=半徑(px)、c=顏色。
    新形狀往這裡加一個函式即可，引擎不用改。 */
@@ -1280,7 +1330,7 @@ let backpackPage=0;
    desc，改效果敘述改這裡就好。 */
 const USABLE_ITEMS={
   "summon-ticket":{name:"史萊姆召喚券",icon:"🎟️",unit:"張",
-    desc:"隨機召喚一隻尚未擁有的市集史萊姆"},
+    desc:"95%原身型、5%裝扮型平均隨機，已擁有折算市集價×1.5金幣"},
   "coin-jar-small":{name:"小型金幣罐",icon:"🏺",unit:"個",
     desc:"隨機開啟開出 5–25 金幣"},
 };
@@ -1568,7 +1618,7 @@ function itemUseMax(id){
   const slot=myItems.find(v=>v.id===id);
   const held=slot?Math.max(0,parseInt(slot.qty,10)||0):0;
   if(id==="summon-ticket")
-    return Math.min(held,shopSlimes().length);
+    return summonPool().length?held:0;
   return held;
 }
 function syncItemPopQty(normalizeInput){
@@ -1816,11 +1866,20 @@ function shopItemsList(){
       desc:(USABLE_ITEMS[r.id]||{}).desc
         ||"市集消耗品，買了放進背包。"}));
 }
-const shopSlimes=()=>DEX_ENTRIES.filter(e=>{
-  if(e.kind!=="shop"||myOwnedSlimes.has(e.id)) return false;
+/* 上架判定（s170）：讀到後端目錄以後端 active 為準
+   （使用者在管理員後台上架後才出現）；還沒讀到時
+   listed:false 的預設下架不進市集／召喚池／揭曉
+   輪轉，寫死 price 只是佔位顯示價。 */
+const shopListed=e=>{
   const active=shopCatalogActive("slime",e.id);
-  return active===null?!!e.price:active;
-});
+  return active===null?!!e.price&&e.listed!==false:active;
+};
+const shopSlimes=()=>DEX_ENTRIES.filter(e=>
+  e.kind==="shop"&&!myOwnedSlimes.has(e.id)&&shopListed(e));
+/* 召喚池（s170 改定）：上架中全部角色含已擁有，
+   下架抽不到；已擁有抽到折算市集價金幣 */
+const summonPool=()=>DEX_ENTRIES.filter(e=>
+  e.kind==="shop"&&shopListed(e));
 function setShopStatus(msg,kind){
   const el=$("#shopStatus"); if(!el) return;
   el.textContent=msg||"";
@@ -2030,12 +2089,16 @@ $$("[data-shop-tab]").forEach(b=>b.onclick=()=>{
    才用下一個；中途失敗就停下，揭曉卡列出已成功的
    每一隻／每個金額與失敗原因，不假裝全成功。前端
    拿到全部結果才播揭曉動畫，改前端或連點都重抽不了。
-   權重（後端 SQL 與本機模擬同一套）：
-   召喚：未擁有市集史萊姆權重 = 1/價格（越貴越低）。
+   機率（後端 SQL 與本機模擬同一套，s170 改定）：
+   召喚：先擲 95% 原身型（11–20）／5% 裝扮型
+   （23–32）選型，型內上架中全部角色（含已擁有）
+   平均隨機；未擁有開通、已擁有折算市集價×1.5金幣（無條件進位）；
+   一型無上架改抽另一型，兩型皆無上架不消耗。圖鑑
+   不標類型，分型只在這裡與後端目錄 slime_type。
    金幣罐：5–25 金幣權重 = 0.8^|金額-10|（離 10
    越遠越低）。
    後端未啟用（use_item 不存在）時切本機預覽模擬：
-   同權重在本頁抽、揭曉動畫照播，但不消耗真道具、
+   同機率在本頁抽、揭曉動畫照播，但不消耗真道具、
    不開通真造型、不入真金幣、不進本機快照，重新
    整理還原，揭曉卡上有標示；SQL 跑完自動變真使用。
    購買造型成功也共用這座揭曉舞台。 */
@@ -2056,20 +2119,39 @@ function weightedPick(list,weightFn){
   }
   return list[list.length-1];
 }
+/* 召喚分型（s170）：11–20 原身型、23–32 裝扮型；
+   先擲 95/5 選型、型內平均隨機，一型無上架 fallback
+   另一型。pool 是上架中全部角色（summonPool，含已
+   擁有），下架不在池裡。 */
+const summonTypeOf=e=>e.no>=23&&e.no<=32?"dressed"
+  :e.no>=11&&e.no<=20?"original":null;
+function pickSummonSlime(pool){
+  const typed=pool.filter(e=>summonTypeOf(e));
+  if(!typed.length) return null;
+  const want=Math.random()<0.95?"original":"dressed";
+  const first=typed.filter(e=>summonTypeOf(e)===want);
+  const list=first.length?first
+    :typed.filter(e=>summonTypeOf(e)!==want);
+  return list[Math.floor(Math.random()*list.length)];
+}
 /* 本機預覽模擬使用：規則與後端一致，只是不寫後端 */
 function simUseItem(id){
   const slot=myItems.find(x=>x.id===id);
   if(!slot||slot.qty<1) return {ok:false,error:"insufficient_item"};
   if(id==="summon-ticket"){
-    const pool=shopSlimes();
-    if(!pool.length) return {ok:false,error:"all_owned"};
-    const e=weightedPick(pool,
-      x=>1/Math.max(1,shopEffectivePrice("slime",x.id,x.price)));
+    const pool=summonPool();
+    const e=pickSummonSlime(pool);
+    if(!e) return {ok:false,error:"all_owned"};
     slot.qty-=1;
     if(slot.qty<=0) myItems=myItems.filter(x=>x!==slot);
-    myOwnedSlimes.add(e.id);
+    const dup=myOwnedSlimes.has(e.id);
+    const coins=dup?Math.ceil(
+      shopEffectivePrice("slime",e.id,e.price)*1.5):0;
+    if(dup) myCoins+=coins; else myOwnedSlimes.add(e.id);
     renderBackpack();
-    return {ok:true,granted_slime:e.id};
+    return {ok:true,granted_slime:e.id,duplicate:dup,
+      granted_coins:coins,granted_slime_price:
+        shopEffectivePrice("slime",e.id,e.price)};
   }
   const vals=[]; for(let v=5;v<=25;v++) vals.push(v);
   const coins=weightedPick(vals,v=>Math.pow(0.8,Math.abs(v-10)));
@@ -2081,7 +2163,7 @@ function simUseItem(id){
 }
 function itemUseErrorText(error){
   const msgs={
-    all_owned:"市集的造型史萊姆都已經擁有了，召喚券先留著（沒有消耗）。",
+    all_owned:"目前沒有上架中的造型史萊姆，召喚券先留著（沒有消耗）。",
     insufficient_item:"背包裡沒有足夠的這個道具了。",
     not_usable:"這個道具不能這樣使用。",
     not_approved:"登入狀態已失效，請重新登入後再使用。",
@@ -2122,7 +2204,7 @@ async function useBackpackItem(id,qty){
   const requested=Math.max(1,parseInt(qty,10)||1);
   const max=itemUseMax(id);
   if(max<=0){
-    setBpStatus(id==="summon-ticket"&&shopSlimes().length===0
+    setBpStatus(id==="summon-ticket"&&summonPool().length===0
       ?itemUseErrorText("all_owned")
       :itemUseErrorText("insufficient_item"),"err");
     SFX.err(); renderBackpack(); return;
@@ -2159,7 +2241,9 @@ async function useBackpackItem(id,qty){
         failure={error:"missing_result",at:i+1,unknown:true};
         break;
       }
-      results.push(r.granted_slime);
+      results.push({id:r.granted_slime,
+        duplicate:!!r.duplicate,
+        coins:parseInt(r.granted_coins,10)||0});
     }else{
       const coins=parseInt(r.granted_coins,10);
       if(!Number.isFinite(coins)){
@@ -2195,8 +2279,9 @@ async function useBackpackItem(id,qty){
           :"其餘 "+(total-results.length)+" "+def.unit+"未使用。");
     }
     if(id==="summon-ticket")
-      openReveal({kind:"summon",slimeId:results[0],
-        slimeIds:results,itemId:id,remainQty:remain,
+      openReveal({kind:"summon",slimeId:results[0].id,
+        slimeIds:results.map(x=>x.id),summonResults:results,
+        itemId:id,remainQty:remain,
         requested:total,partialNote,simNote});
     else
       openReveal({kind:"coin-jar",coins:results.reduce((a,b)=>a+b,0),
@@ -2223,6 +2308,8 @@ function openReveal(opts){
     ?opts.slimeIds:(opts.slimeId?[opts.slimeId]:[]);
   const coinAmounts=Array.isArray(opts.coinAmounts)
     ?opts.coinAmounts:[];
+  const summonResults=Array.isArray(opts.summonResults)
+    ?opts.summonResults:[];
   const requested=Math.max(1,parseInt(opts.requested,10)||1);
   ov.classList.add("show");
   SFX.pop();
@@ -2234,7 +2321,7 @@ function openReveal(opts){
       +(requested>1?"（"+requested+" 個）":"")+"</div></div>";
   }else if(opts.kind==="summon"){
     const pool=DEX_ENTRIES.filter(x=>x.kind==="shop"
-      &&(x.price||shopCatalogActive("slime",x.id)));
+      &&shopListed(x));
     let i=Math.floor(Math.random()*pool.length);
     stage.innerHTML='<div class="reveal-roll">'
       +'<div class="reveal-roll-art" id="revealRollArt"></div>'
@@ -2266,7 +2353,7 @@ function openReveal(opts){
       ?'<div class="reveal-partial-note">'
         +esc(opts.partialNote)+"</div>":"";
     const again=opts.itemId&&opts.remainQty>0&&!opts.partialNote
-      &&(opts.kind!=="summon"||shopSlimes().length>0)
+      &&(opts.kind!=="summon"||summonPool().length>0)
       ?'<button type="button" class="shop-buy" id="revealAgain">'
         +(opts.kind==="summon"?"再召喚一張":"再開一個")
         +"（剩 ×"+opts.remainQty+")</button>":"";
@@ -2318,22 +2405,26 @@ function openReveal(opts){
         &&(slimeIds.length>1||opts.partialNote)){
       const slimeList='<div class="reveal-batch-list '
         +'reveal-slime-grid">'
-        +slimeIds.map(id=>{
+        +slimeIds.map((id,idx)=>{
           const entry=DEX_ENTRIES.find(x=>x.id===id);
+          const dup=summonResults[idx]
+            &&summonResults[idx].duplicate;
           const spr=entry?dexSpriteUrl(entry.id):null;
           return '<div class="reveal-slime-item">'
             +(spr?'<img src="'+spr+'" alt="" draggable="false">'
               :entry?dexSilhouette(entry,entry.shopColor)
               :'<span aria-hidden="true">🎟️</span>')
             +'<div class="reveal-slime-name">'
-            +esc(entry?entry.name:"新夥伴")+"</div></div>";
+            +esc(entry?entry.name:"新夥伴")
+            +(dup?"（已擁有，+"+summonResults[idx].coins
+              +" 金幣）":"")+"</div></div>";
         }).join("")+"</div>";
       stage.innerHTML='<div class="reveal-result">'
         +'<div class="reveal-title">召喚成功！共 '
         +slimeIds.length+" 隻</div>"
         +slimeList
-        +'<div class="reveal-sub">都已開通，去「造型・圖鑑」'
-        +"就能選它們當造型、看它們的故事。</div>"
+        +'<div class="reveal-sub">新抽到的已開通；已擁有的'
+        +"已折算市集價×1.5金幣入帳。</div>"
         +partialNote+simNote
         +'<div class="reveal-actions">'+again
         +'<button type="button" class="shop-buy" id="revealDex">去造型・圖鑑</button>'
@@ -2348,19 +2439,26 @@ function openReveal(opts){
       };
     }else{
       const spr=e?dexSpriteUrl(e.id):null;
+      const dup1=opts.kind==="summon"&&summonResults[0]
+        &&summonResults[0].duplicate;
       stage.innerHTML='<div class="reveal-result">'
         +'<div class="reveal-art">'
         +(spr?'<img src="'+spr+'" alt="" draggable="false">'
           :e?dexSilhouette(e,e.shopColor):"")
         +"</div>"
         +'<div class="reveal-title">'
-        +(opts.kind==="summon"?"召喚成功！":"認識了新夥伴！")
+        +(dup1?"抽到已擁有的夥伴！"
+          :opts.kind==="summon"?"召喚成功！":"認識了新夥伴！")
         +"</div>"
         +'<div class="reveal-name">'+esc(e?e.name:"新夥伴")+"</div>"
         +(e?'<div class="reveal-sub">'+esc(e.trait)
           +"<br>發源地："+esc(e.origin)+"</div>":"")
-        +'<div class="reveal-sub">已開通，去「造型・圖鑑」'
-        +"就能選它當造型、看它的故事。</div>"
+        +(dup1
+          ?'<div class="reveal-sub">已折算市集價×1.5 +'
+            +summonResults[0].coins+" 金幣入帳，目前金幣 "
+            +myCoins.toLocaleString("zh-TW")+"。</div>"
+          :'<div class="reveal-sub">已開通，去「造型・圖鑑」'
+            +"就能選它當造型、看它的故事。</div>")
         +partialNote+simNote
         +'<div class="reveal-actions">'+again
         +'<button type="button" class="shop-buy" id="revealDex">去造型・圖鑑</button>'
