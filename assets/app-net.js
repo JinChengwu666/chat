@@ -1087,7 +1087,7 @@ Net=(function(){
           await ensureFreshAuth(true).catch(()=>false);
         if(retryNeedsRescue
             &&typeof rescueAuthBinding==="function")
-          await rescueAuthBinding().catch(()=>false);
+          await rescueAuthBinding(true).catch(()=>false);
         loadHistory(true,true);
       }
     }
@@ -1095,11 +1095,16 @@ Net=(function(){
   /* s152：回傳 true 才算真的送出。呼叫端（大廳聊天／
      貼圖）等這裡寫入成功才畫訊息與跳泡泡，不再先畫
      再寫、失敗只跳一次提示造成假送出。
-     s153：寫入被拒分三段救——先真續期重試（token
-     過期），還被 RLS／JWT 擋下就自動重新綁定帳號
-     再重試（綁定脫鉤時續期救不回，見 app-auth
-     rescueAuthBinding），都失敗才誠實提示並附錯誤
-     代碼方便管理員判斷（節流 8 秒不洗版）。 */
+     s153／s154：寫入被拒分三段救——先真續期重試
+     （token 過期），還被 RLS／JWT 擋下（42501）就
+     強制自動重新綁定帳號再重試（綁定脫鉤時續期救不
+     回，見 app-auth rescueAuthBinding；force 繞過冷卻
+     成功快取，不讓最後一段空轉）。救援後送出成功就
+     補載歷史，空白紀錄一起回來。三段都失敗且向後端
+     確認綁定真的對不上：不再留大廳殭屍狀態跳 42501，
+     誠實回登入口請使用者手動輸入身分證重新綁定（輸入
+     框文字不動，登入後還在）；綁定對得上卻仍被拒
+     （政策／欄位問題）才留大廳提示並附錯誤代碼。 */
   function insertAuthError(e){
     if(!e) return false;
     const code=String(e.code||""), msg=String(e.message||e);
@@ -1113,12 +1118,18 @@ Net=(function(){
     /* 沒有 Auth session 先自動救援綁定，救不回才不送 */
     if(!client||!authSession){
       if(typeof rescueAuthBinding==="function")
-        await rescueAuthBinding().catch(()=>false);
+        await rescueAuthBinding(true).catch(()=>false);
       if(!client) client=await getSbClient().catch(()=>null);
     }
     if(!client||!authSession){
-      connToast("登入狀態異常，訊息沒有送出；"
-        +"文字還在輸入框，請登出後重新登入","err",6200);
+      if((m.kind||"chat")!=="status"
+          &&typeof sessionExpired==="function"){
+        sessionExpired("登入綁定失效，訊息沒有送出；"
+          +"請重新輸入身分證登入，文字還在輸入框");
+      }else{
+        connToast("登入狀態異常，訊息沒有送出；"
+          +"文字還在輸入框，請登出後重新登入","err",6200);
+      }
       return false;
     }
     /* member_letter 只送給後端核對發話者身分（防冒名），
@@ -1132,7 +1143,7 @@ Net=(function(){
           await ensureFreshAuth(true);
         else if(attempt===2&&insertAuthError(lastErr)
             &&typeof rescueAuthBinding==="function")
-          await rescueAuthBinding().catch(()=>false);
+          await rescueAuthBinding(true).catch(()=>false);
         else if(attempt===0
             &&typeof ensureFreshAuth==="function")
           await ensureFreshAuth(false);
@@ -1145,6 +1156,8 @@ Net=(function(){
           color:myLook.outfit,member_letter:myIdentity.letter||null};
         const {error}=await client.from("messages").insert(row);
         if(error) throw error;
+        /* 經救援才送出去：歷史可能還空白著，補載回來 */
+        if(attempt>0) loadHistory(true);
         return true;
       }catch(e){
         /* msg_id 唯一：重複鍵代表上一筆其實已存進去
@@ -1157,6 +1170,18 @@ Net=(function(){
         if(attempt===1&&insertAuthError(e)) continue;
         break;
       }
+    }
+    /* 三段救援都失敗：向後端確認綁定。對不上＝帳號
+       脫鉤且自動救援救不回（數字拿不到／後端沒綁上），
+       回登入口手動輸入身分證重新綁定，不留殭屍狀態；
+       狀態通知失敗不踢人（不是使用者主動送的訊息）。 */
+    if(insertAuthError(lastErr)&&(m.kind||"chat")!=="status"
+        &&typeof myBindingOk==="function"
+        &&await myBindingOk().catch(()=>null)===false
+        &&typeof sessionExpired==="function"){
+      sessionExpired("登入綁定失效，訊息沒有送出；"
+        +"請重新輸入身分證登入，文字還在輸入框");
+      return false;
     }
     if(Date.now()-insertWarnedAt>8000){
       insertWarnedAt=Date.now();

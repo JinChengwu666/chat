@@ -126,29 +126,63 @@ async function fetchMyPinFromCloud(){
   })();
   return myPinFetch;
 }
-/* ---- s153 帳號自動救援：重新綁定 ----
+/* ---- s153／s154 帳號自動救援：重新綁定 ----
    通行證被註銷、或 members.auth_uid 綁定與手上通行證
-   對不上時，讀歷史被 RLS 擋成空清單、寫訊息被拒，
-   人卻還在大廳（殭屍狀態），s152 只續期救不回來：
-   續期換到的還是同一個未核准 uid。手動登入的數字
-   本來就在記憶體（個人資料卡顯示用），自動登入也會
-   從雲端取回；用它靜默重跑一次 member-auth login，
-   後端 bindAndSignIn 會重新綁定 auth_uid、核准並發
-   新通行證，等於幫使用者做他被要求手動做的那次
-   登入，不用關分頁、不用重打身分證。數字不存本機、
-   不寫 log。單飛＋15 秒冷卻：連續失敗不狂打登入
-   （避免觸發鎖定計數），成功後短時間重複呼叫直接
-   回成功不重登。uid 換了（綁到新 Auth 帳號）就拆
-   即時連線以新身分重連，presence／房頻道一起對齊。 */
+   對不上時，讀歷史被 RLS 擋成空清單、寫訊息被拒
+   （42501），人卻還在大廳（殭屍狀態），只續期救不
+   回來：續期換到的還是同一個未核准 uid。用記憶體裡
+   的身分證靜默重跑一次 member-auth login，後端
+   bindAndSignIn 重新綁定 auth_uid、核准並發新通行證，
+   等於幫使用者做他被要求手動做的那次登入。數字不存
+   本機、不寫 log。uid 換了（綁到新 Auth 帳號）就拆
+   即時連線以新身分重連，presence／房頻道一起對齊。
+   s154 補三個斷點（s153 實測仍 42501）：
+   1. 自動登入時數字不在記憶體、要從雲端取回，但取回
+      本身要綁定正常（my_pin 認 auth_uid），綁定壞了
+      就永遠拿不到、救援永遠不跑。救援前先等一次取回
+      再判斷，至少數字已在雲端且綁定還能驗時救得到；
+      拿不到就回 false，由呼叫端誠實回登入口手動重綁，
+      不留在大廳無限跳 42501。
+   2. 15 秒冷卻的成功快取會讓送出救援的最後一段變
+      空轉（歷史補載剛救援過、送出又被拒時直接回上次
+      結果不重登）。force=true（送出／補載的最後一段）
+      繞過成功快取真重登；憑證錯誤／鎖定類失敗 60 秒
+      內不重打，避免救援自己觸發登入鎖定；3 秒內的
+      重複呼叫仍回上次結果，同一串救援不連打兩次。
+   3. 救援登入成功不等於綁定修好（後端函數未更新、
+      別的分頁又改綁都會假成功）：裝上新通行證後向
+      後端驗 my_member_letter 對得上才算成功。 */
 let authRescuePromise=null, authRescueLastAt=0,
-  authRescueLastOk=false;
-async function rescueAuthBinding(){
+  authRescueLastOk=false, authRescueLastErr="";
+/* 後端眼中我綁的是不是我這張身分證：true 對上、
+   false 對不上（綁定壞了）、null 問不到（網路／後端
+   函數未啟用，不拿來踢人） */
+async function myBindingOk(){
+  if(!ONLINE||myIdentity.kind!=="member") return null;
+  try{
+    const mine=await rpc("my_member_letter",{},true);
+    return mine===myIdentity.letter;
+  }catch(e){
+    return rpcNotEnabled(e)?true:null;
+  }
+}
+async function rescueAuthBinding(force){
   if(!ONLINE||myIdentity.kind!=="member"
-    ||!/^[A-Z]$/.test(myIdentity.letter||"")
-    ||!validPin(myIdentity.pin)) return false;
+    ||!/^[A-Z]$/.test(myIdentity.letter||"")) return false;
   if(authRescuePromise) return authRescuePromise;
-  if(Date.now()-authRescueLastAt<15000)
-    return authRescueLastOk;
+  const elapsed=Date.now()-authRescueLastAt;
+  if(elapsed<15000&&!force) return authRescueLastOk;
+  if(force&&elapsed<3000) return authRescueLastOk;
+  if(/bad_pin|locked|admin_locked/.test(authRescueLastErr)
+      &&elapsed<60000) return false;
+  if(!validPin(myIdentity.pin)){
+    /* 數字還沒取回：等雲端取回一次再判斷（取回失敗
+       就真的沒數字可救援，呼叫端回登入口手動登入） */
+    await fetchMyPinFromCloud().catch(()=>{});
+    if(myIdentity.kind!=="member"
+      ||!validPin(myIdentity.pin)) return false;
+    if(authRescuePromise) return authRescuePromise;
+  }
   authRescueLastAt=Date.now();
   const letter=myIdentity.letter, pin=myIdentity.pin;
   const prevUid=myIdentity.uid||null;
@@ -157,15 +191,27 @@ async function rescueAuthBinding(){
     authHealing=true; /* 救援期間 SIGNED_OUT 先不踢人 */
     try{
       const r=await memberAuth({action:"login",letter,pin});
-      if(!r||!r.ok) return false;
+      if(!r||!r.ok){
+        authRescueLastErr=(r&&r.error)||"login_failed";
+        return false;
+      }
       if(myIdentity.kind!=="member"
         ||myIdentity.letter!==letter) return false;
-      if(!await applyAuthSession(r.session)) return false;
+      if(!await applyAuthSession(r.session)){
+        authRescueLastErr="session_failed";
+        return false;
+      }
       myIdentity.auth=true;
       myIdentity.uid=(authSession&&authSession.user
         &&authSession.user.id)||prevUid;
       me.uid=myIdentity.uid;
       updateSavedSession(authSession);
+      /* 驗綁定：後端認的英文對不上就不算救回 */
+      if(await myBindingOk()===false){
+        authRescueLastErr="binding_mismatch";
+        return false;
+      }
+      authRescueLastErr="";
       ok=true;
       if(prevUid&&myIdentity.uid&&myIdentity.uid!==prevUid
           &&entered&&ONLINE&&Net){
@@ -174,7 +220,10 @@ async function rescueAuthBinding(){
         if(entered) Net.connect();
       }
       return true;
-    }catch(e){ return false; }
+    }catch(e){
+      authRescueLastErr=(e&&e.code)||"unavailable";
+      return false;
+    }
     finally{
       authRescueLastOk=ok;
       authRescuePromise=null;

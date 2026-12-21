@@ -1218,11 +1218,13 @@ function kickedOut(){
   entryNote("你的身分證已在另一個地方登入，這邊先下線了，請重新登入。");
   SFX.err();
 }
-/* 通行證過期／失效：回入口提示重新登入 */
-function sessionExpired(){
+/* 通行證過期／失效／綁定脫鉤救不回：回入口提示重新
+   登入（手動輸入身分證會重新綁定核准）。msg 可自訂，
+   例如訊息送出救援失敗時說明文字還在輸入框。 */
+function sessionExpired(msg){
   if(!entered||myIdentity.kind!=="member") return;
   leaveToEntry(false);
-  entryNote("通行證已過期或失效，請重新登入。");
+  entryNote(msg||"通行證已過期或失效，請重新登入。");
   SFX.err();
 }
 $("#logoutBtn").onclick=()=>leave(false);
