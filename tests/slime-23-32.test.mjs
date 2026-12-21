@@ -28,7 +28,7 @@ for (const [no,id,name,stars] of NEW) {
   assert.ok(panels.includes(`{no:${no},id:"${id}",price:100,listed:false`),
     `${no} ${id} 預設下架＋價格100佔位`);
   assert.ok(panels.includes(`name:"${name}"`), `${name} 在圖鑑`);
-  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261222s173",stars:${stars}`),
+  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261222s174",stars:${stars}`),
     `${id} CG 路徑與星級 ${stars}`);
   assert.ok(core.includes(`{id:"${id}",name:"${name}"`), `${id} 本體顏色定義`);
 }
@@ -81,7 +81,7 @@ assert.ok(sql.includes("where c.kind = 'slime' and c.active"),
 assert.ok(inc.includes("不覆蓋 price 與"), "增量重跑不打回下架說明");
 
 /* 版本戳 */
-assert.ok((index.match(/20261222s173/g)||[]).length >= 28,
+assert.ok((index.match(/20261222s174/g)||[]).length >= 28,
   "版號 s170 全站一致");
 assert.ok(!index.includes("20261221s169"), "舊版本戳無殘留");
 
@@ -99,20 +99,27 @@ assert.ok(inc.includes("extensions.digest('GOLD5', 'sha256')"),
   "驗證以雜湊查 GOLD5");
 assert.ok(inc.includes("應回 4 列都 ✅"), "增量驗證共 4 列");
 
-/* 裝扮型 23–32（s173）：主體維持公開版 s172 特效版
-   素材不換圖，程式疊加高貴質感粒子（premium）；
+/* 裝扮型 23–32（s174）：主體維持公開版特效版素材
+   不換圖，程式只疊金色粒子（金粉微塵緩慢上升、
+   柔光暈邊、數量少透明度低避開臉部）＋四芒星芒
+   閃爍；無元素色光霧、金色光暈呼吸、腳下光圈；
    乾淨型 1–20 與 NPC 粒子不變 */
 for (const id of ["wind","rain","fog","dawn","dusk","dream",
     "memory","time","sound","shadow"]) {
   assert.ok(!slime.includes(`${id}:{motion:`),
     `${id} 不走乾淨型粒子登記`);
-  assert.ok(new RegExp(`${id}:"#[0-9A-Fa-f]{6}"`).test(slime),
-    `${id} 有 premium 元素色光霧登記`);
+  assert.ok(new RegExp(`${id}:true`).test(slime),
+    `${id} 有金色粒子登記`);
 }
-assert.ok(slime.includes("SLIME_PREMIUM"), "premium 登記表");
-assert.ok(slime.includes("slimeDrawPremium"), "premium 繪製函數");
+assert.ok(slime.includes("SLIME_PREMIUM"), "金色粒子登記表");
+assert.ok(slime.includes("slimeDrawPremium"), "金色粒子繪製函數");
 assert.ok(slime.includes("if(SLIME_PREMIUM[def.kind])"),
-  "裝扮型走 premium 疊加");
+  "裝扮型走金色粒子疊加");
+assert.ok(slime.includes("if(layer===0) return;"),
+  "後層不畫光霧光暈光圈");
+assert.ok(!slime.includes("const mist="), "無元素色光霧");
+assert.ok(!slime.includes("breathe"), "無光暈呼吸");
+assert.ok(slime.includes("四芒星芒閃爍（兩側"), "有四芒星芒閃爍");
 assert.ok(!slime.includes("slimeDrawGlowMist"), "無舊光霧繪製函數");
 assert.ok(!slime.includes("mist-"), "無舊光霧 motion 殘留");
 assert.ok(slime.includes("if(!fx) return;"),

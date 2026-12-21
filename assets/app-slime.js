@@ -305,7 +305,7 @@ function slimeAnimFrame(url,tSec){
   return null; /* 解碼中：先用表情／單圖頂著 */
 }
 /* ---- 元素特效：乾淨型程式粒子（裝扮型公開版主體
-   特效畫進圖，s173 再疊程式高貴粒子，見下方
+   特效畫進圖，s174 只疊金色粒子，見下方
    SLIME_PREMIUM）----
    每隻一種粒子語言，位置由種子＋時間決定（不用存
    狀態、各人畫面一致）：water 水滴泡泡上飄、fire
@@ -420,24 +420,15 @@ function slimeFxShape(g,kind,s,rot,col,alpha){
   g.restore();
 }
 
-/* ---- 裝扮型 23–32 高貴質感程式粒子（s173）----
-   主體維持公開版 s172 特效版素材完全不換圖（特效
-   畫進圖裡），程式只在周邊疊加：元素色光霧襯底、
-   柔和金色光暈呼吸、腳下雙層淡金光圈脈動、細緻
-   金粉微塵緩慢上升（柔光暈邊、數量少、透明度低、
-   避開臉部）、偶爾四芒星芒閃爍。乾淨型 1–20 與
-   NPC 粒子、CG 粒子不變。 */
+/* ---- 裝扮型 23–32 金色粒子（s174）----
+   主體維持公開版特效版素材完全不換圖（特效畫進
+   圖裡），程式只疊金色粒子：金粉微塵緩慢上升
+   （柔光暈邊、數量少、透明度低、避開臉部）
+   ＋偶爾四芒星芒閃爍（兩側、不擋臉）。
+   不加元素色光霧、金色光暈呼吸、腳下光圈。乾淨型 1–20 與 NPC 粒子、CG 粒子不變。 */
 const SLIME_PREMIUM={
-  wind:"#5FC9A7",   /* 風：青綠 */
-  rain:"#5B9BD5",   /* 雨：藍 */
-  fog:"#E8DFCE",    /* 霧：乳白 */
-  dawn:"#F4C95D",   /* 晨光：奶金 */
-  dusk:"#F1948A",   /* 黃昏：橘粉 */
-  dream:"#6B5BB5",  /* 夢境：靛紫 */
-  memory:"#76D7C4", /* 記憶：透亮藍 */
-  time:"#D9B36A",   /* 時間：香檳金 */
-  sound:"#3FB8AF",  /* 聲音：青 */
-  shadow:"#4B2E83", /* 影子：深紫 */
+  wind:true,rain:true,fog:true,dawn:true,dusk:true,
+  dream:true,memory:true,time:true,sound:true,shadow:true,
 };
 function slimeHexA(hex,a){
   const n=parseInt(hex.slice(1),16);
@@ -445,52 +436,9 @@ function slimeHexA(hex,a){
     +(n&255)+","+a+")";
 }
 function slimeDrawPremium(g,def,c,t,hgt,mode,layer,amp){
-  const mist=SLIME_PREMIUM[def.kind];
+  if(layer===0) return; /* 後層不畫：無光霧／光暈／光圈 */
   const gold="#E8C476";
-  const breathe=0.5+0.5*Math.sin(t*1.4+(c.phase||0));
-  const boost=mode===1?1.5:(mode===2?1.25:1);
-  if(layer===0){
-    g.save();
-    /* 元素色光霧襯底（柔邊橢圓，緩慢呼吸） */
-    const mr=hgt*(0.78+0.05*breathe*amp);
-    const mg=g.createRadialGradient(0,-hgt*0.48,0,
-      0,-hgt*0.48,mr);
-    mg.addColorStop(0,slimeHexA(mist,0.30*boost));
-    mg.addColorStop(0.6,slimeHexA(mist,0.14*boost));
-    mg.addColorStop(1,slimeHexA(mist,0));
-    g.fillStyle=mg;
-    g.beginPath();
-    g.ellipse(0,-hgt*0.48,mr,mr*0.88,0,0,6.283);
-    g.fill();
-    /* 柔和金色光暈呼吸（貼身一圈） */
-    const hr=hgt*(0.58+0.04*breathe*amp);
-    const hg=g.createRadialGradient(0,-hgt*0.46,hr*0.55,
-      0,-hgt*0.46,hr);
-    hg.addColorStop(0,slimeHexA(gold,0));
-    hg.addColorStop(0.75,slimeHexA(gold,
-      (0.10+0.08*breathe)*boost));
-    hg.addColorStop(1,slimeHexA(gold,0));
-    g.fillStyle=hg;
-    g.beginPath(); g.arc(0,-hgt*0.46,hr,0,6.283); g.fill();
-    /* 腳下雙層淡金光圈脈動 */
-    for(let k=0;k<2;k++){
-      const pulse=1+(0.05+0.04*k)
-        *Math.sin(t*2.2-k*1.1+(c.phase||0))*amp;
-      g.globalAlpha=(k===0?0.5:0.3)*boost
-        *(0.75+0.25*breathe);
-      g.strokeStyle=gold;
-      g.lineWidth=Math.max(1,hgt*(k===0?0.016:0.011));
-      g.shadowColor=gold; g.shadowBlur=hgt*0.05;
-      g.beginPath();
-      g.ellipse(0,-hgt*0.015,
-        hgt*(0.44+0.10*k)*pulse,
-        hgt*(0.115+0.028*k)*pulse,0,0,6.283);
-      g.stroke();
-    }
-    g.restore();
-    return;
-  }
-  /* 前層：金粉微塵緩慢上升（避開臉部，只走兩側） */
+  /* 金粉微塵緩慢上升（避開臉部，只走兩側） */
   const count=mode===1?16:(mode===2?13:10);
   const seedBase=(c.phase||0)*23.7;
   for(let i=0;i<count;i++){
@@ -520,7 +468,7 @@ function slimeDrawPremium(g,def,c,t,hgt,mode,layer,amp){
     g.beginPath(); g.arc(x,y,size,0,6.283); g.fill();
     g.restore();
   }
-  /* 偶爾四芒星芒閃爍（兩側，不擋臉） */
+  /* 四芒星芒閃爍（兩側，不擋臉） */
   for(let i=0;i<3;i++){
     const r1=slimeRand(seedBase+91+i*7),
           r2=slimeRand(seedBase+97+i*7);
@@ -530,15 +478,15 @@ function slimeDrawPremium(g,def,c,t,hgt,mode,layer,amp){
     const side=i%2===0?-1:1;
     const x=side*hgt*(0.52+r2*0.22);
     const y=-hgt*(0.55+r1*0.5);
-    const s=hgt*0.045*(0.6+0.4*a);
+    const sz=hgt*0.045*(0.6+0.4*a);
     g.save(); g.translate(x,y);
     g.shadowColor=gold; g.shadowBlur=hgt*0.06;
-    slimeFxShape(g,"galaxy",s,t*0.6*amp,"#F7DC6F",a);
+    slimeFxShape(g,"galaxy",sz,t*0.6*amp,"#F7DC6F",a);
     g.restore();
   }
 }
 function slimeDrawParticles(g,def,c,t,hgt,mode,layer,amp){
-  /* 裝扮型（23–32）：公開版主體＋程式高貴粒子疊加 */
+  /* 裝扮型（23–32）：公開版主體＋只疊金色粒子 */
   if(SLIME_PREMIUM[def.kind]){
     slimeDrawPremium(g,def,c,t,hgt,mode,layer,amp);
     return;
