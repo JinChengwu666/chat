@@ -1441,19 +1441,33 @@ function dropChar(c,fromGrab){
 let selectedChar=null;
 const activePointers=new Map();
 let lastTap={t:0,x:0,y:0};
-function pickChar(e){
+/* s160 抓取主體判定：人物優先於場景拖曳。
+   身體實際範圍約腳底往上 1.44S、半寬 .35S（app-scene
+   bTop／bHalf）；舊判定橢圓只涵蓋腳底上約 1.06S，點到
+   頭頂／上半身邊緣會落空、被判成拖場景。新橢圓中心在
+   腳底上 .72S、rx .62S、ry .92S，涵蓋全身體加四周餘裕
+   與腳下名牌上緣，小畫面另給最小像素保底。判定區重疊
+   時取正規化距離最近者，前排（z 大）小幅優先，不抓錯人。
+   forGrab=true 時被甩中／NPC 不列入候選（拖曳改平移
+   場景），但不擋住他後方可抓的人；右鍵選單與游標提示
+   用 forGrab=false，NPC 照常可點。 */
+function pickChar(e,forGrab){
   if(!sceneOK) return null;
   const r=sceneEl.getBoundingClientRect();
   const px=e.clientX-r.left, py=e.clientY-r.top;
-  const sorted=chars.filter(charVisibleInScene)
-    .sort((a,b)=>b.pos.z-a.pos.z);
-  for(const c of sorted){
-    const q=P(c.pos.x,c.pos.y+0.52,c.pos.z);
-    const dx=(px-q[0])/Math.max(0.44*S,20),
-      dy=(py-q[1])/Math.max(0.58*S,24);
-    if(dx*dx+dy*dy<1) return c;
+  const rx=Math.max(0.62*S,30), ry=Math.max(0.92*S,42);
+  let best=null, bestScore=Infinity;
+  for(const c of chars){
+    if(!charVisibleInScene(c)) continue;
+    if(forGrab&&(c.thrownBy||c.flyingThrow||c.npcSlime)) continue;
+    const q=P(c.pos.x,c.pos.y,c.pos.z);
+    const dx=(px-q[0])/rx, dy=(py-(q[1]-0.72*S))/ry;
+    const raw=dx*dx+dy*dy;
+    if(raw>=1) continue;
+    const score=raw-Math.min(0.04,Math.max(0,c.pos.z)*0.005);
+    if(score<bestScore){ bestScore=score; best=c; }
   }
-  return null;
+  return best;
 }
 function floorPoint(e,y){
   if(!sceneOK) return null;
@@ -1524,15 +1538,18 @@ sceneEl.addEventListener("pointerdown",e=>{
      拖曳超過門檻改平移場景（pointermove 處理） */
   const onBook=e.button===0
     &&typeof guestbookHitTest==="function"&&guestbookHitTest(e);
-  let c=e.button===1||onBook?null:pickChar(e);
-  if(c&&(c.thrownBy||c.flyingThrow||c.npcSlime)) c=null; /* 被甩中／NPC 不抓取，左鍵拖曳改平移場景 */
+  /* s160：按下當下鎖定抓取候選（放大後的人物判定區優先
+     於場景拖曳）；中鍵與留言簿熱區照舊不抓人，沒按到
+     人物才平移場景，場景拖曳保留。 */
+  const c=e.button===1||onBook?null:pickChar(e,true);
   const now=performance.now();
   const isDbl=e.detail===2||
     (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
   sceneDrag={mode:onBook?"guestbook":"pending",char:c,startX:e.clientX,startY:e.clientY,
     pan0:{x:pan.x,y:pan.y},id:e.pointerId,button:e.button,dbl:isDbl,
     refY:c?c.pos.y+0.52:0.52,
-    threshold:e.pointerType==="touch"?9:6};
+    threshold:e.pointerType==="touch"?9:6,
+    grabThreshold:e.pointerType==="touch"?7:4};
 });
 sceneEl.addEventListener("pointermove",e=>{
   if(activePointers.has(e.pointerId))
@@ -1573,7 +1590,13 @@ sceneEl.addEventListener("pointermove",e=>{
     sceneEl.classList.add("panning");
     appWin().cancelAnimationFrame(_viewAnim);
   }
-  if(d.mode==="pending"&&dist>d.threshold){
+  /* s160：候選已在按下時鎖定，拖曳不論速度／方向／距離
+     一律抓人、永不改判平移場景（人物移動中也抓按下那
+     隻）；抓取門檻比場景平移略小，按住拖曳反應更快。
+     沒鎖到人物才進 pan，場景拖曳照舊。 */
+  const pendingLimit=(d.char&&d.button===0)
+    ?d.grabThreshold:d.threshold;
+  if(d.mode==="pending"&&dist>pendingLimit){
     if(d.char&&d.button===0){
       d.mode="grab";
       sceneEl.classList.add("grabbing-char");

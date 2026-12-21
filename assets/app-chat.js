@@ -707,10 +707,11 @@ function renderOnline(){
        roomLocked，標示與參觀鈕即時跟著變；上鎖只擋
        新訪客，房內的人留下來 */
     const locked=c.isMe?!!myRoomLocked:!!c.roomLocked;
-    /* s151：自己那列在別人房也顯示「個人房」，
-       別人參觀中仍顯示「參觀中」（純顯示文字） */
+    /* s159：在線名單小標籤一律「個人房」，自己與別人
+       一致，不再顯示「參觀中」（純顯示文字，即時
+       邏輯不動；visiting 判定保留不改） */
     const roomTag=!inRoom?(locked?"🔒 已鎖定":"")
-      :visiting?(c.isMe?"個人房":"參觀中")
+      :visiting?"個人房"
       :locked?"個人房 🔒":"個人房";
     /* 真人（有 uid）可參觀他的個人房；用名單序號對應角色，
        不把 uid 寫進 DOM */
@@ -730,7 +731,7 @@ function renderOnline(){
       +'" aria-label="'+(locked&&!visitingThis
         ?esc(c.name)+"的房間已鎖定，不能參觀"
         :"參觀"+esc(c.name)+"的個人房")+'">'
-      +(visitingThis?"參觀中":locked?"🔒 已鎖定":"參觀")
+      +(visitingThis?"個人房":locked?"🔒 已鎖定":"參觀")
       +"</button>":"")
     +"</span>";
   }).join("");
