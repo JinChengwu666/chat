@@ -599,7 +599,7 @@ async function ensureFreshAuth(force){
    焦點、可見性、視窗尺寸、rAF 都要以它為準（原分頁切走
    後 rAF 與計時器會被節流，浮動視窗的才持續跑）。 */
 let floatWin=null, floatKind=null; /* "pip" | "popup" | null */
-let floatMode=null; /* "float" 浮動大廳 | null；通知鈴鐺是系統通知總開關 */
+let floatMode=null; /* "float" 浮動大廳 | null */
 const $ = s => document.querySelector(s)
   || (floatWin&&!floatWin.closed ? floatWin.document.querySelector(s) : null);
 const $$ = s => {

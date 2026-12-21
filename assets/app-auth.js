@@ -462,6 +462,9 @@ function enterLobby(name,opts){
   if(!quiet) ac();
   setTimeout(()=>{ initTone(); initJoystick(); },2800);
   BackendAdapter.connect();
+  /* s162 管理員後台：登入後問後端是不是管理員
+     （按鈕顯示＋異常輪詢，見 app-admin.js） */
+  if(typeof initAdminState==="function") initAdminState();
   wave(me);
   if(!quiet){ confettiBurst(55); SFX.wave(); toneChime(); }
   showBubble(me,"我來啦 👋",2600);

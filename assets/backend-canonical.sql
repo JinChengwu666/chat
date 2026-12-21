@@ -1,6 +1,8 @@
 -- ============================================================
 -- 聊聊基地：後端權威總冊 backend-canonical.sql
--- 版本：backend-canonical v1（2026-12-21，對應前端 s156）
+-- 版本：backend-canonical v2（2026-12-21，對應前端 s162）
+-- v2 新增：B17 管理員後台、B18 備份、B19 監控
+-- （規格見 assets/正規化總冊.md v2 第 7、12、13、14 類）。
 --
 -- 這是後端唯一的權威 SQL。以前 20 多份 SQL 貼來貼去、
 -- 同一函數多處定義、grant 漏給（2026-12-21 送訊息
@@ -28,13 +30,17 @@
 --   跑完看最後 C 段驗證結果截圖給明希，再登入實測：
 --     送訊息、歷史、進出個人房、上鎖、請離。
 --
--- 整理段會做的、需要先知道的三件事（都不是刪資料）：
+-- 整理段會做的、需要先知道的四件事（都不是刪資料）：
 --   1. 市集商品目錄同步成 B10 的價格與上下架狀態
 --      （後台手動改過的價格會被同步回檔案值；要改價
 --      改本檔 B10 再重跑，並同步前端顯示價）。
 --   2. 聊天清理只建函數＋每日 03:17 排程（保留 30 天、
 --      上限 5000 則，既有政策），不會立刻刪任何訊息。
---   3. register_member 的通關密語雜湊：線上已有真雜湊
+--   3. 新增管理員／備份／監控的表、函數與三個排程
+--      （清理 03:17、備份 03:37、健康檢查每 10 分鐘）；
+--      管理員預設無人，B＋C 跑完截圖確認後，再跑
+--      B17 段尾註解的「第 3 段」指定自己（填英文一行）。
+--   4. register_member 的通關密語雜湊：線上已有真雜湊
 --      時自動沿用不覆蓋；全新安裝是佔位字串，申請
 --      功能要照 README 填入 SHA-256 雜湊後重跑。
 --
@@ -54,6 +60,8 @@
 --     room-channel-security.sql 與它同一套 s150 定義，
 --     不重複收錄）
 --   messages-cleanup.sql → B16（拿掉立刻清理那一行）
+--   B17 管理員後台／B18 備份／B19 監控 → s162 新增，
+--     無舊檔來源（2026-12-21 使用者授權三項全做）
 --   account-rescue.sql → 不收錄（診斷與一次性修復；
 --     修復 D 的判定函數／政策權威版已在 B5＋B6＋C）
 --   同名函數多處定義時，段落順序即最新版勝出，
@@ -5273,6 +5281,839 @@ end $$;
 --   select public.cleanup_messages(14, 3000);
 -- ============================================================
 
+-- ------------------------------------------------------------
+-- B17 管理員後台（s162 新增；規格見正規化總冊第 7、14 類）
+-- ------------------------------------------------------------
+-- 做什麼：
+-- 1. members 新增 is_admin（預設 false）。管理員只能由
+--    SQL Editor 手動指定（本段最後的「第 3 段」註解），
+--    前端任何路徑都改不了這個欄位。
+-- 2. admin_* RPC：市集目錄上架／下架／改價、看會員清單、
+--    解鎖帳號。每個函數開頭先驗 is_admin_member()
+--    （auth.uid 綁定＋approved＋is_admin），非管理員
+--    一律回 {ok:false,error:'not_admin'} 且不做任何事。
+--    前端按鈕只對管理員顯示只是介面，防線在這裡。
+-- 3. get_shop_catalog：已核准會員讀市集目錄（價格與
+--    上下架），前端開市集顯示用，後台改價立刻反映。
+-- 4. admin_audit_log：管理員操作全紀錄（誰、何時、改了
+--    什麼、舊值→新值），前端表格權限全無，只能經
+--    admin_health_summary 讀最近紀錄。
+-- 會員清單不回 pin_hash／pin_cipher／auth_uid。
+-- ------------------------------------------------------------
+alter table public.members
+  add column if not exists is_admin boolean not null default false;
+
+create table if not exists public.admin_audit_log (
+  id           bigint generated always as identity primary key,
+  actor_letter char(1) check (actor_letter ~ '^[A-Z]$'),
+  action       text not null,
+  target       text not null default '',
+  detail       jsonb not null default '{}'::jsonb,
+  created_at   timestamptz not null default now()
+);
+create index if not exists admin_audit_log_created_idx
+  on public.admin_audit_log (created_at desc, id desc);
+alter table public.admin_audit_log enable row level security;
+revoke all on table public.admin_audit_log from anon, authenticated;
+grant select, insert on table public.admin_audit_log to service_role;
+
+-- 目前登入者是不是管理員（只認後端綁定，前端傳什麼都不算）
+create or replace function public.is_admin_member()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.members
+     where auth_uid = auth.uid() and approved and is_admin);
+$$;
+
+-- 管理員的英文（不是管理員回 null），admin_* 共用閘門
+create or replace function public.admin_actor_letter()
+returns char(1)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select letter from public.members
+   where auth_uid = auth.uid() and approved and is_admin;
+$$;
+
+-- 寫操作紀錄（內部用，前端角色不能直接呼叫灌紀錄）
+create or replace function public.admin_log(
+  p_actor char(1), p_action text, p_target text, p_detail jsonb)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  insert into public.admin_audit_log
+    (actor_letter, action, target, detail)
+  values (p_actor, left(coalesce(p_action, ''), 60),
+          left(coalesce(p_target, ''), 120),
+          coalesce(p_detail, '{}'::jsonb));
+$$;
+
+-- 前端開站問一次：我是不是管理員（決定按鈕顯示與否）
+create or replace function public.admin_whoami()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  r public.members%rowtype;
+begin
+  select * into r from public.members
+   where auth_uid = auth.uid() and approved;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_approved');
+  end if;
+  return jsonb_build_object(
+    'ok', true, 'is_admin', r.is_admin,
+    'letter', r.letter, 'nickname', r.nickname);
+end;
+$$;
+
+-- 市集目錄（玩家顯示用）：已核准會員可讀價格與上下架，
+-- 購買仍由 buy_shop_item 在後端驗價，這裡只是顯示來源
+create or replace function public.get_shop_catalog()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_approved_member() then
+    return jsonb_build_object('ok', false, 'error', 'not_approved');
+  end if;
+  return jsonb_build_object('ok', true, 'items', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'kind', kind, 'item_id', item_id, 'name', name,
+             'icon', icon, 'price', price, 'active', active,
+             'sort', sort)
+           order by kind, sort, item_id)
+      from public.shop_catalog), '[]'::jsonb));
+end;
+$$;
+
+-- 管理員看全部目錄（含下架與限購設定）
+create or replace function public.admin_list_catalog()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  return jsonb_build_object('ok', true, 'items', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'kind', kind, 'item_id', item_id, 'name', name,
+             'icon', icon, 'price', price, 'active', active,
+             'limit_per_account', limit_per_account, 'sort', sort)
+           order by kind, sort, item_id)
+      from public.shop_catalog), '[]'::jsonb));
+end;
+$$;
+
+-- 管理員改價／上架／下架：驗管理員、驗價格範圍，
+-- 更新後寫操作紀錄（舊→新），回傳更新後那一列
+create or replace function public.admin_update_catalog(
+  p_kind text, p_item_id text, p_price bigint, p_active boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  c public.shop_catalog%rowtype;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if p_kind not in ('slime', 'item')
+     or coalesce(p_item_id, '') !~ '^[a-z0-9-]{1,40}$'
+     or p_price is null or p_price < 1 or p_price > 999999999
+     or p_active is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  select * into c from public.shop_catalog
+   where kind = p_kind and item_id = p_item_id
+   for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  update public.shop_catalog
+     set price = p_price, active = p_active
+   where kind = p_kind and item_id = p_item_id;
+  perform public.admin_log(v_actor, 'update_catalog',
+    p_kind || ':' || p_item_id,
+    jsonb_build_object(
+      'name', c.name,
+      'old_price', c.price, 'new_price', p_price,
+      'old_active', c.active, 'new_active', p_active));
+  return jsonb_build_object('ok', true, 'item', jsonb_build_object(
+    'kind', p_kind, 'item_id', p_item_id, 'name', c.name,
+    'icon', c.icon, 'price', p_price, 'active', p_active,
+    'limit_per_account', c.limit_per_account, 'sort', c.sort));
+end;
+$$;
+
+-- 管理員看會員清單：不含 pin_hash／pin_cipher／auth_uid
+create or replace function public.admin_list_members()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  return jsonb_build_object('ok', true, 'members', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'letter', letter, 'nickname', nickname,
+             'approved', approved, 'is_admin', is_admin,
+             'coins', coins,
+             'item_count', jsonb_array_length(items),
+             'owned_count', jsonb_array_length(owned_slimes),
+             'status', status,
+             'admin_locked', admin_locked,
+             'locked_until', locked_until,
+             'fail_count', fail_count,
+             'daily_lock_count', daily_lock_count,
+             'room_locked', room_locked,
+             'created_at', created_at)
+           order by letter)
+      from public.members), '[]'::jsonb));
+end;
+$$;
+
+-- 管理員解鎖帳號：驗管理員後走既有 unlock_member
+-- （清失敗次數／10 分鐘鎖／當日次數／管理員鎖定），寫紀錄
+create or replace function public.admin_unlock_member(p_letter text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_letter text := upper(btrim(coalesce(p_letter, '')));
+  r jsonb;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if v_letter !~ '^[A-Z]$' then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  r := public.unlock_member(v_letter);
+  if coalesce((r ->> 'ok')::boolean, false) then
+    perform public.admin_log(v_actor, 'unlock_member',
+      v_letter, '{}'::jsonb);
+  end if;
+  return r;
+end;
+$$;
+
+revoke execute on function public.is_admin_member()
+  from public, anon;
+grant execute on function public.is_admin_member()
+  to authenticated;
+revoke execute on function public.admin_actor_letter()
+  from public, anon, authenticated;
+grant execute on function public.admin_actor_letter()
+  to service_role;
+revoke execute on function public.admin_log(char, text, text, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.admin_log(char, text, text, jsonb)
+  to service_role;
+revoke execute on function public.admin_whoami()
+  from public, anon;
+grant execute on function public.admin_whoami()
+  to authenticated;
+revoke execute on function public.get_shop_catalog()
+  from public, anon;
+grant execute on function public.get_shop_catalog()
+  to authenticated;
+revoke execute on function public.admin_list_catalog()
+  from public, anon;
+grant execute on function public.admin_list_catalog()
+  to authenticated;
+revoke execute on function public.admin_update_catalog(text, text, bigint, boolean)
+  from public, anon;
+grant execute on function public.admin_update_catalog(text, text, bigint, boolean)
+  to authenticated;
+revoke execute on function public.admin_list_members()
+  from public, anon;
+grant execute on function public.admin_list_members()
+  to authenticated;
+revoke execute on function public.admin_unlock_member(text)
+  from public, anon;
+grant execute on function public.admin_unlock_member(text)
+  to authenticated;
+
+-- ============================================================
+-- 第 3 段：指定管理員（B＋C 跑完、截圖給明希確認後才跑，
+-- 不要跟 B＋C 一起 Run）。把 ? 換成你自己的身分證英文，
+-- 取消註解跑這兩行；第二行應只回你自己一列。
+--   update public.members set is_admin = true where letter = '?';
+--   select letter, nickname, is_admin from public.members
+--    where is_admin;
+-- 取消管理員：update public.members set is_admin = false
+--    where letter = 'X';（換成對方英文）
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- B18 備份（s162 新增；規格見正規化總冊第 12 類）
+-- ------------------------------------------------------------
+-- 做什麼：
+-- 1. backup_snapshots／backup_tables：每日 pg_cron
+--    台北 03:37 把 16 張資料表整表複製成 jsonb 快照
+--    （每表筆數＋md5 校驗），只讀來源、絕不刪改正式
+--    資料；快照保留最近 30 份，舊快照自動輪替刪除
+--    （刪的是備份副本，不是正式資料）。
+-- 2. 管理員後台：立即備份（admin_run_backup）、看狀態
+--    （admin_backup_status）、下載整份 JSON
+--    （admin_export_backup）。匯出含 pin_hash／
+--    pin_cipher（還原必需），視同密碼檔私人保存。
+-- 3. restore_backup（只給 service_role／SQL Editor，
+--    前端呼叫不了）：只補回缺少的列，不覆蓋、不刪除，
+--    補完校正 identity 序號。覆蓋式還原不做一鍵，
+--    先匯出＋截圖確認再逐表手動（見總冊第 12 類）。
+-- health_checks 不備份（監控紀錄可重建）。
+-- ------------------------------------------------------------
+create table if not exists public.backup_snapshots (
+  id          bigint generated always as identity primary key,
+  label       text not null default 'daily',
+  taken_at    timestamptz not null default now(),
+  table_count int not null default 0,
+  total_rows  bigint not null default 0
+);
+create table if not exists public.backup_tables (
+  snapshot_id bigint not null
+              references public.backup_snapshots (id)
+              on delete cascade,
+  table_name  text not null,
+  row_count   bigint not null default 0,
+  checksum    text not null default '',
+  rows        jsonb not null default '[]'::jsonb,
+  primary key (snapshot_id, table_name)
+);
+alter table public.backup_snapshots enable row level security;
+alter table public.backup_tables enable row level security;
+revoke all on table public.backup_snapshots from anon, authenticated;
+revoke all on table public.backup_tables from anon, authenticated;
+grant select, insert, update, delete
+  on table public.backup_snapshots to service_role;
+grant select, insert, update, delete
+  on table public.backup_tables to service_role;
+
+-- 備份的表格清單（固定白名單，順序＝還原順序：
+-- 被參照的表在前，如 redeem_codes 在 redeem_redemptions 前）
+create or replace function public.backup_table_list()
+returns text[]
+language sql
+immutable
+as $$
+  select array[
+    'members', 'auth_guard', 'shop_catalog', 'messages',
+    'wallet_ledger', 'redeem_codes', 'redeem_redemptions',
+    'redeem_attempts', 'room_placements', 'room_guests',
+    'room_guestbook', 'member_trees', 'member_water',
+    'npc_encounters', 'npc_interactions', 'admin_audit_log'];
+$$;
+
+-- 做一份快照（排程與管理員手動共用；前端角色不能直接呼叫）
+create or replace function public.run_backup(
+  p_label text default 'daily', p_keep int default 30)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id bigint;
+  v_tbl text;
+  v_rows jsonb;
+  v_total bigint := 0;
+  v_tables jsonb := '[]'::jsonb;
+begin
+  if p_keep is null or p_keep < 1 or p_keep > 365 then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  insert into public.backup_snapshots (label)
+  values (left(coalesce(nullif(btrim(p_label), ''), 'daily'), 40))
+  returning id into v_id;
+  foreach v_tbl in array public.backup_table_list() loop
+    if to_regclass('public.' || v_tbl) is null then
+      continue;
+    end if;
+    execute format(
+      'select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb)
+         from public.%I t', v_tbl)
+      into v_rows;
+    insert into public.backup_tables
+      (snapshot_id, table_name, row_count, checksum, rows)
+    values (v_id, v_tbl, jsonb_array_length(v_rows),
+            md5(v_rows::text), v_rows);
+    v_total := v_total + jsonb_array_length(v_rows);
+    v_tables := v_tables || jsonb_build_array(jsonb_build_object(
+      'table_name', v_tbl,
+      'row_count', jsonb_array_length(v_rows)));
+  end loop;
+  update public.backup_snapshots
+     set table_count = jsonb_array_length(v_tables),
+         total_rows = v_total
+   where id = v_id;
+  -- 輪替：只保留最近 p_keep 份快照（刪舊備份副本，
+  -- 不碰任何正式資料表）
+  delete from public.backup_snapshots
+   where id in (select id from public.backup_snapshots
+                 order by taken_at desc, id desc
+                 offset p_keep);
+  return jsonb_build_object(
+    'ok', true, 'snapshot_id', v_id,
+    'label', left(coalesce(nullif(btrim(p_label), ''), 'daily'), 40),
+    'taken_at', now(), 'total_rows', v_total,
+    'tables', v_tables);
+end;
+$$;
+
+-- 還原：只補缺少的列（on conflict do nothing），
+-- 不覆蓋現有資料、不刪任何東西。只給 SQL Editor 用。
+-- 注意：還原前先跑總冊 B＋C 確認結構是同版本，
+-- 快照之後新增的欄位在舊快照裡沒有值（會補 null，
+-- not null 欄位可能擋下該表還原，先截圖給明希看）。
+create or replace function public.restore_backup(p_snapshot_id bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tbl text;
+  v_rows jsonb;
+  v_inserted bigint;
+  v_identity boolean;
+  v_seq text;
+  v_result jsonb := '[]'::jsonb;
+begin
+  if not exists (select 1 from public.backup_snapshots
+                  where id = p_snapshot_id) then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  foreach v_tbl in array public.backup_table_list() loop
+    select rows into v_rows from public.backup_tables
+     where snapshot_id = p_snapshot_id and table_name = v_tbl;
+    if v_rows is null or jsonb_array_length(v_rows) = 0
+       or to_regclass('public.' || v_tbl) is null then
+      continue;
+    end if;
+    select exists (
+      select 1 from pg_attribute a
+       where a.attrelid = ('public.' || v_tbl)::regclass
+         and a.attidentity in ('a', 'd'))
+      into v_identity;
+    execute format(
+      'insert into public.%I %s
+       select * from jsonb_populate_recordset(null::public.%I, $1)
+       on conflict do nothing',
+      v_tbl,
+      case when v_identity then 'overriding system value' else '' end,
+      v_tbl)
+      using v_rows;
+    get diagnostics v_inserted = row_count;
+    v_seq := pg_get_serial_sequence('public.' || v_tbl, 'id');
+    if v_seq is not null then
+      execute format(
+        'select setval(%L, coalesce(
+           (select max(id) from public.%I), 1), true)',
+        v_seq, v_tbl);
+    end if;
+    v_result := v_result || jsonb_build_array(jsonb_build_object(
+      'table_name', v_tbl, 'inserted', v_inserted));
+  end loop;
+  return jsonb_build_object(
+    'ok', true, 'snapshot_id', p_snapshot_id, 'tables', v_result);
+end;
+$$;
+
+-- 管理員：立即備份
+create or replace function public.admin_run_backup()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  r jsonb;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  r := public.run_backup('manual', 30);
+  if coalesce((r ->> 'ok')::boolean, false) then
+    perform public.admin_log(v_actor, 'run_backup',
+      coalesce(r ->> 'snapshot_id', ''), r);
+  end if;
+  return r;
+end;
+$$;
+
+-- 管理員：備份狀態（最近 10 份＋排程狀態）
+create or replace function public.admin_backup_status()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_jobs jsonb := null;
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if to_regclass('cron.job') is not null then
+    execute $q$
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'jobname', jobname, 'schedule', schedule,
+               'active', active) order by jobname), '[]'::jsonb)
+        from cron.job
+       where jobname like 'lobby-%'
+    $q$ into v_jobs;
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'snapshots', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', id, 'label', label, 'taken_at', taken_at,
+               'table_count', table_count, 'total_rows', total_rows)
+             order by taken_at desc, id desc)
+        from (select * from public.backup_snapshots
+               order by taken_at desc, id desc limit 10) s),
+      '[]'::jsonb),
+    'jobs', v_jobs,
+    'server_time', now());
+end;
+$$;
+
+-- 管理員：下載整份備份 JSON（不給 id 就用最新一份）。
+-- ⚠️ 內容含 pin_hash／pin_cipher，視同密碼檔私人保存。
+create or replace function public.admin_export_backup(
+  p_snapshot_id bigint default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  s public.backup_snapshots%rowtype;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  select * into s from public.backup_snapshots
+   where p_snapshot_id is null or id = p_snapshot_id
+   order by taken_at desc, id desc
+   limit 1;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'no_backup');
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'exported_at', now(),
+    'snapshot', jsonb_build_object(
+      'id', s.id, 'label', s.label, 'taken_at', s.taken_at,
+      'table_count', s.table_count, 'total_rows', s.total_rows),
+    'tables', coalesce((
+      select jsonb_object_agg(table_name, rows)
+        from public.backup_tables
+       where snapshot_id = s.id), '{}'::jsonb));
+end;
+$$;
+
+revoke execute on function public.backup_table_list()
+  from public, anon, authenticated;
+grant execute on function public.backup_table_list()
+  to service_role;
+revoke execute on function public.run_backup(text, int)
+  from public, anon, authenticated;
+grant execute on function public.run_backup(text, int)
+  to service_role;
+revoke execute on function public.restore_backup(bigint)
+  from public, anon, authenticated;
+grant execute on function public.restore_backup(bigint)
+  to service_role;
+revoke execute on function public.admin_run_backup()
+  from public, anon;
+grant execute on function public.admin_run_backup()
+  to authenticated;
+revoke execute on function public.admin_backup_status()
+  from public, anon;
+grant execute on function public.admin_backup_status()
+  to authenticated;
+revoke execute on function public.admin_export_backup(bigint)
+  from public, anon;
+grant execute on function public.admin_export_backup(bigint)
+  to authenticated;
+
+-- 每日備份排程（pg_cron）。19:37 UTC = 台北隔天 03:37，
+-- 在訊息清理 03:17 之後。重跑先移除同名舊排程再重建。
+do $$
+begin
+  begin
+    create extension if not exists pg_cron;
+  exception when others then
+    raise notice 'pg_cron 啟用失敗（%），備份排程跳過；管理員後台仍可手動立即備份。',
+      sqlerrm;
+    return;
+  end;
+  if exists (select 1 from cron.job
+              where jobname = 'lobby-daily-backup') then
+    perform cron.unschedule('lobby-daily-backup');
+  end if;
+  perform cron.schedule(
+    'lobby-daily-backup',
+    '37 19 * * *',
+    'select public.run_backup(''daily'', 30)');
+  raise notice '已排程：每天台北時間 03:37 自動備份（保留 30 份）。';
+exception when others then
+  raise notice '備份排程建立失敗（%），備份函數已建好，可照 B16 檔尾說明手動排程。',
+    sqlerrm;
+end $$;
+
+-- ------------------------------------------------------------
+-- B19 監控：健康檢查與異常（s162 新增；總冊第 13 類）
+-- ------------------------------------------------------------
+-- 做什麼：pg_cron 每 10 分鐘跑 run_health_check()，
+-- 檢查會員／核准數、管理員鎖定中人數、市集上架數、
+-- 最後備份新鮮度、三個排程是否存在且啟用，結果寫
+-- health_checks（保留 30 天，只刪監控紀錄）。
+-- 異常通知不寄 email、不註冊外部服務：管理員登入後
+-- 前端每 5 分鐘問 admin_health_summary，有異常亮
+-- 紅點＋站內提示（s162 鈴鐺與系統通知已移除）。人不在網站上
+-- 不會收到推播，這是免費與個資紅線下的誠實邊界。
+-- ------------------------------------------------------------
+create table if not exists public.health_checks (
+  id         bigint generated always as identity primary key,
+  checked_at timestamptz not null default now(),
+  status     text not null check (status in ('ok', 'warn', 'fail')),
+  detail     jsonb not null default '{}'::jsonb
+);
+create index if not exists health_checks_checked_idx
+  on public.health_checks (checked_at desc, id desc);
+alter table public.health_checks enable row level security;
+revoke all on table public.health_checks from anon, authenticated;
+grant select, insert, delete on table public.health_checks
+  to service_role;
+
+create or replace function public.run_health_check()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_members int;
+  v_approved int;
+  v_admin_locked int;
+  v_locked_now int;
+  v_catalog_active int;
+  v_messages bigint;
+  v_last_backup timestamptz;
+  v_jobs jsonb := null;
+  v_alerts jsonb := '[]'::jsonb;
+  v_status text := 'ok';
+  v_detail jsonb;
+  v_job text;
+begin
+  select count(*), count(*) filter (where approved),
+         count(*) filter (where admin_locked),
+         count(*) filter (where locked_until > now())
+    into v_members, v_approved, v_admin_locked, v_locked_now
+    from public.members;
+  select count(*) into v_catalog_active
+    from public.shop_catalog where active;
+  select count(*) into v_messages from public.messages;
+  select max(taken_at) into v_last_backup
+    from public.backup_snapshots;
+  if to_regclass('cron.job') is not null then
+    execute $q$
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'jobname', jobname, 'schedule', schedule,
+               'active', active) order by jobname), '[]'::jsonb)
+        from cron.job
+       where jobname like 'lobby-%'
+    $q$ into v_jobs;
+  end if;
+
+  if v_members = 0 then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'no_members', 'level', 'fail',
+      'message', '會員表是空的，請立刻檢查資料庫'));
+  end if;
+  if v_members > 0 and v_approved = 0 then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'no_approved', 'level', 'fail',
+      'message', '沒有已核准會員，大家可能都進不了大廳'));
+  end if;
+  if v_admin_locked > 0 then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'admin_locked', 'level', 'warn',
+      'message', '有 ' || v_admin_locked
+        || ' 位會員被管理員鎖定，等你到後台會員分頁解鎖'));
+  end if;
+  if v_catalog_active = 0 then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'catalog_empty', 'level', 'warn',
+      'message', '市集沒有任何上架商品'));
+  end if;
+  if v_last_backup is null then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'no_backup', 'level', 'warn',
+      'message', '還沒有任何備份，請到後台備份分頁按立即備份'));
+  elsif v_last_backup < now() - interval '26 hours' then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'backup_stale', 'level', 'warn',
+      'message', '最後備份已超過 26 小時，備份排程可能停了'));
+  end if;
+  if v_jobs is null then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'no_cron', 'level', 'warn',
+      'message', 'pg_cron 未啟用，自動清理／備份／監控都不會跑'));
+  else
+    foreach v_job in array array[
+      'lobby-cleanup-messages', 'lobby-daily-backup',
+      'lobby-health-check'] loop
+      if not exists (
+        select 1 from jsonb_array_elements(v_jobs) j
+         where j ->> 'jobname' = v_job
+           and coalesce((j ->> 'active')::boolean, false)) then
+        v_alerts := v_alerts || jsonb_build_array(
+          jsonb_build_object(
+            'code', 'job_missing', 'level', 'warn',
+            'message', '排程 ' || v_job || ' 不存在或未啟用'));
+      end if;
+    end loop;
+  end if;
+  if v_messages >= 4900 then
+    v_alerts := v_alerts || jsonb_build_array(jsonb_build_object(
+      'code', 'messages_near_cap', 'level', 'warn',
+      'message', '聊天訊息接近 5000 則上限，確認清理排程有在跑'));
+  end if;
+
+  if exists (select 1 from jsonb_array_elements(v_alerts) a
+              where a ->> 'level' = 'fail') then
+    v_status := 'fail';
+  elsif jsonb_array_length(v_alerts) > 0 then
+    v_status := 'warn';
+  end if;
+  v_detail := jsonb_build_object(
+    'members', v_members, 'approved', v_approved,
+    'admin_locked', v_admin_locked, 'locked_now', v_locked_now,
+    'catalog_active', v_catalog_active, 'messages', v_messages,
+    'last_backup_at', v_last_backup, 'jobs', v_jobs,
+    'alerts', v_alerts);
+  insert into public.health_checks (status, detail)
+  values (v_status, v_detail);
+  delete from public.health_checks
+   where checked_at < now() - interval '30 days';
+  return jsonb_build_object(
+    'ok', true, 'status', v_status,
+    'checked_at', now(), 'detail', v_detail);
+end;
+$$;
+
+-- 管理員：健康摘要（前端紅點輪詢＋健康分頁共用）
+create or replace function public.admin_health_summary()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  h public.health_checks%rowtype;
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  select * into h from public.health_checks
+   order by checked_at desc, id desc limit 1;
+  return jsonb_build_object(
+    'ok', true,
+    'status', coalesce(h.status, 'unknown'),
+    'checked_at', h.checked_at,
+    'detail', coalesce(h.detail, '{}'::jsonb),
+    'recent', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'checked_at', checked_at, 'status', status)
+             order by checked_at desc, id desc)
+        from (select * from public.health_checks
+               order by checked_at desc, id desc limit 12) r),
+      '[]'::jsonb),
+    'audit', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'actor_letter', actor_letter, 'action', action,
+               'target', target, 'detail', detail,
+               'created_at', created_at)
+             order by created_at desc, id desc)
+        from (select * from public.admin_audit_log
+               order by created_at desc, id desc limit 20) a),
+      '[]'::jsonb),
+    'server_time', now());
+end;
+$$;
+
+revoke execute on function public.run_health_check()
+  from public, anon, authenticated;
+grant execute on function public.run_health_check()
+  to service_role;
+revoke execute on function public.admin_health_summary()
+  from public, anon;
+grant execute on function public.admin_health_summary()
+  to authenticated;
+
+-- 健康檢查排程：每 10 分鐘一次
+do $$
+begin
+  begin
+    create extension if not exists pg_cron;
+  exception when others then
+    raise notice 'pg_cron 啟用失敗（%），監控排程跳過；後台健康分頁會顯示無排程警告。',
+      sqlerrm;
+    return;
+  end;
+  if exists (select 1 from cron.job
+              where jobname = 'lobby-health-check') then
+    perform cron.unschedule('lobby-health-check');
+  end if;
+  perform cron.schedule(
+    'lobby-health-check',
+    '*/10 * * * *',
+    'select public.run_health_check()');
+  raise notice '已排程：每 10 分鐘健康檢查一次。';
+exception when others then
+  raise notice '監控排程建立失敗（%），健康檢查函數已建好，可照 B16 檔尾說明手動排程。',
+    sqlerrm;
+end $$;
+
 -- ============================================================
 -- C 段：權限與政策統一重申（整理段最後防線）
 -- 不管前面哪一段漏給或多給，這裡把每個函數的 EXECUTE、
@@ -5335,6 +6176,30 @@ revoke execute on function public.mark_npc_encounter(text, text, uuid) from publ
 grant execute on function public.mark_npc_encounter(text, text, uuid) to authenticated;
 revoke execute on function public.interact_npc(text, text, uuid) from public, anon;
 grant execute on function public.interact_npc(text, text, uuid) to authenticated;
+-- B17–B19：admin_* 給 authenticated 呼叫，但函數內驗
+-- is_admin，非管理員一律回 not_admin（防線在函數裡）
+revoke execute on function public.is_admin_member() from public, anon;
+grant execute on function public.is_admin_member() to authenticated;
+revoke execute on function public.admin_whoami() from public, anon;
+grant execute on function public.admin_whoami() to authenticated;
+revoke execute on function public.get_shop_catalog() from public, anon;
+grant execute on function public.get_shop_catalog() to authenticated;
+revoke execute on function public.admin_list_catalog() from public, anon;
+grant execute on function public.admin_list_catalog() to authenticated;
+revoke execute on function public.admin_update_catalog(text, text, bigint, boolean) from public, anon;
+grant execute on function public.admin_update_catalog(text, text, bigint, boolean) to authenticated;
+revoke execute on function public.admin_list_members() from public, anon;
+grant execute on function public.admin_list_members() to authenticated;
+revoke execute on function public.admin_unlock_member(text) from public, anon;
+grant execute on function public.admin_unlock_member(text) to authenticated;
+revoke execute on function public.admin_run_backup() from public, anon;
+grant execute on function public.admin_run_backup() to authenticated;
+revoke execute on function public.admin_backup_status() from public, anon;
+grant execute on function public.admin_backup_status() to authenticated;
+revoke execute on function public.admin_export_backup(bigint) from public, anon;
+grant execute on function public.admin_export_backup(bigint) to authenticated;
+revoke execute on function public.admin_health_summary() from public, anon;
+grant execute on function public.admin_health_summary() to authenticated;
 
 -- 判定函數政策裡也會呼叫，service_role 一併給
 grant execute on function public.is_approved_member()
@@ -5396,6 +6261,26 @@ grant execute on function public.npc_event_error(text, text, uuid) to service_ro
 revoke execute on function public.touch_room_placement()
   from public, anon, authenticated;
 grant execute on function public.touch_room_placement() to service_role;
+-- B17–B19 內部函數：前端角色一律不能直接呼叫
+revoke execute on function public.admin_actor_letter()
+  from public, anon, authenticated;
+grant execute on function public.admin_actor_letter() to service_role;
+revoke execute on function public.admin_log(char, text, text, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.admin_log(char, text, text, jsonb)
+  to service_role;
+revoke execute on function public.backup_table_list()
+  from public, anon, authenticated;
+grant execute on function public.backup_table_list() to service_role;
+revoke execute on function public.run_backup(text, int)
+  from public, anon, authenticated;
+grant execute on function public.run_backup(text, int) to service_role;
+revoke execute on function public.restore_backup(bigint)
+  from public, anon, authenticated;
+grant execute on function public.restore_backup(bigint) to service_role;
+revoke execute on function public.run_health_check()
+  from public, anon, authenticated;
+grant execute on function public.run_health_check() to service_role;
 
 -- 表格權限定案：前端只碰 messages 與 room_placements，
 -- 其餘一律走 RPC，表本身只有 service_role
@@ -5444,6 +6329,17 @@ revoke all on table public.npc_interactions
   from anon, authenticated;
 grant select, insert
   on table public.npc_interactions to service_role;
+revoke all on table public.admin_audit_log from anon, authenticated;
+grant select, insert on table public.admin_audit_log to service_role;
+revoke all on table public.backup_snapshots from anon, authenticated;
+grant select, insert, update, delete
+  on table public.backup_snapshots to service_role;
+revoke all on table public.backup_tables from anon, authenticated;
+grant select, insert, update, delete
+  on table public.backup_tables to service_role;
+revoke all on table public.health_checks from anon, authenticated;
+grant select, insert, delete on table public.health_checks
+  to service_role;
 
 -- messages 政策定案（拿掉任何 anon 政策）
 drop policy if exists "anon can read messages" on public.messages;
@@ -5472,7 +6368,7 @@ create policy "approved members can insert messages"
 -- 截圖給明希看哪一項沒定案。
 -- ============================================================
 select "檢查", "結果" from (values
-  ('版本', 'backend-canonical v1（2026-12-21）'),
+  ('版本', 'backend-canonical v2（2026-12-21）'),
   ('my_member_letter authenticated 可執行',
     case when has_function_privilege('authenticated',
       'public.my_member_letter()', 'execute')
@@ -5499,6 +6395,32 @@ select "檢查", "結果" from (values
               and proname = 'room_channel_security_ready')
       then '✅（version 2，登入後前端探測）'
       else '⚠️ 函數不存在' end),
+  ('管理員欄位 is_admin 存在',
+    case when exists (select 1 from information_schema.columns
+            where table_schema = 'public'
+              and table_name = 'members'
+              and column_name = 'is_admin')
+      then '✅（預設無人是管理員，第 3 段再指定自己）'
+      else '⚠️ is_admin 欄位不存在' end),
+  ('anon 不能呼叫管理員後台 admin_list_members',
+    case when has_function_privilege('anon',
+      'public.admin_list_members()', 'execute')
+      then '⚠️ anon 能呼叫後台' else '✅' end),
+  ('authenticated 不能直接備份／還原',
+    case when has_function_privilege('authenticated',
+           'public.run_backup(text,int)', 'execute')
+          or has_function_privilege('authenticated',
+           'public.restore_backup(bigint)', 'execute')
+      then '⚠️ 前端能直接備份或還原' else '✅' end),
+  ('anon 不能讀備份內容',
+    case when has_table_privilege('anon',
+      'public.backup_tables', 'select')
+      then '⚠️ anon 還能讀備份' else '✅' end),
+  ('備份／監控表存在',
+    case when to_regclass('public.backup_snapshots') is not null
+          and to_regclass('public.health_checks') is not null
+          and to_regclass('public.admin_audit_log') is not null
+      then '✅' else '⚠️ 有表沒建好' end),
   ('members 筆數（整理前後應相同）',
     (select count(*)::text from public.members)),
   ('messages 筆數（整理不會刪）',

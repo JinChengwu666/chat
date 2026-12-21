@@ -236,39 +236,21 @@ function restoreDraftFocus(){
     if(document.hidden) saveChatSnapshot();
   });
 })();
-/* ================= 系統通知（鈴鐺總開關） =================
-   工具列鈴鐺是系統通知總開關：預設開啟、長亮，偏好
-   存在 localStorage（lobby_notify），使用者按一下關閉
-   （灰暗不亮）就記住，之後完全不跳系統通知——包括
-   切離分頁時也不跳，標題未讀也不累計；再按一下重新
-   開啟。開啟時，他人新訊息／貼圖／狀態在兩種情況跳
-   系統通知（暱稱＋內容）並在分頁標題累計未讀數：
-   (1) 人在前景但聊天面板收起；(2) 大廳分頁不在前景
-   （切到其他分頁、或視窗失去焦點），不管聊天開沒開。
-   人在前景且聊天開著看得到，不跳。切到其他分頁或
-   視窗失焦時，分頁標題與圖示先偽裝成 Excel 試算表
-   （偽裝優先：期間新訊息不把標題改成未讀，系統通知
-   照常）；回到大廳分頁恢復原標題與圖示並清標題未讀。
-   點通知聚焦回大廳並開聊天，鈴鐺維持開啟。
-   自己的訊息不通知，歷史載入不通知。浮動 PiP 開著
-   時小視窗就在眼前，不另跳系統通知（未讀走浮動視窗
-   標題＋聊天鈕徽章），鈴鐺與浮動互不影響。
-   通知權限已允許才跳系統通知；未允許只累計標題未讀
-   ＋音效。教學談話視窗在使用者把鈴鐺由關轉開時出現
-   （預設開啟不主動跳出打擾）：第一次未設定先說明、
-   按按鈕才請求權限；已被封鎖教去網站設定改允許。
-   教學視窗可關閉，關閉後鈴鐺維持開啟；瀏覽器不支援
-   通知同樣退回標題未讀＋音效。 */
-let notifyOn=store.get("notify",true)!==false, notifyUnread=0; /* 預設開啟 */
+/* ================= 分頁標題偽裝 =================
+   s162 依使用者要求移除鈴鐺按鈕與通知功能：不再跳
+   系統通知、不累計標題未讀、沒有通知教學視窗，
+   舊偏好 lobby_notify 一併清掉。保留的是分頁標題
+   偽裝（老闆鍵的一部分）：切到其他分頁或視窗失焦
+   時標題與圖示偽裝成 Excel 試算表，回到大廳恢復；
+   聊天未讀仍走聊天鈕徽章與浮動視窗標題。 */
+store.del("notify");
 const BASE_TITLE="聊聊基地";
 /* 分頁標題偽裝：切到其他分頁（hidden）或視窗失焦
    （blur，例如點到別的視窗／程式）時，標題換成預算
    試算表檔名、favicon 換綠色試算表圖示，從分頁列看
    就像開著一份 Excel；回到大廳分頁（visible／focus）
    恢復原標題與原圖示。Excel 偽裝畫面開著時同樣套用。
-   偽裝期間新訊息只累計未讀數、不改標題（偽裝優先，
-   見 syncTabTitle），系統通知照常跳；回來時未讀照舊
-   清掉。原圖示是 head 裡內嵌的聊字徽章 PNG
+   原圖示是 head 裡內嵌的聊字徽章 PNG
    （base64 data URI，透明底、無矩形框），回來時恢復它。
    例外：浮動中原分頁是 Google 新分頁偽裝，標題顯示
    「新分頁」、圖示換瀏覽器彩色圓圈，優先於 Excel 偽裝
@@ -293,15 +275,13 @@ const ORIG_ICON=iconLink?iconLink.getAttribute("href"):"";
 let tabDisguised=false;
 function syncTabTitle(){
   /* 浮動中原分頁＝Google 新分頁偽裝：標題「新分頁」優先於
-     Excel 偽裝與未讀數，切走／失焦／聚焦都維持不變 */
+     Excel 偽裝，切走／失焦／聚焦都維持不變 */
   const ph=document.getElementById("pipPlaceholder");
   const floating=!!((floatWin&&!floatWin.closed)
     ||(ph&&ph.classList.contains("show")));
   const disguised=tabDisguised||excelOpen();
   document.title=floating?NEWTAB_TITLE
-    :disguised?DISGUISE_TITLE
-    :(notifyUnread>0
-      ?"("+(notifyUnread>99?"99+":notifyUnread)+") ":"")+BASE_TITLE;
+    :disguised?DISGUISE_TITLE:BASE_TITLE;
   if(iconLink){
     const href=floating?NEWTAB_ICON
       :disguised?DISGUISE_ICON:ORIG_ICON;
@@ -313,221 +293,16 @@ function setTabDisguise(on){
   tabDisguised=!!on;
   syncTabTitle();
 }
-function refreshNotifyUnread(){
-  syncTabTitle(); /* 偽裝中標題維持 Excel，不露未讀 */
-  const b=$("#miniBadge");
-  if(b){
-    b.textContent=notifyUnread>99?"99+":String(notifyUnread||"");
-    b.classList.toggle("show",notifyUnread>0);
-    b.setAttribute("aria-label",
-      notifyUnread>0?"有 "+notifyUnread+" 則未讀訊息":"");
-  }
-}
-function clearNotifyUnread(){
-  if(!notifyUnread) return;
-  notifyUnread=0; refreshNotifyUnread();
-}
-/* 大廳分頁不在前景：切到其他分頁（hidden）或視窗失去
-   焦點（在別的視窗／程式逛網頁）。浮動 PiP 開著時大廳
-   就在小視窗裡看得到，算在前景、不另跳通知。 */
-function hallAway(){
-  if(floatWin&&!floatWin.closed) return false;
-  if(document.hidden) return true;
-  return typeof document.hasFocus==="function"&&!document.hasFocus();
-}
-/* 現在該不該跳通知：鈴鐺關閉完全不跳（切離分頁也
-   不跳）；不在大廳不跳；鈴鐺開啟時，分頁不在前景就
-   跳（不管聊天有沒有收起），人在前景只有聊天收起
-   時跳，聊天開著看得到不跳 */
-function shouldNotify(isRoom){
-  if(!notifyOn||!inHall()) return false;
-  /* s146 房內訊息：面板開著看得到就不跳，收起或分頁
-     不在前景才跳（跟大廳訊息同一規則） */
-  if(isRoom) return hallAway()
-    ||$("#app").classList.contains("chat-collapsed");
-  /* 大廳訊息在個人房看不到（面板是房內對話）：比照
-     聊天收起，照常跳通知 */
-  if(inPersonalRoom()) return true;
-  if(hallAway()) return true; /* 浮動 PiP 開著時 hallAway 為 false */
-  return $("#app").classList.contains("chat-collapsed");
-}
-/* 切離大廳分頁／視窗失焦就偽裝標題與圖示；回到大廳
-   分頁恢復原樣並清標題未讀（鈴鐺開關不變，之後的
-   新訊息照常通知；聊天鈕的未讀徽章維持到開聊天才
-   清，提醒還沒看的訊息）。先清未讀再解除偽裝，標題
-   不會閃一下未讀數。 */
+/* 切離大廳分頁／視窗失焦就偽裝標題與圖示；
+   回到大廳分頁恢復原樣 */
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden) setTabDisguise(true);
-  else{ clearNotifyUnread(); setTabDisguise(false); }
+  setTabDisguise(document.hidden);
 });
 window.addEventListener("blur",()=>setTabDisguise(true));
-window.addEventListener("focus",()=>{
-  clearNotifyUnread(); setTabDisguise(false);
-});
+window.addEventListener("focus",()=>setTabDisguise(false));
 /* 在背景分頁開啟／還原時一開始就偽裝，不等第一次切換 */
 setTabDisguise(document.hidden
   ||(typeof document.hasFocus==="function"&&!document.hasFocus()));
-/* 通知內容：聊天「暱稱／內容」、貼圖「暱稱／[貼圖]」、
-   狀態通知整句；進出大廳等一般系統訊息回 null 不通知 */
-function notifyParts(m){
-  if(!m) return null;
-  if(m.sys){
-    if(m.sysKind!=="status") return null;
-    const d=m.status?STATUS_DEFS[normStatus(m.status)]:null;
-    return {title:BASE_TITLE,
-      body:(d&&m.name)
-        ?m.name+"切換為「"+d.emoji+" "+storedStatusLabel(m,d)+"」"
-        :String(m.text||"")};
-  }
-  return {title:String(m.name||"大廳成員"),
-    body:m.sticker?"[貼圖]":String(m.text||"")};
-}
-/* 他人新訊息且該通知時（鈴鐺開啟，且聊天收起或分頁不在前景）：
-   累計未讀＋標題＋系統通知；權限未允許或 Notification
-   建構失敗（部分手機瀏覽器需 service worker）就退回
-   音效提醒，不中斷模式。回傳是否已處理，呼叫端據此
-   避免再播一次接收音效。 */
-function noteNotifyActivity(m){
-  if(!shouldNotify(!!(m&&m.roomChat))) return false;
-  const parts=notifyParts(m);
-  if(!parts||!parts.body) return false;
-  notifyUnread++; refreshNotifyUnread();
-  let shown=false;
-  if("Notification" in window&&Notification.permission==="granted"){
-    try{
-      const n=new Notification(parts.title,
-        {body:parts.body,tag:"hall-chat",renotify:true});
-      n.onclick=()=>{
-        try{ window.focus(); }catch(e){}
-        clearNotifyUnread();
-        if(!m.roomChat&&inPersonalRoom())
-          exitPersonalRoom(); /* 大廳訊息先回大廳再開聊天 */
-        setChatOpen(true);
-        if(msgsEl) msgsEl.scrollTop=msgsEl.scrollHeight;
-        try{ n.close(); }catch(e){}
-      };
-      shown=true;
-    }catch(e){}
-  }
-  if(!shown){ try{ SFX.recv(); }catch(e){} }
-  return true;
-}
-/* 教學談話視窗兩種版本：default＝第一次未設定，先說明
-   再由主按鈕請求權限；denied＝已被封鎖，照步驟去網站
-   設定改允許，主按鈕當場再檢查一次（鈴鐺維持開啟）。 */
-let notifyHelpKind="default";
-function showNotifyHelp(kind){
-  notifyHelpKind=kind;
-  const denied=kind==="denied";
-  $("#notifyHelpTitleTxt").textContent=denied
-    ?"通知被瀏覽器擋住了":"第一次開啟系統通知";
-  $("#notifyHelpIntro").innerHTML=denied
-    ?""
-    :"開啟通知後，有新訊息會在螢幕角落跳出<b>系統通知</b>，點通知直接回大廳。第一次使用要先讓瀏覽器允許通知：";
-  $("#notifyHelpSteps").innerHTML=(denied?[
-      "點瀏覽器<b>網址列左邊的圖示</b>（在網址左邊，長得像滑桿或鎖頭）",
-      "點「<b>網站設定</b>」",
-      "找到「<b>通知</b>」，改成「<b>允許</b>」",
-      "回到大廳，點下方「<b>設定好了，再試一次</b>」",
-    ]:[
-      "點下方「<b>好，開啟通知</b>」",
-      "瀏覽器跳出詢問視窗時，按「<b>允許</b>」",
-      "完成！鈴鐺<b>長亮就是開啟</b>，不想收到時按一下關閉就好",
-    ]).map(s=>"<li><span>"+s+"</span></li>").join("");
-  const primary=$("#notifyHelpPrimary");
-  primary.textContent=denied?"設定好了，再試一次":"好，開啟通知";
-  primary.disabled=false;
-  const status=$("#notifyHelpStatus");
-  status.textContent=""; status.classList.remove("show");
-  $("#notifyHelpOverlay").classList.add("show");
-  SFX.pop();
-  primary.focus();
-}
-function hideNotifyHelp(){
-  $("#notifyHelpOverlay").classList.remove("show");
-}
-function notifyHelpStatus(msg){
-  const status=$("#notifyHelpStatus");
-  status.textContent=msg; status.classList.add("show");
-  const card=$("#notifyHelpOverlay .card");
-  card.classList.remove("shake"); void card.offsetWidth;
-  card.classList.add("shake");
-}
-async function onNotifyHelpPrimary(){
-  if(!notifyOn){ hideNotifyHelp(); return; }
-  if(notifyHelpKind==="denied"){
-    /* 已去網站設定改好：當場檢查，允許就關窗慶祝，
-       還沒改好留在視窗裡提醒，鈴鐺維持開啟 */
-    if("Notification" in window&&Notification.permission==="granted"){
-      hideNotifyHelp();
-      connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次通知鈴鐺關閉");
-      SFX.pop();
-    }else{
-      notifyHelpStatus("還沒允許喔：請照上面步驟，把「通知」改成「允許」再試一次。");
-      SFX.pop();
-    }
-    return;
-  }
-  /* 第一次未設定：說明看完才請求，瀏覽器跳詢問視窗 */
-  const primary=$("#notifyHelpPrimary");
-  primary.disabled=true;
-  let perm="unsupported";
-  try{ perm=await Notification.requestPermission(); }
-  catch(e){ perm=("Notification" in window)
-    ?Notification.permission:"unsupported"; }
-  if(!notifyOn){ hideNotifyHelp(); return; }
-  if(perm==="granted"){
-    hideNotifyHelp();
-    connToast("通知已開啟：新訊息會跳系統通知，點通知回大廳；再按一次通知鈴鐺關閉");
-    SFX.pop();
-  }else if(perm==="denied"){
-    /* 在詢問視窗按了封鎖：直接換成被拒教學版 */
-    showNotifyHelp("denied");
-  }else{
-    primary.disabled=false;
-    notifyHelpStatus("剛剛沒有按到「允許」：再按一次「好，開啟通知」，瀏覽器詢問時選「允許」。");
-  }
-}
-/* 鈴鐺外觀同步：開啟長亮（.on）、關閉灰暗；tooltip／
-   aria 標明目前狀態與按下去會怎樣 */
-function syncNotifyBtn(){
-  const b=$("#miniBtn"); if(!b) return;
-  b.classList.toggle("on",notifyOn);
-  b.setAttribute("aria-pressed",notifyOn?"true":"false");
-  b.title=notifyOn
-    ?"通知已開啟（長亮）：收起聊天或切離分頁時，新訊息跳系統通知提醒；再按一次關閉"
-    :"通知已關閉：不會跳系統通知；按一下開啟";
-  b.setAttribute("aria-label",notifyOn
-    ?"通知已開啟，點按關閉":"通知已關閉，點按開啟");
-}
-syncNotifyBtn(); /* 依記住的偏好（預設開啟）先亮／暗好 */
-/* 切換總開關並記住偏好。由關轉開時才檢查權限：已允許
-   直接生效；第一次未設定／已被封鎖跳教學視窗；不支援
-   退回標題未讀＋音效。關閉時清掉標題未讀與教學視窗，
-   之後完全不跳系統通知。切換不收合／打開聊天面板。 */
-function setNotifyOn(on){
-  notifyOn=on;
-  store.set("notify",on);
-  syncNotifyBtn();
-  if(!on){
-    hideNotifyHelp();
-    clearNotifyUnread();
-    connToast("通知已關閉：不會再跳系統通知，切離分頁也不跳");
-    SFX.pop();
-    return;
-  }
-  const perm=("Notification" in window)
-    ?Notification.permission:"unsupported";
-  if(perm==="granted"){
-    connToast("通知已開啟：收起聊天或切離分頁時，新訊息會跳系統通知；再按一次通知鈴鐺關閉");
-    SFX.pop();
-  }else if(perm==="denied"||perm==="default"){
-    showNotifyHelp(perm);
-  }else{
-    connToast("通知已開啟：這個瀏覽器不支援系統通知","warn",5200);
-    SFX.pop();
-  }
-}
 function refreshUnreadBadge(){
   const t=$("#chatToggle"); if(!t) return;
   const b=t.querySelector(".badge");
@@ -626,17 +401,13 @@ function renderMsg(m,opts){
 function addMsg(from,name,text,sys,extra){
   const m=Object.assign({from,name,text,t:Date.now(),sys:!!sys},extra||{});
   /* s146 在房內時 addMsg 一律是大廳訊息（系統／狀態／
-     進出通知）：進大廳暫存不畫在房內面板，未讀與通知
-     照常，回大廳才看得到。房內談話走 addRoomMsg。 */
+     進出通知）：進大廳暫存不畫在房內面板，未讀照常
+     累計，回大廳才看得到。房內談話走 addRoomMsg。 */
   if(roomChatKey){
     hallMessages=hallMessages||[];
     hallMessages.push(m);
     if(hallMessages.length>140)
       hallMessages=hallMessages.slice(-140);
-    if((!sys&&!isMyClientId(from))
-       ||(m.sysKind==="status"&&m.actorId
-          &&!isMyClientId(m.actorId)))
-      m._notified=noteNotifyActivity(m);
     if(!isMyClientId(from)&&!sys) bumpUnread();
     saveChatSnapshot();
     return m;
@@ -645,20 +416,10 @@ function addMsg(from,name,text,sys,extra){
   if(!ONLINE) store.set("msgs",messages);
   renderMsg(m,{forceScroll:isMyClientId(from)});
   saveChatSnapshot(); /* 重載保留聊天內容，隨時是最新 */
-  /* 系統通知：他人聊天／貼圖與他人狀態通知
-     （sysKind=status、actorId 不是我）在鈴鐺開啟且聊天收起或
-     分頁不在前景時跳通知＋累計標題未讀；自己的訊息／
-     狀態、進出大廳等系統訊息不算。歷史載入走
-     renderMsg／renderRow(live=false)，不經這裡、不通知。
-     _notified 讓呼叫端知道音效已由通知邏輯處理。 */
-  if((!sys&&!isMyClientId(from))
-     ||(m.sysKind==="status"&&m.actorId
-        &&!isMyClientId(m.actorId)))
-    m._notified=noteNotifyActivity(m);
   if(!isMyClientId(from)&&!sys) bumpUnread();
   const c=charById(from);
   /* 在個人房的人、或我正在個人房時，大廳泡泡不顯示
-     （聊天紀錄與通知照常） */
+     （聊天紀錄照常） */
   if(c&&!sys&&!c.inRoom&&!(inPersonalRoom()&&!c.isMe)){
     const stk=m.sticker?stickerById(m.sticker):null;
     if(stk) showSticker(c,stk);
@@ -677,9 +438,8 @@ function addRoomMsg(from,name,text,extra){
   if(messages.length>140) messages=messages.slice(-140);
   renderMsg(m,{forceScroll:isMyClientId(from)});
   if(!isMyClientId(from)){
-    m._notified=noteNotifyActivity(m);
     bumpUnread(true);
-    if(!m._notified) SFX.recv();
+    SFX.recv();
   }else{
     const stk=m.sticker?stickerById(m.sticker):null;
     if(stk) showSticker(me,stk); else showBubble(me,text);
@@ -789,7 +549,7 @@ function npcReply(userText){
     else if(/造型|生物|配件/.test(userText)) text="造型在上方「造型」可以換生物喔，我可愛嗎？";
     else if(/老闆|偽裝/.test(userText)) text="噓…偽裝在輸入框右邊外面那顆白色半透明圓鈕，按它或按 Esc 就變 Excel，再按 Esc 回來 🤫";
     else if(userText.includes("？")||userText.includes("?")) text=pick(["嗯…我覺得可以欸","好問題，我想想","當然好啊！","我投贊成票 🙋"]);
-    const rm=addMsg(c.id,c.name,text); if(!rm._notified) SFX.recv();
+    addMsg(c.id,c.name,text); SFX.recv();
     if(Math.random()<.4) wave(c);
   },450+delay);
 }
@@ -1028,6 +788,6 @@ setInterval(()=>{
   if(ONLINE||!entered||inPersonalRoom()||appDoc().hidden
      ||Math.random()<.45) return;
   const [id,text]=pick(AMBIENT); const c=charById(id);
-  setTimeout(()=>{ const am=addMsg(id,c.name,text);
-    if(!am._notified) SFX.recv(); },rand(1100,1900));
+  setTimeout(()=>{ addMsg(id,c.name,text);
+    SFX.recv(); },rand(1100,1900));
 },26000);

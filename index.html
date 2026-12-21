@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261221s161">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261221s162">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261221s161"></script>
+<script src="assets/app-icon.js?v=20261221s162"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -23,8 +23,9 @@
        app-style.css  造型面板／貼圖／按鍵說明
        app-auth.css   身分證入口／個人資料卡
        app-panels.css 背包／偽裝鍵／造型・圖鑑合一面板（左列表右 CG 詳情／世界故事）
-       app-float.css  浮動子母畫面／通知教學／鈴鐺
+       app-float.css  浮動子母畫面
        app-room.css   個人房按鈕／上鎖按鈕／房內隱藏聊天面板與輸入列
+       app-admin.css  管理員後台（市集／會員／備份／健康四分頁、異常紅點）
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
        app-slime.js   史萊姆素材同站抓圖（讀 assets/slime/manifest.json：十隻元素史萊姆 idle／hop 動畫、七表情依狀態與 Z/X/C/V 切換、元素特效改程式粒子（待機淡淡／開心爆發／被打散開，不載入 effects 圖）；素材未上傳或抓不到顯示友善佔位不破圖、背景自動重抓；s137：20 隻本體 sprite＋七表情＋idle／hop 動畫全部正規化同一尺寸——512 畫布、身體 alpha bbox 面積等值 sqrt(寬×高)≈376px、水平置中、底部對齊 y=492，等比縮放不重畫，manifest 路徑帶 ?v=20261220s137 繞快取）
        app-pixel.js   高清手繪像素場景（大廳／個人房場景圖／碰撞遮擋／史萊姆圖片角色繪製入口／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
@@ -38,6 +39,7 @@
        app-panels.js  造型・圖鑑合一（左列表選了換造型、右 CG 詳情種族背景經歷、未開通黑剪影封印、世界故事分頁；CG 滿版不加外框、不疊編號星星名牌、圖片保護、通用粒子系統 CG_PARTICLES 參數登記；右邊會動史萊姆點一下跳起來）／離開／個人資料／兌換序號／背包（召喚券／金幣罐點選使用）／市集購買與道具使用揭曉動畫／Excel 偽裝
        app-net.js     Supabase 即時連線（s134：攻擊廣播送單一事件物件 evtId／seq／session，atkId 同值相容舊版；接收只對應人物、播放走 playAttackEvent；s136：攻擊廣播帶 room 值、接收改 senderSameScene 同場景過濾，個人房內三邊即時同步、獨處不外流；s150：roomlock 上鎖留人／roomkick 請離廣播，舊後端釘住原頻道、新後端換 epoch 名單授權）
        app-auth.js    身分證登入／申請／入口
+       app-admin.js   管理員後台（s162：市集上架下架改價／會員清單解鎖／備份立即備份與下載／健康監控異常通知；權限後端 admin_* RPC 驗 is_admin，SQL 未跑切本機預覽模擬；市集顯示價改讀後端目錄在 app-panels.js）
        app-npc.js     NPC 史萊姆（s138：21 怪盜姆德冬夜個人房 35%／22 乞丐老萊整點半點大廳 50%，各出現 6 分鐘、主持廣播位置台詞、右鍵抓獲／賭博後端 RPC 定案，房間上鎖不擋姆德且鎖房優先台詞；assets/npc.sql 未跑只提示不發獎不扣款）
        app-guestbook.js 留言簿（s147：點個人房書桌上的書開留言簿，每間房一本、留言永存最新在上、系統時間 2026/12/21  02:20，後端 assets/guestbook.sql 定案，上鎖房房主與 admitted 房內訪客能讀寫；SQL 未跑只提示未啟用）
        app-tree.js    盆栽果樹（s139：個人房固定盆栽五階段、右鍵澆水、機會上限5每10分鐘累積1離線也累積、果樹20%落果金幣給澆水者、後端 assets/tree.sql 定案；程式小動作 sway／落葉／果實微光／澆水晃動水滴／落果彈跳入土）
@@ -45,14 +47,15 @@
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261221s161"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261221s161">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261221s161">
-<link rel="stylesheet" href="assets/app-style.css?v=20261221s161">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261221s161">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261221s161">
-<link rel="stylesheet" href="assets/app-float.css?v=20261221s161">
-<link rel="stylesheet" href="assets/app-room.css?v=20261221s161">
+<script src="assets/app-boot.js?v=20261221s162"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261221s162">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261221s162">
+<link rel="stylesheet" href="assets/app-style.css?v=20261221s162">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261221s162">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261221s162">
+<link rel="stylesheet" href="assets/app-float.css?v=20261221s162">
+<link rel="stylesheet" href="assets/app-room.css?v=20261221s162">
+<link rel="stylesheet" href="assets/app-admin.css?v=20261221s162">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -81,7 +84,7 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261221s161"></script>
+      <script src="assets/app-snapshot.js?v=20261221s162"></script>
       <div id="labels"></div>
       <div id="guestbookTip" hidden>📖 留言簿</div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
@@ -94,11 +97,13 @@
           </div>
         </div>
         <div class="toolbox">
-          <button class="toolbtn on" id="miniBtn" title="通知已開啟（長亮）：收起聊天或切離分頁時，新訊息跳系統通知提醒；再按一次關閉" aria-label="通知已開啟，點按關閉" aria-pressed="true"><i data-lucide="bell"></i><span id="miniBadge" role="status" aria-label=""></span></button>
           <button class="toolbtn" id="floatBtn" title="浮動：搬到永遠置頂的小視窗，切分頁也在" aria-label="浮動視窗"><i data-lucide="picture-in-picture-2"></i><span class="tl">浮動</span></button>
           <button class="toolbtn" id="styleBtn" title="造型・圖鑑：選史萊姆換造型，看 CG 與故事" aria-label="造型與圖鑑"><i data-lucide="palette"></i><span class="tl">造型</span></button>
           <button class="toolbtn" id="backpackBtn" title="背包" aria-label="背包" aria-expanded="false"><i data-lucide="backpack"></i><span class="tl">背包</span></button>
           <button class="toolbtn" id="shopBtn" title="市集：用金幣認識造型史萊姆、買消耗品" aria-label="市集"><i data-lucide="store"></i><span class="tl">市集</span></button>
+          <!-- s162 管理員後台：只對管理員顯示（後端 admin_whoami
+               判定，app-admin.js 控制），有異常時亮紅點 -->
+          <button class="toolbtn" id="adminBtn" hidden title="管理員後台：市集／會員／備份／健康" aria-label="管理員後台"><i data-lucide="shield-check"></i><span class="tl">後台</span><span id="adminBadge" role="status" aria-label="" hidden></span></button>
           <button class="toolbtn" id="roomBtn" title="去我的個人房休息一下" aria-label="個人房"><i data-lucide="house"></i><span class="tl">個人房</span><span id="roomBadge" role="status" aria-label=""></span></button>
           <nav id="cornerTools" aria-label="音效與離開">
             <button class="cbtn on" id="soundBtn" title="音效開關" aria-label="音效開關"><i data-lucide="volume-2"></i></button>
@@ -413,6 +418,31 @@
   </div>
 </div>
 
+<!-- s162 管理員後台：市集上架下架改價／會員清單解鎖／
+     備份（每日自動＋立即備份＋下載 JSON）／健康監控
+     異常通知。權限後端 admin_* RPC 驗 is_admin，
+     非管理員看不到按鈕、偽造請求也被後端拒絕；
+     SQL 未跑時本機預覽模擬（面板有標示）。內容由
+     app-admin.js 產生，規格見正規化總冊 v2。 -->
+<div class="overlay" id="adminOverlay" role="dialog" aria-modal="true" aria-label="管理員後台">
+  <div class="card admin-card">
+    <div class="modal-head"><h2><i data-lucide="shield-check"></i>管理員後台</h2>
+      <button class="xbtn" data-close="adminOverlay" aria-label="關閉"><i data-lucide="x"></i></button></div>
+    <div class="admin-top">
+      <div class="dex-filters admin-tabs" role="tablist" aria-label="後台分頁">
+        <button type="button" class="dex-chip sel" data-admin-tab="catalog" role="tab" aria-selected="true">市集</button>
+        <button type="button" class="dex-chip" data-admin-tab="members" role="tab" aria-selected="false">會員</button>
+        <button type="button" class="dex-chip" data-admin-tab="backup" role="tab" aria-selected="false">備份</button>
+        <button type="button" class="dex-chip" data-admin-tab="health" role="tab" aria-selected="false">健康</button>
+      </div>
+      <button type="button" class="admin-refresh" id="adminRefresh">重新整理</button>
+    </div>
+    <div id="adminSimNote"></div>
+    <div id="adminBody"></div>
+    <div id="adminStatus" class="admin-status" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
 <!-- 揭曉舞台：市集買造型、召喚券召喚、金幣罐開罐共用。
      結果先由後端交易定案（buy_shop_item／use_item），
      這裡只播程式動畫揭曉（剪影輪轉／罐子搖晃金幣噴出
@@ -539,28 +569,6 @@
   </div>
 </div>
 
-<!-- 通知教學談話視窗：鈴鐺由關轉開時通知權限第一次未設定
-     （先說明、再由按鈕請求）或已被封鎖（照步驟去網站設定
-     改允許）才跳出；已允許直接開啟、不跳。視窗可關閉
-     （✕／點外面／Esc／下方次要按鈕），關閉後鈴鐺維持開啟的
-     標題未讀＋音效提醒，不退出。內容兩種版本由 JS 切換。 -->
-<div class="overlay" id="notifyHelpOverlay" role="dialog" aria-modal="true"
-  aria-labelledby="notifyHelpTitle">
-  <div class="card">
-    <div class="modal-head">
-      <h2 id="notifyHelpTitle"><i data-lucide="bell-ring"></i><span id="notifyHelpTitleTxt">第一次開啟系統通知</span></h2>
-      <button type="button" class="xbtn" data-close="notifyHelpOverlay" aria-label="關閉"><i data-lucide="x"></i></button>
-    </div>
-    <p id="notifyHelpIntro"></p>
-    <ol class="notify-steps" id="notifyHelpSteps"></ol>
-    <p class="notify-once">只要設定一次，永久可用
-      <small>設定好之後，重新整理、重新登入、換身分登入都不用再設定；只有換電腦或換瀏覽器時，才需要再重新設定一次。</small></p>
-    <p id="notifyHelpStatus" role="alert"></p>
-    <button type="button" class="bigbtn" id="notifyHelpPrimary"></button>
-    <button type="button" class="ghostbtn" data-close="notifyHelpOverlay">先這樣就好</button>
-  </div>
-</div>
-
 <!-- All libraries are bundled locally in assets/ (free / open-source), no CDN.
      The scene is two painted room images with DOM sprite layers (no Canvas).
      Loaded up front: gsap.min.js, lucide.min.js, confetti.min.js
@@ -570,22 +578,23 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261221s161"></script>
-<script src="assets/app-slime.js?v=20261221s161"></script>
-<script src="assets/app-pixel.js?v=20261221s161"></script>
-<script src="assets/app-scene.js?v=20261221s161"></script>
-<script src="assets/app-actions.js?v=20261221s161"></script>
-<script src="assets/app-room.js?v=20261221s161"></script>
-<script src="assets/app-chat.js?v=20261221s161"></script>
-<script src="assets/app-ui.js?v=20261221s161"></script>
-<script src="assets/app-float.js?v=20261221s161"></script>
-<script src="assets/app-panels.js?v=20261221s161"></script>
-<script src="assets/app-net.js?v=20261221s161"></script>
-<script src="assets/app-auth.js?v=20261221s161"></script>
-<script src="assets/app-npc.js?v=20261221s161"></script>
-<script src="assets/app-tree.js?v=20261221s161"></script>
-<script src="assets/app-guestbook.js?v=20261221s161"></script>
-<script src="assets/app-init.js?v=20261221s161"></script>
-<script src="assets/app-update.js?v=20261221s161"></script>
+<script src="assets/app-core.js?v=20261221s162"></script>
+<script src="assets/app-slime.js?v=20261221s162"></script>
+<script src="assets/app-pixel.js?v=20261221s162"></script>
+<script src="assets/app-scene.js?v=20261221s162"></script>
+<script src="assets/app-actions.js?v=20261221s162"></script>
+<script src="assets/app-room.js?v=20261221s162"></script>
+<script src="assets/app-chat.js?v=20261221s162"></script>
+<script src="assets/app-ui.js?v=20261221s162"></script>
+<script src="assets/app-float.js?v=20261221s162"></script>
+<script src="assets/app-panels.js?v=20261221s162"></script>
+<script src="assets/app-net.js?v=20261221s162"></script>
+<script src="assets/app-auth.js?v=20261221s162"></script>
+<script src="assets/app-admin.js?v=20261221s162"></script>
+<script src="assets/app-npc.js?v=20261221s162"></script>
+<script src="assets/app-tree.js?v=20261221s162"></script>
+<script src="assets/app-guestbook.js?v=20261221s162"></script>
+<script src="assets/app-init.js?v=20261221s162"></script>
+<script src="assets/app-update.js?v=20261221s162"></script>
 </body>
 </html>

@@ -940,17 +940,15 @@ Net=(function(){
         Date.now())) return null;
     const m=rowToMsg(r);
     /* s146 在房內收到大廳訊息（即時或補載）：進大廳
-       暫存不畫在房內面板，未讀與通知照常，回大廳
+       暫存不畫在房內面板，未讀照常累計，回大廳
        才看得到，不污染房內對話 */
     if(typeof roomChatKey!=="undefined"&&roomChatKey){
       hallMessages=hallMessages||[];
       hallMessages.push(m);
       if(hallMessages.length>140)
         hallMessages=hallMessages.slice(-140);
-      const notified=(live&&!isMyClientId(m.from))
-        ?noteNotifyActivity(m):false;
       if(live&&!isMyClientId(m.from)&&!m.sys){
-        bumpUnread(); if(!notified) SFX.recv();
+        bumpUnread(); SFX.recv();
       }
       if(live) saveChatSnapshot();
       return null;
@@ -958,14 +956,10 @@ Net=(function(){
     messages.push(m);
     if(messages.length>140) messages=messages.slice(-140);
     const div=renderMsg(m,opts);
-    /* 線上即時訊息不經 addMsg：在這裡跳他人聊天／貼圖／
-       狀態的系統通知（鈴鐺開啟且聊天收起或分頁不在前景時；
-       m.sys 只在狀態通知時為真，自己的回音
-       from===MY_ID 不通知）。通知已處理就不重播音效。 */
-    const notified=(live&&!isMyClientId(m.from))
-      ?noteNotifyActivity(m):false;
+    /* 他人即時訊息：未讀徽章＋接收音效（s162 鈴鐺與
+       系統通知已移除，不再跳通知） */
     if(live&&!isMyClientId(m.from)&&!m.sys){
-      bumpUnread(); if(!notified) SFX.recv();
+      bumpUnread(); SFX.recv();
     }
     if(live) saveChatSnapshot(); /* 重載保留聊天，隨時最新 */
     return div;

@@ -19,7 +19,7 @@ if(savedBoot&&!(kickedBoot&&kickedBoot.letter===savedBoot.letter))
   restoreChatSnapshot(savedBoot.letter);
 messages.forEach(m=>renderMsg(m,{noScroll:true}));
 applyChatScrollRestore();
-refreshNotifyUnread();
+syncTabTitle();
 renderOnline();
 refreshLabels();
 if(savedBoot&&kickedBoot&&kickedBoot.letter===savedBoot.letter){

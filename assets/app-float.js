@@ -185,7 +185,7 @@ const floatSizeEnforcer=createSizeEnforcer("float",FLOAT_W,FLOAT_H);
 const pipSupported=()=>!!(window.documentPictureInPicture
   &&typeof documentPictureInPicture.requestWindow==="function");
 /* 浮動鈕標籤永遠是「浮動」：進了小視窗由 CSS 藏起
-   （PiP 內沒有通知鈴鐺，回原頁靠關閉小視窗或原分頁的「返回」），搬回
+   （回原頁靠關閉小視窗或原分頁的「返回」），搬回
    原頁再顯示。這裡只同步 on 狀態。 */
 function setFloatBtnLabel(){
   const b=$("#floatBtn"); if(!b) return;
@@ -474,8 +474,7 @@ async function openSmallWindow(forcePopup){
 }
 
 /* ================= 浮動模式 =================
-   460×640 大廳＋聊天，只能從大廳進入；PiP 內沒有
-   通知鈴鐺，回原頁靠關閉小視窗
+   460×640 大廳＋聊天，只能從大廳進入；回原頁靠關閉小視窗
    或新分頁偽裝的「返回」按鈕。 */
 function activateFloatMode(win){
   floatMode="float";
@@ -512,22 +511,11 @@ async function enterFloatWindow(forcePopup){
   if(win) activateFloatMode(win);
 }
 
-/* 按鈕接線：「浮動」開 PiP；鈴鐺切換系統通知總開關
-   （浮動小視窗內鈴鐺藏起，通知本來就不另跳）。兩者
-   互不影響。 */
+/* 按鈕接線：「浮動」開 PiP（s162 鈴鐺與通知功能已移除） */
 $("#floatBtn").onclick=()=>{
   if(floatWin&&!floatWin.closed) return;
   enterFloatWindow(false);
 };
-$("#miniBtn").onclick=()=>{
-  if(floatWin&&!floatWin.closed) return;
-  setNotifyOn(!notifyOn);
-};
-/* 教學視窗主按鈕：第一次請求權限／被拒後再檢查一次。
-   ✕ 與「先這樣就好」走 data-close 通用關閉，
-   點外面與 Esc 走通用 overlay 關閉——都只關視窗，
-   鈴鐺維持開啟，標題未讀＋音效照常。 */
-$("#notifyHelpPrimary").onclick=()=>onNotifyHelpPrimary();
 $("#pipReturnBtn").onclick=()=>restoreFloat(true);
 $("#floatHelpClose").onclick=()=>{ hideFloatHelp(); SFX.pop(); };
 $("#floatPopupBtn").onclick=()=>{

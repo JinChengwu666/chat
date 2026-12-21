@@ -1174,7 +1174,6 @@ function leaveToEntry(clear,opts){
     messages=[]; msgsEl.innerHTML=""; myName=""; }
   entered=false;
   clearUnread();
-  hideNotifyHelp(); clearNotifyUnread(); /* 離開大廳清標題未讀，鈴鐺偏好保留 */
   provisionalHall=false; provisionalDirty=false;
   savedLoginGen++; /* 背景驗證還在跑也取消，不要登出後又進大廳 */
   autoLoginPending=false;
@@ -1195,6 +1194,8 @@ function leaveToEntry(clear,opts){
   myStatus="online"; me.status=myStatus; refreshStatusBtn();
   backpackPage=0; setBackpackData(0,[],[]); /* 背包不留給下一個人看 */
   shopSim=false; window.__shopSim=false; shopConfirmId=null;
+  shopCatalog=null; /* 後端目錄快取不留給下一個人 */
+  if(typeof resetAdminState==="function") resetAdminState();
   itemUseSim=false; bpSelItem=null;
   closeReveal(); /* 揭曉舞台與模擬狀態不留給下一個人 */
   resetRedeemUI(); /* 還沒兌換的序號也不留給下一個人 */
@@ -1751,8 +1752,10 @@ renderBackpack();
       變已認識；別人沒買的市集還看得到。
    2. 消耗品（SHOP_ITEMS）：可買無數次，進背包同 id
       疊數量（背包 30 格、單格上限 9999）。
-   價格前端這份只是顯示，後端 assets/shop.sql 的
-   shop_catalog 才是權威目錄，buy_shop_item 在後端
+   價格權威在後端 shop_catalog（總冊 B10），s162 起
+   開市集先讀 get_shop_catalog 顯示後端價格與上下架，
+   管理員後台改價／上下架立刻反映；下面寫死價只作
+   後端目錄未啟用時的預覽模擬。buy_shop_item 在後端
    鎖列驗價／上限／餘額，扣款＋發貨同一交易完成，
    前端改價格或偽造請求都買不到便宜。
    後端未啟用（buy_shop_item 不存在）時切本機預覽
@@ -1768,8 +1771,56 @@ const SHOP_ITEMS=[
 ];
 let shopTab="slime", shopConfirmId=null, shopPending=false;
 let shopSim=false; /* 本機預覽模擬中（後端未啟用） */
-const shopSlimes=()=>DEX_ENTRIES.filter(e=>
-  e.kind==="shop"&&e.price&&!myOwnedSlimes.has(e.id));
+/* s162 後端目錄覆蓋層：開市集讀 get_shop_catalog，
+   價格／上下架以它為準（管理員後台改了立刻反映）；
+   null＝還沒讀到或舊後端未啟用，用寫死價預覽 */
+let shopCatalog=null;
+function shopCatalogRow(kind,id){
+  return shopCatalog?shopCatalog.get(kind+":"+id)||null:null;
+}
+function shopEffectivePrice(kind,id,fallback){
+  const r=shopCatalogRow(kind,id);
+  return r&&r.price>0?r.price:(fallback||0);
+}
+function shopCatalogActive(kind,id){
+  if(!shopCatalog) return null; /* 未知，用舊規則 */
+  const r=shopCatalogRow(kind,id);
+  return !!(r&&r.active);
+}
+async function refreshShopCatalog(){
+  if(shopSim||myIdentity.kind!=="member"||!myIdentity.auth)
+    return false;
+  try{
+    const r=await rpc("get_shop_catalog",{},true);
+    if(r&&r.ok&&Array.isArray(r.items)){
+      shopCatalog=new Map(r.items.map(x=>[
+        x.kind+":"+x.item_id,
+        {kind:x.kind,id:x.item_id,
+         name:String(x.name||""),icon:String(x.icon||"🎁"),
+         price:parseInt(x.price,10)||0,active:!!x.active,
+         sort:parseInt(x.sort,10)||0}]));
+      return true;
+    }
+  }catch(e){ /* 舊後端未啟用：維持寫死價，不打擾玩家 */ }
+  return false;
+}
+/* 消耗品清單：讀到後端目錄就以它為準（含後台新上架的
+   舊道具），說明文字用 USABLE_ITEMS、沒有就給通用句 */
+function shopItemsList(){
+  if(!shopCatalog) return SHOP_ITEMS;
+  return [...shopCatalog.values()]
+    .filter(r=>r.kind==="item"&&r.active)
+    .sort((a,b)=>a.sort-b.sort)
+    .map(r=>({id:r.id,name:r.name||r.id,icon:r.icon,
+      price:r.price,
+      desc:(USABLE_ITEMS[r.id]||{}).desc
+        ||"市集消耗品，買了放進背包。"}));
+}
+const shopSlimes=()=>DEX_ENTRIES.filter(e=>{
+  if(e.kind!=="shop"||myOwnedSlimes.has(e.id)) return false;
+  const active=shopCatalogActive("slime",e.id);
+  return active===null?!!e.price:active;
+});
 function setShopStatus(msg,kind){
   const el=$("#shopStatus"); if(!el) return;
   el.textContent=msg||"";
@@ -1778,7 +1829,8 @@ function setShopStatus(msg,kind){
 function shopCardSlime(e){
   /* 未買只隱藏編號與名稱（不顯示 ???、不寫揭曉句），
      性格與發源地敘述照常顯示（s116 主人定版） */
-  const afford=myCoins>=e.price;
+  const price=shopEffectivePrice("slime",e.id,e.price);
+  const afford=myCoins>=price;
   const confirming=shopConfirmId==="slime:"+e.id;
   return '<article class="shop-card-item">'
     +'<span class="shop-badge">造型・每人限購 1 次</span>'
@@ -1787,13 +1839,13 @@ function shopCardSlime(e){
     +'<br>發源地：'+esc(e.origin)+'</div>'
     +(confirming
       ?'<div class="shop-confirm"><span>🪙 '
-        +e.price.toLocaleString("zh-TW")+" 認識它？</span>"
+        +price.toLocaleString("zh-TW")+" 認識它？</span>"
         +'<button type="button" class="shop-buy" data-shop-buy="slime:'
         +e.id+'"'+(shopPending?" disabled":"")+">確認購買</button>"
         +'<button type="button" class="shop-cancel" data-shop-cancel="1">再想想</button></div>'
       :'<button type="button" class="shop-buy" data-shop-confirm="slime:'
         +e.id+'"'+(afford?"":" disabled")+">🪙 "
-        +e.price.toLocaleString("zh-TW")
+        +price.toLocaleString("zh-TW")
         +"</button>")
     +"</article>";
 }
@@ -1842,7 +1894,10 @@ function renderShop(){
       :'<div class="shop-empty">架上的造型史萊姆都認識了 🎉<br>'
         +"新的族群抵達後會再上架。</div>";
   }else{
-    grid.innerHTML=SHOP_ITEMS.map(shopCardItem).join("");
+    const items=shopItemsList();
+    grid.innerHTML=items.length?items.map(shopCardItem).join("")
+      :'<div class="shop-empty">消耗品目前都下架了，'
+        +"之後再來看看。</div>";
   }
   $$("#shopGrid [data-shop-confirm]").forEach(b=>b.onclick=()=>{
     shopConfirmId=b.dataset.shopConfirm; SFX.pop();
@@ -1871,12 +1926,13 @@ function shopSimBuy(kind,id){
     const e=DEX_ENTRIES.find(x=>x.id===id);
     if(!e||myOwnedSlimes.has(id))
       return {ok:false,error:"already_owned"};
-    if(myCoins<e.price) return {ok:false,error:"insufficient"};
-    myCoins-=e.price; myOwnedSlimes.add(id);
+    const price=shopEffectivePrice("slime",id,e.price);
+    if(myCoins<price) return {ok:false,error:"insufficient"};
+    myCoins-=price; myOwnedSlimes.add(id);
     renderBackpack();
     return {ok:true,granted_slime:id};
   }
-  const it=SHOP_ITEMS.find(x=>x.id===id);
+  const it=shopItemsList().find(x=>x.id===id);
   if(!it) return {ok:false,error:"not_found"};
   if(myCoins<it.price) return {ok:false,error:"insufficient"};
   const slot=myItems.find(x=>x.id===id);
@@ -1918,7 +1974,7 @@ async function buyShop(kind,id){
       openReveal({kind:"buy-slime",slimeId:id,
         simNote:shopSim?"預覽模擬：不扣真金幣、不寫資料庫，重新整理還原。":""});
     }else{
-      const it=SHOP_ITEMS.find(x=>x.id===id);
+      const it=shopItemsList().find(x=>x.id===id);
       const slot=myItems.find(x=>x.id===id);
       setShopStatus("買到"+(it?it.name:"物品")
         +"，已放進背包"+(slot?"（目前 ×"+slot.qty+"）":"")+"。"
@@ -1951,12 +2007,15 @@ $("#shopBtn").onclick=()=>{
      回傳沒有 owned_slimes＝shop.sql 還沒跑，市集後端
      未啟用：直接切預覽模擬送試玩金幣示範（不然金幣
      不夠的人連第一筆都買不了、看不到流程）。 */
-  if(!shopSim) refreshWallet().then(r=>{
-    if(r&&((r.ok&&!Array.isArray(r.owned_slimes))
-        ||r.error==="not_enabled"))
-      enterShopSim();
-    renderShop();
-  });
+  if(!shopSim){
+    refreshShopCatalog().then(()=>renderShop());
+    refreshWallet().then(r=>{
+      if(r&&((r.ok&&!Array.isArray(r.owned_slimes))
+          ||r.error==="not_enabled"))
+        enterShopSim();
+      renderShop();
+    });
+  }
 };
 $$("[data-shop-tab]").forEach(b=>b.onclick=()=>{
   shopTab=b.dataset.shopTab; shopConfirmId=null;
@@ -2004,7 +2063,8 @@ function simUseItem(id){
   if(id==="summon-ticket"){
     const pool=shopSlimes();
     if(!pool.length) return {ok:false,error:"all_owned"};
-    const e=weightedPick(pool,x=>1/x.price);
+    const e=weightedPick(pool,
+      x=>1/Math.max(1,shopEffectivePrice("slime",x.id,x.price)));
     slot.qty-=1;
     if(slot.qty<=0) myItems=myItems.filter(x=>x!==slot);
     myOwnedSlimes.add(e.id);
@@ -2173,7 +2233,8 @@ function openReveal(opts){
       +'<div class="reveal-roll-txt">開罐中…'
       +(requested>1?"（"+requested+" 個）":"")+"</div></div>";
   }else if(opts.kind==="summon"){
-    const pool=DEX_ENTRIES.filter(x=>x.kind==="shop"&&x.price);
+    const pool=DEX_ENTRIES.filter(x=>x.kind==="shop"
+      &&(x.price||shopCatalogActive("slime",x.id)));
     let i=Math.floor(Math.random()*pool.length);
     stage.innerHTML='<div class="reveal-roll">'
       +'<div class="reveal-roll-art" id="revealRollArt"></div>'

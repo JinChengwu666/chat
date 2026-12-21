@@ -1,0 +1,109 @@
+/* 聊聊基地 — app-admin.css（s162 管理員後台，載入順序見 index.html） */
+/* 沿用市集的奶油玻璃卡與 dex-chip 分頁籤；列式排版
+   方便掃讀，顏色一律引用 --pal-* 色盤不寫死色碼 */
+#adminBtn{position:relative}
+#adminBadge{position:absolute;top:-6px;right:-6px;min-width:19px;
+  height:19px;padding:0 5px;border-radius:999px;display:inline-flex;
+  align-items:center;justify-content:center;font-size:11px;
+  font-weight:900;color:#fff;
+  background:color-mix(in srgb,var(--pal-red-carpet) 88%,black);
+  box-shadow:0 2px 6px color-mix(in srgb,var(--pal-deep-wood) 35%,transparent)}
+#adminBadge[hidden]{display:none}
+#adminOverlay .admin-card{width:min(820px,calc(100vw - 28px));
+  max-height:calc(100dvh - 32px);overflow-y:auto;
+  overscroll-behavior:contain}
+.admin-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  margin:4px 0 12px}
+.admin-tabs{margin-right:auto}
+.admin-refresh{min-height:36px;padding:5px 14px;border-radius:999px;
+  border:1.5px solid var(--line);background:var(--pal-snow-white);
+  font-size:13px;font-weight:800;color:var(--ink2);cursor:pointer}
+.admin-sim-note{margin:0 0 14px;padding:10px 14px;border-radius:16px;
+  background:color-mix(in srgb,var(--pal-warm-yellow) 32%,var(--pal-snow-white));
+  border:1.5px dashed color-mix(in srgb,var(--pal-warm-yellow) 65%,var(--pal-milk-tea-brown));
+  font-size:13px;font-weight:800;line-height:1.6;color:var(--ink)}
+.admin-sim-note:empty{display:none}
+.admin-hint{margin:0 0 12px;font-size:13px;font-weight:700;
+  line-height:1.65;color:var(--ink2)}
+.admin-group{margin:18px 0 8px;font-size:15px;font-weight:900;
+  color:var(--ink)}
+.admin-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 12px;margin-bottom:8px;border-radius:16px;
+  background:var(--pal-snow-white);border:1.5px solid var(--line)}
+.admin-row.off{opacity:.62}
+.admin-ico{font-size:26px;line-height:1;width:38px;text-align:center}
+.admin-letter{width:38px;height:38px;border-radius:50%;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-weight:900;font-size:16px;color:#fff;
+  background:color-mix(in srgb,var(--pal-teal-sofa) 72%,black)}
+.admin-main{display:flex;flex-direction:column;gap:1px;
+  margin-right:auto;min-width:150px}
+.admin-name{font-size:15px;font-weight:900;color:var(--ink)}
+.admin-sub{font-size:12px;font-weight:700;color:var(--ink2)}
+.admin-price{display:inline-flex;align-items:center;gap:4px;
+  font-size:13px;font-weight:800;color:var(--ink2)}
+.admin-price input{width:92px;min-height:38px;padding:5px 9px;
+  border-radius:12px;border:1.5px solid var(--line);
+  background:var(--paper);font-weight:800;text-align:right}
+.admin-btn{min-height:38px;padding:6px 16px;border-radius:999px;
+  border:none;cursor:pointer;background:var(--btn-main);color:#fff;
+  font-size:13.5px;font-weight:900;
+  box-shadow:0 3px 0 var(--orange-d);transition:transform .12s,filter .13s}
+.admin-btn:hover:not(:disabled){filter:brightness(1.06)}
+.admin-btn:active:not(:disabled){transform:translateY(2px);
+  box-shadow:0 1px 0 var(--orange-d)}
+.admin-btn:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.admin-btn.ghost{background:transparent;color:var(--ink2);
+  border:1.5px solid var(--line);box-shadow:none}
+.admin-btn.danger{background:color-mix(in srgb,var(--pal-red-carpet) 88%,black);
+  box-shadow:0 3px 0 color-mix(in srgb,var(--pal-red-carpet) 55%,black)}
+.admin-btn.primary{min-height:44px;padding:8px 22px;font-size:15px}
+.admin-actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.admin-tag{display:inline-block;margin-left:7px;padding:1px 8px;
+  border-radius:999px;font-size:11px;font-weight:900;vertical-align:2px;
+  background:color-mix(in srgb,var(--pal-cream) 70%,var(--pal-snow-white));
+  color:var(--ink2)}
+.admin-tag.admin{background:color-mix(in srgb,var(--pal-lavender) 45%,var(--pal-snow-white));
+  color:color-mix(in srgb,var(--pal-lavender) 55%,black)}
+.admin-tag.bad{background:color-mix(in srgb,var(--pal-coral-orange) 38%,var(--pal-snow-white));
+  color:color-mix(in srgb,var(--pal-red-carpet) 80%,black)}
+.admin-tag.warn{background:color-mix(in srgb,var(--pal-warm-yellow) 45%,var(--pal-cream));
+  color:var(--orange-d)}
+.admin-ok{font-size:13px;font-weight:900;
+  color:color-mix(in srgb,var(--pal-teal-sofa) 75%,black)}
+.admin-empty{text-align:center;padding:30px 12px;font-size:15px;
+  font-weight:800;line-height:1.7;color:var(--ink2)}
+.admin-status{display:none;margin-top:14px;padding:10px 14px;
+  border-radius:16px;font-size:13.5px;font-weight:800;line-height:1.6}
+.admin-status.show{display:block}
+.admin-status.ok{background:color-mix(in srgb,var(--pal-mint) 40%,var(--pal-snow-white));color:var(--ink)}
+.admin-status.err{background:color-mix(in srgb,var(--pal-coral-orange) 26%,var(--pal-snow-white));color:var(--ink)}
+.admin-status.info{background:color-mix(in srgb,var(--pal-cream) 60%,var(--pal-snow-white));color:var(--ink2)}
+.admin-health-head{display:flex;align-items:center;gap:12px;
+  flex-wrap:wrap;margin-bottom:12px}
+.admin-health-status{font-size:19px;font-weight:900;color:var(--ink)}
+.admin-alert{margin-bottom:8px;padding:10px 14px;border-radius:16px;
+  font-size:13.5px;font-weight:800;line-height:1.6;color:var(--ink);
+  background:color-mix(in srgb,var(--pal-warm-yellow) 34%,var(--pal-snow-white));
+  border:1.5px solid color-mix(in srgb,var(--pal-warm-yellow) 60%,var(--pal-milk-tea-brown))}
+.admin-alert.fail{background:color-mix(in srgb,var(--pal-coral-orange) 30%,var(--pal-snow-white));
+  border-color:color-mix(in srgb,var(--pal-red-carpet) 45%,var(--pal-coral-orange))}
+.admin-counts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.admin-count{padding:6px 12px;border-radius:999px;font-size:13px;
+  font-weight:800;color:var(--ink2);
+  background:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-snow-white));
+  border:1.5px solid var(--line)}
+.admin-count b{color:var(--ink)}
+.admin-dot{display:inline-block;width:11px;height:11px;border-radius:50%;
+  margin-right:5px;vertical-align:-1px;
+  background:color-mix(in srgb,var(--pal-mint) 55%,var(--pal-teal-sofa))}
+.admin-dot.warn{background:var(--pal-warm-yellow)}
+.admin-dot.fail{background:var(--pal-red-carpet)}
+@media (max-width:640px){
+  .admin-main{min-width:120px}
+  .admin-price input{width:78px}
+  .admin-btn{padding:6px 12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .admin-btn{transition:none}
+}

@@ -168,7 +168,7 @@ function setChatOpen(open){
 }
 $("#chatToggle").onclick=()=>{
   const opening=$("#app").classList.contains("chat-collapsed");
-  setChatOpen(opening); SFX.pop(); /* 開聊天不影響鈴鐺開關 */
+  setChatOpen(opening); SFX.pop();
 };
 $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
 /* 浮動子母畫面：拖曳聊天面板上緣把手調整高度。往上拖面板
@@ -216,6 +216,5 @@ $("#chatCollapse").onclick=()=>{ setChatOpen(false); SFX.pop(); };
     setChatHeight(chatEl.offsetHeight+(e.key==="ArrowUp"?16:-16));
   });
 })();
-/* 「浮動」與通知鈴鐺互不影響：浮動 PiP 內沒有鈴鐺
-   （回原頁靠關閉小視窗，或原分頁偽裝頁的「返回」），鈴鐺開著也能進浮動。 */
+/* 浮動 PiP 回原頁靠關閉小視窗，或原分頁偽裝頁的「返回」。 */
 
