@@ -146,6 +146,7 @@ const MODULES={ gsap:"bundled", lucide:"bundled", confetti:"bundled",
    踢下線時保留贏家的記住我（見 clearSavedLoginForKick）。
    authSession 是 member-auth 函數發的通行證。 */
 let sbClient=null, sbClientPromise=null, authSession=null;
+let authHealing=false; /* s153 自癒中暫緩 SIGNED_OUT 踢回入口 */
 const REMEMBER_KEY="lobby_remember"; /* localStorage：記住我 */
 const SESSION_KEY="lobby_session";   /* sessionStorage：同分頁 */
 let savedLoginStore=null; /* "local" | "session" | null：這次登入存哪 */
@@ -368,8 +369,13 @@ async function getSbClient(){
       if(event==="TOKEN_REFRESHED"||event==="SIGNED_IN")
         updateSavedSession(session);
       /* 通行證過期／被註銷（自己登出時 entered 已是 false，
-         不會誤觸）：回入口提示重新登入，不要卡在大廳 */
-      if(event==="SIGNED_OUT"&&typeof entered!=="undefined"&&entered)
+         不會誤觸）：回入口提示重新登入，不要卡在大廳。
+         s153：自癒進行中先不踢——續期失敗的 SIGNED_OUT
+         若立刻回入口，會清掉記憶體裡的身分證數字，
+         自動重新綁定救援就沒機會跑；自癒結束由
+         ensureFreshAuth 自己決定救回或回入口。 */
+      if(event==="SIGNED_OUT"&&typeof entered!=="undefined"&&entered
+        &&!authHealing)
         setTimeout(sessionExpired,0);
     }); }catch(e){}
     BackendAdapter.client=sbClient;
@@ -399,7 +405,7 @@ async function clearAuthSession(){
     catch(e){} }
 }
 
-/* ---- s152 通行證自癒：背景／最小化／子母畫面期間
+/* ---- s152／s153 通行證自癒：背景／最小化／子母畫面期間
    瀏覽器節流計時器，supabase 自動續期沒跑，access
    token 過期後畫面還在大廳、連線燈還亮，但讀歷史被
    RLS 擋成空清單、寫訊息被拒（殭屍狀態）。任何讀寫
@@ -418,21 +424,39 @@ function authTokenFresh(){
     &&authSession.expires_at
     &&authSession.expires_at*1000>Date.now()+90000);
 }
+function authTokenAlive(){
+  return !!(authSession&&authSession.access_token
+    &&authSession.expires_at
+    &&authSession.expires_at*1000>Date.now());
+}
+/* 續期錯誤是不是「通行證已死」（refresh token 被註銷／
+   重用整串失效），與暫時網路錯誤分開：前者要重新綁定
+   或回入口，後者不要把人踢下線。 */
+function authErrorDead(e){
+  if(!e) return false;
+  const code=String(e.code||""), msg=String(e.message||e);
+  return e.status===400||e.status===401||e.status===403
+    ||/invalid_grant|refresh_token|session.*(not found|missing|expired)|invalid.*token/i
+      .test(code+" "+msg);
+}
 async function ensureFreshAuth(force){
   if(!ONLINE) return false;
   if(!force&&authTokenFresh()) return true;
   if(authHealPromise) return authHealPromise;
   authHealPromise=(async()=>{
     const client=await getSbClient();
-    if(!client||!authSession) return false;
+    if(!client) return false;
     if(!force&&authTokenFresh()) return true;
+    authHealing=true;
+    let dead=false;
     try{
       const saved=readCurrentSavedLogin();
-      if(saved&&saved.refresh_token
-        &&authSession.refresh_token
-        &&saved.refresh_token!==authSession.refresh_token
-        &&(!myIdentity.letter
-          ||saved.letter===myIdentity.letter)){
+      const savedMine=saved&&saved.refresh_token
+        &&(!myIdentity.letter||saved.letter===myIdentity.letter);
+      /* 別的分頁已續期並寫回存下登入：採用它的新 token，
+         不要拿自己手上舊的 refresh token 再續一次 */
+      if(savedMine&&(!authSession
+          ||saved.refresh_token!==authSession.refresh_token)){
         const r=await client.auth.setSession({
           access_token:saved.access_token,
           refresh_token:saved.refresh_token});
@@ -441,21 +465,58 @@ async function ensureFreshAuth(force){
           try{ client.realtime.setAuth(
             authSession.access_token); }catch(e){}
           updateSavedSession(authSession);
-          return true;
+          if(authTokenFresh()) return true;
+          /* 採用後仍快過期：往下用目前 session 真續期 */
+        }else if(r&&r.error&&authErrorDead(r.error)){
+          dead=true;
         }
       }
-      const {data,error}=await client.auth.getSession();
-      if(data&&data.session){
-        authSession=data.session;
-        try{ client.realtime.setAuth(
-          authSession.access_token); }catch(e){}
-        updateSavedSession(authSession);
-        return authTokenFresh()
-          ||!!authSession.access_token;
+      /* s153 真續期：舊版只呼叫 getSession()，它只在
+         token 已過期時才續期，快過期／force 時回傳的
+         還是同一張舊 token，卻被當成自癒成功，寫入
+         重試拿同一張被拒的 token 再失敗一次。改用
+         refreshSession()（不帶參數、用 client 目前
+         session under lock，避免拿舊 token 重用整串
+         註銷）主動換新。 */
+      if(!dead&&(force||!authTokenFresh())){
+        const {data,error}=await client.auth.refreshSession();
+        if(data&&data.session){
+          authSession=data.session;
+          try{ client.realtime.setAuth(
+            authSession.access_token); }catch(e){}
+          updateSavedSession(authSession);
+          return true;
+        }
+        if(error&&authErrorDead(error)) dead=true;
+        else if(authTokenAlive()) return true; /* 暫時連不上但 token 還活著 */
+      }else if(authTokenFresh()){
+        return true;
       }
-      if(error) return false;
-      return false; /* session 已被註銷：SIGNED_OUT 會回入口 */
-    }catch(e){ return false; }
+      /* 通行證已死（或手上根本沒有）：用記憶體裡的
+         身分證自動重新登入綁定救帳號（rescueAuthBinding
+         在 app-auth.js）；救不回才誠實回登入口，不再
+         留在大廳當殭屍（看得到畫面、訊息送不出去）。 */
+      if(dead||!authSession){
+        if(typeof rescueAuthBinding==="function"
+            &&await rescueAuthBinding().catch(()=>false))
+          return true;
+        if(typeof entered!=="undefined"&&entered
+            &&myIdentity.kind==="member"
+            &&typeof sessionExpired==="function"){
+          authHealing=false;
+          setTimeout(sessionExpired,0);
+        }
+        return false;
+      }
+      return authTokenAlive();
+    }catch(e){
+      if(authErrorDead(e)&&typeof rescueAuthBinding==="function"
+          &&await rescueAuthBinding().catch(()=>false))
+        return true;
+      return authTokenAlive();
+    }finally{
+      authHealing=false;
+    }
   })();
   try{ return await authHealPromise; }
   finally{ authHealPromise=null; }

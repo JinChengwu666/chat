@@ -991,7 +991,7 @@ Net=(function(){
       hallMessages.forEach(m=>{
         if(m.msg_id) seenMsgIds.add(m.msg_id);
       });
-    let retryAfterHeal=false;
+    let retryAfterHeal=false, retryNeedsRescue=false;
     try{
       if(typeof ensureFreshAuth==="function")
         await ensureFreshAuth(false);
@@ -1013,7 +1013,7 @@ Net=(function(){
             &&rpcNotEnabled(e)) authOk=true; /* 後端未啟用不擋 */
         }
         if(authOk===false&&!_retried){
-          retryAfterHeal=true;
+          retryAfterHeal=true; retryNeedsRescue=true;
           return;
         }
         if(authOk===false){
@@ -1080,38 +1080,69 @@ Net=(function(){
     }finally{
       historyLoading=false;
       if(retryAfterHeal){
+        /* s153：先真續期，還不行就自動重新綁定帳號
+           再重讀（綁定脫鉤時續期換到的還是未核准
+           uid，歷史永遠空清單） */
         if(typeof ensureFreshAuth==="function")
           await ensureFreshAuth(true).catch(()=>false);
+        if(retryNeedsRescue
+            &&typeof rescueAuthBinding==="function")
+          await rescueAuthBinding().catch(()=>false);
         loadHistory(true,true);
       }
     }
   }
   /* s152：回傳 true 才算真的送出。呼叫端（大廳聊天／
      貼圖）等這裡寫入成功才畫訊息與跳泡泡，不再先畫
-     再寫、失敗只跳一次提示造成假送出。寫入被拒先
-     自癒通行證重試一次（背景節流 token 過期是最
-     常見原因），還失敗就誠實提示（節流 8 秒不洗版，
-     但不再像舊版一輩子只提示一次）。 */
+     再寫、失敗只跳一次提示造成假送出。
+     s153：寫入被拒分三段救——先真續期重試（token
+     過期），還被 RLS／JWT 擋下就自動重新綁定帳號
+     再重試（綁定脫鉤時續期救不回，見 app-auth
+     rescueAuthBinding），都失敗才誠實提示並附錯誤
+     代碼方便管理員判斷（節流 8 秒不洗版）。 */
+  function insertAuthError(e){
+    if(!e) return false;
+    const code=String(e.code||""), msg=String(e.message||e);
+    return code==="42501"||/^PGRST30[123]$/.test(code)
+      ||e.status===401||e.status===403
+      ||/row-level security|jwt|unauthor|permission denied/i
+        .test(msg);
+  }
   async function insertMsg(m){
     if(m.msg_id) seenMsgIds.add(m.msg_id); /* 自己的回音不重複顯示 */
-    /* 訊息只用通行證寫：沒有 Auth session 就不送 */
+    /* 沒有 Auth session 先自動救援綁定，救不回才不送 */
+    if(!client||!authSession){
+      if(typeof rescueAuthBinding==="function")
+        await rescueAuthBinding().catch(()=>false);
+      if(!client) client=await getSbClient().catch(()=>null);
+    }
     if(!client||!authSession){
       connToast("登入狀態異常，訊息沒有送出；"
-        +"請登出後重新登入","err",6200);
+        +"文字還在輸入框，請登出後重新登入","err",6200);
       return false;
     }
     /* member_letter 只送給後端核對發話者身分（防冒名），
        不顯示、查詢也不撈它；後端政策要求它等於登入者
        自己的英文，缺了或不符都會被拒。 */
-    const row={
-      msg_id:m.msg_id||null,client_id:myNetId(),name:me.name,
-      text:String(m.text||"").slice(0,200),kind:m.kind||"chat",
-      sticker:m.sticker||null,status:m.status||null,
-      color:myLook.outfit,member_letter:myIdentity.letter||null};
-    for(let attempt=0;attempt<2;attempt++){
+    let lastErr=null;
+    for(let attempt=0;attempt<3;attempt++){
       try{
-        if(typeof ensureFreshAuth==="function")
-          await ensureFreshAuth(attempt>0);
+        if(attempt===1&&insertAuthError(lastErr)
+            &&typeof ensureFreshAuth==="function")
+          await ensureFreshAuth(true);
+        else if(attempt===2&&insertAuthError(lastErr)
+            &&typeof rescueAuthBinding==="function")
+          await rescueAuthBinding().catch(()=>false);
+        else if(attempt===0
+            &&typeof ensureFreshAuth==="function")
+          await ensureFreshAuth(false);
+        if(!authSession) throw lastErr||new Error("no session");
+        /* client_id 每試一次重算：救援綁定可能換 uid */
+        const row={
+          msg_id:m.msg_id||null,client_id:myNetId(),name:me.name,
+          text:String(m.text||"").slice(0,200),kind:m.kind||"chat",
+          sticker:m.sticker||null,status:m.status||null,
+          color:myLook.outfit,member_letter:myIdentity.letter||null};
         const {error}=await client.from("messages").insert(row);
         if(error) throw error;
         return true;
@@ -1119,15 +1150,21 @@ Net=(function(){
         /* msg_id 唯一：重複鍵代表上一筆其實已存進去
            （回應遺失），當送出成功，不誤報失敗 */
         if(e&&e.code==="23505") return true;
-        if(attempt===0) continue; /* 自癒後重試一次 */
-        if(Date.now()-insertWarnedAt>8000){
-          insertWarnedAt=Date.now();
-          connToast("訊息沒存進資料庫，沒有送出；"
-            +"文字還在輸入框，稍後再按一次送出，"
-            +"一直失敗請聯絡管理員","warn",6200);
-        }
-        return false;
+        lastErr=e;
+        /* 權限類錯誤走滿三段救援；其他錯誤（網路等）
+           重試一次就好，不打救援登入 */
+        if(attempt===0) continue;
+        if(attempt===1&&insertAuthError(e)) continue;
+        break;
       }
+    }
+    if(Date.now()-insertWarnedAt>8000){
+      insertWarnedAt=Date.now();
+      const code=lastErr&&(lastErr.code||lastErr.status);
+      connToast("訊息沒存進資料庫，沒有送出；"
+        +"文字還在輸入框，稍後再按一次送出，"
+        +"一直失敗請聯絡管理員"
+        +(code?"（錯誤代碼 "+code+"）":""),"warn",6200);
     }
     return false;
   }

@@ -126,6 +126,63 @@ async function fetchMyPinFromCloud(){
   })();
   return myPinFetch;
 }
+/* ---- s153 帳號自動救援：重新綁定 ----
+   通行證被註銷、或 members.auth_uid 綁定與手上通行證
+   對不上時，讀歷史被 RLS 擋成空清單、寫訊息被拒，
+   人卻還在大廳（殭屍狀態），s152 只續期救不回來：
+   續期換到的還是同一個未核准 uid。手動登入的數字
+   本來就在記憶體（個人資料卡顯示用），自動登入也會
+   從雲端取回；用它靜默重跑一次 member-auth login，
+   後端 bindAndSignIn 會重新綁定 auth_uid、核准並發
+   新通行證，等於幫使用者做他被要求手動做的那次
+   登入，不用關分頁、不用重打身分證。數字不存本機、
+   不寫 log。單飛＋15 秒冷卻：連續失敗不狂打登入
+   （避免觸發鎖定計數），成功後短時間重複呼叫直接
+   回成功不重登。uid 換了（綁到新 Auth 帳號）就拆
+   即時連線以新身分重連，presence／房頻道一起對齊。 */
+let authRescuePromise=null, authRescueLastAt=0,
+  authRescueLastOk=false;
+async function rescueAuthBinding(){
+  if(!ONLINE||myIdentity.kind!=="member"
+    ||!/^[A-Z]$/.test(myIdentity.letter||"")
+    ||!validPin(myIdentity.pin)) return false;
+  if(authRescuePromise) return authRescuePromise;
+  if(Date.now()-authRescueLastAt<15000)
+    return authRescueLastOk;
+  authRescueLastAt=Date.now();
+  const letter=myIdentity.letter, pin=myIdentity.pin;
+  const prevUid=myIdentity.uid||null;
+  authRescuePromise=(async()=>{
+    let ok=false;
+    authHealing=true; /* 救援期間 SIGNED_OUT 先不踢人 */
+    try{
+      const r=await memberAuth({action:"login",letter,pin});
+      if(!r||!r.ok) return false;
+      if(myIdentity.kind!=="member"
+        ||myIdentity.letter!==letter) return false;
+      if(!await applyAuthSession(r.session)) return false;
+      myIdentity.auth=true;
+      myIdentity.uid=(authSession&&authSession.user
+        &&authSession.user.id)||prevUid;
+      me.uid=myIdentity.uid;
+      updateSavedSession(authSession);
+      ok=true;
+      if(prevUid&&myIdentity.uid&&myIdentity.uid!==prevUid
+          &&entered&&ONLINE&&Net){
+        /* 身分換了：舊頻道授權是舊 uid，拆掉重連 */
+        try{ await Net.disconnect(); }catch(e){}
+        if(entered) Net.connect();
+      }
+      return true;
+    }catch(e){ return false; }
+    finally{
+      authRescueLastOk=ok;
+      authRescuePromise=null;
+      authHealing=false;
+    }
+  })();
+  return authRescuePromise;
+}
 /* members 表 / RPC 還沒建立（尚未貼 members-setup.sql） */
 function rpcNotEnabled(e){
   return !!e&&(e.status===404||e.code==="PGRST202"
