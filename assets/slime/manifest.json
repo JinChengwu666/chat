@@ -332,15 +332,15 @@
   {
    "id": "wind",
    "name": "風史萊姆",
-   "sprite": "sprites/wind.png.txt?v=20261222s174b",
+   "sprite": "sprites/wind.png.txt?v=20261222s176",
    "expressions": [
-    "expressions-core/wind-happy.webp.txt?v=20261222s174b",
-    "expressions-core/wind-blink.webp.txt?v=20261222s174b",
-    "expressions-core/wind-sleep.webp.txt?v=20261222s174b",
-    "expressions-core/wind-surprised.webp.txt?v=20261222s174b",
-    "expressions-core/wind-angry.webp.txt?v=20261222s174b",
-    "expressions-core/wind-heart.webp.txt?v=20261222s174b",
-    "expressions-core/wind-dizzy.webp.txt?v=20261222s174b"
+    "expressions-core/wind-happy.webp.txt?v=20261222s176",
+    "expressions-core/wind-blink.webp.txt?v=20261222s176",
+    "expressions-core/wind-sleep.webp.txt?v=20261222s176",
+    "expressions-core/wind-surprised.webp.txt?v=20261222s176",
+    "expressions-core/wind-angry.webp.txt?v=20261222s176",
+    "expressions-core/wind-heart.webp.txt?v=20261222s176",
+    "expressions-core/wind-dizzy.webp.txt?v=20261222s176"
    ]
   },
   {
