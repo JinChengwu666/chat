@@ -421,6 +421,10 @@ function saveSavedLogin(profile,remember){
   writeSavedLogin({v:1,letter:profile.letter,
     nickname:profile.nickname||"",avatar:profile.avatar||{},
     coins:profile.coins||0,items:profile.items||[],
+    /* s178：已買造型也進快照，自動登入首繪開圖鑑
+       就正確，不等背景驗證（顯示快取，後端為準） */
+    owned_slimes:Array.isArray(profile.owned_slimes)
+      ?profile.owned_slimes:[],
     status:profile.status||"online",loginAt:profile.loginAt||0,
     access_token:authSession.access_token,
     refresh_token:authSession.refresh_token,
@@ -486,6 +490,8 @@ function updateSavedProfile(){
   /* 商城預覽模擬中不把試玩金幣／示範物品寫進快照 */
   if(!window.__shopSim){
     cur.coins=myCoins; cur.items=myItems; /* 顯示快取，後端為準 */
+    if(typeof myOwnedSlimes!=="undefined")
+      cur.owned_slimes=[...myOwnedSlimes]; /* s178 同上 */
   }
   delete cur.pin; /* 數字加密存雲端，本機快照不留明碼 */
   writeSavedLogin(cur,cur.store);

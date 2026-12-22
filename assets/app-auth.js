@@ -552,6 +552,7 @@ $("#loginPanel").addEventListener("submit",async e=>{
        大廳，關閉分頁／瀏覽器就清除） */
     saveSavedLogin({letter:m[1],nickname:nick,
       avatar:avatarPayload(),coins:myCoins,items:myItems,
+      owned_slimes:[...myOwnedSlimes],
       status:myStatus,loginAt},
       $("#rememberMe").checked);
     enterLobby(nick,{identity:{
@@ -769,7 +770,8 @@ function showProvisionalHall(saved){
     pin:null,uid:null, /* 數字驗證成功後從雲端取回 */
     loginAt:saved.loginAt||0,auth:false};
   applyMemberProfile({avatar:saved.avatar,status:saved.status,
-    coins:saved.coins,items:saved.items}); /* 快照顯示，驗證後以後端為準 */
+    coins:saved.coins,items:saved.items,
+    owned_slimes:saved.owned_slimes}); /* 快照顯示（含已買造型 s178），驗證後以後端為準 */
   const nick=String(saved.nickname||"大廳成員").slice(0,12)||"大廳成員";
   me.name=nick; myName=nick;
   $("#entryOverlay").classList.remove("show");
