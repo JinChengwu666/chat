@@ -28,7 +28,7 @@ for (const [no,id,name,stars] of NEW) {
   assert.ok(panels.includes(`{no:${no},id:"${id}",price:100,listed:false`),
     `${no} ${id} 預設下架＋價格100佔位`);
   assert.ok(panels.includes(`name:"${name}"`), `${name} 在圖鑑`);
-  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261222s176",stars:${stars}`),
+  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261222s177",stars:${stars}`),
     `${id} CG 路徑與星級 ${stars}`);
   assert.ok(core.includes(`{id:"${id}",name:"${name}"`), `${id} 本體顏色定義`);
 }
@@ -36,8 +36,9 @@ for (const old of ["pudding","matcha","strawberry","chocolate",
     "watermelon","maple","pumpkin","lantern","cloud","honey"])
   assert.ok(!panels.includes(`id:"${old}"`), `舊名單 ${old} 已換掉`);
 
-/* 職業欄位：十隻都有 job、詳情照欄位風格呈現 */
-assert.equal((panels.match(/job:"/g)||[]).length, 10, "十隻都有職業");
+/* 職業欄位：s177 全員豐富人設，非 NPC 30 隻都有 job（21/22 職責即本質不另開欄）、詳情照欄位風格呈現 */
+assert.equal((panels.match(/job:"/g)||[]).length, 30, "非 NPC 三十隻都有職業");
+assert.equal((panels.match(/personality:"/g)||[]).length, 32, "全員都有性格完整段");
 assert.ok(panels.includes('dexField("職業",e.job)'), "詳情職業欄位");
 
 /* 下架守衛：shopListed 共用於市集清單與揭曉輪轉池 */
@@ -81,7 +82,7 @@ assert.ok(sql.includes("where c.kind = 'slime' and c.active"),
 assert.ok(inc.includes("不覆蓋 price 與"), "增量重跑不打回下架說明");
 
 /* 版本戳 */
-assert.ok((index.match(/20261222s176/g)||[]).length >= 28,
+assert.ok((index.match(/20261222s177/g)||[]).length >= 28,
   "版號 s170 全站一致");
 assert.ok(!index.includes("20261221s169"), "舊版本戳無殘留");
 
