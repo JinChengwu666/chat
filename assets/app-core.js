@@ -107,6 +107,111 @@ function palShadow(hex,a){
     root.setProperty("--pal-"+k.replace(/[A-Z]/g,
       c=>"-"+c.toLowerCase()),PALETTE[k]);
 })();
+/* ================= 自製 SVG 圖示（s175） =================
+   金幣／道具圖示不再用系統 emoji：公司電腦缺 emoji
+   字型時會變方框（tofu）、每台電腦長相也不一致。
+   全部改網站自帶的 SVG（48×48 座標、色盤色、深棕
+   描邊），CSS .item-svg 以 1em 跟著所在位置字級縮放，
+   每台電腦顯示完全一樣。後端目錄／背包傳回的舊
+   emoji 字串只當對應鍵，永遠不直接畫到畫面上；
+   不認識的一律用禮物盒，不把原始字串塞進 HTML。
+   新增道具圖示：在 ITEM_ICON_SVG 加一筆、必要時在
+   ITEM_ICON_ALIAS 加舊 emoji／id 對應。 */
+const ITEM_ICON_SVG={
+  /* 金幣：暖黃圓幣＋內圈＋四芒星 */
+  coin:'<circle cx="24" cy="24" r="19" fill="#F4C95D" stroke="#8B5A2B" stroke-width="3"/>'
+    +'<circle cx="24" cy="24" r="13.5" fill="#F7DC6F" stroke="#C68B4E" stroke-width="2.5"/>'
+    +'<path d="M24 15.5 L26.2 21.8 L32.5 24 L26.2 26.2 L24 32.5 L21.8 26.2 L15.5 24 L21.8 21.8 Z" fill="#C68B4E"/>'
+    +'<ellipse cx="17" cy="14.5" rx="4.5" ry="2.6" fill="#FFF6DC" opacity=".85" transform="rotate(-32 17 14.5)"/>',
+  /* 史萊姆召喚券：票券＋齒孔線＋史萊姆剪影 */
+  ticket:'<path d="M6 14 a4 4 0 0 1 4-4 h28 a4 4 0 0 1 4 4 v5 a5 5 0 0 0 0 10 v5 a4 4 0 0 1-4 4 H10 a4 4 0 0 1-4-4 v-5 a5 5 0 0 0 0-10 Z" fill="#F2A0A8" stroke="#8B5A2B" stroke-width="3" stroke-linejoin="round"/>'
+    +'<line x1="33" y1="12" x2="33" y2="36" stroke="#FFF6DC" stroke-width="2.5" stroke-dasharray="3.5 4" stroke-linecap="round"/>'
+    +'<path d="M19.5 13.5 C19.5 13.5 11.5 22 11.5 27 a8 7 0 0 0 16 0 C27.5 22 19.5 13.5 19.5 13.5 Z" fill="#7FB3D5" stroke="#8B5A2B" stroke-width="2.5" stroke-linejoin="round"/>'
+    +'<circle cx="16.6" cy="27.5" r="1.5" fill="#4A3220"/><circle cx="22.4" cy="27.5" r="1.5" fill="#4A3220"/>'
+    +'<path d="M37.5 19.5 l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1 Z" fill="#F7DC6F"/>',
+  /* 小型金幣罐：陶罐＋蓋子＋肚子金幣紋 */
+  jar:'<path d="M17 8 h14 l-1.6 5 H18.6 Z" fill="#C68B4E" stroke="#8B5A2B" stroke-width="2.8" stroke-linejoin="round"/>'
+    +'<path d="M18.6 13 C13 16.5 10.5 21 10.5 27 a13.5 12.5 0 0 0 27 0 C37.5 21 35 16.5 29.4 13 Z" fill="#D98880" stroke="#8B5A2B" stroke-width="3" stroke-linejoin="round"/>'
+    +'<path d="M13.5 21.5 q10.5 4 21 0" fill="none" stroke="#B23A48" stroke-width="2.6" stroke-linecap="round"/>'
+    +'<circle cx="24" cy="30" r="6" fill="#F4C95D" stroke="#8B5A2B" stroke-width="2.4"/>'
+    +'<path d="M24 26.4 l1.1 2.5 2.5 1.1-2.5 1.1L24 33.6l-1.1-2.5-2.5-1.1 2.5-1.1 Z" fill="#C68B4E"/>'
+    +'<ellipse cx="16.5" cy="25" rx="2.2" ry="4.6" fill="#FFF6DC" opacity=".55" transform="rotate(14 16.5 25)"/>',
+  /* 禮物盒：不認識的道具圖示 fallback */
+  gift:'<rect x="9" y="19" width="30" height="8" rx="2" fill="#B23A48" stroke="#8B5A2B" stroke-width="3"/>'
+    +'<path d="M12 27 v12 a3 3 0 0 0 3 3 h18 a3 3 0 0 0 3-3 V27 Z" fill="#F1948A" stroke="#8B5A2B" stroke-width="3" stroke-linejoin="round"/>'
+    +'<rect x="21" y="19" width="6" height="23" fill="#F4C95D"/>'
+    +'<path d="M24 19 C18 19 13.5 15.5 14.5 11 C15.4 7 21 7.5 24 13 C27 7.5 32.6 7 33.5 11 C34.5 15.5 30 19 24 19 Z" fill="#F7DC6F" stroke="#8B5A2B" stroke-width="2.6" stroke-linejoin="round"/>',
+  /* 後台目錄造型小圖示（11–20） */
+  moon:'<path d="M33 6 A19 19 0 1 0 42 33 A15 15 0 0 1 33 6 Z" fill="#F7DC6F" stroke="#8B5A2B" stroke-width="3" stroke-linejoin="round"/>'
+    +'<path d="M35 10 l1.2 3 3 1.2-3 1.2L35 18.4l-1.2-3-3-1.2 3-1.2 Z" fill="#F4C95D"/>',
+  sun:'<g stroke="#C68B4E" stroke-width="3.4" stroke-linecap="round">'
+    +'<line x1="24" y1="4" x2="24" y2="10"/><line x1="24" y1="38" x2="24" y2="44"/>'
+    +'<line x1="4" y1="24" x2="10" y2="24"/><line x1="38" y1="24" x2="44" y2="24"/>'
+    +'<line x1="9.9" y1="9.9" x2="14.1" y2="14.1"/><line x1="33.9" y1="33.9" x2="38.1" y2="38.1"/>'
+    +'<line x1="38.1" y1="9.9" x2="33.9" y2="14.1"/><line x1="14.1" y1="33.9" x2="9.9" y2="38.1"/></g>'
+    +'<circle cx="24" cy="24" r="11" fill="#F4C95D" stroke="#8B5A2B" stroke-width="3"/>'
+    +'<circle cx="20.5" cy="23" r="1.6" fill="#4A3220"/><circle cx="27.5" cy="23" r="1.6" fill="#4A3220"/>'
+    +'<path d="M20.5 27.5 q3.5 3 7 0" fill="none" stroke="#8B5A2B" stroke-width="2.2" stroke-linecap="round"/>',
+  sakura:'<g fill="#F2A0A8" stroke="#8B5A2B" stroke-width="2.4">'
+    +'<ellipse cx="24" cy="13" rx="6" ry="8.5"/>'
+    +'<ellipse cx="24" cy="13" rx="6" ry="8.5" transform="rotate(72 24 24)"/>'
+    +'<ellipse cx="24" cy="13" rx="6" ry="8.5" transform="rotate(144 24 24)"/>'
+    +'<ellipse cx="24" cy="13" rx="6" ry="8.5" transform="rotate(216 24 24)"/>'
+    +'<ellipse cx="24" cy="13" rx="6" ry="8.5" transform="rotate(288 24 24)"/></g>'
+    +'<circle cx="24" cy="24" r="4.6" fill="#F7DC6F" stroke="#8B5A2B" stroke-width="2.2"/>',
+  snow:'<g stroke="#7FB3D5" stroke-width="3.6" stroke-linecap="round">'
+    +'<line x1="24" y1="5" x2="24" y2="43"/><line x1="7.5" y1="14.5" x2="40.5" y2="33.5"/>'
+    +'<line x1="40.5" y1="14.5" x2="7.5" y2="33.5"/></g>'
+    +'<g stroke="#7FB3D5" stroke-width="3" stroke-linecap="round" fill="none">'
+    +'<path d="M17.5 10.5 L24 16 L30.5 10.5"/><path d="M17.5 37.5 L24 32 L30.5 37.5"/>'
+    +'<path d="M10 22 L17.5 24.5 L15 31.5"/><path d="M38 26 L30.5 23.5 L33 16.5"/>'
+    +'<path d="M38 22 L30.5 24.5 L33 31.5"/><path d="M10 26 L17.5 23.5 L15 16.5"/></g>'
+    +'<circle cx="24" cy="24" r="3.4" fill="#EAF6FF" stroke="#7FB3D5" stroke-width="2.2"/>',
+  rainbow:'<path d="M7 38 a17 17 0 0 1 34 0" fill="none" stroke="#B23A48" stroke-width="5.5"/>'
+    +'<path d="M12.5 38 a11.5 11.5 0 0 1 23 0" fill="none" stroke="#F4C95D" stroke-width="5.5"/>'
+    +'<path d="M18 38 a6 6 0 0 1 12 0" fill="none" stroke="#2A9D8F" stroke-width="5.5"/>'
+    +'<ellipse cx="9" cy="39" rx="7" ry="4.6" fill="#EAF6FF" stroke="#8B5A2B" stroke-width="2.4"/>'
+    +'<ellipse cx="39" cy="39" rx="7" ry="4.6" fill="#EAF6FF" stroke="#8B5A2B" stroke-width="2.4"/>',
+  crystal:'<circle cx="24" cy="26" r="16" fill="#B8A9D9" stroke="#8B5A2B" stroke-width="3"/>'
+    +'<ellipse cx="18" cy="19" rx="5.5" ry="3.4" fill="#EAF6FF" opacity=".8" transform="rotate(-30 18 19)"/>'
+    +'<path d="M33 12 l1.3 3.2 3.2 1.3-3.2 1.3L33 21l-1.3-3.2-3.2-1.3 3.2-1.3 Z" fill="#F7DC6F"/>'
+    +'<path d="M13 42 h22 l-3 4 H16 Z" fill="#C68B4E" stroke="#8B5A2B" stroke-width="2.6" stroke-linejoin="round"/>',
+  magma:'<path d="M14 42 L21 16 h6 L34 42 Z" fill="#8B5A2B" stroke="#5C3A1A" stroke-width="3" stroke-linejoin="round"/>'
+    +'<path d="M20 16 q4 5 8 0 l1.8 7 q-3-2.4-5.8 1 q-2.8-3.4-5.8-1 Z" fill="#F1948A"/>'
+    +'<circle cx="18" cy="9" r="3" fill="#F1948A"/><circle cx="27" cy="6" r="2.4" fill="#F4C95D"/>'
+    +'<circle cx="33" cy="11" r="2" fill="#F1948A"/>',
+  steel:'<path d="M24 5 l3.4 6.2 6.9-1.8 1 7 6.7 2.4-3 6.4 4.6 5.4-6 3.8.6 7.1-7.1-.9L24 46l-3.4-6.2-6.9 1.8-1-7L6 32l3-6.4L4.4 20.2l6-3.8-.6-7.1 7.1.9Z" fill="#B9C6CC" stroke="#8B5A2B" stroke-width="2.6" stroke-linejoin="round" transform="translate(0 -1) scale(.96) translate(1 1)"/>'
+    +'<circle cx="24" cy="24" r="7" fill="#EAF6FF" stroke="#8B5A2B" stroke-width="2.8"/>',
+  pearl:'<path d="M24 8 C13 8 6 17 6 27 c0 8 6 13 12 13 l6-14 6 14 c6 0 12-5 12-13 C42 17 35 8 24 8 Z" fill="#F2A0A8" stroke="#8B5A2B" stroke-width="3" stroke-linejoin="round"/>'
+    +'<circle cx="24" cy="29" r="8" fill="#FFF6DC" stroke="#C68B4E" stroke-width="2.6"/>'
+    +'<ellipse cx="21" cy="25.5" rx="2.8" ry="1.8" fill="#FFFFFF" transform="rotate(-28 21 25.5)"/>',
+  ruby:'<path d="M14 9 h20 l7 11 L24 42 L7 20 Z" fill="#B23A48" stroke="#8B5A2B" stroke-width="3" stroke-linejoin="round"/>'
+    +'<path d="M7 20 h34 M14 9 l6 11 4-11 4 11 6-11 M20 20 l4 22 4-22" fill="none" stroke="#F2A0A8" stroke-width="2.2" stroke-linejoin="round"/>'
+    +'<ellipse cx="17" cy="14.5" rx="3" ry="1.8" fill="#FFF6DC" opacity=".85" transform="rotate(-24 17 14.5)"/>',
+};
+/* 舊 emoji／道具 id → 圖示鍵（後端目錄與背包資料
+   存的還是舊 emoji，前端只拿來對應、不直接顯示） */
+const ITEM_ICON_ALIAS={
+  "coin":"coin","summon-ticket":"ticket",
+  "coin-jar-small":"jar","gift":"gift",
+  "\u{1FA99}":"coin","\u{1F39F}":"ticket",
+  "\u{1F3FA}":"jar","\u{1F381}":"gift",
+  "\u{1F319}":"moon","☀":"sun","\u{1F338}":"sakura",
+  "❄":"snow","\u{1F308}":"rainbow","\u{1F52E}":"crystal",
+  "\u{1F30B}":"magma","⚙":"steel","\u{1F9AA}":"pearl",
+  "♦":"ruby",
+  "moon":"moon","sun":"sun","sakura":"sakura",
+  "snow":"snow","rainbow":"rainbow","crystal":"crystal",
+  "magma":"magma","steel":"steel","pearl":"pearl",
+  "ruby":"ruby","ticket":"ticket","jar":"jar",
+};
+function itemIconSvg(key){
+  const k=ITEM_ICON_ALIAS[String(key==null?"":key)
+    .replace(/️/g,"").trim()]||"gift";
+  return '<svg class="item-svg" viewBox="0 0 48 48"'
+    +' aria-hidden="true" focusable="false">'
+    +ITEM_ICON_SVG[k]+"</svg>";
+}
 let Net = null; /* Supabase 即時連線模組，定義在下方，ONLINE 時啟用 */
 const BackendAdapter = {
   mode: ONLINE ? "supabase" : "local-simulation",

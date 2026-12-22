@@ -38,6 +38,11 @@ body{margin:0;font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",syst
   background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--pal-cream) 35%,var(--pal-snow-white)),color-mix(in srgb,var(--pal-mint) 25%,var(--pal-snow-white)) 55%,color-mix(in srgb,var(--pal-mint) 40%,var(--pal-cream)));overflow:hidden;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 button,input,select{font:inherit;color:inherit}
+/* 自製 SVG 圖示（s175）：1em 跟著所在位置字級縮放，
+   金幣藥丸／背包格／市集卡／揭曉舞台共用同一套，
+   不靠系統 emoji 字型，每台電腦長相一致 */
+.item-svg{width:1em;height:1em;display:inline-block;
+  vertical-align:-.14em;flex:none}
 button{cursor:pointer;border:0;background:none}
 button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid color-mix(in srgb,var(--pal-warm-yellow) 55%,var(--pal-coral-orange));outline-offset:2px}
 svg.lucide{width:18px;height:18px;flex:none;stroke-width:2.4}

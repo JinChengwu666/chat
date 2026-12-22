@@ -115,18 +115,18 @@ function adminSimCatalog(){
     ({kind:"item",item_id:id,name,icon,price,active,
       limit_per_account:null,sort});
   return [
-    slime("moon","月亮史萊姆","🌙",110,true,11),
-    slime("sun","太陽史萊姆","☀️",115,true,12),
-    slime("sakura","櫻花史萊姆","🌸",120,true,13),
-    slime("snow","雪史萊姆","❄️",95,true,14),
-    slime("rainbow","彩虹史萊姆","🌈",90,true,15),
-    slime("crystal","水晶史萊姆","🔮",95,true,16),
-    slime("magma","熔岩史萊姆","🌋",95,true,17),
-    slime("steel","鋼鐵史萊姆","⚙️",90,true,18),
-    slime("pearl","珍珠史萊姆","🦪",100,true,19),
-    slime("ruby","紅寶石史萊姆","♦️",105,true,20),
-    item("summon-ticket","史萊姆召喚券","🎟️",80,true,1),
-    item("coin-jar-small","小型金幣罐","🏺",12,true,2),
+    slime("moon","月亮史萊姆","moon",110,true,11),
+    slime("sun","太陽史萊姆","sun",115,true,12),
+    slime("sakura","櫻花史萊姆","sakura",120,true,13),
+    slime("snow","雪史萊姆","snow",95,true,14),
+    slime("rainbow","彩虹史萊姆","rainbow",90,true,15),
+    slime("crystal","水晶史萊姆","crystal",95,true,16),
+    slime("magma","熔岩史萊姆","magma",95,true,17),
+    slime("steel","鋼鐵史萊姆","steel",90,true,18),
+    slime("pearl","珍珠史萊姆","pearl",100,true,19),
+    slime("ruby","紅寶石史萊姆","ruby",105,true,20),
+    item("summon-ticket","史萊姆召喚券","ticket",80,true,1),
+    item("coin-jar-small","小型金幣罐","jar",12,true,2),
   ];
 }
 function setAdminStatus(msg,kind){
@@ -382,14 +382,14 @@ function adminCatalogHtml(){
         const key=x.kind+":"+x.item_id;
         return '<div class="admin-row'+(x.active?"":" off")+'">'
           +'<span class="admin-ico" aria-hidden="true">'
-          +esc(String(x.icon||"🎁"))+"</span>"
+          +itemIconSvg(x.icon||x.item_id)+"</span>"
           +'<span class="admin-main"><span class="admin-name">'
           +esc(String(x.name||x.item_id))+"</span>"
           +'<span class="admin-sub">'+esc(String(x.item_id))
           +(x.limit_per_account?"・每人限購 "+x.limit_per_account
             :"・不限次")
           +(x.active?"・上架中":"・已下架")+"</span></span>"
-          +'<label class="admin-price">🪙 '
+          +'<label class="admin-price">'+itemIconSvg("coin")+' '
           +'<input type="number" min="1" max="999999999" step="1"'
           +' inputmode="numeric" value="'+x.price+'"'
           +' data-admin-price="'+key+'" aria-label="'
@@ -432,7 +432,7 @@ function adminMembersHtml(){
         +esc(String(m.letter||"?"))+"</span>"
         +'<span class="admin-main"><span class="admin-name">'
         +esc(String(m.nickname||""))+badges+"</span>"
-        +'<span class="admin-sub">🪙 '
+        +'<span class="admin-sub">'+itemIconSvg("coin")+' '
         +Number(m.coins||0).toLocaleString("zh-TW")
         +"・背包 "+(m.item_count||0)+" 格・造型 "
         +(m.owned_count||0)+" 隻"
@@ -588,7 +588,7 @@ async function saveAdminCatalog(kind,id,price,active){
   if(adminState.sim){
     row.price=nextPrice; row.active=nextActive;
     setAdminStatus("預覽模擬："+row.name+" 已"
-      +(nextActive?"上架":"下架")+"、價格 🪙 "
+      +(nextActive?"上架":"下架")+"、價格"
       +nextPrice.toLocaleString("zh-TW")
       +"（未寫資料庫）","ok");
     SFX.pop(); renderAdmin(); return;
@@ -604,7 +604,7 @@ async function saveAdminCatalog(kind,id,price,active){
     if(i>=0) adminCatalog[i]=r.item;
     shopCatalog=null; /* 玩家市集下次開重讀後端目錄 */
     setAdminStatus(row.name+" 已更新："
-      +(nextActive?"上架中":"已下架")+"、🪙 "
+      +(nextActive?"上架中":"已下架")+"、價格"
       +nextPrice.toLocaleString("zh-TW"),"ok");
     SFX.pop();
     checkAdminHealth(false,true); /* s163 健康即時對齊 */

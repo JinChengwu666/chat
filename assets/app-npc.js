@@ -22,13 +22,13 @@ const NPC_APPEARANCE={
 /* 姆德道歉禮物機率表（總和 100%，後端 npc.sql 同一份） */
 const NPC_MUDE_REWARDS=[
   {type:"item",item_id:"summon-ticket",name:"史萊姆召喚券",
-   icon:"🎟️",qty:1,chance:10},
+   icon:"ticket",qty:1,chance:10},
   {type:"coins",coins:3,chance:20},
   {type:"coins",coins:50,chance:5},
   {type:"coins",coins:30,chance:10},
   {type:"coins",coins:20,chance:20},
   {type:"item",item_id:"coin-jar-small",name:"小型金幣罐",
-   icon:"🏺",qty:1,chance:35},
+   icon:"jar",qty:1,chance:35},
 ];
 /* 老萊賭博（總和 100%）：90% 輸扣 10、10% 贏加 50 */
 const NPC_LAOLAI_GAMBLE=[
