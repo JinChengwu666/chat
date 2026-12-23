@@ -190,7 +190,7 @@ assert.ok(gb.includes("create table if not exists public.room_guests"),
   "留言簿 SQL 自建名單表，不依賴執行順序");
 
 /* --- 版本戳 --- */
-assert.ok(index.includes("20261223v121"), "版本戳 s169");
+assert.ok(index.includes("20261223v122"), "版本戳 s169");
 assert.ok(!index.includes("20261220s149"), "無 s149 殘留");
 assert.ok(read("assets/app-tree.js").includes("20261221s154"));
 

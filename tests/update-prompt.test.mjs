@@ -30,13 +30,13 @@ assert.ok(!/setInterval\([^)]*doReload/.test(update),
 assert.ok(update.includes("setTimeout(check,1500)"));
 assert.ok(update.includes("e.persisted||Date.now()-lastCheck>CHECK_MS"));
 
-/* index：版本戳全部同一組、登入口版本 v1.2.1、不快取卡舊版 */
+/* index：版本戳全部同一組、登入口版本 v1.2.2、不快取卡舊版 */
 const stamps = [...index.matchAll(/assets\/app-[\w-]+\.(?:js|css)\?v=([\w-]+)/g)]
   .map(m => m[1]);
 assert.ok(stamps.length >= 30, "app-* 版本戳應齊全");
 assert.equal(new Set(stamps).size, 1, "版本戳必須同一組");
-assert.equal(stamps[0], "20261223v121");
-assert.ok(index.includes('entry-version" aria-hidden="true">v1.2.1<'));
+assert.equal(stamps[0], "20261223v122");
+assert.ok(index.includes('entry-version" aria-hidden="true">v1.2.2<'));
 assert.ok(index.includes('<meta http-equiv="Cache-Control" content="no-cache">'));
 
 console.log("update-prompt.test.mjs OK");

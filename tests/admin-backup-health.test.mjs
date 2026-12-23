@@ -214,9 +214,9 @@ for (const tab of ["catalog", "members", "backup", "health"]) {
   ok(index.includes('data-admin-tab="' + tab + '"'),
     "分頁 " + tab);
 }
-ok(index.includes("assets/app-admin.js?v=20261223v121"),
+ok(index.includes("assets/app-admin.js?v=20261223v122"),
   "app-admin 載入＋版本戳");
-ok(index.includes("assets/app-admin.css?v=20261223v121"),
+ok(index.includes("assets/app-admin.css?v=20261223v122"),
   "app-admin.css 載入＋版本戳");
 ok(!index.includes("20261221s167"), "舊版本戳無殘留");
 /* s164：一般玩家看不到後台鈕——.toolbtn 的 display
@@ -258,7 +258,10 @@ ok(!index.includes("notifyHelpOverlay"), "通知教學視窗已移除");
 const chat = read("assets/app-chat.js");
 ok(!chat.includes("noteNotifyActivity")
   && !chat.includes("notifyOn"), "通知邏輯已移除");
-ok(chat.includes("setTabDisguise"), "標題偽裝保留");
+ok(!chat.includes("setTabDisguise")
+  && chat.includes("tabTitleFor")
+  && chat.includes("DISGUISE_TITLE"),
+  "v1.2.2 切走不再自動偽裝，手動 Esc 偽裝標題保留");
 ok(admin.includes("admin_export_backup"), "下載備份走後端");
 ok(!admin.includes("service_role"), "前端不碰 service_role");
 

@@ -238,13 +238,13 @@ assert.match(index, /id="fireplaceTip" hidden>洞口裡好像隱藏著什麼\.\.
 assert.ok(!/id="fireplaceTip"[^<]*逃離廢棄醫院/.test(index),
   "hover 提示不洩漏遊戲名");
 assert.ok(!/<iframe/.test(index), "靜態 HTML 無 iframe（lazy）");
-assert.match(index, /app-game\.js\?v=20261223v121/, "app-game 載入＋版本戳");
-assert.match(index, /app-game\.css\?v=20261223v121/, "app-game 樣式＋版本戳");
+assert.match(index, /app-game\.js\?v=20261223v122/, "app-game 載入＋版本戳");
+assert.match(index, /app-game\.css\?v=20261223v122/, "app-game 樣式＋版本戳");
 assert.match(index,
-  /<div class="entry-version" aria-hidden="true">v1\.2\.1<\/div>/,
+  /<div class="entry-version" aria-hidden="true">v1\.2\.2<\/div>/,
   "登入口 v1.2.0 小字");
-assert.ok((index.match(/20261223v121/g) || []).length >= 30,
-  "版本戳 20261223v121 全站同步");
+assert.ok((index.match(/20261223v122/g) || []).length >= 30,
+  "版本戳 20261223v122 全站同步");
 assert.match(index, /點大廳爐口，洞口裡好像隱藏著什麼\.\.\./,
   "按鍵說明爐口列同步神秘說法");
 assert.match(gameCss, /aspect-ratio:8\/5/, "遊戲框 8:5（960×600）");

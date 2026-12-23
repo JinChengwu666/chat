@@ -62,6 +62,7 @@ function rerenderChat(){
 function syncChatScene(){
   const key=chatRoomKey();
   if(key===roomChatKey){ syncChatTitle(); return; }
+  roomUnread=0; /* v1.2.2 換場景房內未讀歸零，不留舊數污染標題總數 */
   if(key){
     if(!roomChatKey) hallMessages=messages;
     roomChatKey=key; messages=[]; /* 進房空白 */
@@ -236,27 +237,51 @@ function restoreDraftFocus(){
     if(document.hidden) saveChatSnapshot();
   });
 })();
-/* ================= 分頁標題偽裝 =================
+/* ================= 分頁標題／未讀閃色 =================
    s162 依使用者要求移除鈴鐺按鈕與通知功能：不再跳
-   系統通知、不累計標題未讀、沒有通知教學視窗，
-   舊偏好 lobby_notify 一併清掉。保留的是分頁標題
-   偽裝（老闆鍵的一部分）：切到其他分頁或視窗失焦
-   時標題與圖示偽裝成 Excel 試算表，回到大廳恢復；
-   聊天未讀仍走聊天鈕徽章與浮動視窗標題。 */
+   系統通知、沒有通知教學視窗，舊偏好 lobby_notify
+   一併清掉。
+   v1.2.2 依使用者要求：切換分頁／視窗失焦／分頁預覽
+   不再自動偽裝成 Excel。切走期間大廳或房內有新訊息，
+   分頁標題前面顯示 (X)（X＝大廳＋房內未讀總數），
+   favicon 在原圖示與橘紅色之間約每秒交替閃色；
+   回到前景或未讀清零立刻還原原標題與原圖示
+   （面板開著回前景同時清掉目前場景未讀；面板收合
+   時未讀留給聊天鈕徽章，再切走 (X) 與閃色恢復）。
+   手動偽裝（Esc／偽裝鈕的 Excel 畫面）不變：偽裝
+   期間不閃、不顯示未讀數，維持 Excel 標題與試算表
+   favicon；離開偽裝且面板開著就清目前場景未讀。
+   例外：浮動中原分頁是 Google 新分頁偽裝，標題
+   「新分頁」、圖示瀏覽器彩色圓圈，優先於未讀與
+   Excel 偽裝；浮動小視窗標題照常顯示未讀總數。 */
 store.del("notify");
+/* v1.2.2 pure:start（tests/tab-unread-flash.test.mjs 抽測） */
 const BASE_TITLE="聊聊基地";
-/* 分頁標題偽裝：切到其他分頁（hidden）或視窗失焦
-   （blur，例如點到別的視窗／程式）時，標題換成預算
-   試算表檔名、favicon 換綠色試算表圖示，從分頁列看
-   就像開著一份 Excel；回到大廳分頁（visible／focus）
-   恢復原標題與原圖示。Excel 偽裝畫面開著時同樣套用。
-   原圖示是 head 裡內嵌的聊字徽章 PNG
-   （base64 data URI，透明底、無矩形框），回來時恢復它。
-   例外：浮動中原分頁是 Google 新分頁偽裝，標題顯示
-   「新分頁」、圖示換瀏覽器彩色圓圈，優先於 Excel 偽裝
-   與未讀數（切走／失焦也不變）；大廳搬回原頁才恢復。 */
 const DISGUISE_TITLE="2026_Q4_部門預算彙總.xlsx - Excel";
 const NEWTAB_TITLE="新分頁";
+function tabUnreadTotal(hall,room){
+  return Math.max(0,hall|0)+Math.max(0,room|0);
+}
+function tabTitleFor(s){
+  if(s.floating) return NEWTAB_TITLE;
+  if(s.disguised) return DISGUISE_TITLE;
+  const n=tabUnreadTotal(s.hall,s.room);
+  if(s.away&&n>0)
+    return "("+(n>99?"99+":n)+") "+BASE_TITLE;
+  return BASE_TITLE;
+}
+function tabFlashShouldRun(s){
+  return !s.floating&&!s.disguised&&!!s.away
+    &&tabUnreadTotal(s.hall,s.room)>0;
+}
+/* 未讀累計判定：切走／偽裝中／面板收合／訊息不在
+   目前場景（在房內收到大廳訊息）任一成立就累計；
+   前景、面板開著、且訊息就在眼前才不算未讀。 */
+function unreadShouldCount(s){
+  return !!(s.away||s.disguised||!s.panelOpen
+    ||!s.visibleHere);
+}
+/* v1.2.2 pure:end */
 const NEWTAB_ICON="data:image/svg+xml,"+encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
   +'<path d="M32 4a28 28 0 0 1 24.2 14H32Z" fill="#ea4335"/>'
@@ -270,41 +295,77 @@ const DISGUISE_ICON="data:image/svg+xml,"+encodeURIComponent(
   +'<rect x="13" y="13" width="38" height="38" rx="3" fill="#eaf6ee"/>'
   +'<path d="M25.7 13v38M38.3 13v38M13 25.7h38M13 38.3h38"'
   +' stroke="#217346" stroke-width="3"/></svg>');
+/* 未讀閃色版 favicon：橘紅底＋白圓點，小尺寸也醒目 */
+const ALERT_ICON="data:image/svg+xml,"+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+  +'<rect width="64" height="64" rx="12" fill="#ff4a1c"/>'
+  +'<circle cx="32" cy="32" r="12" fill="#fff"/></svg>');
 const iconLink=document.querySelector('link[rel="icon"]');
 const ORIG_ICON=iconLink?iconLink.getAttribute("href"):"";
-let tabDisguised=false;
-function syncTabTitle(){
-  /* 浮動中原分頁＝Google 新分頁偽裝：標題「新分頁」優先於
-     Excel 偽裝，切走／失焦／聚焦都維持不變 */
+/* tabAway＝原分頁不在前景（切到其他分頁、視窗失焦）；
+   只決定 (X) 與閃色，不再觸發偽裝。 */
+let tabAway=!!(document.hidden
+  ||(typeof document.hasFocus==="function"
+    &&!document.hasFocus()));
+let tabFlashTimer=0, tabFlashOn=false;
+function floatingTab(){
   const ph=document.getElementById("pipPlaceholder");
-  const floating=!!((floatWin&&!floatWin.closed)
+  return !!((floatWin&&!floatWin.closed)
     ||(ph&&ph.classList.contains("show")));
-  const disguised=tabDisguised||excelOpen();
-  document.title=floating?NEWTAB_TITLE
-    :disguised?DISGUISE_TITLE:BASE_TITLE;
+}
+function syncTabTitle(){
+  const s={floating:floatingTab(),disguised:excelOpen(),
+    away:tabAway,hall:unreadCount,room:roomUnread};
+  document.title=tabTitleFor(s);
+  const flash=tabFlashShouldRun(s);
+  if(flash&&!tabFlashTimer){
+    tabFlashOn=true; /* 先亮橘紅，再約每秒交替 */
+    tabFlashTimer=setInterval(()=>{
+      tabFlashOn=!tabFlashOn; syncTabTitle();
+    },1000);
+  }else if(!flash&&tabFlashTimer){
+    clearInterval(tabFlashTimer);
+    tabFlashTimer=0; tabFlashOn=false;
+  }
   if(iconLink){
-    const href=floating?NEWTAB_ICON
-      :disguised?DISGUISE_ICON:ORIG_ICON;
+    const href=s.floating?NEWTAB_ICON
+      :s.disguised?DISGUISE_ICON
+      :(flash&&tabFlashOn)?ALERT_ICON:ORIG_ICON;
     if(href&&iconLink.getAttribute("href")!==href)
       iconLink.setAttribute("href",href);
   }
 }
-function setTabDisguise(on){
-  tabDisguised=!!on;
+function setTabAway(on){
+  const was=tabAway; tabAway=!!on;
+  /* 回到前景：停閃、標題還原；面板開著且不在偽裝中
+     就清目前場景未讀（訊息已在眼前），另一場景的
+     未讀保留、再切走時 (X) 仍會顯示總數 */
+  if(!tabAway&&was&&!excelOpen()
+     &&!$("#app").classList.contains("chat-collapsed")){
+    clearUnread(); return;
+  }
   syncTabTitle();
 }
-/* 切離大廳分頁／視窗失焦就偽裝標題與圖示；
-   回到大廳分頁恢復原樣 */
 document.addEventListener("visibilitychange",()=>{
-  setTabDisguise(document.hidden);
+  setTabAway(document.hidden);
 });
-window.addEventListener("blur",()=>setTabDisguise(true));
-window.addEventListener("focus",()=>setTabDisguise(false));
-/* 在背景分頁開啟／還原時一開始就偽裝，不等第一次切換 */
-setTabDisguise(document.hidden
-  ||(typeof document.hasFocus==="function"&&!document.hasFocus()));
+window.addEventListener("blur",()=>setTabAway(true));
+window.addEventListener("focus",()=>setTabAway(false));
+syncTabTitle();
+/* 使用者是否沒在看聊天（浮動時看小視窗文件）：
+   切走期間面板開著也算未讀，(X) 才累計得起來 */
+function userAwayFromChat(){
+  try{
+    if(floatWin&&!floatWin.closed){
+      const d=floatWin.document;
+      return !!d.hidden
+        ||(typeof d.hasFocus==="function"&&!d.hasFocus());
+    }
+  }catch(e){}
+  return tabAway;
+}
 function refreshUnreadBadge(){
-  const t=$("#chatToggle"); if(!t) return;
+  const t=$("#chatToggle"); if(!t){ syncTabTitle(); return; }
   const b=t.querySelector(".badge");
   const n=roomChatKey?roomUnread:unreadCount;
   t.classList.toggle("unread",n>0);
@@ -315,8 +376,9 @@ function refreshUnreadBadge(){
   /* 浮動小視窗標題同步未讀數，聊天收合時也看得到；
      在個人房標題改「聊聊基地-房主暱稱的個人房」 */
   if(floatWin&&!floatWin.closed){
-    try{ floatWin.document.title=(unreadCount>0
-      ?"("+(unreadCount>99?"99+":unreadCount)+") ":"")
+    const total=tabUnreadTotal(unreadCount,roomUnread);
+    try{ floatWin.document.title=(!excelOpen()&&total>0
+      ?"("+(total>99?"99+":total)+") ":"")
       +(inPersonalRoom()
         ?"聊聊基地-"+(isVisitingRoom()
           ?(visitOwnerName||"朋友")
@@ -325,18 +387,22 @@ function refreshUnreadBadge(){
     }catch(e){}
   }
   if(typeof syncRoomBadge==="function") syncRoomBadge();
+  syncTabTitle(); /* v1.2.2 未讀變化同步 (X) 與閃色 */
 }
 function bumpUnread(isRoom){
-  /* s146 房內訊息面板開著看得到，不累計未讀 */
-  if(isRoom
-     &&!$("#app").classList.contains("chat-collapsed")) return;
-  /* 大廳訊息在個人房看不到：未讀照常累計，
-     顯示在「返回大廳」按鈕上（syncRoomBadge） */
-  if(!isRoom&&!inPersonalRoom()
-     &&!$("#app").classList.contains("chat-collapsed")) return;
+  /* v1.2.2：前景＋面板開著＋訊息在目前場景才不累計；
+     切走／偽裝中／面板收合／在房內收到大廳訊息都累計，
+     分頁標題 (X) 與橘紅閃色才看得到房間與大廳新訊息 */
+  const visibleHere=isRoom?!!roomChatKey
+    :(!roomChatKey&&!inPersonalRoom());
+  if(!unreadShouldCount({away:userAwayFromChat(),
+      disguised:excelOpen(),
+      panelOpen:!$("#app").classList.contains("chat-collapsed"),
+      visibleHere})) return;
   if(isRoom) roomUnread++; else unreadCount++;
   refreshUnreadBadge();
   const t=$("#chatToggle");
+  if(!t) return;
   t.classList.remove("bump"); void t.offsetWidth; /* restart bounce */
   t.classList.add("bump");
   clearTimeout(unreadBumpTimer);
