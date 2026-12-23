@@ -55,15 +55,15 @@ assert.match(gb, /PX_MAPS\.courtyard/, "熱區對準個人房底圖");
 assert.match(actions,
   /const onBook=e\.button===0\s*\n?\s*&&typeof guestbookHitTest==="function"&&guestbookHitTest\(e\);/,
   "左鍵點書判定");
-assert.match(actions, /mode:onBook\?"guestbook":onTree\?"tree":"pending"/,
+assert.match(actions, /mode:onBook\?"guestbook":onTree\?"tree":onFireplace\?"fireplace":"pending"/,
   "點書不進抓取／走路");
 assert.match(actions,
   /if\(d\.mode==="guestbook"\)\{[\s\S]*?openGuestbook\(\)/,
   "短點書開留言簿");
 assert.match(actions,
-  /if\(\(d\.mode==="guestbook"\|\|d\.mode==="tree"\)&&dist>d\.threshold\)\{\s*\n?\s*d\.mode="pan"/,
+  /if\(\(d\.mode==="guestbook"\|\|d\.mode==="tree"\|\|d\.mode==="fireplace"\)&&dist>d\.threshold\)\{\s*\n?\s*d\.mode="pan"/,
   "拖曳改平移不開留言簿");
-assert.match(actions, /sceneEl\.style\.cursor=onBook\|\|onTree\|\|pickChar\(e\)\?"pointer":"grab"/,
+assert.match(actions, /sceneEl\.style\.cursor=onBook\|\|onTree\|\|onFireplace\|\|pickChar\(e\)\?"pointer":"grab"/,
   "hover 書本 pointer 游標");
 assert.match(index, /id="guestbookTip" hidden>📖 留言簿</,
   "hover 提示留言簿");
@@ -120,8 +120,8 @@ assert.doesNotMatch(sql, /delete from public\.room_guestbook\s*\n?\s*where creat
   "留言永存不自動清理");
 
 /* --- 版本戳 --- */
-assert.match(index, /20261222s178/);
-assert.match(index, /app-guestbook\.js\?v=20261222s178/);
+assert.match(index, /20261223v113/);
+assert.match(index, /app-guestbook\.js\?v=20261223v113/);
 assert.doesNotMatch(index, /20261220s146/, "無 s146 版本戳殘留");
 assert.match(read("assets/app-tree.js"), /20261221s154/);
 

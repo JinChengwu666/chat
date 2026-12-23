@@ -1,6 +1,14 @@
 -- ============================================================
 -- 聊聊基地：後端權威總冊 backend-canonical.sql
--- 版本：backend-canonical v8（2026-12-22，對應前端 s172）
+-- 版本：backend-canonical v9（2026-12-23，對應前端 v1.1.3）
+-- v9 新增：活動閘門（B20，v1.1.3）：members 加
+-- last_seen_at／is_test_account，login_member 成功寫
+-- 活動時間，touch_presence 進大廳背景打卡（1 小時節流、
+-- 只更新自己），activity_gate(p_days) 只回彙總
+-- {active_members,last_activity_at,should_run} 不回
+-- 英文／暱稱，測試帳號不計入，查不到 fail-open 照常
+-- 深度檢查。增量小段 assets/activity-gate.sql 同步
+-- （整份跑一次，尾巴驗證含 activity_gate(7) 回傳）。
 -- v8 新增：刪除舊預設殘留八列（s172 使用者定版）：
 -- 布丁／蜂蜜史萊姆兩隻＋舊六種道具（烤棉花糖／熱可可／
 -- 泡泡水／星星糖／焦糖布丁／幸運四葉草，皆早已下架）
@@ -96,6 +104,8 @@
 --   messages-cleanup.sql → B16（拿掉立刻清理那一行）
 --   B17 管理員後台／B18 備份／B19 監控 → s162 新增，
 --     無舊檔來源（2026-12-21 使用者授權三項全做）
+--   B20 活動閘門 → v1.1.3 新增，增量小段
+--     assets/activity-gate.sql（整份跑一次）
 --   account-rescue.sql → 不收錄（診斷與一次性修復；
 --     修復 D 的判定函數／政策權威版已在 B5＋B6＋C）
 --   同名函數多處定義時，段落順序即最新版勝出，
@@ -292,6 +302,8 @@ create table if not exists public.members (
                check (daily_lock_count >= 0),
   daily_lock_date date,                              -- 上面次數所屬的台北日期
   admin_locked boolean not null default false,       -- 管理員鎖定（當日鎖 3 次，不自動解）
+  last_seen_at timestamptz,                          -- 最後真人活動（B20 活動閘門）
+  is_test_account boolean not null default false,    -- 測試帳號不計入活動閘門（B20）
   created_at   timestamptz not null default now()
 );
 
@@ -1733,7 +1745,8 @@ begin
            daily_lock_count = case
              when daily_lock_date = v_today then daily_lock_count
              else 0 end,
-           daily_lock_date = v_today
+           daily_lock_date = v_today,
+           last_seen_at = now()
      where letter = p_letter;
     return jsonb_build_object(
       'ok', true, 'letter', r.letter, 'nickname', r.nickname,
@@ -6334,6 +6347,163 @@ exception when others then
     sqlerrm;
 end $$;
 
+-- ------------------------------------------------------------
+-- B20 活動閘門（v1.1.3 新增；總冊第 3、13、14 類）
+-- ------------------------------------------------------------
+-- 做什麼：每週深度檢查前先查過去 7 天有沒有真人使用，
+-- 七天無人就跳過整套檢查。login_member 成功（B7）與
+-- 進大廳 touch_presence 都寫 members.last_seen_at；
+-- activity_gate 只回彙總、不回英文／暱稱，測試帳號
+-- is_test_account=true 不計入，查不到 fail-open
+-- （should_run=true 照常檢查、不誤跳）。即時路徑
+-- （presence／房頻道／進出房）完全不動。
+-- 已上線環境只需跑 assets/activity-gate.sql 整份，
+-- 不必重跑 B＋C；標記測試帳號另在 SQL Editor 手動跑
+-- update ... set is_test_account=true where letter='?'
+-- （引號內換測試帳號英文，不要寫進公開檔案）。
+-- ------------------------------------------------------------
+-- 活動欄位：last_seen_at 只記最後一次真人登入／進大廳
+-- 的時間（不記行為內容）；is_test_account 只由管理員在
+-- SQL Editor 手動標記，前端任何路徑都改不了。既有列
+-- last_seen_at 先留 null，下面只用既有痕跡回填 null，
+-- 不覆蓋之後登入／進大廳寫入的新時間，也不刪資料。
+alter table public.members
+  add column if not exists last_seen_at timestamptz,
+  add column if not exists is_test_account boolean
+    not null default false;
+
+-- 回填：每人取既有活動痕跡的最大時間，只填 null。
+-- 痕跡只用能歸到本人的紀錄：聊天、錢包帳本、留言簿、
+-- 序號兌換、NPC 互動。重跑時已有時間不覆蓋（冪等）。
+with traces as (
+  select member_letter as letter, max(created_at) as seen_at
+    from public.messages
+   where member_letter is not null
+   group by member_letter
+  union all
+  select letter, max(created_at)
+    from public.wallet_ledger
+   group by letter
+  union all
+  select author_letter, max(created_at)
+    from public.room_guestbook
+   group by author_letter
+  union all
+  select letter, max(redeemed_at)
+    from public.redeem_redemptions
+   group by letter
+  union all
+  select letter, max(created_at)
+    from public.npc_interactions
+   group by letter
+), latest as (
+  select letter, max(seen_at) as seen_at
+    from traces
+   group by letter
+)
+update public.members m
+   set last_seen_at = latest.seen_at
+  from latest
+ where m.letter = latest.letter
+   and m.last_seen_at is null
+   and latest.seen_at is not null;
+
+-- touch_presence()：進大廳後前端背景呼叫一次。
+-- 身分只認 auth.uid() 綁定＋approved，只能更新自己；
+-- last_seen_at 為 null 或超過 1 小時才寫，連續重新整理
+-- 不會一直寫資料庫。回傳不帶英文／暱稱。
+create or replace function public.touch_presence()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_letter char(1);
+  v_seen timestamptz;
+  v_updated boolean := false;
+begin
+  select letter, last_seen_at into v_letter, v_seen
+    from public.members
+   where auth_uid = auth.uid() and approved
+   for update;
+  if not found then
+    return jsonb_build_object('ok', false,
+      'error', 'not_approved');
+  end if;
+  if v_seen is null
+     or v_seen < now() - interval '1 hour' then
+    update public.members
+       set last_seen_at = now()
+     where letter = v_letter
+     returning last_seen_at into v_seen;
+    v_updated := true;
+  end if;
+  return jsonb_build_object(
+    'ok', true, 'last_seen_at', v_seen,
+    'updated', v_updated);
+end;
+$$;
+
+revoke execute on function public.touch_presence()
+  from public, anon;
+grant execute on function public.touch_presence()
+  to authenticated;
+
+-- activity_gate(p_days)：每週深度檢查前的活動閘門。
+-- 只給已核准會員呼叫（SQL Editor 的 postgres 本來就能
+-- 直接查 members，驗證時一併放行看彙總；anon／未核准
+-- 一律拿不到彙總）。只回彙總，不回任何英文／暱稱：
+--   active_members   p_days 內有活動的真人數
+--   last_activity_at 真人最後活動時間（不分窗口）
+--   should_run       是否要跑深度檢查
+-- 統計只算 approved 且 is_test_account=false，檢查用
+-- 的測試帳號自己登入不會重置計時。fail-open：未核准、
+-- 或完全沒有活動資料（last_activity_at 為 null）時
+-- should_run=true，查不到就照常檢查、不誤跳；只有
+-- 確定 p_days 內真人數為 0 且有舊活動時間才回 false。
+create or replace function public.activity_gate(
+  p_days int default 7)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_days int := least(365, greatest(1, coalesce(p_days, 7)));
+  v_active int := 0;
+  v_last timestamptz;
+begin
+  if session_user not in ('postgres', 'service_role')
+     and not exists (
+       select 1 from public.members
+        where auth_uid = auth.uid() and approved) then
+    return jsonb_build_object(
+      'active_members', 0,
+      'last_activity_at', null,
+      'should_run', true);
+  end if;
+  select count(*) filter (
+           where last_seen_at >=
+             now() - make_interval(days => v_days))::int,
+         max(last_seen_at)
+    into v_active, v_last
+    from public.members
+   where approved and not is_test_account;
+  return jsonb_build_object(
+    'active_members', coalesce(v_active, 0),
+    'last_activity_at', v_last,
+    'should_run',
+      coalesce(v_active, 0) > 0 or v_last is null);
+end;
+$$;
+
+revoke execute on function public.activity_gate(int)
+  from public, anon;
+grant execute on function public.activity_gate(int)
+  to authenticated;
+
 -- ============================================================
 -- C 段：權限與政策統一重申（整理段最後防線）
 -- 不管前面哪一段漏給或多給，這裡把每個函數的 EXECUTE、
@@ -6398,6 +6568,12 @@ revoke execute on function public.mark_npc_encounter(text, text, uuid) from publ
 grant execute on function public.mark_npc_encounter(text, text, uuid) to authenticated;
 revoke execute on function public.interact_npc(text, text, uuid) from public, anon;
 grant execute on function public.interact_npc(text, text, uuid) to authenticated;
+-- B20 活動閘門：authenticated 可呼叫，函數內驗 approved；
+-- activity_gate 只回彙總，anon 一律不能呼叫
+revoke execute on function public.touch_presence() from public, anon;
+grant execute on function public.touch_presence() to authenticated;
+revoke execute on function public.activity_gate(int) from public, anon;
+grant execute on function public.activity_gate(int) to authenticated;
 -- B17–B19：admin_* 給 authenticated 呼叫，但函數內驗
 -- is_admin，非管理員一律回 not_admin（防線在函數裡）
 revoke execute on function public.is_admin_member() from public, anon;
@@ -6592,7 +6768,7 @@ create policy "approved members can insert messages"
 -- 截圖給明希看哪一項沒定案。
 -- ============================================================
 select "檢查", "結果" from (values
-  ('版本', 'backend-canonical v2（2026-12-21）'),
+  ('版本', 'backend-canonical v9（2026-12-23）'),
   ('my_member_letter authenticated 可執行',
     case when has_function_privilege('authenticated',
       'public.my_member_letter()', 'execute')
@@ -6645,6 +6821,26 @@ select "檢查", "結果" from (values
           and to_regclass('public.health_checks') is not null
           and to_regclass('public.admin_audit_log') is not null
       then '✅' else '⚠️ 有表沒建好' end),
+  ('活動閘門欄位與函數',
+    case when exists (select 1
+            from information_schema.columns
+           where table_schema = 'public'
+             and table_name = 'members'
+             and column_name in
+               ('last_seen_at', 'is_test_account')
+           group by table_name
+          having count(*) = 2)
+          and exists (select 1 from pg_proc
+           where pronamespace = 'public'::regnamespace
+             and proname = 'touch_presence')
+          and exists (select 1 from pg_proc
+           where pronamespace = 'public'::regnamespace
+             and proname = 'activity_gate')
+          and not has_function_privilege('anon',
+            'public.activity_gate(int)', 'execute')
+      then '✅' else '⚠️ 活動閘門未定案' end),
+  ('activity_gate(7) 回傳（只彙總）',
+    public.activity_gate(7)::text),
   ('members 筆數（整理前後應相同）',
     (select count(*)::text from public.members)),
   ('messages 筆數（整理不會刪）',

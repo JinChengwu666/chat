@@ -106,7 +106,7 @@ assert.ok(!/sendTree\([^)]*reward/.test(treeJs),
   "廣播不帶獎勵金額");
 assert.match(read("assets/app-net.js"), /tree:1/);
 assert.match(read("assets/app-actions.js"), /treeHitTest/);
-assert.match(read("index.html"), /20261222s178/);
+assert.match(read("index.html"), /20261223v113/);
 assert.ok(!/20261221s167/.test(read("index.html")),
   "舊版本戳無殘留");
 /* s167：左鍵點盆栽直接澆水＋灑水動畫，右鍵只查看資訊，

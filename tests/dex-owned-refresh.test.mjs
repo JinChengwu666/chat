@@ -35,7 +35,7 @@ assert.ok(auth.includes("owned_slimes:saved.owned_slimes"),
 assert.ok(auth.includes("owned_slimes:[...myOwnedSlimes]"),
   "手動登入存快照帶已買清單");
 
-assert.ok((index.match(/20261222s178/g) || []).length >= 28,
+assert.ok((index.match(/20261223v113/g) || []).length >= 28,
   "版本戳 s178");
 
 console.log("dex-owned-refresh ok");

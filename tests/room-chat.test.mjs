@@ -126,7 +126,7 @@ assert.match(chatCss, /#roomChatNotice\[hidden\]\{display:none\}/,
   "隱藏時不佔位、版面不跳");
 
 /* --- 版本戳 s152、無 s149 殘留 --- */
-assert.match(index, /20261222s178/);
+assert.match(index, /20261223v113/);
 assert.doesNotMatch(index, /20261220s149/);
 assert.match(read("assets/app-tree.js"), /20261221s154/);
 

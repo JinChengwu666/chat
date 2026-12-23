@@ -43,7 +43,7 @@
 即時風險降到最低，路徑只留一條判定鏈，不再疊加：
 
 - **房內成員判定只靠房頻道 presence＋watchdog 對帳**：`inMyScene` 只由私有房頻道 presence 名單（`syncRoomPresence`，含換 epoch 寬限）設定／清除；watchdog 每 2 秒校正頻道、每 12 秒向後端對帳 epoch、健康時重送 presence＋位置。不用大廳 presence、位置事件保活、好友狀態或任何額外過濾再判一次成員。
-- **沒有好友輪詢、沒有 presence 續期判定**：在線心跳 `touch_presence` 每 30 秒只更新自己的 `last_seen` 判房主在線；`admitted` 由上鎖／請離當下的房頻道 presence 名單定案，不靠心跳續命，名單外舊登記一併清掉。
+- **沒有好友輪詢、沒有 presence 續期判定**：`admitted` 由上鎖／請離當下的房頻道 presence 名單定案，不靠心跳續命，名單外舊登記一併清掉。v1.1.3 的 `touch_presence` 不是在線心跳：只在 `enterLobby` 成功後背景打卡一次（後端 1 小時節流、只更新自己 `last_seen_at`），供每週深度檢查活動閘門判斷，不判房主在線、不進即時路徑。
 - **隱藏參觀去向不回退**：大廳 presence 只廣播大廳／個人房粗狀態，不帶房主識別、上鎖與 epoch。
 - **改即時路徑必須跑回歸測試**：任何動到 `app-net.js`／`app-room.js`／`app-chat.js` 的 presence、房頻道、watchdog、進出房、房內對話、上鎖／請離的改動，交付前必須全跑並通過：`node tests/realtime-regression.test.mjs`（同房互看、移動、房內對話、上鎖留人、請離、回大廳再進房六情境）、`tests/room-occupants.test.mjs`、`tests/room-channel.test.mjs`、`tests/room-kick.test.mjs`、`tests/room-chat.test.mjs`、`tests/friends-disabled.test.mjs`。沒跑或沒過，不推送。
 

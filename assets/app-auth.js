@@ -418,6 +418,21 @@ function refreshEntry(){
   showEntryTab("login");
   checkMemberSystem();
 }
+/* ---- v1.1.3 活動閘門打卡（背景、失敗靜默）----
+   enterLobby 成功後呼叫 touch_presence 一次，後端只
+   更新自己、超過 1 小時才寫 last_seen_at，供每週
+   深度檢查判斷過去 7 天有沒有真人使用（測試帳號
+   不計入）。SQL 未跑／連不上／未核准一律靜默，
+   不擋畫面、不跳提示；閘門查不到時深度檢查
+   fail-open 照常跑、不誤跳。即時路徑（presence／
+   房頻道／進出房）完全不動，這不是在線心跳。 */
+function touchActivityPresence(){
+  if(!ONLINE) return;
+  try{
+    Promise.resolve(rpc("touch_presence",{},true))
+      .catch(()=>{});
+  }catch(e){ /* 背景打卡失敗不影響進大廳 */ }
+}
 function enterLobby(name,opts){
   const quiet=!!(opts&&opts.quiet);
   const identity=(opts&&opts.identity)||{};
@@ -465,6 +480,7 @@ function enterLobby(name,opts){
   /* s162 管理員後台：登入後問後端是不是管理員
      （按鈕顯示＋異常輪詢，見 app-admin.js） */
   if(typeof initAdminState==="function") initAdminState();
+  touchActivityPresence(); /* v1.1.3 背景打卡，不等待 */
   wave(me);
   if(!quiet){ confettiBurst(55); SFX.wave(); toneChime(); }
   showBubble(me,"我來啦 👋",2600);
