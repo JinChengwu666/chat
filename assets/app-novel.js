@@ -1,4 +1,4 @@
-/* 聊聊基地 — app-novel.js（v1.5.0 大廳書櫃內嵌小說）
+/* 聊聊基地 — app-novel.js（v1.5.0 大廳書櫃內嵌小說；v1.5.2 閱讀書籤存 localStorage、重開還原捲動修復）
    點大廳後牆書櫃就在基地裡讀史萊姆小說：章節目錄
    （卷名分組、第N章 標題）→ 點章節讀正文 →
    上一章／目錄／下一章 → 關閉回到大廳原位。
@@ -80,11 +80,47 @@ function novelAdjacent(chapters,number,dir){
 }
 /* v150 pure:end */
 
-const novelState={view:"toc",number:null,scroll:{}};
+const novelState={view:"toc",number:null,scroll:{},ratio:{}};
 function novelChapters(){
   return typeof NOVEL_CHAPTERS!=="undefined"
     ?NOVEL_CHAPTERS:[];
 }
+/* v1.5.2 閱讀書籤存自己瀏覽器 localStorage（比照
+   按鍵綁定，走 app-core store 的 lobby_ 前綴）：
+   讀到哪一章、目錄還是正文、每章捲到哪（像素＋
+   比例，換視窗大小用比例還原不漂移）。關面板、
+   重新整理、關掉瀏覽器再開書櫃，都回到上次
+   閱讀的地方；存不到（無痕封鎖等）就退回只記
+   記憶體，不擋閱讀 */
+function novelPersist(){
+  try{
+    store.set("novelBookmark",{
+      view:novelState.view,number:novelState.number,
+      scroll:novelState.scroll,ratio:novelState.ratio});
+  }catch(e){}
+}
+let novelPersistTimer=0;
+function novelPersistSoon(){
+  if(novelPersistTimer) return;
+  novelPersistTimer=setTimeout(()=>{
+    novelPersistTimer=0; novelPersist(); },300);
+}
+function novelLoadBookmark(){
+  let saved=null;
+  try{ saved=store.get("novelBookmark",null); }catch(e){}
+  if(!saved||typeof saved!=="object") return;
+  if(saved.scroll&&typeof saved.scroll==="object")
+    novelState.scroll=saved.scroll;
+  if(saved.ratio&&typeof saved.ratio==="object")
+    novelState.ratio=saved.ratio;
+  const num=Number(saved.number);
+  if(Number.isFinite(num)
+     &&novelChapters().some(c=>c.number===num)){
+    novelState.number=num;
+    novelState.view=saved.view==="reader"?"reader":"toc";
+  }
+}
+novelLoadBookmark();
 function novelOpen(){
   const ov=$("#novelOverlay");
   return !!(ov&&ov.classList.contains("show"));
@@ -104,15 +140,23 @@ function bookshelfHitTest(e){
 }
 function novelSaveScroll(){
   const body=$("#novelBody");
-  if(!body) return;
+  /* 面板沒顯示時 clientHeight 為 0、scrollTop 被
+     瀏覽器歸零，這時存下去會把書籤洗掉，直接跳過 */
+  if(!body||!body.clientHeight) return;
   const key=novelInReader()?"ch"+novelState.number:"toc";
+  const max=body.scrollHeight-body.clientHeight;
   novelState.scroll[key]=body.scrollTop;
+  novelState.ratio[key]=max>0?body.scrollTop/max:0;
+  novelPersistSoon();
 }
 function novelRestoreScroll(){
   const body=$("#novelBody");
-  if(!body) return;
+  if(!body||!body.clientHeight) return;
   const key=novelInReader()?"ch"+novelState.number:"toc";
-  body.scrollTop=novelState.scroll[key]||0;
+  const max=body.scrollHeight-body.clientHeight;
+  const ratio=novelState.ratio[key];
+  body.scrollTop=(typeof ratio==="number"&&max>0)
+    ?ratio*max:(novelState.scroll[key]||0);
 }
 function novelEl(tag,cls,text){
   const el=appDoc().createElement(tag);
@@ -175,6 +219,7 @@ function novelRenderToc(){
   }
   novelSyncFoot();
   novelRestoreScroll();
+  novelPersist();
 }
 function novelRenderChapter(number){
   const body=$("#novelBody");
@@ -199,6 +244,7 @@ function novelRenderChapter(number){
         :"—— 目前最新章，之後的新章會同步到書櫃 ——"));
   novelSyncFoot();
   novelRestoreScroll();
+  novelPersist();
   return true;
 }
 function openNovel(){
@@ -208,17 +254,25 @@ function openNovel(){
   const count=$("#novelCount");
   if(count) count.textContent=novelChapters().length
     ?"已收錄 "+novelChapters().length+" 章":"";
-  /* 第一次開看目錄；同一場次重開回到上次讀的章節
-     與捲動位置（只記在記憶體，不存瀏覽器） */
+  /* v1.5.2 先顯示面板再 render 還原捲動：舊版在
+     面板 display:none 時就設 scrollTop，瀏覽器
+     直接歸零，關掉重開永遠回到章首（使用者回報
+     「關閉後無法儲存上次閱讀地方」）。書籤存
+     localStorage，第一次開看目錄，之後重開回到
+     上次讀的章節與捲動位置；同一同步段內不繪製，
+     先加 show 不會閃舊內容 */
+  ov.classList.add("show");
   if(novelInReader()) novelRenderChapter(novelState.number);
   else novelRenderToc();
-  ov.classList.add("show");
+  /* 下一幀版面定版後再還原一次，位置不漂移 */
+  requestAnimationFrame(()=>novelRestoreScroll());
   const body=$("#novelBody");
   if(body){ try{ body.focus({preventScroll:true}); }catch(err){} }
 }
 function closeNovel(){
   const ov=$("#novelOverlay");
   novelSaveScroll();
+  novelPersist();
   if(ov) ov.classList.remove("show");
 }
 function novelGoChapter(number){
@@ -226,6 +280,7 @@ function novelGoChapter(number){
   /* 主動跳章從章首讀起；關掉面板重開才回到
      上次捲動位置（closeNovel 存的） */
   delete novelState.scroll["ch"+number];
+  delete novelState.ratio["ch"+number];
   novelRenderChapter(number);
 }
 function novelScrollBy(dy){
@@ -241,6 +296,14 @@ function novelScrollBy(dy){
 onDocument("scroll",e=>{
   if(e.target&&e.target.id==="novelBody") novelSaveScroll();
 },true);
+/* 讀到一半直接關分頁／切走：立刻把書籤寫進
+   localStorage，不等捲動的延遲存檔 */
+window.addEventListener("pagehide",()=>{
+  novelSaveScroll(); novelPersist(); });
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"){
+    novelSaveScroll(); novelPersist(); }
+});
 onDocument("click",e=>{
   const t=e.target;
   if(!t||!t.closest||!novelOpen()) return;
