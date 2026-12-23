@@ -320,7 +320,7 @@ function setupFloatWindow(win,kind){
   /* 記住每個節點原本的位置，搬回時原樣放回 */
   floatMoved=["#app","#entryOverlay","#styleOverlay","#leaveOverlay",
     "#profileOverlay","#personPop","#excel","#gameOverlay",
-    "#adminOverlay","#announcementOverlay"]
+    "#adminOverlay","#announcementOverlay","#novelOverlay"]
     .map(sel=>$(sel)).filter(Boolean)
     .map(node=>({node,parent:node.parentNode,next:node.nextSibling}));
   const msgsScroll=msgsEl?msgsEl.scrollTop:0;

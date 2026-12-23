@@ -1976,6 +1976,7 @@ sceneEl.addEventListener("pointerdown",e=>{
   ac(); hidePops();
   const gTip=$("#guestbookTip"); if(gTip) gTip.hidden=true;
   const fTip=$("#fireplaceTip"); if(fTip) fTip.hidden=true;
+  const bTip=$("#bookshelfTip"); if(bTip) bTip.hidden=true;
   try{ sceneEl.focus({preventScroll:true}); }catch(err){}
   if(e.button===2) return;
   if(e.button!==0&&e.button!==1) return;
@@ -2013,10 +2014,15 @@ sceneEl.addEventListener("pointerdown",e=>{
      超過門檻改平移、長按放開不開啟（endPointer） */
   const onFireplace=e.button===0&&!onBook&&!onTree&&!c
     &&typeof fireplaceHitTest==="function"&&fireplaceHitTest(e);
+  /* v1.5.0 左鍵點大廳書櫃讀小說：沒按到人物才算
+     點書櫃（史萊姆站在櫃前照常抓人），拖曳超過
+     門檻改平移、長按放開不開啟（endPointer） */
+  const onShelf=e.button===0&&!onBook&&!onTree&&!onFireplace&&!c
+    &&typeof bookshelfHitTest==="function"&&bookshelfHitTest(e);
   const now=performance.now();
   const isDbl=e.detail===2||
     (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
-  sceneDrag={mode:onBook?"guestbook":onTree?"tree":onFireplace?"fireplace":"pending",char:c,startX:e.clientX,startY:e.clientY,startT:now,
+  sceneDrag={mode:onBook?"guestbook":onTree?"tree":onFireplace?"fireplace":onShelf?"bookshelf":"pending",char:c,startX:e.clientX,startY:e.clientY,startT:now,
     pan0:{x:pan.x,y:pan.y},id:e.pointerId,button:e.button,dbl:isDbl,
     refY:c?c.pos.y+0.52:0.52,
     threshold:e.pointerType==="touch"?9:6,
@@ -2044,7 +2050,9 @@ sceneEl.addEventListener("pointermove",e=>{
         &&treeHitTest(e);
       const onFireplace=typeof fireplaceHitTest==="function"
         &&fireplaceHitTest(e);
-      sceneEl.style.cursor=onBook||onTree||onFireplace||pickChar(e)?"pointer":"grab";
+      const onShelf=typeof bookshelfHitTest==="function"
+        &&bookshelfHitTest(e);
+      sceneEl.style.cursor=onBook||onTree||onFireplace||onShelf||pickChar(e)?"pointer":"grab";
       const tip=$("#guestbookTip");
       if(tip){
         tip.hidden=!onBook;
@@ -2063,13 +2071,22 @@ sceneEl.addEventListener("pointermove",e=>{
           fTip.style.top=(e.clientY-r.top)+"px";
         }
       }
+      const bTip=$("#bookshelfTip");
+      if(bTip){
+        bTip.hidden=!onShelf;
+        if(onShelf){
+          const r=sceneEl.getBoundingClientRect();
+          bTip.style.left=(e.clientX-r.left)+"px";
+          bTip.style.top=(e.clientY-r.top)+"px";
+        }
+      }
     }
     return;
   }
   const d=sceneDrag;
   const dx=e.clientX-d.startX, dy=e.clientY-d.startY;
   const dist=Math.hypot(dx,dy);
-  if((d.mode==="guestbook"||d.mode==="tree"||d.mode==="fireplace")&&dist>d.threshold){
+  if((d.mode==="guestbook"||d.mode==="tree"||d.mode==="fireplace"||d.mode==="bookshelf")&&dist>d.threshold){
     d.mode="pan"; viewManual=true;
     sceneEl.classList.add("panning");
     appWin().cancelAnimationFrame(_viewAnim);
@@ -2165,6 +2182,18 @@ function endPointer(e,cancelled){
       openHorrorGame();
     return;
   }
+  /* v1.5.0 點書櫃開小說閱讀面板：位移已由拖曳
+     門檻把關（超過改平移），這裡再擋長按放開；
+     雙擊第二下不當重置視角 */
+  if(d.mode==="bookshelf"){
+    lastTap={t:0,x:0,y:0};
+    const dist=Math.hypot(e.clientX-d.startX,e.clientY-d.startY);
+    if(typeof novelTapOk==="function"
+       &&novelTapOk(dist,performance.now()-(d.startT||0),d.threshold)
+       &&typeof openNovel==="function")
+      openNovel();
+    return;
+  }
   /* a short tap that never crossed the drag threshold */
   if(d.dbl){
     lastTap={t:0,x:0,y:0};
@@ -2205,11 +2234,14 @@ sceneEl.addEventListener("contextmenu",e=>{
     openGuestbook();
   }else if(typeof treeHitTest==="function"&&treeHitTest(e)){
     openTreePop(e.clientX,e.clientY); SFX.pop();
+  }else if(typeof bookshelfHitTest==="function"&&bookshelfHitTest(e)){
+    if(typeof openNovel==="function") openNovel();
   }else hidePops();
 });
 sceneEl.addEventListener("pointerleave",()=>{
   const gTip=$("#guestbookTip"); if(gTip) gTip.hidden=true;
   const fTip=$("#fireplaceTip"); if(fTip) fTip.hidden=true;
+  const bTip=$("#bookshelfTip"); if(bTip) bTip.hidden=true;
 });
 sceneEl.addEventListener("dblclick",e=>{ e.preventDefault(); resetView(); });
 /* wheel: zoom toward the cursor (chat panel keeps its own native scroll) */
@@ -2239,6 +2271,10 @@ function meInputVector(){
   if(!inHall()||isTyping()||excelOpen()) return null;
   /* v1.1.0 遊戲開啟期間方向鍵只給遊戲，史萊姆不走 */
   if(typeof horrorGameOpen==="function"&&horrorGameOpen())
+    return null;
+  /* v1.5.0 閱讀小說期間方向鍵只捲正文／換章，
+     史萊姆不走（overlay 守門之外再明擋一層） */
+  if(typeof novelOpen==="function"&&novelOpen())
     return null;
   if($(".overlay.show")) return null;
   let sx=(keysDown.ArrowRight?1:0)-(keysDown.ArrowLeft?1:0);
@@ -2302,6 +2338,41 @@ onDocument("keydown",e=>{
       for(const k in keysDown) delete keysDown[k];
     }
     return;
+  }
+  /* v1.5.0 小說閱讀面板開啟期間：動作鍵（含自訂
+     綁定）與 Enter 全擋不觸發攻擊／不跳聊天框，
+     方向鍵捲正文、左右換章、空白下捲一頁；
+     Esc 先關閱讀面板（落到下面一般面板邏輯），
+     下一次 Esc 才切 Excel 偽裝 */
+  if(typeof novelOpen==="function"&&novelOpen()
+     &&typeof novelKeyAction==="function"){
+    const ae=appDoc().activeElement;
+    const act=novelKeyAction(e.key,
+      !!(ae&&/BUTTON|A/.test(ae.tagName)
+         &&ae.closest&&ae.closest("#novelOverlay")),
+      !!attackKindForKey(e.code,e.key,atkKeys),
+      typeof novelInReader==="function"&&novelInReader());
+    if(act!=="close"&&act!=="pass"){
+      e.preventDefault();
+      for(const k in keysDown) delete keysDown[k];
+      const body=$("#novelBody");
+      const page=body?Math.max(240,body.clientHeight*0.85):480;
+      if(act==="scroll-down") novelScrollBy(72);
+      else if(act==="scroll-up") novelScrollBy(-72);
+      else if(act==="page-down") novelScrollBy(page);
+      else if(act==="page-up") novelScrollBy(-page);
+      else if(act==="scroll-top"&&body) body.scrollTop=0;
+      else if(act==="scroll-bottom"&&body)
+        body.scrollTop=body.scrollHeight;
+      else if(act==="prev"||act==="next"){
+        const adj=novelAdjacent(novelChapters(),
+          novelState.number,act==="prev"?-1:1);
+        if(adj) novelGoChapter(adj.number);
+      }
+      return;
+    }
+    if(act==="pass") return;
+    /* act==="close"：落到下面 Esc 一般面板邏輯 */
   }
   if(e.key==="Escape"){
     if(e.repeat||e.isComposing) return;

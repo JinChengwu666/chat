@@ -216,10 +216,10 @@ assert.equal(els["#gameStage"].children.length, 0,
 /* --- 接線守門 --- */
 assert.match(actions, /const onFireplace=e\.button===0&&!onBook&&!onTree&&!c/,
   "左鍵＋沒按到人物才算點壁爐（抓史萊姆優先）");
-assert.match(actions, /onFireplace\?"fireplace":"pending"/,
+assert.match(actions, /onFireplace\?"fireplace":onShelf\?"bookshelf":"pending"/,
   "壁爐按下進專屬模式、不走路不抓取");
 assert.match(actions,
-  /d\.mode==="guestbook"\|\|d\.mode==="tree"\|\|d\.mode==="fireplace"/,
+  /d\.mode==="guestbook"\|\|d\.mode==="tree"\|\|d\.mode==="fireplace"\|\|d\.mode==="bookshelf"/,
   "拖曳超過門檻改平移、不誤開");
 assert.match(actions, /fireplaceTapOk\(dist,performance\.now\(\)-\(d\.startT\|\|0\),d\.threshold\)/,
   "放開時單擊判定（位移＋時間）");
@@ -238,13 +238,13 @@ assert.match(index, /id="fireplaceTip" hidden>洞口裡好像隱藏著什麼\.\.
 assert.ok(!/id="fireplaceTip"[^<]*逃離廢棄醫院/.test(index),
   "hover 提示不洩漏遊戲名");
 assert.ok(!/<iframe/.test(index), "靜態 HTML 無 iframe（lazy）");
-assert.match(index, /app-game\.js\?v=20261223v143/, "app-game 載入＋版本戳");
-assert.match(index, /app-game\.css\?v=20261223v143/, "app-game 樣式＋版本戳");
+assert.match(index, /app-game\.js\?v=20261223v150/, "app-game 載入＋版本戳");
+assert.match(index, /app-game\.css\?v=20261223v150/, "app-game 樣式＋版本戳");
 assert.match(index,
-  /<div class="entry-version" aria-hidden="true">v1\.4\.3<\/div>/,
-  "登入口 v1.4.3 小字");
-assert.ok((index.match(/20261223v143/g) || []).length >= 30,
-  "版本戳 20261223v143 全站同步");
+  /<div class="entry-version" aria-hidden="true">v1\.5\.0<\/div>/,
+  "登入口 v1.5.0 小字");
+assert.ok((index.match(/20261223v150/g) || []).length >= 30,
+  "版本戳 20261223v150 全站同步");
 assert.ok(!index.includes("點大廳爐口"),
   "v1.4.2 說明面板爐口列已移除（入口保持神秘）");
 assert.match(gameCss, /aspect-ratio:8\/5/, "遊戲框 8:5（960×600）");
