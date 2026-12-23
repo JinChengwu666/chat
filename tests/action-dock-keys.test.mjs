@@ -175,10 +175,10 @@ ok(floatCss.includes("grid-template-columns:repeat(2,48px)"),
 
 /* 版本 */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.5.1</div>'),
+  '<div class="entry-version" aria-hidden="true">v1.5.3</div>'),
   "登入口 v1.5.1 小字");
-ok((index.match(/20261223v151/g) || []).length >= 30,
-  "版本戳 20261223v151 全站同步");
+ok((index.match(/20261223v153/g) || []).length >= 30,
+  "版本戳 20261223v153 全站同步");
 ok(!index.includes("20261223v140"), "index 無舊版本戳 v140");
 
 /* v1.4.2 拿掉按鍵診斷區塊（使用者要求）：面板不再

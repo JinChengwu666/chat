@@ -7,9 +7,9 @@
 <!-- v1.2.1：index 本身不要被瀏覽器快取卡住舊版（朋友一般視窗卡舊版、Z/X/V 無效，無痕才拿到新版）；app-* 靠 ?v= 版本戳繞快取，index 每次重新驗證才看得到新版本戳 -->
 <meta http-equiv="Cache-Control" content="no-cache">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261223v152">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261223v153">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261223v152"></script>
+<script src="assets/app-icon.js?v=20261223v153"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -54,17 +54,17 @@
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報；v1.2.1 修一般視窗卡舊版：刷過只冷卻 2 分鐘永不永久封鎖、載入後 1.5 秒先檢查、bfcache 還原立刻檢查）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261223v152"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-style.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-float.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-room.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-admin.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-game.css?v=20261223v152">
-<link rel="stylesheet" href="assets/app-novel.css?v=20261223v152">
+<script src="assets/app-boot.js?v=20261223v153"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-style.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-float.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-room.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-admin.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-game.css?v=20261223v153">
+<link rel="stylesheet" href="assets/app-novel.css?v=20261223v153">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -93,11 +93,11 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。右下動作按鈕或鍵盤攻擊自動鎖定最近的人：巴頭、踹人、丟大便、抓起來甩一圈丟出去（按鍵可在輸入列「按鍵」鍵盤圖自訂，操作看「說明」）"></div>
-      <script src="assets/app-snapshot.js?v=20261223v152"></script>
+      <script src="assets/app-snapshot.js?v=20261223v153"></script>
       <div id="labels"></div>
       <div id="guestbookTip" hidden>📖 留言簿</div>
       <div id="fireplaceTip" hidden>洞口裡好像隱藏著什麼...</div>
-      <div id="bookshelfTip" hidden>📚 書櫃・讀小說</div>
+      <div id="bookshelfTip" hidden>📚 書櫃・被遺忘的角落</div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
         <div id="onlineWrap">
@@ -372,7 +372,7 @@
      有存下的登入狀態時首繪直接是大廳，這裡先藏起來，
      背景驗證失敗才露出） -->
 <div class="overlay show" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
-  <div class="entry-version" aria-hidden="true">v1.5.2</div>
+  <div class="entry-version" aria-hidden="true">v1.5.3</div>
   <div class="card" id="entryCard">
     <h1>歡迎來到<span class="hl">聊聊基地</span> 🛋️</h1>
     <p class="sub">第一次登入，將會載入所需資料，請耐心等待。</p>
@@ -628,10 +628,10 @@
      app-novel.js 依 app-novel-chapters.js 資料產生；
      不開小說網站分享連結、不跳新分頁，關閉回大廳
      原位，閱讀期間即時連線不中斷 -->
-<div class="overlay" id="novelOverlay" role="dialog" aria-modal="true" aria-label="聊聊基地小說">
+<div class="overlay" id="novelOverlay" role="dialog" aria-modal="true" aria-label="古老的歷史">
   <div class="novel-card">
     <div class="novel-head">
-      <h2><i data-lucide="library-big"></i>聊聊基地小說</h2>
+      <h2><i data-lucide="library-big"></i>古老的歷史</h2>
       <span class="novel-count" id="novelCount"></span>
       <span class="sp"></span>
       <button type="button" class="xbtn" id="novelCloseBtn" aria-label="關閉小說"><i data-lucide="x"></i></button>
@@ -748,26 +748,26 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261223v152"></script>
-<script src="assets/app-slime.js?v=20261223v152"></script>
-<script src="assets/app-pixel.js?v=20261223v152"></script>
-<script src="assets/app-scene.js?v=20261223v152"></script>
-<script src="assets/app-actions.js?v=20261223v152"></script>
-<script src="assets/app-room.js?v=20261223v152"></script>
-<script src="assets/app-chat.js?v=20261223v152"></script>
-<script src="assets/app-ui.js?v=20261223v152"></script>
-<script src="assets/app-float.js?v=20261223v152"></script>
-<script src="assets/app-panels.js?v=20261223v152"></script>
-<script src="assets/app-net.js?v=20261223v152"></script>
-<script src="assets/app-auth.js?v=20261223v152"></script>
-<script src="assets/app-admin.js?v=20261223v152"></script>
-<script src="assets/app-npc.js?v=20261223v152"></script>
-<script src="assets/app-tree.js?v=20261223v152"></script>
-<script src="assets/app-guestbook.js?v=20261223v152"></script>
-<script src="assets/app-game.js?v=20261223v152"></script>
-<script src="assets/app-novel-chapters.js?v=20261223v152"></script>
-<script src="assets/app-novel.js?v=20261223v152"></script>
-<script src="assets/app-init.js?v=20261223v152"></script>
-<script src="assets/app-update.js?v=20261223v152"></script>
+<script src="assets/app-core.js?v=20261223v153"></script>
+<script src="assets/app-slime.js?v=20261223v153"></script>
+<script src="assets/app-pixel.js?v=20261223v153"></script>
+<script src="assets/app-scene.js?v=20261223v153"></script>
+<script src="assets/app-actions.js?v=20261223v153"></script>
+<script src="assets/app-room.js?v=20261223v153"></script>
+<script src="assets/app-chat.js?v=20261223v153"></script>
+<script src="assets/app-ui.js?v=20261223v153"></script>
+<script src="assets/app-float.js?v=20261223v153"></script>
+<script src="assets/app-panels.js?v=20261223v153"></script>
+<script src="assets/app-net.js?v=20261223v153"></script>
+<script src="assets/app-auth.js?v=20261223v153"></script>
+<script src="assets/app-admin.js?v=20261223v153"></script>
+<script src="assets/app-npc.js?v=20261223v153"></script>
+<script src="assets/app-tree.js?v=20261223v153"></script>
+<script src="assets/app-guestbook.js?v=20261223v153"></script>
+<script src="assets/app-game.js?v=20261223v153"></script>
+<script src="assets/app-novel-chapters.js?v=20261223v153"></script>
+<script src="assets/app-novel.js?v=20261223v153"></script>
+<script src="assets/app-init.js?v=20261223v153"></script>
+<script src="assets/app-update.js?v=20261223v153"></script>
 </body>
 </html>
