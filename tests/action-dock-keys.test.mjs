@@ -28,7 +28,7 @@ const ctx = vm.createContext({});
 vm.runInContext(pure
   + "\n;globalThis.__f={ATK_DEFAULT_KEYS,attackKindForKey,"
   + "normalizeAtkKeys,rebindAtkKey,isBindableAtkCode,"
-  + "atkKeyLabel};", ctx);
+  + "atkKeyLabel,atkDiagVerdict};", ctx);
 const F = ctx.__f;
 
 /* 預設仍 Z/X/C/V，四鍵判定一致（含注音／CapsLock） */
@@ -165,10 +165,44 @@ ok(floatCss.includes("grid-template-columns:repeat(2,48px)"),
 
 /* 版本 */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.4.0</div>'),
-  "登入口 v1.4.0 小字");
-ok((index.match(/20261223v140/g) || []).length >= 30,
-  "版本戳 20261223v140 全站同步");
-ok(!index.includes("20261223v130"), "index 無舊版本戳");
+  '<div class="entry-version" aria-hidden="true">v1.4.1</div>'),
+  "登入口 v1.4.1 小字");
+ok((index.match(/20261223v141/g) || []).length >= 30,
+  "版本戳 20261223v141 全站同步");
+ok(!index.includes("20261223v140"), "index 無舊版本戳 v140");
+
+/* v1.4.1 按鍵診斷：判定四招／非動作鍵／被輸入框擋，
+   面板顯示 code/key、組字、焦點；保底接線在 index
+   內先接兩顆按鈕（新舊 app-chat 不一致也不會沒反應），
+   登入遮罩交付版必須照常顯示（只准本機測試暫關） */
+assert.equal(F.atkDiagVerdict("KeyZ","z",false), "巴頭"); n++;
+assert.equal(F.atkDiagVerdict("KeyX","X",false), "踹人"); n++;
+assert.equal(F.atkDiagVerdict("KeyC","ㄏ",false), "丟大便"); n++;
+assert.equal(F.atkDiagVerdict("KeyV","v",false), "抓起來甩"); n++;
+assert.equal(F.atkDiagVerdict("KeyQ","q",false), "非動作鍵"); n++;
+assert.equal(F.atkDiagVerdict("KeyZ","z",true), "被輸入框擋"); n++;
+assert.equal(F.atkDiagVerdict("KeyQ","q",true), "非動作鍵"); n++;
+assert.equal(F.atkDiagVerdict("KeyQ","q",false,bound), "巴頭",
+  "診斷認目前綁定（改綁後 Q=巴頭）"); n++;
+ok(index.includes('id="atkDiag"')
+  && index.includes('id="atkDiagText"')
+  && index.includes("按鍵診斷")
+  && index.includes("完全沒顯示＝鍵被瀏覽器擴充功能攔截"),
+  "鍵盤圖面板有按鍵診斷區塊與判讀說明");
+ok(actions.includes("function atkDiagVerdict(code,key,typing,binds)")
+  && actions.includes('el.textContent="最後按下：code="')
+  && actions.includes("組字：")
+  && actions.includes("焦點：")
+  && actions.includes("判定："),
+  "診斷顯示 code/key、組字、焦點、判定");
+ok(index.includes("v1.4.1 保底接線")
+  && index.includes('["keysBtn","keysPanel","keysWrap","keysClose"]')
+  && index.includes('["guideBtn","guidePanel","guideWrap","guideClose"]'),
+  "index 保底接線先接按鍵／說明兩顆按鈕");
+ok(index.includes(
+  '<div class="overlay show" id="entryOverlay"'),
+  "登入遮罩交付版照常顯示（未推關閉遮罩版）");
+ok(!index.includes('id="entryOverlay" style="display:none'),
+  "遮罩無測試用隱藏 inline style 殘留");
 
 console.log(`action-dock-keys: ${n} 項通過`);

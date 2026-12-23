@@ -35,8 +35,8 @@ const stamps = [...index.matchAll(/assets\/app-[\w-]+\.(?:js|css)\?v=([\w-]+)/g)
   .map(m => m[1]);
 assert.ok(stamps.length >= 30, "app-* 版本戳應齊全");
 assert.equal(new Set(stamps).size, 1, "版本戳必須同一組");
-assert.equal(stamps[0], "20261223v140");
-assert.ok(index.includes('entry-version" aria-hidden="true">v1.4.0<'));
+assert.equal(stamps[0], "20261223v141");
+assert.ok(index.includes('entry-version" aria-hidden="true">v1.4.1<'));
 assert.ok(index.includes('<meta http-equiv="Cache-Control" content="no-cache">'));
 
 console.log("update-prompt.test.mjs OK");

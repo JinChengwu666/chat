@@ -726,26 +726,53 @@ function setStickerOpen(open){
       setStickerOpen(false);
   });
 })();
-/* key help: button beside the input, white card above the composer;
-   click outside / the button again / Esc closes it, input stays usable */
-function setHelpOpen(open){
-  const panel=$("#helpPanel"), wrap=$("#helpWrap"), btn=$("#helpBtn");
+/* v1.4.0 按鍵／說明拆兩個入口：輸入列兩顆藥丸，
+   白卡浮在輸入列上方；「按鍵」開鍵盤圖自己設定
+   綁定，「說明」開原本的操作說明。點外面／再點
+   一次／Esc 關閉，兩張卡互斥，輸入框照常可用。
+   關鍵盤圖同時取消等待改鍵，免得關掉後下一顆
+   實體鍵被誤當新綁定。 */
+function setComposerPanelOpen(panelSel,wrapSel,btnSel,open){
+  const panel=$(panelSel), wrap=$(wrapSel), btn=$(btnSel);
   if(!panel||!wrap||!btn) return;
   panel.classList.toggle("open",open);
   wrap.classList.toggle("open",open);
   btn.setAttribute("aria-expanded",open?"true":"false");
 }
+function setKeysOpen(open){
+  if(!open&&typeof cancelAtkRebind==="function")
+    cancelAtkRebind();
+  setComposerPanelOpen("#keysPanel","#keysWrap","#keysBtn",open);
+}
+function setGuideOpen(open){
+  setComposerPanelOpen("#guidePanel","#guideWrap","#guideBtn",open);
+}
+/* 舊呼叫點（貼圖／狀態／Esc／浮動／進房／登出）
+   一律 setHelpOpen(false) 關卡：兩張一起關 */
+function setHelpOpen(open){
+  if(open){ setGuideOpen(true); return; }
+  setKeysOpen(false); setGuideOpen(false);
+}
 (function(){
-  const btn=$("#helpBtn"), panel=$("#helpPanel"), close=$("#helpClose");
-  if(!btn||!panel) return;
-  btn.onclick=e=>{ e.stopPropagation();
-    const open=!panel.classList.contains("open");
-    if(open){ setStickerOpen(false); setStatusOpen(false); }
-    setHelpOpen(open); SFX.pop(); };
-  if(close) close.onclick=e=>{ e.stopPropagation(); setHelpOpen(false); };
-  onDocument("click",e=>{
-    if(!panel.contains(e.target)&&!btn.contains(e.target))
-      setHelpOpen(false);
+  const pairs=[
+    ["#keysBtn","#keysPanel","#keysClose",setKeysOpen],
+    ["#guideBtn","#guidePanel","#guideClose",setGuideOpen]];
+  pairs.forEach(([btnSel,panelSel,closeSel,setOpen])=>{
+    const btn=$(btnSel), panel=$(panelSel), close=$(closeSel);
+    if(!btn||!panel) return;
+    btn.onclick=e=>{ e.stopPropagation();
+      const open=!panel.classList.contains("open");
+      if(open){
+        setStickerOpen(false); setStatusOpen(false);
+        setHelpOpen(false); /* 另一張先關，互斥 */
+      }
+      setOpen(open); SFX.pop(); };
+    if(close) close.onclick=e=>{
+      e.stopPropagation(); setOpen(false); };
+    onDocument("click",e=>{
+      if(!panel.contains(e.target)&&!btn.contains(e.target))
+        setOpen(false);
+    });
   });
 })();
 /* ---------- hidden online list + my-status button ---------- */
