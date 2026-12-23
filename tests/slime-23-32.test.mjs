@@ -28,7 +28,7 @@ for (const [no,id,name,stars] of NEW) {
   assert.ok(panels.includes(`{no:${no},id:"${id}",price:100,listed:false`),
     `${no} ${id} 預設下架＋價格100佔位`);
   assert.ok(panels.includes(`name:"${name}"`), `${name} 在圖鑑`);
-  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261223v113",stars:${stars}`),
+  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261223v120",stars:${stars}`),
     `${id} CG 路徑與星級 ${stars}`);
   assert.ok(core.includes(`{id:"${id}",name:"${name}"`), `${id} 本體顏色定義`);
 }
@@ -69,7 +69,7 @@ for (const [,id] of NEW) {
 }
 
 /* 後端：總冊 v5＋增量小段十列下架、召喚只抽 active */
-assert.ok(sql.includes("backend-canonical v9"), "後端總冊 v5");
+assert.ok(sql.includes("backend-canonical v10"), "後端總冊 v5");
 for (const [no,id,name] of NEW) {
   const row = `('slime', '${id}', '${name}'`;
   assert.ok(sql.includes(row), `總冊 B10 有 ${id}`);
@@ -82,7 +82,7 @@ assert.ok(sql.includes("where c.kind = 'slime' and c.active"),
 assert.ok(inc.includes("不覆蓋 price 與"), "增量重跑不打回下架說明");
 
 /* 版本戳 */
-assert.ok((index.match(/20261223v113/g)||[]).length >= 28,
+assert.ok((index.match(/20261223v120/g)||[]).length >= 28,
   "版號 s170 全站一致");
 assert.ok(!index.includes("20261221s169"), "舊版本戳無殘留");
 

@@ -53,7 +53,9 @@ function roomChannelTopic(ownerUid,epoch){
    未啟用（SQL 未跑）或探測中一律排隊暫停同步，房內
    活動不外流到共用頻道，改版客戶端也偷聽不到。 */
 function roomEventRoute(event,sceneValue,secure){
-  if(event==="kick"||event==="roomlock"||event==="roomkick")
+  if(event==="kick"||event==="roomlock"||event==="roomkick"
+     ||event==="wallet-refresh"
+     ||event==="announcement-refresh")
     return "lobby";
   if(!sceneValue||sceneValue==="hall") return "lobby";
   if(secure===true) return "room";
@@ -584,7 +586,16 @@ Net=(function(){
       .on("broadcast",{event:"roomlock"},
         ({payload})=>onRoomLock(payload))
       .on("broadcast",{event:"roomkick"},
-        ({payload})=>onRoomKick(payload));
+        ({payload})=>onRoomKick(payload))
+      /* v1.2.0 後台工具通知：廣播只觸發重讀後端
+         （錢包／公告），不信任 payload 內容，
+         偽造也只能觸發一次節流後的重讀 */
+      .on("broadcast",{event:"wallet-refresh"},
+        ()=>{ if(typeof handleWalletRefreshBroadcast
+          ==="function") handleWalletRefreshBroadcast(); })
+      .on("broadcast",{event:"announcement-refresh"},
+        ()=>{ if(typeof handleAnnouncementBroadcast
+          ==="function") handleAnnouncementBroadcast(); });
   }
   /* v1.0.0 預覽（使用者 2026-12-22 授權夜裡先做預覽、
      未發布）：連點換造型 presence 節流。造型連點以前
@@ -1751,7 +1762,13 @@ Net=(function(){
        ROOM_PRIVATE_EVENTS 擋下不外流），不寫資料庫 */
     sendRoomChat:payload=>{ if(payload)
       send("roomchat",Object.assign({},payload,
-        {room:presenceRoomValue(),at:Date.now()})); }};
+        {room:presenceRoomValue(),at:Date.now()})); },
+    /* v1.2.0 派發／公告後通知在線玩家重讀後端；
+       走大廳頻道，個人房裡也收得到 */
+    sendWalletRefresh:()=>
+      send("wallet-refresh",{room:"hall",at:Date.now()}),
+    sendAnnouncementRefresh:()=>
+      send("announcement-refresh",{room:"hall",at:Date.now()})};
 })();
 /* 切回分頁／視窗取得焦點／從快取還原時校正人數：
    背景期間 presence sync 本來就照常更新數字，這裡只是

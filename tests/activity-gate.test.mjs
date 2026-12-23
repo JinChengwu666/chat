@@ -70,7 +70,7 @@ ok(!/'letter'|'nickname'/.test(touchInc),
 const gateInc = fnSegment(inc, "activity_gate(",
   "-- login_member 全文重申");
 const gateSql = fnSegment(sql, "activity_gate(",
-  "\n-- ============================================================\n-- C 段");
+  "\n-- ------------------------------------------------------------\n-- B21 後台工具");
 assert.equal(gateInc.trim(), gateSql.trim(),
   "增量與總冊 activity_gate 逐字一致"); n++;
 ok(/p_days int default 7/.test(gateInc), "預設查 7 天");
@@ -165,14 +165,14 @@ assert.equal(JSON.stringify(
 
 /* --- 版本與文件 --- */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.1.3</div>'),
-  "登入口 v1.1.3 小字");
-ok((index.match(/20261223v113/g) || []).length >= 30,
-  "版本戳 20261223v113 全站同步");
+  '<div class="entry-version" aria-hidden="true">v1.2.0</div>'),
+  "登入口 v1.2.0 小字");
+ok((index.match(/20261223v120/g) || []).length >= 30,
+  "版本戳 20261223v120 全站同步");
 ok(!index.includes("20261223v112"), "index 無舊版本戳");
-ok(sql.includes("backend-canonical v9"), "後端總冊 v9");
+ok(sql.includes("backend-canonical v10"), "後端總冊 v9");
 ok(sql.includes("B20 活動閘門"), "總冊 B20 登記");
-ok(spec.includes("正規化總冊 v10"), "正規化總冊 v10");
+ok(spec.includes("正規化總冊 v11"), "正規化總冊 v11");
 ok(spec.includes("activity_gate(7)") && spec.includes("fail-open"),
   "總冊閘門 fail-open 規則");
 ok(log.includes("v1.1.3") && log.includes("待發布")

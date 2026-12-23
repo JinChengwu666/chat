@@ -1,6 +1,13 @@
 -- ============================================================
 -- 聊聊基地：後端權威總冊 backend-canonical.sql
--- 版本：backend-canonical v9（2026-12-23，對應前端 v1.1.3）
+-- 版本：backend-canonical v10（2026-12-23，對應前端 v1.2.0）
+-- v10 新增：後台工具（B21，v1.2.0）：會員最後登入＋
+-- 在線標示、派發金幣／消耗品給單人與全員禮物、後台
+-- 建立／停用兌換序號、重設身分證數字、公告欄（登入
+-- 顯示一次）、管理操作紀錄查詢；admin RPC 後端驗
+-- is_admin，派發寫 wallet_ledger＋audit，request_id
+-- 防連點重複（不存序號明碼／新數字）。增量小段
+-- assets/admin-tools.sql 同步（整份跑一次）。
 -- v9 新增：活動閘門（B20，v1.1.3）：members 加
 -- last_seen_at／is_test_account，login_member 成功寫
 -- 活動時間，touch_presence 進大廳背景打卡（1 小時節流、
@@ -106,6 +113,8 @@
 --     無舊檔來源（2026-12-21 使用者授權三項全做）
 --   B20 活動閘門 → v1.1.3 新增，增量小段
 --     assets/activity-gate.sql（整份跑一次）
+--   B21 後台工具 → v1.2.0 新增，增量小段
+--     assets/admin-tools.sql（整份跑一次）
 --   account-rescue.sql → 不收錄（診斷與一次性修復；
 --     修復 D 的判定函數／政策權威版已在 B5＋B6＋C）
 --   同名函數多處定義時，段落順序即最新版勝出，
@@ -2402,12 +2411,19 @@ create table if not exists public.redeem_codes (
   expires_at timestamptz,
   used_by    char(1) check (used_by ~ '^[A-Z]$'),
   used_at    timestamptz,
+  disabled_at timestamptz,  -- v1.2.0 後台停用（B21）
+  disabled_by char(1) check (disabled_by ~ '^[A-Z]$'),
   created_at timestamptz not null default now()
 );
 -- 舊版已建表時補 mode 欄位（舊序號一律視為一次性）
 alter table public.redeem_codes
   add column if not exists mode text not null default 'once'
     check (mode in ('once', 'per_member'));
+-- v1.2.0 後台停用序號（B21；既有表補欄）
+alter table public.redeem_codes
+  add column if not exists disabled_at timestamptz,
+  add column if not exists disabled_by char(1)
+    check (disabled_by ~ '^[A-Z]$');
 alter table public.redeem_codes enable row level security;
 revoke all on table public.redeem_codes from anon, authenticated;
 grant select, insert, update, delete
@@ -2684,6 +2700,10 @@ begin
     insert into public.redeem_attempts (letter, result)
     values (r.letter, 'fail');
     return jsonb_build_object('ok', false, 'error', 'invalid_code');
+  end if;
+  if c.disabled_at is not null then
+    /* 停用是管理員狀態、不是猜錯，不計防猜失敗次數 */
+    return jsonb_build_object('ok', false, 'error', 'disabled');
   end if;
   if (c.mode = 'once' and c.used_at is not null)
      or exists (select 1 from public.redeem_redemptions
@@ -5668,7 +5688,10 @@ begin
 end;
 $$;
 
--- 管理員看會員清單：不含 pin_hash／pin_cipher／auth_uid
+-- 管理員看會員清單：不含 pin_hash／pin_cipher／auth_uid。
+-- v1.2.0 加 last_seen_at／is_test_account，依最近登入
+-- 排序（沒紀錄排最後）；在線標示走 B21
+-- admin_online_letters 以 presence uid 對回英文。
 create or replace function public.admin_list_members()
 returns jsonb
 language plpgsql
@@ -5693,8 +5716,10 @@ begin
              'fail_count', fail_count,
              'daily_lock_count', daily_lock_count,
              'room_locked', room_locked,
+             'last_seen_at', last_seen_at,
+             'is_test_account', is_test_account,
              'created_at', created_at)
-           order by letter)
+           order by last_seen_at desc nulls last, letter)
       from public.members), '[]'::jsonb));
 end;
 $$;
@@ -5780,7 +5805,7 @@ grant execute on function public.admin_unlock_member(text)
 -- ------------------------------------------------------------
 -- 做什麼：
 -- 1. backup_snapshots／backup_tables：每日 pg_cron
---    台北 03:37 把 16 張資料表整表複製成 jsonb 快照
+--    台北 03:37 把 19 張資料表整表複製成 jsonb 快照
 --    （每表筆數＋md5 校驗），只讀來源、絕不刪改正式
 --    資料；快照保留最近 30 份，舊快照自動輪替刪除
 --    （刪的是備份副本，不是正式資料）。
@@ -5832,7 +5857,8 @@ as $$
     'wallet_ledger', 'redeem_codes', 'redeem_redemptions',
     'redeem_attempts', 'room_placements', 'room_guests',
     'room_guestbook', 'member_trees', 'member_water',
-    'npc_encounters', 'npc_interactions', 'admin_audit_log'];
+    'npc_encounters', 'npc_interactions', 'admin_audit_log',
+    'announcements', 'announcement_reads', 'admin_operations'];
 $$;
 
 -- 做一份快照（排程與管理員手動共用；前端角色不能直接呼叫）
@@ -6314,6 +6340,14 @@ revoke execute on function public.run_health_check()
   from public, anon, authenticated;
 grant execute on function public.run_health_check()
   to service_role;
+revoke execute on function public.admin_finish_operation(char, text, text, text, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.admin_finish_operation(char, text, text, text, jsonb)
+  to service_role;
+revoke execute on function public.admin_apply_grant(char, text, text, bigint, text)
+  from public, anon, authenticated;
+grant execute on function public.admin_apply_grant(char, text, text, bigint, text)
+  to service_role;
 revoke execute on function public.admin_health_summary()
   from public, anon;
 grant execute on function public.admin_health_summary()
@@ -6504,6 +6538,979 @@ revoke execute on function public.activity_gate(int)
 grant execute on function public.activity_gate(int)
   to authenticated;
 
+-- ------------------------------------------------------------
+-- B21 後台工具（v1.2.0 新增；總冊第 3、7、12、14 類）
+-- ------------------------------------------------------------
+-- 做什麼（使用者 2026-12-23 批准全部建議；禁言／踢下線／
+-- 封鎖明說先不用，本段不做）：
+-- 1. 會員最後登入：admin_list_members 回 last_seen_at／
+--    is_test_account，依最近登入排序（函數在 B17）；
+--    admin_online_letters 只把前端 presence 的 uid 對回
+--    英文供管理員標「目前在線」，不回 auth_uid。
+-- 2. 派發金幣／消耗品給單人與全員禮物：後端驗管理員、
+--    鎖會員列、寫 wallet_ledger（grant_coins／grant_item）
+--    與 admin_audit_log；全員只給 approved 且非測試帳號
+--    （含管理員自己），背包滿／達上限者跳過並回報名單。
+-- 3. 後台建立／停用兌換序號：沿用 B9 create_redeem_code
+--    與 redeem_code（停用檢查在 B9 redeem_code）；
+--    資料庫仍只存序號雜湊，明碼只在建立回傳出現一次，
+--    操作紀錄與防重複表都不存明碼。
+-- 4. 重設身分證數字：只改 pin_hash（bcrypt）、清
+--    pin_cipher 與鎖定計數；新數字不進 audit／帳本／
+--    防重複表。Edge Function 不用改：下次手動登入時
+--    member-auth 會同步 Auth 衍生密碼並重新加密
+--    pin_cipher。已登入的舊 session 不會被踢下線。
+-- 5. 公告欄：同時只一則 active，發布取代舊公告；
+--    玩家登入讀未讀公告、關閉寫 announcement_reads，
+--    同一則不重複跳；後台可發布／下架、看已讀人數。
+-- 6. 管理操作紀錄：admin_list_audit 查最近操作；
+--    admin_operations 以（管理員，request_id）防連點／
+--    重送重複派發，結果不存序號明碼與新數字。
+-- 已上線環境只需跑 assets/admin-tools.sql 整份，
+-- 不必重跑 B＋C。所有 admin_* 開頭驗 admin_actor_letter，
+-- 非管理員一律 not_admin 且不做任何事。
+-- ------------------------------------------------------------
+
+-- 序號停用欄位（B9 建表已含；既有表在這裡補）
+alter table public.redeem_codes
+  add column if not exists disabled_at timestamptz,
+  add column if not exists disabled_by char(1)
+    check (disabled_by ~ '^[A-Z]$');
+
+-- 公告：同時只允許一則 active（partial unique index）
+create table if not exists public.announcements (
+  id             bigint generated always as identity primary key,
+  body           text not null
+                 check (char_length(btrim(body)) between 1 and 200),
+  active         boolean not null default true,
+  created_by     char(1) check (created_by ~ '^[A-Z]$'),
+  created_at     timestamptz not null default now(),
+  unpublished_at timestamptz,
+  unpublished_by char(1) check (unpublished_by ~ '^[A-Z]$')
+);
+create unique index if not exists announcements_one_active_idx
+  on public.announcements (active) where active;
+create index if not exists announcements_created_idx
+  on public.announcements (created_at desc, id desc);
+alter table public.announcements enable row level security;
+revoke all on table public.announcements from anon, authenticated;
+grant select, insert, update, delete
+  on table public.announcements to service_role;
+
+-- 公告已讀：每人每則只記一次，關閉後不重複跳
+create table if not exists public.announcement_reads (
+  announcement_id bigint not null
+                  references public.announcements (id)
+                  on delete cascade,
+  letter          char(1) not null
+                  references public.members (letter)
+                  on delete cascade,
+  read_at         timestamptz not null default now(),
+  primary key (announcement_id, letter)
+);
+alter table public.announcement_reads enable row level security;
+revoke all on table public.announcement_reads
+  from anon, authenticated;
+grant select, insert, delete
+  on table public.announcement_reads to service_role;
+
+-- 防連點／重送：同一管理員同一 request_id 只執行一次。
+-- result 只存可公開給管理員的摘要：不存序號明碼、
+-- 不存重設的新數字、不存 pin_hash／pin_cipher。
+create table if not exists public.admin_operations (
+  actor_letter char(1) not null check (actor_letter ~ '^[A-Z]$'),
+  request_id   text not null
+               check (request_id ~ '^[A-Za-z0-9-]{8,80}$'),
+  action       text not null,
+  target       text not null default '',
+  result       jsonb not null default '{}'::jsonb,
+  created_at   timestamptz not null default now(),
+  primary key (actor_letter, request_id)
+);
+create index if not exists admin_operations_created_idx
+  on public.admin_operations (created_at desc);
+alter table public.admin_operations enable row level security;
+revoke all on table public.admin_operations
+  from anon, authenticated;
+grant select, insert, delete
+  on table public.admin_operations to service_role;
+
+-- 防重複起手（內部用）：同 request_id 先 advisory lock
+-- 序列化；已完成就回舊結果，呼叫端比對 action／target
+-- 後直接回傳，不再執行第二次。request_id 不合格回 error。
+create or replace function public.admin_claim_operation(
+  p_actor char(1), p_request_id text, p_action text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_req text := btrim(coalesce(p_request_id, ''));
+  o public.admin_operations%rowtype;
+begin
+  if v_req !~ '^[A-Za-z0-9-]{8,80}$' then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(
+    p_actor::text || ':' || v_req, 0));
+  select * into o from public.admin_operations
+   where actor_letter = p_actor and request_id = v_req;
+  if found then
+    return jsonb_build_object(
+      'duplicate', true, 'action', o.action,
+      'target', o.target, 'result', o.result);
+  end if;
+  return null;
+end;
+$$;
+
+-- 防重複收尾（內部用）：成功才登記；失敗不登記，
+-- 同一 request_id 修正後還能重試。
+create or replace function public.admin_finish_operation(
+  p_actor char(1), p_request_id text, p_action text,
+  p_target text, p_result jsonb)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  insert into public.admin_operations
+    (actor_letter, request_id, action, target, result)
+  values (p_actor, btrim(p_request_id), p_action,
+          left(coalesce(p_target, ''), 120),
+          coalesce(p_result, '{}'::jsonb))
+  on conflict (actor_letter, request_id) do nothing;
+$$;
+
+-- 派發核心（內部用）：鎖會員列後同交易入帳＋寫帳本。
+-- 金幣達上限／背包滿／單格超 9999 回 error 不入帳；
+-- 道具只認市集上架中的消耗品（kind='item' and active）。
+create or replace function public.admin_apply_grant(
+  p_letter char(1), p_kind text, p_item_id text,
+  p_qty bigint, p_note text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  r public.members%rowtype;
+  c public.shop_catalog%rowtype;
+  v_items jsonb;
+  v_next jsonb;
+  e jsonb;
+  v_found boolean := false;
+  v_reason text := left(
+    case when btrim(coalesce(p_note, '')) = ''
+         then '管理員派發'
+         else '管理員派發：' || btrim(p_note) end, 60);
+begin
+  if p_kind is null or p_kind not in ('coin', 'item')
+     or p_qty is null or p_qty < 1
+     or (p_kind = 'coin' and p_qty > 999999999)
+     or (p_kind = 'item' and p_qty > 9999) then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  if p_kind = 'item' then
+    select * into c from public.shop_catalog
+     where kind = 'item' and item_id = p_item_id and active;
+    if not found then
+      return jsonb_build_object('ok', false, 'error', 'not_found');
+    end if;
+  end if;
+  select * into r from public.members
+   where letter = p_letter for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  if not r.approved then
+    return jsonb_build_object(
+      'ok', false, 'error', 'not_approved_target');
+  end if;
+  if p_kind = 'coin' then
+    if r.coins + p_qty > 999999999 then
+      return jsonb_build_object(
+        'ok', false, 'error', 'overflow',
+        'letter', r.letter, 'nickname', r.nickname);
+    end if;
+    update public.members set coins = coins + p_qty
+     where letter = r.letter returning * into r;
+    insert into public.wallet_ledger
+      (letter, kind, coin_delta, balance_after, reason)
+    values (r.letter, 'grant_coins', p_qty, r.coins, v_reason);
+    return jsonb_build_object(
+      'ok', true, 'letter', r.letter, 'nickname', r.nickname,
+      'kind', 'coin', 'qty', p_qty, 'balance_after', r.coins);
+  end if;
+  v_next := '[]'::jsonb;
+  for e in select value from jsonb_array_elements(r.items) loop
+    if e->>'id' = c.item_id and not v_found then
+      v_found := true;
+      if coalesce((e->>'qty')::int, 0) + p_qty > 9999 then
+        return jsonb_build_object(
+          'ok', false, 'error', 'overflow',
+          'letter', r.letter, 'nickname', r.nickname);
+      end if;
+      v_next := v_next || jsonb_build_array(jsonb_set(
+        e, '{qty}', to_jsonb(
+          coalesce((e->>'qty')::int, 0) + p_qty::int)));
+    else
+      v_next := v_next || jsonb_build_array(e);
+    end if;
+  end loop;
+  if not v_found then
+    if jsonb_array_length(r.items) >= 30 then
+      return jsonb_build_object(
+        'ok', false, 'error', 'backpack_full',
+        'letter', r.letter, 'nickname', r.nickname);
+    end if;
+    v_next := v_next || jsonb_build_array(jsonb_build_object(
+      'id', c.item_id, 'name', left(c.name, 12),
+      'icon', left(c.icon, 4), 'qty', p_qty::int));
+  end if;
+  v_items := public.clean_wallet_items(v_next);
+  update public.members set items = v_items
+   where letter = r.letter returning * into r;
+  insert into public.wallet_ledger
+    (letter, kind, coin_delta, balance_after,
+     item_id, item_qty, reason)
+  values (r.letter, 'grant_item', 0, r.coins,
+          c.item_id, p_qty::int, v_reason);
+  return jsonb_build_object(
+    'ok', true, 'letter', r.letter, 'nickname', r.nickname,
+    'kind', 'item', 'item_id', c.item_id, 'item_name', c.name,
+    'qty', p_qty, 'balance_after', r.coins);
+end;
+$$;
+
+-- 管理員：在線標示。前端把 presence 看到的 uid 送來，
+-- 後端只回對應英文（不回 auth_uid）；查不到就不標，
+-- 前端只顯示最後登入，不假裝在線。
+create or replace function public.admin_online_letters(
+  p_uids jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if p_uids is null or jsonb_typeof(p_uids) <> 'array'
+     or jsonb_array_length(p_uids) > 100 then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  return jsonb_build_object('ok', true, 'letters', coalesce((
+    select jsonb_agg(letter order by letter)
+      from public.members
+     where approved and auth_uid is not null
+       and auth_uid::text in (
+         select value #>> '{}'
+           from jsonb_array_elements(p_uids)
+          where value #>> '{}' ~
+            '^[0-9a-fA-F-]{36}$')), '[]'::jsonb));
+end;
+$$;
+
+-- 管理員：派發金幣／消耗品給單一會員（防連點）
+create or replace function public.admin_grant_member(
+  p_letter text, p_kind text, p_item_id text,
+  p_qty bigint, p_note text, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_letter text := upper(btrim(coalesce(p_letter, '')));
+  v_claim jsonb;
+  v_result jsonb;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if v_letter !~ '^[A-Z]$'
+     or char_length(coalesce(p_note, '')) > 60 then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'grant_member');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'grant_member'
+       or v_claim->>'target' <> v_letter then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  v_result := public.admin_apply_grant(
+    v_letter::char(1), p_kind, p_item_id, p_qty, p_note);
+  if not coalesce((v_result->>'ok')::boolean, false) then
+    return v_result;
+  end if;
+  perform public.admin_log(v_actor, 'grant_member', v_letter,
+    jsonb_build_object(
+      'nickname', v_result->>'nickname',
+      'kind', p_kind, 'item_id', p_item_id,
+      'item_name', v_result->>'item_name',
+      'qty', p_qty, 'note', left(coalesce(p_note, ''), 60)));
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'grant_member', v_letter, v_result);
+  return v_result;
+end;
+$$;
+
+-- 管理員：全員禮物。只給 approved 且非測試帳號（含
+-- 管理員自己）；逐人入帳寫帳本，放不下的人跳過並
+-- 回報，不因一人背包滿就全員都拿不到。
+create or replace function public.admin_grant_all(
+  p_kind text, p_item_id text, p_qty bigint,
+  p_note text, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_claim jsonb;
+  v_result jsonb;
+  v_one jsonb;
+  v_eligible int := 0;
+  v_done jsonb := '[]'::jsonb;
+  v_skipped jsonb := '[]'::jsonb;
+  m record;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if p_kind is null or p_kind not in ('coin', 'item')
+     or p_qty is null or p_qty < 1
+     or (p_kind = 'coin' and p_qty > 999999999)
+     or (p_kind = 'item' and p_qty > 9999)
+     or char_length(coalesce(p_note, '')) > 60 then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  if p_kind = 'item' and not exists (
+       select 1 from public.shop_catalog
+        where kind = 'item' and item_id = p_item_id and active) then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'grant_all');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'grant_all'
+       or v_claim->>'target' <> 'all' then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  for m in
+    select letter, nickname from public.members
+     where approved and not is_test_account
+     order by letter
+  loop
+    v_eligible := v_eligible + 1;
+    v_one := public.admin_apply_grant(
+      m.letter, p_kind, p_item_id, p_qty, p_note);
+    if coalesce((v_one->>'ok')::boolean, false) then
+      v_done := v_done || jsonb_build_array(jsonb_build_object(
+        'letter', m.letter, 'nickname', m.nickname));
+    else
+      v_skipped := v_skipped || jsonb_build_array(
+        jsonb_build_object(
+          'letter', m.letter, 'nickname', m.nickname,
+          'error', v_one->>'error'));
+    end if;
+  end loop;
+  v_result := jsonb_build_object(
+    'ok', true, 'kind', p_kind, 'item_id', p_item_id,
+    'qty', p_qty, 'eligible', v_eligible,
+    'succeeded', jsonb_array_length(v_done),
+    'done', v_done, 'skipped', v_skipped);
+  perform public.admin_log(v_actor, 'grant_all', 'all',
+    jsonb_build_object(
+      'kind', p_kind, 'item_id', p_item_id, 'qty', p_qty,
+      'eligible', v_eligible,
+      'succeeded', jsonb_array_length(v_done),
+      'skipped', v_skipped,
+      'note', left(coalesce(p_note, ''), 60)));
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'grant_all', 'all', v_result);
+  return v_result;
+end;
+$$;
+
+-- 管理員：重設身分證數字。只寫 pin_hash、清 pin_cipher
+-- 與鎖定計數；新數字不進 audit／防重複表／回傳。
+-- Edge Function 不用改：下次手動登入 member-auth 同步
+-- Auth 衍生密碼並重新加密 pin_cipher。
+create or replace function public.admin_reset_pin(
+  p_letter text, p_pin text, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_letter text := upper(btrim(coalesce(p_letter, '')));
+  v_claim jsonb;
+  v_result jsonb;
+  r public.members%rowtype;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if v_letter !~ '^[A-Z]$'
+     or coalesce(p_pin, '') !~ '^[0-9]{4}$' then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'reset_pin');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'reset_pin'
+       or v_claim->>'target' <> v_letter then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  update public.members
+     set pin_hash = extensions.crypt(
+           p_pin, extensions.gen_salt('bf', 8)),
+         pin_cipher = null,
+         fail_count = 0,
+         locked_until = null,
+         daily_lock_count = 0,
+         daily_lock_date = null,
+         admin_locked = false
+   where letter = v_letter::char(1)
+   returning * into r;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  v_result := jsonb_build_object(
+    'ok', true, 'letter', r.letter, 'nickname', r.nickname);
+  perform public.admin_log(v_actor, 'reset_pin', v_letter,
+    jsonb_build_object('nickname', r.nickname));
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'reset_pin', v_letter, v_result);
+  return v_result;
+end;
+$$;
+
+-- 管理員：建立兌換序號（自訂或隨機、金幣或消耗品、
+-- 全站一次或每人一次）。沿用 B9 create_redeem_code；
+-- 明碼只在這次回傳，audit／防重複表不存明碼。
+create or replace function public.admin_create_redeem_code(
+  p_code text, p_mode text, p_kind text, p_item_id text,
+  p_qty bigint, p_note text, p_expires_days int,
+  p_for_letter text, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_mode text := lower(btrim(coalesce(p_mode, 'once')));
+  v_code text := nullif(btrim(coalesce(p_code, '')), '');
+  v_target text;
+  v_claim jsonb;
+  v_result jsonb;
+  v_saved jsonb;
+  c public.shop_catalog%rowtype;
+  v_items jsonb := '[]'::jsonb;
+  v_coins int := 0;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if v_mode not in ('once', 'per_member')
+     or p_kind is null or p_kind not in ('coin', 'item')
+     or p_qty is null or p_qty < 1
+     or (p_kind = 'coin' and p_qty > 999999999)
+     or (p_kind = 'item' and p_qty > 9999)
+     or char_length(coalesce(p_note, '')) > 60
+     or (p_expires_days is not null
+         and (p_expires_days < 1 or p_expires_days > 3650)) then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  if p_kind = 'coin' then
+    v_coins := p_qty::int;
+  else
+    select * into c from public.shop_catalog
+     where kind = 'item' and item_id = p_item_id and active;
+    if not found then
+      return jsonb_build_object('ok', false, 'error', 'not_found');
+    end if;
+    v_items := jsonb_build_array(jsonb_build_object(
+      'id', c.item_id, 'name', left(c.name, 12),
+      'icon', left(c.icon, 4), 'qty', p_qty::int));
+  end if;
+  v_target := v_mode || ':' || p_kind || ':'
+    || coalesce(p_item_id, 'coins') || ':' || p_qty::text;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'create_redeem_code');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'create_redeem_code'
+       or v_claim->>'target' <> v_target then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  v_result := public.create_redeem_code(
+    p_coins => v_coins,
+    p_items => v_items,
+    p_note => left(coalesce(p_note, ''), 60),
+    p_expires_days => p_expires_days,
+    p_for_letter => nullif(
+      upper(btrim(coalesce(p_for_letter, ''))), ''),
+    p_code => v_code,
+    p_mode => v_mode);
+  if not coalesce((v_result->>'ok')::boolean, false) then
+    return v_result;
+  end if;
+  perform public.admin_log(
+    v_actor, 'create_redeem_code',
+    'code:' || (v_result->>'id'),
+    jsonb_build_object(
+      'mode', v_mode, 'kind', p_kind, 'item_id', p_item_id,
+      'qty', p_qty, 'note', left(coalesce(p_note, ''), 60),
+      'for_letter', v_result->>'for_letter',
+      'expires_at', v_result->>'expires_at'));
+  v_saved := (v_result - 'code')
+    || jsonb_build_object('code_hidden', true);
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'create_redeem_code',
+    v_target, v_saved);
+  return v_result;
+end;
+$$;
+
+-- 管理員：序號清單與狀態（不回明碼／雜湊）
+create or replace function public.admin_list_redeem_codes()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  return jsonb_build_object('ok', true, 'codes', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', c.id, 'mode', c.mode, 'coins', c.coins,
+             'items', c.items, 'note', c.note,
+             'for_letter', c.for_letter,
+             'expires_at', c.expires_at,
+             'used_by', c.used_by, 'used_at', c.used_at,
+             'disabled_at', c.disabled_at,
+             'created_at', c.created_at,
+             'claimed', (select count(*)
+                           from public.redeem_redemptions rr
+                          where rr.code_id = c.id),
+             'status', case
+               when c.disabled_at is not null then 'disabled'
+               when c.mode = 'once' and c.used_at is not null
+                 then 'used'
+               when c.expires_at is not null
+                    and c.expires_at <= now() then 'expired'
+               else 'active' end)
+           order by c.id desc)
+      from (select * from public.redeem_codes
+             order by id desc limit 100) c), '[]'::jsonb));
+end;
+$$;
+
+-- 管理員：停用序號（已領到的人不受影響）
+create or replace function public.admin_disable_redeem_code(
+  p_id bigint, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_target text := 'code:' || coalesce(p_id::text, '');
+  v_claim jsonb;
+  v_result jsonb;
+  c public.redeem_codes%rowtype;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if p_id is null or p_id < 1 then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'disable_redeem_code');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'disable_redeem_code'
+       or v_claim->>'target' <> v_target then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  select * into c from public.redeem_codes
+   where id = p_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  if c.disabled_at is null then
+    update public.redeem_codes
+       set disabled_at = now(), disabled_by = v_actor
+     where id = p_id returning * into c;
+    perform public.admin_log(
+      v_actor, 'disable_redeem_code', v_target,
+      jsonb_build_object('note', c.note, 'mode', c.mode));
+  end if;
+  v_result := jsonb_build_object(
+    'ok', true, 'id', c.id, 'status', 'disabled',
+    'disabled_at', c.disabled_at);
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'disable_redeem_code',
+    v_target, v_result);
+  return v_result;
+end;
+$$;
+
+-- 玩家：讀目前公告（未讀才回，登入顯示一次）
+create or replace function public.get_my_announcement()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_letter char(1);
+  a public.announcements%rowtype;
+begin
+  select letter into v_letter from public.members
+   where auth_uid = auth.uid() and approved;
+  if v_letter is null then
+    return jsonb_build_object(
+      'ok', false, 'error', 'not_approved');
+  end if;
+  select * into a from public.announcements
+   where active
+     and not exists (
+       select 1 from public.announcement_reads r
+        where r.announcement_id = announcements.id
+          and r.letter = v_letter)
+   order by created_at desc, id desc limit 1;
+  if not found then
+    return jsonb_build_object(
+      'ok', true, 'announcement', null);
+  end if;
+  return jsonb_build_object('ok', true, 'announcement',
+    jsonb_build_object(
+      'id', a.id, 'body', a.body, 'created_at', a.created_at));
+end;
+$$;
+
+-- 玩家：公告關閉寫已讀（同一則不重複跳）
+create or replace function public.ack_announcement(p_id bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_letter char(1);
+begin
+  select letter into v_letter from public.members
+   where auth_uid = auth.uid() and approved;
+  if v_letter is null then
+    return jsonb_build_object(
+      'ok', false, 'error', 'not_approved');
+  end if;
+  if p_id is null or not exists (
+       select 1 from public.announcements where id = p_id) then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  insert into public.announcement_reads
+    (announcement_id, letter)
+  values (p_id, v_letter)
+  on conflict (announcement_id, letter) do nothing;
+  return jsonb_build_object('ok', true, 'id', p_id);
+end;
+$$;
+
+-- 管理員：公告清單（含已讀人數）
+create or replace function public.admin_list_announcements()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  return jsonb_build_object(
+    'ok', true, 'announcements', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', a.id, 'body', a.body, 'active', a.active,
+             'created_by', a.created_by,
+             'created_at', a.created_at,
+             'unpublished_at', a.unpublished_at,
+             'read_count', (select count(*)
+                              from public.announcement_reads r
+                             where r.announcement_id = a.id))
+           order by a.id desc)
+      from (select * from public.announcements
+             order by id desc limit 30) a), '[]'::jsonb));
+end;
+$$;
+
+-- 管理員：發布公告（取代目前公告，舊的自動下架）
+create or replace function public.admin_publish_announcement(
+  p_body text, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_body text := btrim(coalesce(p_body, ''));
+  v_claim jsonb;
+  v_result jsonb;
+  a public.announcements%rowtype;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if char_length(v_body) < 1 or char_length(v_body) > 200 then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'publish_announcement');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'publish_announcement'
+       or v_claim->>'target' <> 'announcement' then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(
+    'announcements:active', 0));
+  update public.announcements
+     set active = false, unpublished_at = now(),
+         unpublished_by = v_actor
+   where active;
+  insert into public.announcements (body, active, created_by)
+  values (v_body, true, v_actor)
+  returning * into a;
+  v_result := jsonb_build_object(
+    'ok', true, 'id', a.id, 'body', a.body,
+    'created_at', a.created_at);
+  perform public.admin_log(
+    v_actor, 'publish_announcement',
+    'announcement:' || a.id::text,
+    jsonb_build_object('body', v_body));
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'publish_announcement',
+    'announcement', v_result);
+  return v_result;
+end;
+$$;
+
+-- 管理員：下架公告
+create or replace function public.admin_unpublish_announcement(
+  p_id bigint, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_target text := 'announcement:' || coalesce(p_id::text, '');
+  v_claim jsonb;
+  v_result jsonb;
+  a public.announcements%rowtype;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if p_id is null or p_id < 1 then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'unpublish_announcement');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'unpublish_announcement'
+       or v_claim->>'target' <> v_target then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(
+    'announcements:active', 0));
+  select * into a from public.announcements
+   where id = p_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  if a.active then
+    update public.announcements
+       set active = false, unpublished_at = now(),
+           unpublished_by = v_actor
+     where id = p_id returning * into a;
+    perform public.admin_log(
+      v_actor, 'unpublish_announcement', v_target,
+      jsonb_build_object('body', a.body));
+  end if;
+  v_result := jsonb_build_object(
+    'ok', true, 'id', a.id, 'active', false);
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'unpublish_announcement',
+    v_target, v_result);
+  return v_result;
+end;
+$$;
+
+-- 管理員：操作紀錄（派發／全員禮物／序號／重設／公告
+-- 與既有改市集／解鎖／備份；不含新數字與序號明碼）
+create or replace function public.admin_list_audit(
+  p_limit int default 50)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_limit int := least(100, greatest(1, coalesce(p_limit, 50)));
+begin
+  if public.admin_actor_letter() is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  return jsonb_build_object('ok', true, 'audit', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'actor_letter', actor_letter, 'action', action,
+             'target', target, 'detail', detail,
+             'created_at', created_at)
+           order by created_at desc, id desc)
+      from (select * from public.admin_audit_log
+             order by created_at desc, id desc
+             limit v_limit) a), '[]'::jsonb));
+end;
+$$;
+
+-- B21 權限：admin_*／公告玩家 RPC 給 authenticated
+-- （函數內驗管理員／核准），內部函數前端不能直接呼叫
+revoke execute on function public.admin_claim_operation(char, text, text)
+  from public, anon, authenticated;
+grant execute on function public.admin_claim_operation(char, text, text)
+  to service_role;
+revoke execute on function public.admin_finish_operation(char, text, text, text, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.admin_finish_operation(char, text, text, text, jsonb)
+  to service_role;
+revoke execute on function public.admin_apply_grant(char, text, text, bigint, text)
+  from public, anon, authenticated;
+grant execute on function public.admin_apply_grant(char, text, text, bigint, text)
+  to service_role;
+revoke execute on function public.admin_online_letters(jsonb)
+  from public, anon;
+grant execute on function public.admin_online_letters(jsonb)
+  to authenticated;
+revoke execute on function public.admin_grant_member(text, text, text, bigint, text, text)
+  from public, anon;
+grant execute on function public.admin_grant_member(text, text, text, bigint, text, text)
+  to authenticated;
+revoke execute on function public.admin_grant_all(text, text, bigint, text, text)
+  from public, anon;
+grant execute on function public.admin_grant_all(text, text, bigint, text, text)
+  to authenticated;
+revoke execute on function public.admin_reset_pin(text, text, text)
+  from public, anon;
+grant execute on function public.admin_reset_pin(text, text, text)
+  to authenticated;
+revoke execute on function public.admin_create_redeem_code(text, text, text, text, bigint, text, int, text, text)
+  from public, anon;
+grant execute on function public.admin_create_redeem_code(text, text, text, text, bigint, text, int, text, text)
+  to authenticated;
+revoke execute on function public.admin_list_redeem_codes()
+  from public, anon;
+grant execute on function public.admin_list_redeem_codes()
+  to authenticated;
+revoke execute on function public.admin_disable_redeem_code(bigint, text)
+  from public, anon;
+grant execute on function public.admin_disable_redeem_code(bigint, text)
+  to authenticated;
+revoke execute on function public.get_my_announcement()
+  from public, anon;
+grant execute on function public.get_my_announcement()
+  to authenticated;
+revoke execute on function public.ack_announcement(bigint)
+  from public, anon;
+grant execute on function public.ack_announcement(bigint)
+  to authenticated;
+revoke execute on function public.admin_list_announcements()
+  from public, anon;
+grant execute on function public.admin_list_announcements()
+  to authenticated;
+revoke execute on function public.admin_publish_announcement(text, text)
+  from public, anon;
+grant execute on function public.admin_publish_announcement(text, text)
+  to authenticated;
+revoke execute on function public.admin_unpublish_announcement(bigint, text)
+  from public, anon;
+grant execute on function public.admin_unpublish_announcement(bigint, text)
+  to authenticated;
+revoke execute on function public.admin_list_audit(int)
+  from public, anon;
+grant execute on function public.admin_list_audit(int)
+  to authenticated;
+
+
 -- ============================================================
 -- C 段：權限與政策統一重申（整理段最後防線）
 -- 不管前面哪一段漏給或多給，這裡把每個函數的 EXECUTE、
@@ -6600,6 +7607,34 @@ revoke execute on function public.admin_health_summary() from public, anon;
 grant execute on function public.admin_health_summary() to authenticated;
 revoke execute on function public.admin_refresh_health() from public, anon;
 grant execute on function public.admin_refresh_health() to authenticated;
+-- B21 後台工具：admin_*／公告玩家 RPC 給 authenticated
+-- （函數內驗管理員／核准），內部函數不給前端
+revoke execute on function public.admin_online_letters(jsonb) from public, anon;
+grant execute on function public.admin_online_letters(jsonb) to authenticated;
+revoke execute on function public.admin_grant_member(text, text, text, bigint, text, text) from public, anon;
+grant execute on function public.admin_grant_member(text, text, text, bigint, text, text) to authenticated;
+revoke execute on function public.admin_grant_all(text, text, bigint, text, text) from public, anon;
+grant execute on function public.admin_grant_all(text, text, bigint, text, text) to authenticated;
+revoke execute on function public.admin_reset_pin(text, text, text) from public, anon;
+grant execute on function public.admin_reset_pin(text, text, text) to authenticated;
+revoke execute on function public.admin_create_redeem_code(text, text, text, text, bigint, text, int, text, text) from public, anon;
+grant execute on function public.admin_create_redeem_code(text, text, text, text, bigint, text, int, text, text) to authenticated;
+revoke execute on function public.admin_list_redeem_codes() from public, anon;
+grant execute on function public.admin_list_redeem_codes() to authenticated;
+revoke execute on function public.admin_disable_redeem_code(bigint, text) from public, anon;
+grant execute on function public.admin_disable_redeem_code(bigint, text) to authenticated;
+revoke execute on function public.get_my_announcement() from public, anon;
+grant execute on function public.get_my_announcement() to authenticated;
+revoke execute on function public.ack_announcement(bigint) from public, anon;
+grant execute on function public.ack_announcement(bigint) to authenticated;
+revoke execute on function public.admin_list_announcements() from public, anon;
+grant execute on function public.admin_list_announcements() to authenticated;
+revoke execute on function public.admin_publish_announcement(text, text) from public, anon;
+grant execute on function public.admin_publish_announcement(text, text) to authenticated;
+revoke execute on function public.admin_unpublish_announcement(bigint, text) from public, anon;
+grant execute on function public.admin_unpublish_announcement(bigint, text) to authenticated;
+revoke execute on function public.admin_list_audit(int) from public, anon;
+grant execute on function public.admin_list_audit(int) to authenticated;
 
 -- 判定函數政策裡也會呼叫，service_role 一併給
 grant execute on function public.is_approved_member()
@@ -6681,6 +7716,11 @@ grant execute on function public.restore_backup(bigint) to service_role;
 revoke execute on function public.run_health_check()
   from public, anon, authenticated;
 grant execute on function public.run_health_check() to service_role;
+-- B21 內部函數：前端角色一律不能直接呼叫
+revoke execute on function public.admin_claim_operation(char, text, text)
+  from public, anon, authenticated;
+grant execute on function public.admin_claim_operation(char, text, text)
+  to service_role;
 
 -- 表格權限定案：前端只碰 messages 與 room_placements，
 -- 其餘一律走 RPC，表本身只有 service_role
@@ -6740,6 +7780,18 @@ grant select, insert, update, delete
 revoke all on table public.health_checks from anon, authenticated;
 grant select, insert, delete on table public.health_checks
   to service_role;
+revoke all on table public.announcements
+  from anon, authenticated;
+grant select, insert, update, delete
+  on table public.announcements to service_role;
+revoke all on table public.announcement_reads
+  from anon, authenticated;
+grant select, insert, delete
+  on table public.announcement_reads to service_role;
+revoke all on table public.admin_operations
+  from anon, authenticated;
+grant select, insert, delete
+  on table public.admin_operations to service_role;
 
 -- messages 政策定案（拿掉任何 anon 政策）
 drop policy if exists "anon can read messages" on public.messages;
@@ -6768,7 +7820,7 @@ create policy "approved members can insert messages"
 -- 截圖給明希看哪一項沒定案。
 -- ============================================================
 select "檢查", "結果" from (values
-  ('版本', 'backend-canonical v9（2026-12-23）'),
+  ('版本', 'backend-canonical v10（2026-12-23）'),
   ('my_member_letter authenticated 可執行',
     case when has_function_privilege('authenticated',
       'public.my_member_letter()', 'execute')
@@ -6841,6 +7893,34 @@ select "檢查", "結果" from (values
       then '✅' else '⚠️ 活動閘門未定案' end),
   ('activity_gate(7) 回傳（只彙總）',
     public.activity_gate(7)::text),
+  ('後台工具 B21 表與函數',
+    case when to_regclass('public.announcements') is not null
+          and to_regclass('public.announcement_reads') is not null
+          and to_regclass('public.admin_operations') is not null
+          and exists (select 1 from pg_proc
+           where pronamespace = 'public'::regnamespace
+             and proname in ('admin_grant_member',
+               'admin_grant_all', 'admin_reset_pin',
+               'admin_create_redeem_code',
+               'admin_publish_announcement',
+               'get_my_announcement', 'admin_list_audit')
+           group by pronamespace having count(*) = 7)
+      then '✅' else '⚠️ 後台工具未定案' end),
+  ('anon 不能呼叫派發／公告',
+    case when has_function_privilege('anon',
+           'public.admin_grant_member(text,text,text,bigint,text,text)',
+           'execute')
+          or has_function_privilege('anon',
+           'public.get_my_announcement()', 'execute')
+      then '⚠️ anon 能呼叫後台工具' else '✅' end),
+  ('authenticated 不能直接派發核心／建序號核心',
+    case when has_function_privilege('authenticated',
+           'public.admin_apply_grant(char,text,text,bigint,text)',
+           'execute')
+          or has_function_privilege('authenticated',
+           'public.create_redeem_code(int,jsonb,text,int,text,text,text)',
+           'execute')
+      then '⚠️ 前端能繞過管理員驗證' else '✅' end),
   ('members 筆數（整理前後應相同）',
     (select count(*)::text from public.members)),
   ('messages 筆數（整理不會刪）',

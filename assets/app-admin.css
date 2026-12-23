@@ -1,5 +1,6 @@
 /* 聊聊基地 — app-admin.css（s162 管理員後台、s164／
-   s165 修非管理員看得到後台鈕，載入順序見 index.html） */
+   s165 修非管理員看得到後台鈕、v1.2.0 後台工具表單
+   與公告卡，載入順序見 index.html） */
 /* 沿用市集的奶油玻璃卡與 dex-chip 分頁籤；列式排版
    方便掃讀，顏色一律引用 --pal-* 色盤不寫死色碼 */
 #adminBtn{position:relative}
@@ -116,4 +117,51 @@
 }
 @media (prefers-reduced-motion:reduce){
   .admin-btn{transition:none}
+}
+/* v1.2.0 後台工具：派發／序號／公告表單、確認框、
+   在線標示、公告卡。沿用奶油玻璃卡與 --pal-* 色盤 */
+.admin-tag.online{background:color-mix(in srgb,var(--pal-mint) 55%,var(--pal-snow-white));
+  color:color-mix(in srgb,var(--pal-teal-sofa) 78%,black)}
+.admin-form-card{margin-bottom:16px;padding:14px 16px 6px;
+  border-radius:18px;background:color-mix(in srgb,var(--pal-cream) 55%,var(--pal-snow-white));
+  border:1.5px solid var(--line)}
+.admin-form-card .admin-group{margin-top:2px}
+.admin-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  gap:10px 12px;margin-bottom:12px}
+.admin-field{display:flex;flex-direction:column;gap:5px;
+  font-size:13px;font-weight:900;color:var(--ink2)}
+.admin-field input,.admin-field select,.admin-field textarea{
+  width:100%;min-height:42px;padding:8px 11px;border-radius:13px;
+  border:1.5px solid var(--line);background:var(--pal-snow-white);
+  font:inherit;font-weight:800;color:var(--ink);box-sizing:border-box}
+.admin-field textarea{resize:vertical;line-height:1.55}
+.admin-field input:focus,.admin-field select:focus,
+.admin-field textarea:focus{outline:2px solid var(--orange);
+  outline-offset:1px}
+.admin-confirm{margin:0 0 14px;padding:12px 14px;border-radius:16px;
+  background:color-mix(in srgb,var(--pal-warm-yellow) 34%,var(--pal-snow-white));
+  border:1.5px solid color-mix(in srgb,var(--pal-warm-yellow) 62%,var(--pal-milk-tea-brown));
+  font-size:14px;font-weight:800;line-height:1.65;color:var(--ink)}
+.admin-confirm p{margin:0 0 10px;overflow-wrap:anywhere}
+.admin-created-code{margin-bottom:16px;padding:14px 16px;
+  border-radius:18px;background:color-mix(in srgb,var(--pal-mint) 34%,var(--pal-snow-white));
+  border:1.5px solid color-mix(in srgb,var(--pal-teal-sofa) 45%,var(--pal-mint));
+  font-size:14px;font-weight:800;line-height:1.65;color:var(--ink)}
+.admin-created-code p{margin:0 0 10px}
+.admin-code-row{display:flex;gap:8px;flex-wrap:wrap}
+.admin-code-row input{flex:1 1 200px;min-height:44px;padding:8px 12px;
+  border-radius:13px;border:1.5px solid var(--line);
+  background:var(--pal-snow-white);font-size:17px;font-weight:900;
+  letter-spacing:1px;color:var(--ink);box-sizing:border-box}
+#announcementOverlay .announcement-card{width:min(440px,calc(100vw - 28px));
+  text-align:center}
+.announcement-icon{font-size:40px;line-height:1.2}
+#announcementBody{margin:10px 0 6px;font-size:18px;font-weight:900;
+  line-height:1.7;color:var(--ink);white-space:pre-wrap;
+  overflow-wrap:anywhere}
+#announcementDate{margin:0 0 16px;font-size:12.5px;
+  font-weight:700;color:var(--ink2)}
+@media (max-width:640px){
+  .admin-form-grid{grid-template-columns:1fr 1fr}
+  .admin-field textarea{min-height:84px}
 }

@@ -81,13 +81,13 @@ assert.ok(index.includes(
 assert.ok(!index.includes("一間溫馨的小客廳"),
   "舊登入口說明已移除");
 assert.ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.1.3</div>'),
-  "登入口角落 v1.1.3 小字");
+  '<div class="entry-version" aria-hidden="true">v1.2.0</div>'),
+  "登入口角落 v1.2.0 小字");
 assert.ok(authCss.includes(".entry-version{position:absolute")
   && authCss.includes("pointer-events:none"),
   "角落小字絕對定位且不擋登入操作");
-assert.ok((index.match(/20261223v113/g) || []).length >= 28,
-  "版本戳 20261223v113（三段式 v1.1.3）");
+assert.ok((index.match(/20261223v120/g) || []).length >= 28,
+  "版本戳 20261223v120（三段式 v1.2.0）");
 assert.ok(!index.includes("20261222s178"),
   "index 無舊 s178 版本戳殘留");
 
