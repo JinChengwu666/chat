@@ -73,7 +73,7 @@ assert.match(actions, /d\.mode="pan";\s*\n\s*viewManual=true;/,
 assert.match(actions, /e\.button===1\|\|onBook\?null:pickChar\(e,true\)/,
   "中鍵／留言簿熱區不抓人、拖曳平移保留");
 assert.ok(!/20261221s167/.test(index), "舊版號已全換");
-assert.ok((index.match(/20261223v130/g) || []).length >= 28,
+assert.ok((index.match(/20261223v140/g) || []).length >= 28,
   "版號 s169 全站一致");
 
 console.log("grab-pick.test.mjs 全過");

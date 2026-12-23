@@ -7,9 +7,9 @@
 <!-- v1.2.1：index 本身不要被瀏覽器快取卡住舊版（朋友一般視窗卡舊版、Z/X/V 無效，無痕才拿到新版）；app-* 靠 ?v= 版本戳繞快取，index 每次重新驗證才看得到新版本戳 -->
 <meta http-equiv="Cache-Control" content="no-cache">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261223v130">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261223v140">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261223v130"></script>
+<script src="assets/app-icon.js?v=20261223v140"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -22,7 +22,7 @@
        app-boot.js    首繪前：直達大廳判斷／重新整理鍵／重載畫面快照擷取與淡出／更新參數清理
        app-base.css   變數／場景圖層／名牌泡泡
        app-chat.css   聊天／面板／偽裝／在線／輸入列
-       app-style.css  造型面板／貼圖／按鍵說明／畫面動作按鈕（v1.3.0 右下 2×2 圓鈕＋換鍵鍵帽）
+       app-style.css  造型面板／貼圖／按鍵鍵盤圖＋說明／畫面動作按鈕（v1.3.0 右下 2×2 圓鈕；v1.4.0 按鍵開鍵盤圖自訂綁定、原說明獨立成「說明」）
        app-auth.css   身分證入口／個人資料卡
        app-panels.css 背包／偽裝鍵／造型・圖鑑合一面板（左列表右 CG 詳情／世界故事）
        app-float.css  浮動子母畫面
@@ -34,7 +34,7 @@
        app-pixel.js   高清手繪像素場景（大廳／個人房場景圖／碰撞遮擋／史萊姆圖片角色繪製入口／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
        bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
        app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／生物／隱形碰撞）
-       app-actions.js 移動／攻擊／指標／鍵盤（s130：V 後互動接續追打、Z/X/C/V 雙方表情；s133：互動丟棄只認 hidden／偽裝，失焦可見與久未操作照常即時播放；s134：互動硬化——判定成功產生單一事件物件 evtId＋seq，本機／被害者／旁觀者共用 playAttackEvent 播放入口、命中共用 playAttackHit，接收端以 evtId 去重、seq 判新舊不靠跨機時鐘，丟棄只留 hidden／偽裝；s136：個人房內也能攻擊——目標搜尋／右鍵指定／追打／接續出招改認 charVisibleInScene 同場景，自己房與參觀房打同房的人、不同場景打不到；s160：抓取主體判定放大為全身體橢圓、人物優先於場景拖曳、按下鎖定候選後拖曳不改判平移，沒按到人物／中鍵／留言簿拖曳照舊平移場景；v1.0.0 預覽：鍵盤 Z/X/V 無效修復——四鍵判定 attackKindForKey 一致（e.code/e.key/CapsLock/注音、聊天框空注音可觸發）、追打站位保底 chaseGoalFor＋無路徑直線接近、路徑卡住重規劃不靜默取消追打、低 FPS 不靜默取消追打/出招、hop/falling 按鍵排隊、切走清方向鍵、遠端懸空保險絲 stepWorld 接線；v1.2.3 輸入框打字不觸發 Z/X/C/V——焦點在輸入框四鍵一律打字、空聊天框也一樣，空框只剩方向鍵/空白鍵是遊戲鍵；v1.3.0 畫面動作按鈕＋可自訂按鍵——右下四顆圓鈕點了共用 tryAttack 打最近的人、冷卻變灰排隊亮框，繞過擴充功能攔 Z/X/V；按鍵說明點鍵帽換鍵存自己瀏覽器、撞鍵交換、保留鍵不收、預設仍 Z/X/C/V）
+       app-actions.js 移動／攻擊／指標／鍵盤（s130：V 後互動接續追打、Z/X/C/V 雙方表情；s133：互動丟棄只認 hidden／偽裝，失焦可見與久未操作照常即時播放；s134：互動硬化——判定成功產生單一事件物件 evtId＋seq，本機／被害者／旁觀者共用 playAttackEvent 播放入口、命中共用 playAttackHit，接收端以 evtId 去重、seq 判新舊不靠跨機時鐘，丟棄只留 hidden／偽裝；s136：個人房內也能攻擊——目標搜尋／右鍵指定／追打／接續出招改認 charVisibleInScene 同場景，自己房與參觀房打同房的人、不同場景打不到；s160：抓取主體判定放大為全身體橢圓、人物優先於場景拖曳、按下鎖定候選後拖曳不改判平移，沒按到人物／中鍵／留言簿拖曳照舊平移場景；v1.0.0 預覽：鍵盤 Z/X/V 無效修復——四鍵判定 attackKindForKey 一致（e.code/e.key/CapsLock/注音、聊天框空注音可觸發）、追打站位保底 chaseGoalFor＋無路徑直線接近、路徑卡住重規劃不靜默取消追打、低 FPS 不靜默取消追打/出招、hop/falling 按鍵排隊、切走清方向鍵、遠端懸空保險絲 stepWorld 接線；v1.2.3 輸入框打字不觸發 Z/X/C/V——焦點在輸入框四鍵一律打字、空聊天框也一樣，空框只剩方向鍵/空白鍵是遊戲鍵；v1.3.0 畫面動作按鈕＋可自訂按鍵——右下四顆圓鈕點了共用 tryAttack 打最近的人、冷卻變灰排隊亮框，繞過擴充功能攔 Z/X/V；按鍵說明點鍵帽換鍵存自己瀏覽器、撞鍵交換、保留鍵不收、預設仍 Z/X/C/V；v1.4.0「按鍵」改開鍵盤圖點鍵位設定、原操作說明獨立成「說明」入口，改綁即時同步右下動作按鈕與右鍵選單鍵帽）
        app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原／s150 上鎖留人＋請離：房主上鎖只擋新訪客、房內訪客留下來繼續互動，右鍵訪客可請離單一人回大廳；後端名單授權 assets/room-kick.sql，SQL 未跑時本機保存＋廣播降級）
        app-chat.js    聊天／貼圖／在線狀態／重載聊天內容捲動草稿保留（s145 大廳只呈現最近4小時；s146 房內對話：同一面板依場景切換，進房空白、離房清空、只給同房的人看、不寫資料庫；v1.2.2 切換分頁／失焦不再自動偽裝，切走時大廳＋房內新訊息以標題 (X) 前綴＋橘紅 favicon 約每秒閃色提示，回前景還原，手動 Esc 偽裝期間不閃不顯示未讀）
        app-ui.js      UI 動作／連線燈／聊天面板開合
@@ -51,16 +51,16 @@
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報；v1.2.1 修一般視窗卡舊版：刷過只冷卻 2 分鐘永不永久封鎖、載入後 1.5 秒先檢查、bfcache 還原立刻檢查）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261223v130"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-style.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-float.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-room.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-admin.css?v=20261223v130">
-<link rel="stylesheet" href="assets/app-game.css?v=20261223v130">
+<script src="assets/app-boot.js?v=20261223v140"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-style.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-float.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-room.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-admin.css?v=20261223v140">
+<link rel="stylesheet" href="assets/app-game.css?v=20261223v140">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -88,8 +88,8 @@
 <div id="app">
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
-      <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。右下動作按鈕或鍵盤攻擊自動鎖定最近的人：巴頭、踹人、丟大便、抓起來甩一圈丟出去（按鍵可在按鍵說明裡自訂）"></div>
-      <script src="assets/app-snapshot.js?v=20261223v130"></script>
+      <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。右下動作按鈕或鍵盤攻擊自動鎖定最近的人：巴頭、踹人、丟大便、抓起來甩一圈丟出去（按鍵可在輸入列「按鍵」鍵盤圖自訂，操作看「說明」）"></div>
+      <script src="assets/app-snapshot.js?v=20261223v140"></script>
       <div id="labels"></div>
       <div id="guestbookTip" hidden>📖 留言簿</div>
       <div id="fireplaceTip" hidden>洞口裡好像隱藏著什麼...</div>
@@ -146,7 +146,7 @@
            共用鍵盤同一套 tryAttack（自動打最近的人、
            追打、冷卻變灰、排隊亮框），繞過擴充功能
            攔 Z/X/V。鍵帽顯示目前綁定（可自訂，見
-           按鍵說明）；偽裝 Excel 蓋住整個畫面自然
+           「按鍵」鍵盤圖；改綁即時同步）；偽裝 Excel 蓋住整個畫面自然
            看不到，浮動小視窗縮小版在 app-float.css -->
       <div id="actionDock" role="group" aria-label="動作按鈕，點了自動打最近的人">
         <button type="button" class="act-btn" data-atk="slap" title="巴頭：打最近的人（按鍵 Z）" aria-label="巴頭，打最近的人，按鍵 Z"><span class="act-ico" aria-hidden="true"><i data-lucide="hand"></i></span><span class="act-label">巴頭</span><kbd class="act-key" data-atk-keycap="slap" aria-hidden="true">Z</kbd></button>
@@ -230,8 +230,14 @@
         <button type="button" id="statusBtn" aria-haspopup="menu" aria-expanded="false" title="我的狀態"></button>
         <div id="statusMenu" role="menu" aria-label="選擇我的狀態"></div>
       </div>
-      <div id="helpWrap">
-        <button type="button" id="helpBtn" aria-haspopup="true" aria-expanded="false" title="按鍵" aria-label="按鍵"><i data-lucide="keyboard"></i><span class="help-label">按鍵</span></button>
+      <!-- v1.4.0：按鍵與說明拆成兩個入口——「按鍵」開
+           鍵盤圖自己點鍵位設定動作綁定；原本的操作
+           說明獨立成「說明」 -->
+      <div id="keysWrap">
+        <button type="button" id="keysBtn" aria-haspopup="true" aria-expanded="false" title="按鍵：自己設定動作按鍵" aria-label="按鍵，自己設定動作按鍵"><i data-lucide="keyboard"></i><span class="help-label">按鍵</span></button>
+      </div>
+      <div id="guideWrap">
+        <button type="button" id="guideBtn" aria-haspopup="true" aria-expanded="false" title="說明" aria-label="說明"><i data-lucide="book-open"></i><span class="help-label">說明</span></button>
       </div>
       <div class="chat-input-wrap">
         <input id="chatInput" maxlength="120" placeholder="說點什麼吧…" autocomplete="off" aria-label="聊天訊息">
@@ -258,10 +264,32 @@
       <div id="stickerPanel" role="menu" aria-label="選擇貼圖">
         <div class="sticker-grid" id="stickerGrid"></div>
       </div>
-      <div id="helpPanel" role="dialog" aria-label="按鍵">
+      <!-- v1.4.0 按鍵鍵盤圖：先點上方招式，再點鍵盤圖
+           上的鍵（或直接按實體鍵盤）就換好；綁好的鍵
+           在圖上標招式名，右下動作按鈕與右鍵選單的
+           鍵帽即時跟著變。鍵盤圖由 app-actions.js
+           依 ATK_VKEY_ROWS 產生 -->
+      <div id="keysPanel" role="dialog" aria-label="按鍵設定">
         <div class="help-head">
           <h3><i data-lucide="keyboard"></i>按鍵</h3>
-          <button type="button" id="helpClose" aria-label="關閉按鍵"><i data-lucide="x"></i></button>
+          <button type="button" id="keysClose" aria-label="關閉按鍵"><i data-lucide="x"></i></button>
+        </div>
+        <div class="atk-pick" role="group" aria-label="選擇要改按鍵的招式">
+          <button type="button" class="atk-rebind" data-atk-rebind="slap" aria-pressed="false" title="改「巴頭」的按鍵，目前 Z" aria-label="改「巴頭」的按鍵，目前 Z"><span class="atk-pick-name">巴頭</span><span class="atk-rebind-label">Z</span></button>
+          <button type="button" class="atk-rebind" data-atk-rebind="kick" aria-pressed="false" title="改「踹人」的按鍵，目前 X" aria-label="改「踹人」的按鍵，目前 X"><span class="atk-pick-name">踹人</span><span class="atk-rebind-label">X</span></button>
+          <button type="button" class="atk-rebind" data-atk-rebind="poop" aria-pressed="false" title="改「丟大便」的按鍵，目前 C" aria-label="改「丟大便」的按鍵，目前 C"><span class="atk-pick-name">丟大便</span><span class="atk-rebind-label">C</span></button>
+          <button type="button" class="atk-rebind" data-atk-rebind="throw" aria-pressed="false" title="改「抓起來甩」的按鍵，目前 V" aria-label="改「抓起來甩」的按鍵，目前 V"><span class="atk-pick-name">抓起來甩</span><span class="atk-rebind-label">V</span></button>
+        </div>
+        <div id="vKeyboard" aria-label="鍵盤圖，點鍵位設定綁定"></div>
+        <p class="help-note" id="atkRebindHint" role="status">先點上方要改的招式，再點鍵盤圖上想換的鍵；也可以直接按實體鍵盤。設定存在自己瀏覽器。</p>
+        <p class="help-note">點到另一招的鍵會自動交換；灰色的鍵保留給其他操作不能綁。<button type="button" id="atkKeysReset">還原預設 Z／X／C／V</button></p>
+      </div>
+      <!-- 說明：原本按鍵說明的操作列表獨立成一個入口；
+           四招列的鍵帽跟著目前綁定即時同步 -->
+      <div id="guidePanel" role="dialog" aria-label="說明">
+        <div class="help-head">
+          <h3><i data-lucide="book-open"></i>說明</h3>
+          <button type="button" id="guideClose" aria-label="關閉說明"><i data-lucide="x"></i></button>
         </div>
         <div class="help-grid">
           <div class="help-row"><span class="keys"><kbd class="wide">拖曳</kbd></span>拖曳移動大廳</div>
@@ -275,16 +303,15 @@
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Enter</kbd></span>回到聊天框打字</div>
-          <div class="help-row"><span class="keys"><button type="button" class="atk-rebind" data-atk-rebind="slap" aria-pressed="false" title="點一下，再按新鍵換掉「巴頭」的按鍵" aria-label="換「巴頭」的按鍵，目前 Z"><span class="atk-rebind-label">Z</span></button></span>巴頭</div>
-          <div class="help-row"><span class="keys"><button type="button" class="atk-rebind" data-atk-rebind="kick" aria-pressed="false" title="點一下，再按新鍵換掉「踹人」的按鍵" aria-label="換「踹人」的按鍵，目前 X"><span class="atk-rebind-label">X</span></button></span>踹人</div>
-          <div class="help-row"><span class="keys"><button type="button" class="atk-rebind" data-atk-rebind="poop" aria-pressed="false" title="點一下，再按新鍵換掉「丟大便」的按鍵" aria-label="換「丟大便」的按鍵，目前 C"><span class="atk-rebind-label">C</span></button></span>丟大便</div>
-          <div class="help-row"><span class="keys"><button type="button" class="atk-rebind" data-atk-rebind="throw" aria-pressed="false" title="點一下，再按新鍵換掉「抓起來甩」的按鍵" aria-label="換「抓起來甩」的按鍵，目前 V"><span class="atk-rebind-label">V</span></button></span>抓起來甩</div>
+          <div class="help-row"><span class="keys"><kbd data-atk-keycap="slap">Z</kbd></span>巴頭</div>
+          <div class="help-row"><span class="keys"><kbd data-atk-keycap="kick">X</kbd></span>踹人</div>
+          <div class="help-row"><span class="keys"><kbd data-atk-keycap="poop">C</kbd></span>丟大便</div>
+          <div class="help-row"><span class="keys"><kbd data-atk-keycap="throw">V</kbd></span>抓起來甩</div>
           <div class="help-row"><span class="keys"><kbd class="wide">滾輪</kbd></span>縮放</div>
           <div class="help-row"><span class="keys"><kbd class="wide">雙擊</kbd></span>重置置中</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Esc</kbd></span>偽裝（Esc 往返）</div>
         </div>
-        <p class="help-note" id="atkRebindHint">點鍵帽再按新鍵就能換，設定存在自己瀏覽器。</p>
-        <p class="help-note">畫面右下四顆動作按鈕點了就出招，不靠鍵盤；鍵盤按鍵打最近的人，右鍵選單則指定那個人，走過去再動手。要出招先點場景把焦點移出輸入框，框裡打字不會誤觸。<button type="button" id="atkKeysReset">還原預設 Z／X／C／V</button></p>
+        <p class="help-note">畫面右下四顆動作按鈕點了就出招，不靠鍵盤；鍵盤按鍵打最近的人，右鍵選單則指定那個人，走過去再動手。四招按鍵可在輸入列「按鍵」鍵盤圖自己設定。要出招先點場景把焦點移出輸入框，框裡打字不會誤觸。</p>
       </div>
     </form>
   </div>
@@ -295,7 +322,7 @@
      有存下的登入狀態時首繪直接是大廳，這裡先藏起來，
      背景驗證失敗才露出） -->
 <div class="overlay show" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
-  <div class="entry-version" aria-hidden="true">v1.3.0</div>
+  <div class="entry-version" aria-hidden="true">v1.4.0</div>
   <div class="card" id="entryCard">
     <h1>歡迎來到<span class="hl">聊聊基地</span> 🛋️</h1>
     <p class="sub">第一次登入，將會載入所需資料，請耐心等待。</p>
@@ -649,24 +676,24 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261223v130"></script>
-<script src="assets/app-slime.js?v=20261223v130"></script>
-<script src="assets/app-pixel.js?v=20261223v130"></script>
-<script src="assets/app-scene.js?v=20261223v130"></script>
-<script src="assets/app-actions.js?v=20261223v130"></script>
-<script src="assets/app-room.js?v=20261223v130"></script>
-<script src="assets/app-chat.js?v=20261223v130"></script>
-<script src="assets/app-ui.js?v=20261223v130"></script>
-<script src="assets/app-float.js?v=20261223v130"></script>
-<script src="assets/app-panels.js?v=20261223v130"></script>
-<script src="assets/app-net.js?v=20261223v130"></script>
-<script src="assets/app-auth.js?v=20261223v130"></script>
-<script src="assets/app-admin.js?v=20261223v130"></script>
-<script src="assets/app-npc.js?v=20261223v130"></script>
-<script src="assets/app-tree.js?v=20261223v130"></script>
-<script src="assets/app-guestbook.js?v=20261223v130"></script>
-<script src="assets/app-game.js?v=20261223v130"></script>
-<script src="assets/app-init.js?v=20261223v130"></script>
-<script src="assets/app-update.js?v=20261223v130"></script>
+<script src="assets/app-core.js?v=20261223v140"></script>
+<script src="assets/app-slime.js?v=20261223v140"></script>
+<script src="assets/app-pixel.js?v=20261223v140"></script>
+<script src="assets/app-scene.js?v=20261223v140"></script>
+<script src="assets/app-actions.js?v=20261223v140"></script>
+<script src="assets/app-room.js?v=20261223v140"></script>
+<script src="assets/app-chat.js?v=20261223v140"></script>
+<script src="assets/app-ui.js?v=20261223v140"></script>
+<script src="assets/app-float.js?v=20261223v140"></script>
+<script src="assets/app-panels.js?v=20261223v140"></script>
+<script src="assets/app-net.js?v=20261223v140"></script>
+<script src="assets/app-auth.js?v=20261223v140"></script>
+<script src="assets/app-admin.js?v=20261223v140"></script>
+<script src="assets/app-npc.js?v=20261223v140"></script>
+<script src="assets/app-tree.js?v=20261223v140"></script>
+<script src="assets/app-guestbook.js?v=20261223v140"></script>
+<script src="assets/app-game.js?v=20261223v140"></script>
+<script src="assets/app-init.js?v=20261223v140"></script>
+<script src="assets/app-update.js?v=20261223v140"></script>
 </body>
 </html>

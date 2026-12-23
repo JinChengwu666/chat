@@ -135,7 +135,7 @@ ok(spec.includes("B22") && spec.includes("reset-state.sql"),
 ok(log.includes("v1.3.0") && log.includes("reset-state.sql")
   && log.includes("畫面動作按鈕"), "工作日誌 v1.3.0");
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.3.0</div>'),
-  "登入口 v1.3.0 小字");
+  '<div class="entry-version" aria-hidden="true">v1.4.0</div>'),
+  "登入口 v1.4.0 小字");
 
 console.log(`reset-state: ${n} 項通過`);

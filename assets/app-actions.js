@@ -407,7 +407,7 @@ function pausedDecision(startedAt,progressSec,now,lastWall){
    （store atkKeys），換電腦要重設、不進帳號資料。 */
 let atkKeys=normalizeAtkKeys(
   typeof store!=="undefined"?store.get("atkKeys",null):null);
-let atkRebindKind=null; /* 按鍵說明裡等待按新鍵的那招 */
+let atkRebindKind=null; /* 鍵盤圖裡正在改按鍵的那招 */
 const ATK_LABELS={slap:"巴頭",kick:"踹人",
   poop:"丟大便",throw:"抓起來甩"};
 function syncAtkKeyLabels(){
@@ -426,15 +426,20 @@ function syncAtkKeyLabels(){
 }
 function syncAtkRebindUi(){
   if(typeof $$!=="function") return;
-  if(typeof $$==="function") $$("[data-atk-rebind]").forEach(b=>{
+  $$("[data-atk-rebind]").forEach(b=>{
     const kind=b.dataset.atkRebind;
     const listening=atkRebindKind===kind;
     b.classList.toggle("listening",listening);
     b.setAttribute("aria-pressed",listening?"true":"false");
     const label=b.querySelector(".atk-rebind-label");
-    if(label) label.textContent=listening
-      ?"按新鍵…":atkKeyLabel(atkKeys[kind]);
+    /* 鍵帽永遠顯示目前綁定（改綁當下就變新鍵），
+       正在改的那招靠 .listening 高亮＋提示列引導 */
+    if(label) label.textContent=atkKeyLabel(atkKeys[kind]);
+    const desc="改「"+ATK_LABELS[kind]+"」的按鍵，目前 "
+      +atkKeyLabel(atkKeys[kind]);
+    b.title=desc; b.setAttribute("aria-label",desc);
   });
+  syncVKeyboard();
 }
 function setAtkRebindHint(msg){
   const el=$("#atkRebindHint");
@@ -444,6 +449,159 @@ function saveAtkKeys(){
   if(typeof store!=="undefined") store.set("atkKeys",atkKeys);
   syncAtkKeyLabels();
 }
+/* v1.4.0 按鍵鍵盤圖（使用者定版）：「按鍵」開一張
+   完整鍵盤圖，自己點鍵位設定動作綁定；原本的操作
+   說明獨立成「說明」入口。流程：點上方招式→點鍵盤
+   圖上的鍵（或直接按實體鍵盤，含數字鍵盤）→立刻
+   生效，右下四顆動作按鈕右上角鍵帽、右鍵選單鍵帽、
+   說明四招列鍵帽全部走 syncAtkKeyLabels 即時跟著
+   變。沒先選招式時點已綁的鍵＝選那招來改；點沒綁
+   的鍵先提示選招式。灰色保留鍵不能綁、點了講原因。
+   綁定規則（可綁範圍／撞鍵交換／存自己瀏覽器）與
+   v1.3.0 完全同一套，只換操作介面。 */
+const ATK_VKEY_RESERVED={
+  Escape:"Esc 保留給偽裝（Esc 往返），不能綁。",
+  Backspace:"⌫ 保留給打字刪字，不能綁。",
+  Tab:"Tab 保留給切換焦點，不能綁。",
+  CapsLock:"Caps 保留給大小寫切換，不能綁。",
+  Enter:"Enter 保留給回到聊天框打字，不能綁。",
+  ShiftLeft:"Shift 保留給打字，不能綁。",
+  ShiftRight:"Shift 保留給打字，不能綁。",
+  ControlLeft:"Ctrl 保留給系統快捷鍵，不能綁。",
+  ControlRight:"Ctrl 保留給系統快捷鍵，不能綁。",
+  AltLeft:"Alt 保留給系統快捷鍵，不能綁。",
+  AltRight:"Alt 保留給系統快捷鍵，不能綁。",
+  Space:"空白鍵保留給跳躍，不能綁。",
+  ArrowLeft:"方向鍵保留給走動，不能綁。",
+  ArrowUp:"方向鍵保留給走動，不能綁。",
+  ArrowDown:"方向鍵保留給走動，不能綁。",
+  ArrowRight:"方向鍵保留給走動，不能綁。"};
+/* 每格 [code, 顯示字, 寬度倍率]；寬度對齊真鍵盤比例 */
+const ATK_VKEY_ROWS=[
+  [["Escape","Esc",1.2],["Backquote","`",1],
+   ["Digit1","1",1],["Digit2","2",1],["Digit3","3",1],
+   ["Digit4","4",1],["Digit5","5",1],["Digit6","6",1],
+   ["Digit7","7",1],["Digit8","8",1],["Digit9","9",1],
+   ["Digit0","0",1],["Minus","-",1],["Equal","=",1],
+   ["Backspace","⌫",1.6]],
+  [["Tab","Tab",1.5],
+   ["KeyQ","Q",1],["KeyW","W",1],["KeyE","E",1],
+   ["KeyR","R",1],["KeyT","T",1],["KeyY","Y",1],
+   ["KeyU","U",1],["KeyI","I",1],["KeyO","O",1],
+   ["KeyP","P",1],["BracketLeft","[",1],
+   ["BracketRight","]",1],["Backslash","\\",1.5]],
+  [["CapsLock","Caps",1.8],
+   ["KeyA","A",1],["KeyS","S",1],["KeyD","D",1],
+   ["KeyF","F",1],["KeyG","G",1],["KeyH","H",1],
+   ["KeyJ","J",1],["KeyK","K",1],["KeyL","L",1],
+   ["Semicolon",";",1],["Quote","'",1],
+   ["Enter","Enter",2.2]],
+  [["ShiftLeft","Shift",2.4],
+   ["KeyZ","Z",1],["KeyX","X",1],["KeyC","C",1],
+   ["KeyV","V",1],["KeyB","B",1],["KeyN","N",1],
+   ["KeyM","M",1],["Comma",",",1],["Period",".",1],
+   ["Slash","/",1],["ShiftRight","Shift",2.4]],
+  [["ControlLeft","Ctrl",1.4],["AltLeft","Alt",1.4],
+   ["Space","空白（跳躍）",6],
+   ["AltRight","Alt",1.4],["ControlRight","Ctrl",1.4],
+   ["ArrowLeft","←",1],["ArrowUp","↑",1],
+   ["ArrowDown","↓",1],["ArrowRight","→",1]]];
+function buildVKeyboard(){
+  const box=$("#vKeyboard");
+  if(!box||box.childElementCount) return;
+  ATK_VKEY_ROWS.forEach(row=>{
+    const r=document.createElement("div");
+    r.className="vkb-row";
+    row.forEach(([code,label,w])=>{
+      const b=document.createElement("button");
+      b.type="button"; b.className="vkey";
+      b.dataset.vkey=code; b.style.flexGrow=w;
+      const main=document.createElement("span");
+      main.className="vkey-main"; main.textContent=label;
+      const act=document.createElement("span");
+      act.className="vkey-act"; act.setAttribute("aria-hidden","true");
+      b.append(main,act);
+      if(ATK_VKEY_RESERVED[code]){
+        b.classList.add("reserved");
+        b.setAttribute("aria-disabled","true");
+        b.title=ATK_VKEY_RESERVED[code];
+        b.setAttribute("aria-label",label+"，"
+          +ATK_VKEY_RESERVED[code]);
+      }
+      b.onclick=e=>{
+        e.stopPropagation();
+        onVKeyClick(code,label);
+      };
+      r.appendChild(b);
+    });
+    box.appendChild(r);
+  });
+  syncVKeyboard();
+}
+function syncVKeyboard(){
+  if(typeof $$!=="function") return;
+  $$("#vKeyboard .vkey").forEach(b=>{
+    const code=b.dataset.vkey;
+    const kind=ATK_KINDS.find(k=>atkKeys[k]===code)||null;
+    b.classList.toggle("bound",!!kind);
+    b.classList.toggle("editing",
+      !!kind&&atkRebindKind===kind);
+    const act=b.querySelector(".vkey-act");
+    if(act) act.textContent=kind?ATK_LABELS[kind]:"";
+    if(!ATK_VKEY_RESERVED[code]){
+      const main=b.querySelector(".vkey-main");
+      const name=main?main.textContent:atkKeyLabel(code);
+      const desc=kind
+        ?name+" 目前綁「"+ATK_LABELS[kind]+"」"
+        :name+" 尚未綁定";
+      b.title=desc; b.setAttribute("aria-label",desc);
+    }
+  });
+}
+/* 改綁成功共用路徑：鍵盤圖點鍵與實體鍵盤都走這裡，
+   saveAtkKeys→syncAtkKeyLabels 即時同步右下動作按鈕
+   鍵帽、右鍵選單鍵帽、說明鍵帽、招式列與鍵盤圖 */
+function assignAtkKey(kind,code){
+  const next=rebindAtkKey(atkKeys,kind,code);
+  if(!next) return false;
+  const swapped=ATK_KINDS.find(
+    k=>k!==kind&&atkKeys[k]===code);
+  atkKeys=next; atkRebindKind=null;
+  saveAtkKeys();
+  setAtkRebindHint("「"+ATK_LABELS[kind]+"」已換成 "
+    +atkKeyLabel(atkKeys[kind])+"，立刻生效"
+    +(swapped?"；「"+ATK_LABELS[swapped]+"」換到 "
+      +atkKeyLabel(atkKeys[swapped])+"。":"。"));
+  SFX.pop();
+  return true;
+}
+function cancelAtkRebind(){
+  if(!atkRebindKind) return;
+  atkRebindKind=null; syncAtkRebindUi();
+}
+function onVKeyClick(code,label){
+  if(ATK_VKEY_RESERVED[code]){
+    setAtkRebindHint(ATK_VKEY_RESERVED[code]
+      +(atkRebindKind?"換一顆鍵試試。":""));
+    SFX.err(); return;
+  }
+  if(atkRebindKind){
+    assignAtkKey(atkRebindKind,code);
+    return;
+  }
+  const kind=ATK_KINDS.find(k=>atkKeys[k]===code);
+  if(kind){
+    atkRebindKind=kind; syncAtkRebindUi();
+    setAtkRebindHint("正在改「"+ATK_LABELS[kind]
+      +"」（目前 "+atkKeyLabel(atkKeys[kind])
+      +"）：點鍵盤圖上想換的鍵，或直接按實體鍵盤"
+      +"（Esc 取消；點到另一招的鍵會交換）。");
+    SFX.pop(); return;
+  }
+  setAtkRebindHint("先點上方要改的招式，再點 "
+    +label+" 就能把那招換到這顆鍵。");
+}
+buildVKeyboard();
 if(typeof $$==="function") $$("#actionDock [data-atk]").forEach(b=>{
   /* 按下不讓場景收到 pointerdown（不拖曳、不走路） */
   b.addEventListener("pointerdown",e=>e.stopPropagation());
@@ -462,9 +620,12 @@ if(typeof $$==="function") $$("[data-atk-rebind]").forEach(b=>{
     const kind=b.dataset.atkRebind;
     atkRebindKind=atkRebindKind===kind?null:kind;
     setAtkRebindHint(atkRebindKind
-      ?"按下要綁給「"+ATK_LABELS[kind]
-        +"」的新鍵（Esc 取消；綁到另一招的鍵會交換）"
-      :"點鍵帽再按新鍵就能換，設定存在自己瀏覽器。");
+      ?"正在改「"+ATK_LABELS[kind]+"」（目前 "
+        +atkKeyLabel(atkKeys[kind])
+        +"）：點鍵盤圖上想換的鍵，或直接按實體鍵盤"
+        +"（Esc 取消；點到另一招的鍵會交換）。"
+      :"先點上方要改的招式，再點鍵盤圖上想換的鍵；"
+        +"也可以直接按實體鍵盤。設定存在自己瀏覽器。");
     syncAtkRebindUi();
   };
 });
@@ -478,9 +639,10 @@ if(atkKeysResetBtn) atkKeysResetBtn.onclick=e=>{
   SFX.pop();
 };
 onDocument("click",e=>{
-  /* 點按鍵說明以外的地方，取消等待按新鍵 */
+  /* 點鍵盤圖面板以外的地方，取消等待按新鍵
+     （面板內點鍵位／招式／還原都由各自處理） */
   if(atkRebindKind&&!(e.target.closest
-     &&e.target.closest("[data-atk-rebind]"))){
+     &&e.target.closest("#keysPanel"))){
     atkRebindKind=null; syncAtkRebindUi();
   }
 });
@@ -2106,18 +2268,11 @@ onDocument("keydown",e=>{
       return;
     }
     if(e.repeat||e.isComposing) return;
-    const kind=atkRebindKind;
-    const next=rebindAtkKey(atkKeys,kind,e.code);
-    if(!next){
+    if(!assignAtkKey(atkRebindKind,e.code)){
       setAtkRebindHint("這顆鍵不能綁（Esc／Enter／空白／"
         +"方向鍵等保留給其他操作），換一顆試試。");
       SFX.err(); return;
     }
-    atkKeys=next; atkRebindKind=null;
-    saveAtkKeys();
-    setAtkRebindHint("「"+ATK_LABELS[kind]+"」已換成 "
-      +atkKeyLabel(atkKeys[kind])+"，立刻生效。");
-    SFX.pop();
     return;
   }
   /* 偽裝只用 Esc 往返：偽裝中按 Esc 回大廳；大廳按 Esc 進偽裝，
@@ -2160,7 +2315,7 @@ onDocument("keydown",e=>{
     }
     const panelOpen=!!$(
         ".pop.show,#onlineWrap.open,#statusWrap.open,#stickerPanel.open,"
-        +"#helpPanel.open,#backpackOverlay.show")
+        +"#keysPanel.open,#guidePanel.open,#backpackOverlay.show")
       ||$$(".overlay.show").some(o=>o.id!=="entryOverlay");
     if(panelOpen){
       e.preventDefault();

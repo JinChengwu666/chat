@@ -174,8 +174,8 @@ assert.ok(actions.includes("hoverFuseY(c,c.netPos.x"),
 assert.ok(net.includes("y:(typeof supportAt===\"function\")"),
   "sendGrab drop netPos 先定落點高度（s143 保留）");
 
-assert.ok((index.match(/20261223v130/g) || []).length >= 28,
-  "版本戳 20261223v130（併入 v1.0.0 預覽、不另開編號）");
+assert.ok((index.match(/20261223v140/g) || []).length >= 28,
+  "版本戳 20261223v140（併入 v1.0.0 預覽、不另開編號）");
 assert.ok(!index.includes("20261222s178"),
   "index 無舊 s178 版本戳殘留");
 

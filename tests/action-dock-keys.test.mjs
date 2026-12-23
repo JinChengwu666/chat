@@ -1,8 +1,10 @@
-/* v1.3.0 畫面動作按鈕＋可自訂按鍵：繞過擴充功能
-   攔 Z/X/V。純判定（綁定正規化／換鍵交換／保留鍵／
-   改綁後舊鍵不觸發／注音與 CapsLock 不變）＋前端
-   接線守門（按鈕共用 tryAttack、冷卻變灰、手機／
-   浮動版面、鍵帽同步、版本戳）。
+/* v1.3.0 畫面動作按鈕＋可自訂按鍵、v1.4.0 按鍵
+   鍵盤圖＋說明拆分：繞過擴充功能攔 Z/X/V。純判定
+   （綁定正規化／換鍵交換／保留鍵／改綁後舊鍵不
+   觸發／注音與 CapsLock 不變）＋前端接線守門
+   （按鈕共用 tryAttack、冷卻變灰、手機／浮動版面、
+   鍵盤圖點鍵位設定、改綁即時同步右下按鈕與右鍵
+   選單鍵帽、版本戳）。
    執行：node tests/action-dock-keys.test.mjs */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,6 +16,7 @@ const actions = read("assets/app-actions.js");
 const index = read("index.html");
 const style = read("assets/app-style.css");
 const floatCss = read("assets/app-float.css");
+const chat = read("assets/app-chat.js");
 let n = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
 
@@ -108,7 +111,44 @@ ok(actions.includes("syncActionDock(); /* v1.3.0"),
   "updateAttacks 同步按鈕狀態");
 ok(index.includes('id="atkKeysReset"'), "還原預設按鈕");
 ok(index.includes("畫面右下四顆動作按鈕點了就出招"),
-  "按鍵說明講明動作按鈕");
+  "說明講明動作按鈕");
+
+/* v1.4.0：按鍵開鍵盤圖、原說明獨立成「說明」 */
+ok(index.includes('id="keysBtn"') && index.includes('id="keysPanel"')
+  && index.includes('id="vKeyboard"'), "按鍵入口開鍵盤圖面板");
+ok(index.includes('id="guideBtn"') && index.includes('id="guidePanel"')
+  && index.includes("拖曳移動大廳") && index.includes("留言簿"),
+  "說明入口含原操作說明");
+ok(!index.includes('id="helpPanel"') && !index.includes('id="helpBtn"'),
+  "舊按鍵說明合併面板已拆掉");
+for (const kind of ["slap", "kick", "poop", "throw"])
+  ok((index.match(new RegExp(`data-atk-keycap="${kind}"`, "g")) || [])
+      .length >= 3,
+    `鍵帽三處同步 ${kind}（右下按鈕／右鍵選單／說明）`);
+ok(actions.includes("const ATK_VKEY_ROWS=[")
+  && actions.includes("function buildVKeyboard()")
+  && actions.includes("function onVKeyClick(code,label)"),
+  "鍵盤圖產生與點鍵位設定");
+ok(actions.includes("function assignAtkKey(kind,code)")
+  && actions.includes("assignAtkKey(atkRebindKind,code)")
+  && actions.includes("assignAtkKey(atkRebindKind,e.code)"),
+  "鍵盤圖點鍵與實體鍵盤共用改綁路徑");
+ok(actions.includes('$$("[data-atk-keycap]")')
+  && actions.includes('$$("#actionDock [data-atk]")'),
+  "改綁即時同步右下按鈕與右鍵選單鍵帽");
+ok(actions.includes("ATK_VKEY_RESERVED")
+  && actions.includes('Space:"空白鍵保留給跳躍，不能綁。"'),
+  "保留鍵灰色不可綁並講原因");
+ok(chat.includes("function setKeysOpen(open)")
+  && chat.includes("function setGuideOpen(open)")
+  && chat.includes("cancelAtkRebind()"),
+  "兩面板互斥、關鍵盤圖取消等待改鍵");
+ok(style.includes("#vKeyboard{") && style.includes(".vkey.bound{")
+  && style.includes(".vkey.reserved{"),
+  "鍵盤圖樣式（已綁標示／保留鍵灰色）");
+ok(floatCss.includes(
+  "body.float-mode #keysWrap,body.float-mode #guideWrap{display:none}"),
+  "浮動小視窗藏按鍵／說明入口（比照舊版）");
 
 /* 版面：桌面貼面板左側、收合回右緣、手機藏抽屜後、
    浮動縮小版 */
@@ -125,10 +165,10 @@ ok(floatCss.includes("grid-template-columns:repeat(2,48px)"),
 
 /* 版本 */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.3.0</div>'),
-  "登入口 v1.3.0 小字");
-ok((index.match(/20261223v130/g) || []).length >= 30,
-  "版本戳 20261223v130 全站同步");
-ok(!index.includes("20261223v123"), "index 無舊版本戳");
+  '<div class="entry-version" aria-hidden="true">v1.4.0</div>'),
+  "登入口 v1.4.0 小字");
+ok((index.match(/20261223v140/g) || []).length >= 30,
+  "版本戳 20261223v140 全站同步");
+ok(!index.includes("20261223v130"), "index 無舊版本戳");
 
 console.log(`action-dock-keys: ${n} 項通過`);
