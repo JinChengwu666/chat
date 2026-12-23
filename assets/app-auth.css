@@ -1,6 +1,13 @@
 /* 聊聊基地 — app-auth.css（由 index.html 拆出，載入順序見 index.html，勿調換） */
 /* ---------- 聊聊身分證：入口兩頁籤 / 申請 / 身分證卡 ---------- */
 #entryCard{width:min(430px,94vw)}
+/* v1.0.0 預覽：登入口角落版本小字（使用者 2026-12-22
+   定版三段式版本號、對外不再用 s 編號）。固定在入口
+   右下角、pointer-events none 不擋登入操作。 */
+.entry-version{position:absolute;right:14px;bottom:10px;
+  font-size:12px;font-weight:700;letter-spacing:.5px;
+  color:var(--ink2);opacity:.55;pointer-events:none;
+  user-select:none}
 /* 重新整理直接回大廳：<head> 的小程式在首繪前確認有存下
    的登入狀態就掛上 html.hall-boot，這段期間藏起登入口、
    首繪就是大廳本身，沒有載入遮罩之類的中間頁；背景

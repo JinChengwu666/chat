@@ -94,6 +94,54 @@ function grabStalePosDecision(auth,ackGrab,now){
   return "ignore";
 }
 /* s143 pure:end */
+/* v1.0.0 預覽 pure:start（tests/grab-drop-idle.test.mjs 抽測）
+   閒置被抓放下懸空修復：朋友視窗最小化／切走／Excel
+   偽裝時被抓，startGrabbedBy 被 hallNotWatching 擋下、
+   grabbedByRemote 為 null，放下時舊 endGrabbedBy 直接
+   return，pos.y 停在抓取前高度（站在家具上就是家具高）
+   就 ack 給抓取者，之後心跳一直送同一懸空 y，抓取者
+   畫面永久漂浮；presence x/z 又沒更新，抓取者重新整理
+   用舊 presence 生成人物就回到原位。修法四件套：
+   ① 看不到大廳或沒進被抓狀態就直接安頓在落點高度，
+      不等落地動畫（可見視窗照常播落地動畫）；
+   ② 放下 ack 的 y 一律校正成落點 support 高度，防舊版
+      客戶端送懸空 y；
+   ③ 保險絲：遠端人物沒被抓、沒在移動、y 明顯高於
+      support 持續 1.2 秒就降回 support 並鎖定同一個
+      位置，之後心跳再送懸空 y 也直接校正，不上下跳；
+      跳躍／丟飛／擊飛／被抓期間 busy 判定擋下不誤降，
+      站在家具上 support 本身就是家具高也不降；
+   ④ 放下安頓後立刻 trackPresence 更新 x/z（在
+      onGrab drop 接線），重新整理生成在新位置。 */
+function grabDropSettleInstant(watching,grabbedByRemote){
+  return !watching||!grabbedByRemote;
+}
+function ackGrabY(ackMatched,y,supportH){
+  return ackMatched&&typeof supportH==="number"
+    &&isFinite(supportH)?supportH:y;
+}
+function remoteHoverBusy(c,now){
+  return !!(c&&(c.grabbed||c.thrownBy||c.flyingThrow||c.hop
+    ||c.knockT>0||c.hurtVisualT>0||c.jumpVisualT>0
+    ||c.struggleT>0
+    ||(c.grabAuth&&c.grabAuth.until>now)));
+}
+function hoverFuseY(c,x,y,z,supportH,busy,now){
+  if(!c||typeof y!=="number"||!isFinite(y)
+     ||typeof supportH!=="number"||!isFinite(supportH))
+    return y;
+  if(busy||y<=supportH+0.18){ c._hover=null; return y; }
+  const h=c._hover;
+  if(h&&h.latched
+     &&Math.hypot(x-h.x,z-h.z)<0.06) return supportH;
+  if(!h||Math.hypot(x-h.x,z-h.z)>=0.06){
+    c._hover={since:now,x:x,z:z,latched:false};
+    return y;
+  }
+  if(now-h.since>=1200){ h.latched=true; return supportH; }
+  return y;
+}
+/* v1.0.0 預覽 pure:end */
 Net=(function(){
   let client=null, channel=null, subscribed=false, intentionalClose=false;
   let channelState=null; /* connecting／subscribed／dropped */
@@ -538,9 +586,49 @@ Net=(function(){
       .on("broadcast",{event:"roomkick"},
         ({payload})=>onRoomKick(payload));
   }
+  /* v1.0.0 預覽（使用者 2026-12-22 授權夜裡先做預覽、
+     未發布）：連點換造型 presence 節流。造型連點以前
+     每次點擊立刻送一次 presence，連點多快送多快；
+     改為第一次立即送、400ms 內後續點擊合併、停下後
+     在 400ms 窗口尾端補送最後一次（payload 當下重組，
+     保證是最後造型）。只有 equipSlime 走節流版；
+     進出房／上鎖／登入／狀態等即時事件仍走
+     trackPresence 立即送、完全不變，且立即送會取消
+     待補送的節流（立即 payload 已含最新造型）並重置
+     節流窗口，下一次換造型又是第一次立即送。 */
+  let presenceThrottleTimer=0;
+  let presenceThrottlePending=false;
+  let presenceThrottleLastAt=0;
   async function trackPresence(){
+    presenceThrottlePending=false;
+    presenceThrottleLastAt=0;
+    if(presenceThrottleTimer){
+      clearTimeout(presenceThrottleTimer);
+      presenceThrottleTimer=0;
+    }
     if(!channel||!subscribed) return;
     try{ await channel.track(presencePayload()); }catch(e){}
+  }
+  function trackPresenceThrottled(){
+    if(!channel||!subscribed) return;
+    const wait=400-(Date.now()-presenceThrottleLastAt);
+    if(wait<=0){
+      presenceThrottleLastAt=Date.now();
+      presenceThrottlePending=false;
+      if(!channel||!subscribed) return;
+      channel.track(presencePayload()).catch(()=>{});
+      return;
+    }
+    presenceThrottlePending=true;
+    if(presenceThrottleTimer) return;
+    presenceThrottleTimer=setTimeout(()=>{
+      presenceThrottleTimer=0;
+      if(!presenceThrottlePending) return;
+      presenceThrottlePending=false;
+      presenceThrottleLastAt=Date.now();
+      if(!channel||!subscribed) return;
+      channel.track(presencePayload()).catch(()=>{});
+    },wait);
   }
   /* ---------- presence: real people in / out ---------- */
   function upsertRemote(p){
@@ -567,7 +655,16 @@ Net=(function(){
       const sz=clampNum(p.z,-hallLimit(.6),hallLimit(.6),rand(0,4));
       c=makeChar({id:charId,name,status:normStatus(p.status),
         pos:[sx,sz],look:cleanLook(p.look)},false);
-      c.remote=true; c.netPos={x:sx,y:0,z:sz};
+      /* v1.0.0 預覽：presence 只帶 x/z，生成高度用落點
+         support（被放下在家具上就站在家具上，不沉到
+         地面也不懸空）；之後他的 pos 心跳再校正。 */
+      const spawnSup=(typeof supportAt==="function")
+        ?supportAt(sx,sz):null;
+      const spawnY=spawnSup?spawnSup.h:0;
+      c.pos.y=spawnY;
+      if(spawnSup&&typeof isGroundSup==="function")
+        c.placedOn=isGroundSup(spawnSup)?null:spawnSup;
+      c.remote=true; c.netPos={x:sx,y:spawnY,z:sz};
       /* 先載好他的判定表情圖，第一次被打就立刻切臉，
          不等圖載完才從開心臉換過去（s130） */
       if(typeof slimePreloadExpressions==="function")
@@ -684,13 +781,29 @@ Net=(function(){
       2200,"surprised");
     SFX.squeak();
   }
+  /* v1.0.0 預覽：放下直接安頓在落點（地面或家具表面），
+     清掉 hop／falling 不等動畫，ack 送出的 y 就是落點
+     高度。placedOn 與 dropChar 同口徑：在家具上才有
+     站上去的許可，地面清掉。 */
+  function settleMeOnSupport(){
+    const sup=supportAt(me.pos.x,me.pos.z);
+    me.pos.y=sup.h; me.surface=sup;
+    me.placedOn=isGroundSup(sup)?null:sup;
+    me.hop=null; me.falling=false; me.vy=0;
+    me.dropTargetY=null; me.dropFromGrab=false;
+    me.path=null; me.target=null; me.state="idle";
+  }
   function endGrabbedBy(){
-    if(!me.grabbedByRemote) return;
+    const wasGrabbed=!!me.grabbedByRemote;
     me.grabbedByRemote=null; me.grabbed=false; me.tilt=0;
-    /* 切走／偽裝期間被放下：靜靜站好，不補播掉落動畫（s130） */
-    if(hallNotWatching()){
-      me.hop=null; me.falling=false;
-      me.pos.y=supportAt(me.pos.x,me.pos.z).h;
+    /* 切走／偽裝期間被放下：靜靜站好，不補播掉落動畫
+       （s130）。閒置時被抓、根本沒進被抓狀態
+       （grabbedByRemote 為 null）也要完整安頓，舊版
+       直接 return 讓 y 停在抓取前高度、ack 送懸空 y，
+       抓取者畫面永久漂浮（v1.0.0 預覽修復）。可見
+       視窗且有進被抓狀態照常播落地動畫。 */
+    if(grabDropSettleInstant(!hallNotWatching(),wasGrabbed)){
+      settleMeOnSupport();
       return;
     }
     dropChar(me,true);
@@ -740,12 +853,25 @@ Net=(function(){
     /* s143：寄件者正被抓／剛被放下等 ack 時，他自己的
        pos 是抓取前舊座標（hidden 節流更明顯），不套用，
        netPos 維持抓取者拖曳／放下位置，不跳回原位 */
+    const ackMatched=!!(p.ackGrab&&c.grabAuth
+      &&p.ackGrab===c.grabAuth.id);
     const stale=grabStalePosDecision(c.grabAuth,p.ackGrab,
       Date.now());
     if(stale==="accept-clear") c.grabAuth=null;
     if(stale!=="ignore"){
-      c.netPos={x:clampNum(p.x,-hallLimit(.25),hallLimit(.25),c.pos.x),
-        y:clampNum(p.y,0,3.2,0),z:clampNum(p.z,-hallLimit(.25),hallLimit(.25),c.pos.z)};
+      const nx=clampNum(p.x,-hallLimit(.25),hallLimit(.25),c.pos.x);
+      const nz=clampNum(p.z,-hallLimit(.25),hallLimit(.25),c.pos.z);
+      const supH=(typeof supportAt==="function")
+        ?supportAt(nx,nz).h:null;
+      /* v1.0.0 預覽：放下 ack 的 y 校正成落點高度（防
+         舊版閒置客戶端送懸空 y）；一般心跳過懸空
+         保險絲，閒置客戶端一直送懸空 y 也不永久漂浮。 */
+      let ny=ackGrabY(ackMatched,
+        clampNum(p.y,0,3.2,0),supH);
+      ny=hoverFuseY(c,nx,ny,nz,supH,
+        remoteHoverBusy(c,Date.now())||!!p.moving,
+        Date.now());
+      c.netPos={x:nx,y:ny,z:nz};
       c.netFace={x:clampNum(p.fx,-1,1,0),y:clampNum(p.fy,-1,1,1)};
       c.netMoving=!!p.moving;
       c.followId=p.followId||null; /* 他跟隨的目標 */
@@ -810,9 +936,16 @@ Net=(function(){
       /* s143：drop 已處理、位置已是放下位置，立刻 ack＋
          強制送一次 pos。hidden 時位置計時器被節流到
          1 秒甚至更久，不主動送，抓取者那邊會先看到我
-         跳回原位；回來時已站在放下位置，不重播被抓。 */
+         跳回原位；回來時已站在放下位置，不重播被抓。
+         v1.0.0 預覽：安頓後（閒置直接站落點高度）
+         ack 的 y 是落點高度；再立刻 trackPresence
+         更新 presence x/z，抓取者重新整理或別人剛
+         進來都生成在放下位置，不跳回抓取前原位。
+         在個人房被抓放下時 presenceXY 報的是大廳
+         保存位置，不會把房內座標寫進大廳 presence。 */
       if(p.grabId) lastGrabAck=p.grabId;
       sendPos(true);
+      trackPresence();
     }
   }
   function onAttack(p){
@@ -1527,7 +1660,8 @@ Net=(function(){
       syncRoomChannel();
     }finally{ wakeHealInFlight=false; }
   }
-  return {connect,disconnect,trackPresence,insertMsg,sendPos,sendExpr,
+  return {connect,disconnect,trackPresence,trackPresenceThrottled,
+    insertMsg,sendPos,sendExpr,
     wakeHeal,
     syncRoomChannel,noteRoomLockTransition,noteSecureVersion2,
     /* 回到分頁時主動重同步一次 presence：背景期間若被瀏覽器

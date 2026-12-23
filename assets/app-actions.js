@@ -52,7 +52,10 @@ function walkTo(c,x,z){
     c.state="walk";
   }else{
     c.path=null; c.target=null; c.state="idle";
-    if(c.isMe&&!followPathing) showBubble(c,"那裡走不過去啦",1400);
+    /* 追打中無路徑不冒這句蓋掉「別跑！」：chasePath
+       有直線接近保底，真的走不到由追打揮空提示 */
+    if(c.isMe&&!followPathing&&!chasePathing)
+      showBubble(c,"那裡走不過去啦",1400);
   }
   return goal;
 }
@@ -300,6 +303,36 @@ let chasePathing=false;
 let pendingAttack=null; /* 攻擊動畫／冷卻／追打中先按的下一招（s130）：
    V 還沒收完就按 Z/X/C/V 不再被吞掉，等我空下來自動接續；
    指定目標（右鍵）沿用那個人，鍵盤則執行當下重新找最近的人 */
+/* v1.0.0 預覽 pure:start（tests/attack-keys-chase.test.mjs 抽測）
+   鍵盤 Z/X/V 無效、C 有效、右鍵指定有效（使用者回報，
+   換電腦登同帳號鍵盤有效）：四鍵判定與追打保底。
+   attackKindForKey：e.code（實體鍵位）與 e.key（字元）
+   任一命中即可，CapsLock 大寫、注音輸入法（e.key 是
+   ㄈㄌㄏㄒ 或 Process、e.code 仍是 KeyZ 等）四鍵一致；
+   聊天框空時也用同一判定，注音下不再四鍵全被擋。
+   pausedDecision：動畫進度與真實時間差太多時分兩種——
+   單一幀間隔就跳超過 2.5 秒＝視窗被隱藏凍結，回來
+   收掉不重播（s130）；幀間隔小但累積差超過 2.5 秒＝
+   低 FPS 電腦 dt 被上限截斷、遊戲時間比真實時間慢，
+   舊版會把追打／出招靜默取消（近距 Z/X/V 追不到就
+   沒反應、遠距 C 不用追所以正常），改為把 startedAt
+   對齊目前進度、照常推進不取消。 */
+function attackKindForKey(code,key){
+  const byCode={KeyZ:"slap",KeyX:"kick",KeyC:"poop",
+    KeyV:"throw"}[code];
+  if(byCode) return byCode;
+  return {z:"slap",x:"kick",c:"poop",v:"throw",
+    "ㄈ":"slap","ㄌ":"kick","ㄏ":"poop","ㄒ":"throw"}
+    [String(key||"").toLowerCase()]||null;
+}
+function pausedDecision(startedAt,progressSec,now,lastWall){
+  if(!startedAt) return "ok";
+  if(now-startedAt-(progressSec||0)*1000<=2500) return "ok";
+  if(lastWall&&now-lastWall>2500) return "cancel";
+  return "resync";
+}
+/* v1.0.0 預覽 pure:end */
+let lastAtkWall=0; /* updateAttacks 上一幀真實時間，判凍結用 */
 function settleExpiredThrow(c){
   /* s130 根源修復：真人被 V 丟出後，位置由對方廣播驅動
      （stepWorld 的 remote 分支先於 hop），本機 hop 永遠
@@ -495,14 +528,52 @@ function findLanding(fx,fz,dirX,dirZ,dMax,dMin){
   }
   return best||nearestFloorSpot(fx+dirX*dMin,fz+dirZ*dMin);
 }
+/* v1.0.0 預覽：追打站位保底。舊版只往目標朝我方向
+   .8 處走，目標站在沙發／桌子邊或家具環裡時，
+   nearestFloorSpot 把站位推到家具外，離目標超過
+   近距射程（1.02–1.18），人到了也打不到、最後揮空；
+   右鍵指定射程 1.3 較寬、C 遠距不用站位，所以只有
+   鍵盤近距看起來無效。改為繞目標一圈找「乾淨地板
+   且在射程內」離我最近的站位，找不到才退回舊站位。 */
+function chaseGoalFor(t,range){
+  const base=Math.atan2(me.pos.z-t.pos.z,me.pos.x-t.pos.x);
+  let best=null,bd=Infinity;
+  for(const r of [.8,.95,range*.92])
+    for(const off of [0,.45,-.45,.9,-.9,1.35,-1.35,
+        1.8,-1.8,2.4,-2.4,Math.PI]){
+      const x=t.pos.x+Math.cos(base+off)*r;
+      const z=t.pos.z+Math.sin(base+off)*r;
+      if(Math.hypot(x-t.pos.x,z-t.pos.z)>range*.98) continue;
+      if(!isFloorSpot(x,z)) continue;
+      const d=Math.hypot(x-me.pos.x,z-me.pos.z);
+      if(d<bd){ bd=d; best={x,z}; }
+    }
+  if(best) return best;
+  let dx=me.pos.x-t.pos.x, dz=me.pos.z-t.pos.z;
+  const d=Math.hypot(dx,dz)||1; dx/=d; dz/=d;
+  return {x:t.pos.x+dx*.8,z:t.pos.z+dz*.8};
+}
 function chasePath(){
   if(!atkChase) return;
   const t=atkChase.target;
-  let dx=me.pos.x-t.pos.x, dz=me.pos.z-t.pos.z;
-  const d=Math.hypot(dx,dz)||1; dx/=d; dz/=d;
+  const range=atkChase.range||ATK[atkChase.kind].range;
+  const goal=chaseGoalFor(t,range);
   chasePathing=true;
-  walkTo(me,t.pos.x+dx*.8,t.pos.z+dz*.8);
+  walkTo(me,goal.x,goal.z);
   chasePathing=false;
+  /* v1.0.0 預覽：A* 無路徑（我站在家具環裡、位置被
+     還原到奇怪的地方）時改直線小步接近到射程邊緣，
+     tryMove 的碰撞判定照常擋家具、不穿牆；真的走
+     不到，追打逾時／無路徑揮空提示照常觸發，
+     不靜默吞鍵。 */
+  const dist=Math.hypot(t.pos.x-me.pos.x,t.pos.z-me.pos.z);
+  if(!me.path&&dist>range){
+    const step=Math.min(dist-range*.85,2.2);
+    const ux=(t.pos.x-me.pos.x)/(dist||1);
+    const uz=(t.pos.z-me.pos.z)/(dist||1);
+    me.path=[{x:me.pos.x+ux*step,z:me.pos.z+uz*step}];
+    me.target=me.path[0]; me.state="walk";
+  }
 }
 function cancelChase(keepPending){
   /* 追打被取消（改走路／被抓／進房）時，先按好的下一招
@@ -532,17 +603,23 @@ function tryAttack(kind,forced){
     return false; /* NPC 不做 Z/X/C/V 攻擊互動 */
   cancelFollow(false); /* attacking ends following */
   if(!inHall()||excelOpen()||$(".overlay.show")) return false;
-  if(me.grabbed||me.hop||me.falling) return false;
+  if(me.grabbed) return false; /* 被抓著有掙扎泡泡，不另提示 */
   /* 同場景只要還有人（包含剛被 V 丟出去還在飛的）就
      有目標；真的沒人才顯示附近沒人（s130） */
   const target=forced||nearestTarget(true);
   if(!target){ showBubble(me,"附近沒人可以打啦",1300); return false; }
   if(target.isMe) return false;
-  if(me.atkT>0||atkChase||me.atkCool>0){
+  if(me.atkT>0||atkChase||me.atkCool>0||me.hop||me.falling){
     /* 我還在出招／追打／冷卻（例如 V 還沒收完）：先記下
-       這一招，空下來自動接續，不吞鍵也不誤報沒人 */
+       這一招，空下來自動接續，不吞鍵也不誤報沒人。
+       v1.0.0 預覽：跳躍／掉落中（閒置回來第一下常
+       遇到 hop/falling 還沒清）也排隊接續並冒泡，
+       舊版直接 return，按了完全沒反應、要先點地板
+       移動才恢復。 */
     pendingAttack={kind,target:forced?target:null,
       forced:!!forced,expires:Date.now()+8000};
+    if(me.hop||me.falling)
+      showBubble(me,"等我站穩啦",1100);
     return true;
   }
   const dist=faceToward(me,target);
@@ -687,7 +764,12 @@ function knockAway(t,power,dur,from){
 function slapHit(t,attacker){
   attacker=attacker||me;
   if(!t||t.grabbed) return;
-  if(Math.hypot(t.pos.x-attacker.pos.x,t.pos.z-attacker.pos.z)>1.4) return; /* whiff */
+  if(Math.hypot(t.pos.x-attacker.pos.x,t.pos.z-attacker.pos.z)>1.4){
+    /* 出手射程 1.08、命中判定 1.4：目標在出手後跑開
+       才會落空，攻擊者畫面明講揮空，不看似打中卻
+       沒反應（v1.0.0 預覽） */
+    if(attacker===me) showBubble(me,"搆不到啦！",1200);
+    return; }
   if(attacker===me) faceToward(me,t); else faceToward(t,attacker);
   const dirX=attacker===me?me.atkDirX:
     ((t.pos.x-attacker.pos.x)-(t.pos.z-attacker.pos.z))*.866;
@@ -712,7 +794,10 @@ function slapHit(t,attacker){
 function kickHit(t,attacker){
   attacker=attacker||me;
   if(!t||t.grabbed) return;
-  if(Math.hypot(t.pos.x-attacker.pos.x,t.pos.z-attacker.pos.z)>1.55) return; /* whiff */
+  if(Math.hypot(t.pos.x-attacker.pos.x,t.pos.z-attacker.pos.z)>1.55){
+    /* 出手射程 1.18、命中判定 1.55，落空明講（同 slap） */
+    if(attacker===me) showBubble(me,"搆不到啦！",1200);
+    return; }
   if(attacker===me) faceToward(me,t); else faceToward(t,attacker);
   SFX.kick();
   burstFx(t,"fight");
@@ -803,19 +888,44 @@ function projectilePos(pr,p){
 function updateAttacks(dt){
   if(me.atkCool>0) me.atkCool=Math.max(0,me.atkCool-dt);
   /* s130 過期收尾：飛行期限到了清狀態；出招／被甩／追打
-     中途被隱藏凍結太久的，回來直接收掉不續播舊動作 */
+     中途被隱藏凍結太久的，回來直接收掉不續播舊動作。
+     v1.0.0 預覽：低 FPS 電腦 dt 被上限截斷、遊戲時間
+     累積落後真實時間也會觸發舊判定，把追打／出招
+     靜默取消（近距 Z/X/V 追不到就沒反應、C 遠距
+     正常）；pausedDecision 分辨單幀凍結跳躍（收掉）
+     與低 FPS 累積落後（startedAt 對齊進度、照常
+     推進）。凍結收掉追打時保留先按好的下一招，
+     回來立刻接續，不用再按一次。 */
+  const atkNow=Date.now(), atkLastWall=lastAtkWall;
+  lastAtkWall=atkNow;
   chars.forEach(c=>{
     settleExpiredThrow(c);
     if(c.act&&c.act.at
       &&Date.now()-c.act.at>c.act.dur*1000+600) c.act=null;
   });
-  if(victimThrow&&pausedTooLong(victimThrow.startedAt,victimThrow.t))
-    settleStaleVictimThrow();
-  if(me.atkKind&&pausedTooLong(me.atkStartedAt,me.atkElapsed)){
-    cancelAttack(); me.atkCool=0;
+  if(victimThrow){
+    const d=pausedDecision(victimThrow.startedAt,
+      victimThrow.t,atkNow,atkLastWall);
+    if(d==="cancel") settleStaleVictimThrow();
+    else if(d==="resync")
+      victimThrow.startedAt=atkNow-victimThrow.t*1000;
   }
-  if(atkChase&&pausedTooLong(atkChase.startedAt,atkChase.t))
-    cancelChase();
+  if(me.atkKind){
+    const d=pausedDecision(me.atkStartedAt,me.atkElapsed,
+      atkNow,atkLastWall);
+    if(d==="cancel"){ const keepPending=pendingAttack;
+      cancelAttack(); pendingAttack=keepPending;
+      me.atkCool=0; }
+    else if(d==="resync")
+      me.atkStartedAt=atkNow-me.atkElapsed*1000;
+  }
+  if(atkChase){
+    const d=pausedDecision(atkChase.startedAt,atkChase.t,
+      atkNow,atkLastWall);
+    if(d==="cancel") cancelChase(true);
+    else if(d==="resync")
+      atkChase.startedAt=atkNow-atkChase.t*1000;
+  }
   /* online: someone is swinging me — lift, one full circle, release */
   if(victimThrow){
     const vt=victimThrow, a=vt.attacker;
@@ -867,7 +977,8 @@ function updateAttacks(dt){
     if(me.grabbed||meInputVector()){ cancelChase(); }
     else if(!target||chars.indexOf(target)<0
       ||!charVisibleInScene(target)||target.isMe){
-      if(atkChase.forced) cancelChase(true);
+      if(atkChase.forced){ cancelChase(true);
+        showBubble(me,"他離開啦",1300); }
       else{
         const nt=nearestTarget(true);
         if(!nt){ cancelChase();
@@ -969,11 +1080,15 @@ function updateAttacks(dt){
   }
   /* 先按好的下一招：我空下來就接續（V→Z/X/C/V 都通） */
   if(pendingAttack){
-    if(Date.now()>pendingAttack.expires||me.grabbed||me.hop
-      ||me.falling||meInputVector()
+    if(Date.now()>pendingAttack.expires){
+      /* v1.0.0 預覽：排隊太久過期要講，不靜默吞鍵 */
+      pendingAttack=null;
+      showBubble(me,"剛剛那招沒打出去，再按一次",1500);
+    }else if(me.grabbed||meInputVector()
       ||!inHall()||excelOpen()||$(".overlay.show")){
       pendingAttack=null;
-    }else if(me.atkT<=0&&!atkChase&&me.atkCool<=0){
+    }else if(me.atkT<=0&&!atkChase&&me.atkCool<=0
+      &&!me.hop&&!me.falling){
       const p=pendingAttack; pendingAttack=null;
       if(p.forced&&(!p.target||chars.indexOf(p.target)<0
         ||!charVisibleInScene(p.target))){
@@ -1076,6 +1191,15 @@ function stepWorld(dt){
       }
       /* otherwise position is driven by the pointer / throw timeline */
     }else if(c.remote&&c.netPos){
+      /* v1.0.0 預覽懸空保險絲：閒置客戶端心跳一直送
+         懸空 y、或凍結不再送心跳時，netPos.y 持續
+         高於 support 就降回落點高度（判定在 app-net
+         hoverFuseY，跳躍／丟飛／擊飛／被抓不誤降） */
+      if(!c.npcSlime&&typeof hoverFuseY==="function")
+        c.netPos.y=hoverFuseY(c,c.netPos.x,c.netPos.y,
+          c.netPos.z,supportAt(c.netPos.x,c.netPos.z).h,
+          remoteHoverBusy(c,Date.now())||!!c.netMoving,
+          Date.now());
       /* real person: ease toward their broadcast position/facing */
       const k=Math.min(1,dt*12);
       const dx=c.netPos.x-c.pos.x, dz=c.netPos.z-c.pos.z;
@@ -1184,7 +1308,13 @@ function stepWorld(dt){
           if(c.wpT>1.4){
             c.wpT=0; c._wp=null;
             if(c.target){ followPathing=true;
-              walkTo(c,c.target.x,c.target.z); followPathing=false; }
+              /* v1.0.0 預覽：追打中路徑卡住重規劃時要帶
+                 chasePathing，舊版 walkTo 會把 atkChase
+                 靜默取消，人走到目標旁邊卻不出手 */
+              const wasChase=chasePathing;
+              if(c.isMe&&atkChase) chasePathing=true;
+              walkTo(c,c.target.x,c.target.z);
+              chasePathing=wasChase; followPathing=false; }
           }
         }
       }
@@ -1799,13 +1929,16 @@ onDocument("keydown",e=>{
     /* 聊天框是空的時候，Z／X／C／V、方向鍵、空白鍵是
        遊戲鍵不是打字：送出訊息後焦點留在空輸入框，以前
        按鍵全沒反應、要先點地板移動史萊姆才恢復。框裡
-       有字或輸入法組字中照常打字；字母只認 e.key 本身，
-       注音組字（e.key 不是 z／x／c／v）不搶。 */
+       有字或輸入法組字中照常打字不搶鍵。v1.0.0 預覽：
+       四鍵用 attackKindForKey 同一判定（e.code 或
+       e.key 任一命中），注音輸入法下 e.key 是ㄈㄌㄏㄒ
+       或 Process、e.code 仍命中，聊天框空時四鍵一致
+       觸發，不再注音下全被擋。 */
     const a=appDoc().activeElement;
     const chatEmpty=a&&a.id==="chatInput"&&!a.value&&!e.isComposing
       &&!e.ctrlKey&&!e.metaKey&&!e.altKey;
     const gameKey=chatEmpty&&(ARROW_KEYS.includes(e.key)
-      ||e.key===" "||/^[zxcv]$/i.test(e.key||""));
+      ||e.key===" "||attackKindForKey(e.code,e.key));
     if(!gameKey) return;
     try{ sceneEl.focus({preventScroll:true}); }catch(err){}
     /* 落到下面一般按鍵處理 */
@@ -1828,8 +1961,7 @@ onDocument("keydown",e=>{
     }
     return;
   }
-  const atkKey={KeyZ:"slap",KeyX:"kick",KeyC:"poop",KeyV:"throw"}[e.code]
-    ||({z:"slap",x:"kick",c:"poop",v:"throw"}[(e.key||"").toLowerCase()]);
+  const atkKey=attackKindForKey(e.code,e.key);
   if(atkKey&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing
      &&!$(".overlay.show")){
     e.preventDefault(); ac(); tryAttack(atkKey); return;
@@ -1850,6 +1982,15 @@ onDocument("keydown",e=>{
 });
 onDocument("keyup",e=>{ delete keysDown[e.key]; });
 window.addEventListener("blur",()=>{ for(const k in keysDown) delete keysDown[k]; });
+/* v1.0.0 預覽：按著方向鍵切走／最小化，keyup 在別的
+   視窗發生、回來 keysDown 卡住，meInputVector 一直
+   有值，鍵盤近距追打每次都被當使用者接手靜默取消
+   （C 遠距不用追所以正常）。切走就清掉，回來第一
+   下 Z/X/V 就有效，不用先點地板恢復。 */
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)
+    for(const k in keysDown) delete keysDown[k];
+});
 
 /* Tone.js (lazy): richer squeak / chime when available, Web Audio fallback */
 let toneSynth=null;
