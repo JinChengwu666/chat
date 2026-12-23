@@ -209,7 +209,7 @@ assert.ok(actions.includes(
 assert.ok(actions.includes("maxT:forced?9:4.5"),
   "右鍵追打 9 秒、鍵盤 4.5 秒不變");
 
-assert.ok((index.match(/20261223v142/g) || []).length >= 28,
-  "版本戳 20261223v142（併入 v1.0.0 預覽）");
+assert.ok((index.match(/20261223v143/g) || []).length >= 28,
+  "版本戳 20261223v143（併入 v1.0.0 預覽）");
 
 console.log("attack-keys-chase ok");

@@ -475,5 +475,24 @@ kbd.wide{padding:0 10px}
 @media (prefers-reduced-motion:reduce){
   .atk-rebind.listening,.vkey.editing{animation:none}
 }
-#atkKeysReset:hover{background:color-mix(in srgb,var(--pal-warm-yellow) 35%,var(--pal-cream))}
-#atkKeysReset:active{transform:scale(.95)}
+/* v1.4.3 還原預設：完整按鈕外觀（邊框＋底色＋
+   下緣厚度，比照鍵帽），靜止時也看得出能點；
+   原本只有 hover 底色、像純文字 */
+#atkKeysReset{display:inline-flex;align-items:center;gap:7px;
+  min-height:42px;margin-top:12px;padding:8px 20px;border-radius:999px;
+  background:linear-gradient(180deg,
+    color-mix(in srgb,var(--pal-warm-yellow) 45%,var(--pal-snow-white)),
+    color-mix(in srgb,var(--pal-warm-yellow) 65%,var(--pal-cream)));
+  border:1.5px solid color-mix(in srgb,var(--pal-coral-orange) 55%,var(--pal-milk-tea-brown));
+  border-bottom:4px solid color-mix(in srgb,var(--pal-coral-orange) 55%,var(--pal-milk-tea-brown));
+  box-shadow:0 4px 12px color-mix(in srgb,var(--pal-deep-wood) 14%,transparent);
+  font-family:ui-rounded,"PingFang TC","Microsoft JhengHei",system-ui;
+  font-size:14px;font-weight:900;color:var(--ink);line-height:1;cursor:pointer;
+  transition:transform .12s,background .15s,border-bottom-width .12s}
+#atkKeysReset svg.lucide{width:17px;height:17px;color:var(--orange-d)}
+#atkKeysReset:hover{background:linear-gradient(180deg,
+    color-mix(in srgb,var(--pal-warm-yellow) 65%,var(--pal-snow-white)),
+    color-mix(in srgb,var(--pal-warm-yellow) 85%,var(--pal-cream)));
+  transform:translateY(-1px)}
+#atkKeysReset:active{transform:translateY(2px);border-bottom-width:2px}
+@media (prefers-reduced-motion:reduce){ #atkKeysReset{transition:none} }

@@ -326,10 +326,10 @@ ok(!admin.includes("service_role"), "前端不碰 service_role");
 
 /* --- 版本與文件 --- */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.4.2</div>'),
+  '<div class="entry-version" aria-hidden="true">v1.4.3</div>'),
   "登入口 v1.2.0 小字");
-ok((index.match(/20261223v142/g) || []).length >= 30,
-  "版本戳 20261223v142 全站同步");
+ok((index.match(/20261223v143/g) || []).length >= 30,
+  "版本戳 20261223v143 全站同步");
 ok(!index.includes("20261223v113"), "index 無舊版本戳");
 ok(sql.includes("backend-canonical v11"), "後端總冊 v10");
 ok(sql.includes("B21 後台工具"), "總冊 B21 登記");

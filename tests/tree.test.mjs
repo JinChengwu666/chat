@@ -106,7 +106,7 @@ assert.ok(!/sendTree\([^)]*reward/.test(treeJs),
   "廣播不帶獎勵金額");
 assert.match(read("assets/app-net.js"), /tree:1/);
 assert.match(read("assets/app-actions.js"), /treeHitTest/);
-assert.match(read("index.html"), /20261223v142/);
+assert.match(read("index.html"), /20261223v143/);
 assert.ok(!/20261221s167/.test(read("index.html")),
   "舊版本戳無殘留");
 /* s167：左鍵點盆栽直接澆水＋灑水動畫，右鍵只查看資訊，
@@ -136,6 +136,10 @@ assert.ok(!/treePopName"\)\.textContent=[^;]*\/2/.test(treeJs),
 assert.ok(!/const label=treeStageName\(stage\)\s*\+/.test(treeJs),
   "s166 階段標籤不帶階段數");
 assert.match(read("index.html"), /盆栽.*澆水/);
+/* v1.4.3 說明面板盆栽列指定措辭 */
+assert.ok(read("index.html").includes(
+  "個人房盆栽可澆水（每 10 分鐘 +1，上限5，離線可計，果樹落果得隨機金幣）"),
+  "說明盆栽列文字");
 /* s169：同房兩人看到不同階段修復——進房以房主後端狀態
    為準、未抓到不畫別間房的樹、在房定期校正、舊查詢
    不蓋新狀態（與 s168 NPC 機率改定合併同一預覽版） */

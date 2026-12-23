@@ -55,7 +55,7 @@ assert.ok(inc.includes("= 12"), "驗證共 12 列");
 assert.equal((inc.match(/'✅'/g) || []).length, 2, "驗證 2 列 ✅");
 
 /* 版本戳 s172、舊戳零殘留（index） */
-assert.ok((index.match(/20261223v142/g) || []).length >= 28,
+assert.ok((index.match(/20261223v143/g) || []).length >= 28,
   "版本戳 s172 全站一致");
 assert.ok(!index.includes("20261222s171"), "舊版本戳無殘留");
 

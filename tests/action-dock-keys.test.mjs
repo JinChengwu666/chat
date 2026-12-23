@@ -110,6 +110,13 @@ ok(actions.includes('b.classList.toggle("cooling",busy)')
 ok(actions.includes("syncActionDock(); /* v1.3.0"),
   "updateAttacks 同步按鈕狀態");
 ok(index.includes('id="atkKeysReset"'), "還原預設按鈕");
+/* v1.4.3 還原預設做成明顯按鈕：獨立一行＋圖示，
+   樣式有邊框底色（原本只有 hover 底色像純文字） */
+ok(index.includes('data-lucide="rotate-ccw"></i>還原預設 Z／X／C／V'),
+  "還原預設按鈕帶圖示");
+ok(style.includes("#atkKeysReset{display:inline-flex")
+  && style.includes("border-bottom:4px solid"),
+  "還原預設靜止時即有按鈕外觀");
 ok(index.includes("畫面右下四顆動作按鈕點了就出招"),
   "說明講明動作按鈕");
 
@@ -168,10 +175,10 @@ ok(floatCss.includes("grid-template-columns:repeat(2,48px)"),
 
 /* 版本 */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.4.2</div>'),
-  "登入口 v1.4.2 小字");
-ok((index.match(/20261223v142/g) || []).length >= 30,
-  "版本戳 20261223v142 全站同步");
+  '<div class="entry-version" aria-hidden="true">v1.4.3</div>'),
+  "登入口 v1.4.3 小字");
+ok((index.match(/20261223v143/g) || []).length >= 30,
+  "版本戳 20261223v143 全站同步");
 ok(!index.includes("20261223v140"), "index 無舊版本戳 v140");
 
 /* v1.4.2 拿掉按鍵診斷區塊（使用者要求）：面板不再
