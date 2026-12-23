@@ -214,9 +214,9 @@ for (const tab of ["catalog", "members", "backup", "health"]) {
   ok(index.includes('data-admin-tab="' + tab + '"'),
     "分頁 " + tab);
 }
-ok(index.includes("assets/app-admin.js?v=20261223v141"),
+ok(index.includes("assets/app-admin.js?v=20261223v142"),
   "app-admin 載入＋版本戳");
-ok(index.includes("assets/app-admin.css?v=20261223v141"),
+ok(index.includes("assets/app-admin.css?v=20261223v142"),
   "app-admin.css 載入＋版本戳");
 ok(!index.includes("20261221s167"), "舊版本戳無殘留");
 /* s164：一般玩家看不到後台鈕——.toolbtn 的 display

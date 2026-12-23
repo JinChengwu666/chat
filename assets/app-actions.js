@@ -391,18 +391,6 @@ function attackKindForKey(code,key,binds){
   return kind&&table[kind]===ATK_DEFAULT_KEYS[kind]
     ?kind:null;
 }
-/* v1.4.1 按鍵診斷判定：朋友一般視窗 Z/X/V 無效，
-   開鍵盤圖面板按實體鍵看這裡——有顯示代表鍵有進
-   到頁面（再看判定是被輸入框擋還是非動作鍵），
-   完全沒顯示代表鍵在進頁面前就被擴充功能攔截。
-   typing=焦點在輸入框（v1.2.3 起框裡四鍵一律打字） */
-function atkDiagVerdict(code,key,typing,binds){
-  const kind=attackKindForKey(code,key,binds);
-  if(kind&&typing) return "被輸入框擋";
-  if(kind) return {slap:"巴頭",kick:"踹人",
-    poop:"丟大便",throw:"抓起來甩"}[kind];
-  return "非動作鍵";
-}
 function pausedDecision(startedAt,progressSec,now,lastWall){
   if(!startedAt) return "ok";
   if(now-startedAt-(progressSec||0)*1000<=2500) return "ok";
@@ -657,32 +645,6 @@ onDocument("click",e=>{
      &&e.target.closest("#keysPanel"))){
     atkRebindKind=null; syncAtkRebindUi();
   }
-});
-/* v1.4.1 按鍵診斷：只在鍵盤圖面板開著時更新，
-   顯示最後按下的實體鍵 code/key、是否組字、焦點
-   在哪、判定結果。不攔截、不 preventDefault，
-   出招／換鍵照常走原本路徑；等待換鍵中按的鍵
-   也照樣顯示（判定以目前綁定為準）。 */
-function atkDiagFocusLabel(){
-  const a=appDoc().activeElement;
-  if(!a||a===appDoc().body) return "頁面本體";
-  if(a.id==="chatInput") return "聊天輸入框";
-  if(a.id==="scene") return "場景";
-  if(a.id) return "#"+a.id;
-  return a.tagName||"未知";
-}
-onDocument("keydown",e=>{
-  const panel=$("#keysPanel");
-  if(!panel||!panel.classList.contains("open")) return;
-  const el=$("#atkDiagText");
-  if(!el) return;
-  const typing=typeof isTyping==="function"&&isTyping();
-  el.textContent="最後按下：code="+(e.code||"（無）")
-    +"／key="+(e.key==null?"（無）":e.key)
-    +"・組字："+(e.isComposing?"組字中":"否")
-    +"・焦點："+atkDiagFocusLabel()
-    +"・判定："+atkDiagVerdict(e.code,e.key,typing,atkKeys)
-    +(atkRebindKind?"（等待換鍵中，這顆鍵會變成新綁定）":"");
 });
 /* 冷卻／出招／追打中按鈕變灰，排隊中的下一招亮框；
    只在狀態改變時動 DOM，不每幀重畫 */

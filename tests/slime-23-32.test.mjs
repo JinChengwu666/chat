@@ -28,7 +28,7 @@ for (const [no,id,name,stars] of NEW) {
   assert.ok(panels.includes(`{no:${no},id:"${id}",price:100,listed:false`),
     `${no} ${id} 預設下架＋價格100佔位`);
   assert.ok(panels.includes(`name:"${name}"`), `${name} 在圖鑑`);
-  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261223v141",stars:${stars}`),
+  assert.ok(panels.includes(`cg:"assets/slime/cg/${id}.webp.txt?v=20261223v142",stars:${stars}`),
     `${id} CG 路徑與星級 ${stars}`);
   assert.ok(core.includes(`{id:"${id}",name:"${name}"`), `${id} 本體顏色定義`);
 }
@@ -82,7 +82,7 @@ assert.ok(sql.includes("where c.kind = 'slime' and c.active"),
 assert.ok(inc.includes("不覆蓋 price 與"), "增量重跑不打回下架說明");
 
 /* 版本戳 */
-assert.ok((index.match(/20261223v141/g)||[]).length >= 28,
+assert.ok((index.match(/20261223v142/g)||[]).length >= 28,
   "版號 s170 全站一致");
 assert.ok(!index.includes("20261221s169"), "舊版本戳無殘留");
 

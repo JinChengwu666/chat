@@ -28,7 +28,7 @@ const ctx = vm.createContext({});
 vm.runInContext(pure
   + "\n;globalThis.__f={ATK_DEFAULT_KEYS,attackKindForKey,"
   + "normalizeAtkKeys,rebindAtkKey,isBindableAtkCode,"
-  + "atkKeyLabel,atkDiagVerdict};", ctx);
+  + "atkKeyLabel};", ctx);
 const F = ctx.__f;
 
 /* 預設仍 Z/X/C/V，四鍵判定一致（含注音／CapsLock） */
@@ -117,8 +117,11 @@ ok(index.includes("畫面右下四顆動作按鈕點了就出招"),
 ok(index.includes('id="keysBtn"') && index.includes('id="keysPanel"')
   && index.includes('id="vKeyboard"'), "按鍵入口開鍵盤圖面板");
 ok(index.includes('id="guideBtn"') && index.includes('id="guidePanel"')
-  && index.includes("拖曳移動大廳") && index.includes("留言簿"),
+  && index.includes("拖曳移動大廳"),
   "說明入口含原操作說明");
+ok(!index.includes("個人房點書桌上的書，留言永存")
+  && !index.includes("點大廳爐口"),
+  "v1.4.2 說明面板留言簿／爐口兩列已移除（功能本身不動）");
 ok(!index.includes('id="helpPanel"') && !index.includes('id="helpBtn"'),
   "舊按鍵說明合併面板已拆掉");
 for (const kind of ["slap", "kick", "poop", "throw"])
@@ -165,36 +168,23 @@ ok(floatCss.includes("grid-template-columns:repeat(2,48px)"),
 
 /* 版本 */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.4.1</div>'),
-  "登入口 v1.4.1 小字");
-ok((index.match(/20261223v141/g) || []).length >= 30,
-  "版本戳 20261223v141 全站同步");
+  '<div class="entry-version" aria-hidden="true">v1.4.2</div>'),
+  "登入口 v1.4.2 小字");
+ok((index.match(/20261223v142/g) || []).length >= 30,
+  "版本戳 20261223v142 全站同步");
 ok(!index.includes("20261223v140"), "index 無舊版本戳 v140");
 
-/* v1.4.1 按鍵診斷：判定四招／非動作鍵／被輸入框擋，
-   面板顯示 code/key、組字、焦點；保底接線在 index
+/* v1.4.2 拿掉按鍵診斷區塊（使用者要求）：面板不再
+   顯示診斷，判定函式與監聽一併移除；保底接線在 index
    內先接兩顆按鈕（新舊 app-chat 不一致也不會沒反應），
    登入遮罩交付版必須照常顯示（只准本機測試暫關） */
-assert.equal(F.atkDiagVerdict("KeyZ","z",false), "巴頭"); n++;
-assert.equal(F.atkDiagVerdict("KeyX","X",false), "踹人"); n++;
-assert.equal(F.atkDiagVerdict("KeyC","ㄏ",false), "丟大便"); n++;
-assert.equal(F.atkDiagVerdict("KeyV","v",false), "抓起來甩"); n++;
-assert.equal(F.atkDiagVerdict("KeyQ","q",false), "非動作鍵"); n++;
-assert.equal(F.atkDiagVerdict("KeyZ","z",true), "被輸入框擋"); n++;
-assert.equal(F.atkDiagVerdict("KeyQ","q",true), "非動作鍵"); n++;
-assert.equal(F.atkDiagVerdict("KeyQ","q",false,bound), "巴頭",
-  "診斷認目前綁定（改綁後 Q=巴頭）"); n++;
-ok(index.includes('id="atkDiag"')
-  && index.includes('id="atkDiagText"')
-  && index.includes("按鍵診斷")
-  && index.includes("完全沒顯示＝鍵被瀏覽器擴充功能攔截"),
-  "鍵盤圖面板有按鍵診斷區塊與判讀說明");
-ok(actions.includes("function atkDiagVerdict(code,key,typing,binds)")
-  && actions.includes('el.textContent="最後按下：code="')
-  && actions.includes("組字：")
-  && actions.includes("焦點：")
-  && actions.includes("判定："),
-  "診斷顯示 code/key、組字、焦點、判定");
+ok(!index.includes('id="atkDiag"')
+  && !index.includes("按鍵診斷"),
+  "鍵盤圖面板已無按鍵診斷區塊");
+ok(!actions.includes("atkDiagVerdict")
+  && !actions.includes("atkDiagText")
+  && !actions.includes("atkDiagFocusLabel"),
+  "診斷判定函式與監聽已移除");
 ok(index.includes("v1.4.1 保底接線")
   && index.includes('["keysBtn","keysPanel","keysWrap","keysClose"]')
   && index.includes('["guideBtn","guidePanel","guideWrap","guideClose"]'),
