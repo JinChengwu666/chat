@@ -65,7 +65,7 @@ assert.match(actions,
   "拖曳改平移不開留言簿");
 assert.match(actions, /sceneEl\.style\.cursor=onBook\|\|onTree\|\|onFireplace\|\|onShelf\|\|pickChar\(e\)\?"pointer":"grab"/,
   "hover 書本 pointer 游標");
-assert.match(index, /id="guestbookTip" hidden>📖 留言簿</,
+assert.match(index, /id="guestbookTip" hidden>留言簿</,
   "hover 提示留言簿");
 assert.match(room, /if\(typeof syncGuestbookScene==="function"\) syncGuestbookScene\(\);/,
   "換場景關留言簿");
@@ -120,8 +120,8 @@ assert.doesNotMatch(sql, /delete from public\.room_guestbook\s*\n?\s*where creat
   "留言永存不自動清理");
 
 /* --- 版本戳 --- */
-assert.match(index, /20261223v153/);
-assert.match(index, /app-guestbook\.js\?v=20261223v153/);
+assert.match(index, /20261223v154/);
+assert.match(index, /app-guestbook\.js\?v=20261223v154/);
 assert.doesNotMatch(index, /20261220s146/, "無 s146 版本戳殘留");
 assert.match(read("assets/app-tree.js"), /20261221s154/);
 

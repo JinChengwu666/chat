@@ -254,22 +254,22 @@ assert.equal(els["#novelBody"].scrollTop, 321,
 /* --- 接線守門 --- */
 assert.ok(index.includes('id="novelOverlay"'), "閱讀面板 DOM");
 assert.ok(index.includes('id="bookshelfTip"'), "書櫃 hover 提示");
-assert.ok(index.includes("📚 書櫃・被遺忘的角落"), "提示文字");
+assert.ok(index.includes("被遺忘的角落"), "提示文字");
 assert.ok(index.includes(">古老的歷史</h2>"),
   "面板大標題定版「古老的歷史」");
-assert.ok(index.includes('href="assets/app-novel.css?v=20261223v153"'),
+assert.ok(index.includes('href="assets/app-novel.css?v=20261223v154"'),
   "小說樣式載入＋版本戳");
-assert.ok(index.includes('src="assets/app-novel-chapters.js?v=20261223v153"'),
+assert.ok(index.includes('src="assets/app-novel-chapters.js?v=20261223v154"'),
   "章節資料載入＋版本戳");
-assert.ok(index.includes('src="assets/app-novel.js?v=20261223v153"'),
+assert.ok(index.includes('src="assets/app-novel.js?v=20261223v154"'),
   "小說程式載入＋版本戳");
 assert.ok(index.indexOf("app-novel-chapters.js")
   < index.indexOf("app-novel.js"), "資料檔先於程式載入");
 assert.ok(index.includes("點大廳書櫃讀史萊姆小說"),
   "說明面板書櫃列");
 assert.ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.5.3</div>'),
-  "登入口 v1.5.3 小字");
+  '<div class="entry-version" aria-hidden="true">v1.5.4</div>'),
+  "登入口 v1.5.4 小字");
 assert.ok(!/https?:\/\//.test(novel + chaptersSrc),
   "小說程式與資料不連外部連結（不開分享連結）");
 assert.ok(!index.includes('id="novelOverlay"')
