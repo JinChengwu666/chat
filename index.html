@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261223v100">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261223v110">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261223v100"></script>
+<script src="assets/app-icon.js?v=20261223v110"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -26,6 +26,7 @@
        app-float.css  浮動子母畫面
        app-room.css   個人房按鈕／上鎖按鈕／房內隱藏聊天面板與輸入列
        app-admin.css  管理員後台（市集／會員／備份／健康四分頁、異常紅點）
+       app-game.css   壁爐恐怖遊戲覆蓋層（v1.1.0）
        app-core.js    CONFIG／連線底層／工具／音效／造型資料／狀態
        app-slime.js   史萊姆素材同站抓圖（讀 assets/slime/manifest.json：十隻元素史萊姆 idle／hop 動畫、七表情依狀態與 Z/X/C/V 切換、元素特效改程式粒子（待機淡淡／開心爆發／被打散開，不載入 effects 圖）；素材未上傳或抓不到顯示友善佔位不破圖、背景自動重抓；s137：20 隻本體 sprite＋七表情＋idle／hop 動畫全部正規化同一尺寸——512 畫布、身體 alpha bbox 面積等值 sqrt(寬×高)≈376px、水平置中、底部對齊 y=492，等比縮放不重畫，manifest 路徑帶 ?v=20261220s137 繞快取）
        app-pixel.js   高清手繪像素場景（大廳／個人房場景圖／碰撞遮擋／史萊姆圖片角色繪製入口／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
@@ -42,20 +43,22 @@
        app-admin.js   管理員後台（s162：市集上架下架改價／會員清單解鎖／備份立即備份與下載／健康監控異常通知；權限後端 admin_* RPC 驗 is_admin；s165 後台鈕確認管理員前不進 DOM、非管理員完全看不到；市集顯示價改讀後端目錄在 app-panels.js）
        app-npc.js     NPC 史萊姆（s138／s168 改定：21 怪盜姆德冬夜個人房 20% 出現 4 分鐘／22 乞丐老萊整點半點大廳 25% 出現 3 分鐘、主持廣播位置台詞、右鍵抓獲／賭博後端 RPC 定案，房間上鎖不擋姆德且鎖房優先台詞；後端機率同步 assets/npc-rates-s168.sql，未跑只提示不發獎不扣款）
        app-guestbook.js 留言簿（s147：點個人房書桌上的書開留言簿，每間房一本、留言永存最新在上、系統時間 2026/12/21  02:20，後端 assets/guestbook.sql 定案，上鎖房房主與 admitted 房內訪客能讀寫；SQL 未跑只提示未啟用）
+       app-game.js    壁爐恐怖遊戲（v1.1.0：點大廳壁爐 iframe 內嵌《逃離廢棄醫院》https://sj1113qwe-art.github.io/escape-hospital/ ，遊戲由公司那邊維護、只內嵌不複製檔案、存檔在玩家瀏覽器；個人房沒有壁爐故無熱區；Esc 老闆鍵優先關遊戲切偽裝；即時路徑不動）
        app-tree.js    盆栽果樹（s139：個人房固定盆栽五階段、s167 左鍵點盆栽直接澆水播灑水動畫／右鍵只查看資訊、s169 同房階段同步修復（進房以房主後端狀態為準、未抓到不畫別間房的樹、在房每 4 秒校正、漏接廣播自動對齊）、機會上限5每10分鐘累積1離線也累積、果樹20%落果金幣給澆水者、後端定案；程式小動作 sway／落葉／果實微光／澆水壺灑水／落果彈跳入土）
        app-init.js    初始化
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261223v100"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261223v100">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261223v100">
-<link rel="stylesheet" href="assets/app-style.css?v=20261223v100">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261223v100">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261223v100">
-<link rel="stylesheet" href="assets/app-float.css?v=20261223v100">
-<link rel="stylesheet" href="assets/app-room.css?v=20261223v100">
-<link rel="stylesheet" href="assets/app-admin.css?v=20261223v100">
+<script src="assets/app-boot.js?v=20261223v110"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-style.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-float.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-room.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-admin.css?v=20261223v110">
+<link rel="stylesheet" href="assets/app-game.css?v=20261223v110">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -84,9 +87,10 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261223v100"></script>
+      <script src="assets/app-snapshot.js?v=20261223v110"></script>
       <div id="labels"></div>
       <div id="guestbookTip" hidden>📖 留言簿</div>
+      <div id="fireplaceTip" hidden>🔥 點壁爐玩《逃離廢棄醫院》</div>
       <div id="fallback"><div class="faces">🛋️ 🪴 ☕</div><div>場景載入失敗，聊天功能仍可使用<br>請重新整理頁面再試一次</div></div>
       <div class="scene-top">
         <div id="onlineWrap">
@@ -253,6 +257,7 @@
           <div class="help-row"><span class="keys"><kbd class="wide">請離</kbd></span>房主在自己房間右鍵訪客可請離；上鎖只擋新訪客，房內的人留下來</div>
           <div class="help-row"><span class="keys"><kbd class="wide">盆栽</kbd></span>個人房左鍵點盆栽直接澆水（右鍵看資訊；機會上限 5、每 10 分鐘 +1，果樹落果得金幣）</div>
           <div class="help-row"><span class="keys"><kbd class="wide">留言簿</kbd></span>個人房點書桌上的書，留言永存、最新在最上面</div>
+          <div class="help-row"><span class="keys"><kbd class="wide">壁爐</kbd></span>點大廳壁爐玩單人恐怖遊戲《逃離廢棄醫院》（WASD 移動、E 調查、Shift 奔跑、C 蹲行；Esc 切偽裝）</div>
           <div class="help-row"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span>方向鍵走動</div>
           <div class="help-row"><span class="keys"><kbd class="wide">空白鍵</kbd></span>跳躍</div>
           <div class="help-row"><span class="keys"><kbd class="wide">Enter</kbd></span>回到聊天框打字</div>
@@ -275,7 +280,7 @@
      有存下的登入狀態時首繪直接是大廳，這裡先藏起來，
      背景驗證失敗才露出） -->
 <div class="overlay show" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
-  <div class="entry-version" aria-hidden="true">v1.0.0</div>
+  <div class="entry-version" aria-hidden="true">v1.1.0</div>
   <div class="card" id="entryCard">
     <h1>歡迎來到<span class="hl">聊聊基地</span> 🛋️</h1>
     <p class="sub">第一次登入，將會載入所需資料，請耐心等待。</p>
@@ -482,6 +487,33 @@
   </div>
 </div>
 
+<!-- v1.1.0 壁爐恐怖遊戲：點大廳壁爐開啟，iframe 由
+     app-game.js 點擊後才建立（lazy）、關閉即移除停
+     聲音；個人房沒有壁爐、沒有這個入口。Esc 老闆鍵
+     優先（關遊戲＋切 Excel 偽裝），即時連線不中斷 -->
+<div class="overlay" id="gameOverlay" role="dialog" aria-modal="true" aria-label="逃離廢棄醫院">
+  <div class="game-card">
+    <div class="game-head">
+      <h2>🔥《逃離廢棄醫院》</h2>
+      <span class="game-hint">WASD／方向鍵移動・E 調查・Shift 奔跑・C 蹲行</span>
+      <span class="sp"></span>
+      <button type="button" class="game-btn" id="gameFsBtn">全螢幕</button>
+      <button type="button" class="game-btn" id="gameCloseBtn" aria-label="關閉遊戲">關閉 ✕</button>
+    </div>
+    <div class="game-stage" id="gameStage" tabindex="-1">
+      <div class="game-loading" id="gameLoading">正在推開廢棄醫院的門…<br>載入中，請稍等</div>
+      <div class="game-error" id="gameError" hidden>
+        <div>遊戲載入太久，可能連不上。<br>可以重新載入，或直接在新分頁開啟。</div>
+        <div>
+          <button type="button" class="game-btn" id="gameRetryBtn">重新載入</button>
+          <a href="https://sj1113qwe-art.github.io/escape-hospital/" target="_blank" rel="noopener">在新分頁開啟</a>
+        </div>
+      </div>
+    </div>
+    <p class="game-foot"><span>Esc 直接切 Excel 偽裝（遊戲會關閉）・點暗底或「關閉」回大廳原位・進度存在自己瀏覽器</span><a href="https://sj1113qwe-art.github.io/escape-hospital/" target="_blank" rel="noopener">在新分頁開啟</a></p>
+  </div>
+</div>
+
 <!-- leave -->
 <div class="overlay" id="leaveOverlay" role="dialog" aria-modal="true" aria-label="登出">
   <div class="card">
@@ -585,23 +617,24 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261223v100"></script>
-<script src="assets/app-slime.js?v=20261223v100"></script>
-<script src="assets/app-pixel.js?v=20261223v100"></script>
-<script src="assets/app-scene.js?v=20261223v100"></script>
-<script src="assets/app-actions.js?v=20261223v100"></script>
-<script src="assets/app-room.js?v=20261223v100"></script>
-<script src="assets/app-chat.js?v=20261223v100"></script>
-<script src="assets/app-ui.js?v=20261223v100"></script>
-<script src="assets/app-float.js?v=20261223v100"></script>
-<script src="assets/app-panels.js?v=20261223v100"></script>
-<script src="assets/app-net.js?v=20261223v100"></script>
-<script src="assets/app-auth.js?v=20261223v100"></script>
-<script src="assets/app-admin.js?v=20261223v100"></script>
-<script src="assets/app-npc.js?v=20261223v100"></script>
-<script src="assets/app-tree.js?v=20261223v100"></script>
-<script src="assets/app-guestbook.js?v=20261223v100"></script>
-<script src="assets/app-init.js?v=20261223v100"></script>
-<script src="assets/app-update.js?v=20261223v100"></script>
+<script src="assets/app-core.js?v=20261223v110"></script>
+<script src="assets/app-slime.js?v=20261223v110"></script>
+<script src="assets/app-pixel.js?v=20261223v110"></script>
+<script src="assets/app-scene.js?v=20261223v110"></script>
+<script src="assets/app-actions.js?v=20261223v110"></script>
+<script src="assets/app-room.js?v=20261223v110"></script>
+<script src="assets/app-chat.js?v=20261223v110"></script>
+<script src="assets/app-ui.js?v=20261223v110"></script>
+<script src="assets/app-float.js?v=20261223v110"></script>
+<script src="assets/app-panels.js?v=20261223v110"></script>
+<script src="assets/app-net.js?v=20261223v110"></script>
+<script src="assets/app-auth.js?v=20261223v110"></script>
+<script src="assets/app-admin.js?v=20261223v110"></script>
+<script src="assets/app-npc.js?v=20261223v110"></script>
+<script src="assets/app-tree.js?v=20261223v110"></script>
+<script src="assets/app-guestbook.js?v=20261223v110"></script>
+<script src="assets/app-game.js?v=20261223v110"></script>
+<script src="assets/app-init.js?v=20261223v110"></script>
+<script src="assets/app-update.js?v=20261223v110"></script>
 </body>
 </html>

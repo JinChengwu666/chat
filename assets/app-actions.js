@@ -1644,6 +1644,7 @@ function startGrab(c){
 sceneEl.addEventListener("pointerdown",e=>{
   ac(); hidePops();
   const gTip=$("#guestbookTip"); if(gTip) gTip.hidden=true;
+  const fTip=$("#fireplaceTip"); if(fTip) fTip.hidden=true;
   try{ sceneEl.focus({preventScroll:true}); }catch(err){}
   if(e.button===2) return;
   if(e.button!==0&&e.button!==1) return;
@@ -1676,10 +1677,15 @@ sceneEl.addEventListener("pointerdown",e=>{
      （人物站在盆栽前照常抓人），拖曳超過門檻改平移 */
   const onTree=e.button===0&&!onBook&&!c
     &&typeof treeHitTest==="function"&&treeHitTest(e);
+  /* v1.1.0 左鍵點大廳壁爐玩恐怖遊戲：沒按到人物
+     才算點壁爐（史萊姆站在爐前照常抓人），拖曳
+     超過門檻改平移、長按放開不開啟（endPointer） */
+  const onFireplace=e.button===0&&!onBook&&!onTree&&!c
+    &&typeof fireplaceHitTest==="function"&&fireplaceHitTest(e);
   const now=performance.now();
   const isDbl=e.detail===2||
     (now-lastTap.t<340&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<42);
-  sceneDrag={mode:onBook?"guestbook":onTree?"tree":"pending",char:c,startX:e.clientX,startY:e.clientY,
+  sceneDrag={mode:onBook?"guestbook":onTree?"tree":onFireplace?"fireplace":"pending",char:c,startX:e.clientX,startY:e.clientY,startT:now,
     pan0:{x:pan.x,y:pan.y},id:e.pointerId,button:e.button,dbl:isDbl,
     refY:c?c.pos.y+0.52:0.52,
     threshold:e.pointerType==="touch"?9:6,
@@ -1705,7 +1711,9 @@ sceneEl.addEventListener("pointermove",e=>{
         &&guestbookHitTest(e);
       const onTree=typeof treeHitTest==="function"
         &&treeHitTest(e);
-      sceneEl.style.cursor=onBook||onTree||pickChar(e)?"pointer":"grab";
+      const onFireplace=typeof fireplaceHitTest==="function"
+        &&fireplaceHitTest(e);
+      sceneEl.style.cursor=onBook||onTree||onFireplace||pickChar(e)?"pointer":"grab";
       const tip=$("#guestbookTip");
       if(tip){
         tip.hidden=!onBook;
@@ -1715,13 +1723,22 @@ sceneEl.addEventListener("pointermove",e=>{
           tip.style.top=(e.clientY-r.top)+"px";
         }
       }
+      const fTip=$("#fireplaceTip");
+      if(fTip){
+        fTip.hidden=!onFireplace;
+        if(onFireplace){
+          const r=sceneEl.getBoundingClientRect();
+          fTip.style.left=(e.clientX-r.left)+"px";
+          fTip.style.top=(e.clientY-r.top)+"px";
+        }
+      }
     }
     return;
   }
   const d=sceneDrag;
   const dx=e.clientX-d.startX, dy=e.clientY-d.startY;
   const dist=Math.hypot(dx,dy);
-  if((d.mode==="guestbook"||d.mode==="tree")&&dist>d.threshold){
+  if((d.mode==="guestbook"||d.mode==="tree"||d.mode==="fireplace")&&dist>d.threshold){
     d.mode="pan"; viewManual=true;
     sceneEl.classList.add("panning");
     appWin().cancelAnimationFrame(_viewAnim);
@@ -1805,6 +1822,18 @@ function endPointer(e,cancelled){
     if(typeof treeWater==="function") treeWater();
     return;
   }
+  /* v1.1.0 點壁爐開恐怖遊戲：位移已由拖曳門檻把關
+     （超過改平移），這裡再擋長按放開；雙擊第二下
+     不當重置視角 */
+  if(d.mode==="fireplace"){
+    lastTap={t:0,x:0,y:0};
+    const dist=Math.hypot(e.clientX-d.startX,e.clientY-d.startY);
+    if(typeof fireplaceTapOk==="function"
+       &&fireplaceTapOk(dist,performance.now()-(d.startT||0),d.threshold)
+       &&typeof openHorrorGame==="function")
+      openHorrorGame();
+    return;
+  }
   /* a short tap that never crossed the drag threshold */
   if(d.dbl){
     lastTap={t:0,x:0,y:0};
@@ -1849,6 +1878,7 @@ sceneEl.addEventListener("contextmenu",e=>{
 });
 sceneEl.addEventListener("pointerleave",()=>{
   const gTip=$("#guestbookTip"); if(gTip) gTip.hidden=true;
+  const fTip=$("#fireplaceTip"); if(fTip) fTip.hidden=true;
 });
 sceneEl.addEventListener("dblclick",e=>{ e.preventDefault(); resetView(); });
 /* wheel: zoom toward the cursor (chat panel keeps its own native scroll) */
@@ -1876,6 +1906,9 @@ function isTyping(){ const a=appDoc().activeElement;
 const ARROW_KEYS=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"];
 function meInputVector(){
   if(!inHall()||isTyping()||excelOpen()) return null;
+  /* v1.1.0 遊戲開啟期間方向鍵只給遊戲，史萊姆不走 */
+  if(typeof horrorGameOpen==="function"&&horrorGameOpen())
+    return null;
   if($(".overlay.show")) return null;
   let sx=(keysDown.ArrowRight?1:0)-(keysDown.ArrowLeft?1:0);
   let sy=(keysDown.ArrowDown?1:0)-(keysDown.ArrowUp?1:0);
@@ -1897,6 +1930,27 @@ onDocument("keydown",e=>{
      長按重複與輸入法組字中的 Esc 不觸發。 */
   if($("#excel").classList.contains("show")){
     if(e.key==="Escape"&&!e.repeat){ e.preventDefault(); toggleExcel(false); }
+    return;
+  }
+  /* v1.1.0 恐怖遊戲開啟期間：Esc 老闆鍵優先——
+     直接關遊戲（停聲音）＋切 Excel 偽裝，不先關
+     面板、回來不自動重開；Z/X/C/V、方向鍵、空白
+     鍵、Enter 全擋，焦點回到父頁面也不觸發史萊姆
+     （iframe 聚焦時按鍵本來就只進遊戲） */
+  if(typeof horrorGameOpen==="function"&&horrorGameOpen()){
+    const ae=appDoc().activeElement;
+    const act=horrorGameKeyAction(e.key,e.code,
+      !!(ae&&/BUTTON|A/.test(ae.tagName)
+         &&ae.closest&&ae.closest("#gameOverlay")));
+    if(act==="excel"){
+      if(e.repeat||e.isComposing) return;
+      e.preventDefault();
+      closeHorrorGame();
+      toggleExcel(true);
+    }else if(act==="block"){
+      e.preventDefault();
+      for(const k in keysDown) delete keysDown[k];
+    }
     return;
   }
   if(e.key==="Escape"){

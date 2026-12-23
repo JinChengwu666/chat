@@ -310,13 +310,16 @@ function setupFloatWindow(win,kind){
   ["profileOverlay","leaveOverlay"].forEach(id=>{
     const o=$("#"+id); if(o) o.classList.remove("show");
   });
+  /* v1.1.0 遊戲開著進浮動：先關遊戲（iframe 搬移
+     文件會重載），進小視窗後點壁爐再開 */
+  if(typeof closeHorrorGame==="function") closeHorrorGame();
   const app=$("#app");
   floatChatWasOpen=!app.classList.contains("chat-collapsed");
   app.classList.remove("mini");
   app.style.left=app.style.top=app.style.right=app.style.bottom="";
   /* 記住每個節點原本的位置，搬回時原樣放回 */
   floatMoved=["#app","#entryOverlay","#styleOverlay","#leaveOverlay",
-    "#profileOverlay","#personPop","#excel"]
+    "#profileOverlay","#personPop","#excel","#gameOverlay"]
     .map(sel=>$(sel)).filter(Boolean)
     .map(node=>({node,parent:node.parentNode,next:node.nextSibling}));
   const msgsScroll=msgsEl?msgsEl.scrollTop:0;
@@ -388,6 +391,9 @@ function setupFloatWindow(win,kind){
    清狀態、場景復活。 */
 function restoreFloat(closeWindow){
   if(!floatWin) return;
+  /* v1.1.0 小視窗裡遊戲開著就關小視窗：先關遊戲
+     停聲音，搬回原頁不重載 iframe、不自動重開 */
+  if(typeof closeHorrorGame==="function") closeHorrorGame();
   const win=floatWin;
   const msgsScroll=msgsEl?msgsEl.scrollTop:0;
   try{ moveHallBack(); }catch(e){}
