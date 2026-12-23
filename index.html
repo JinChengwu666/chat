@@ -7,9 +7,9 @@
 <!-- v1.2.1：index 本身不要被瀏覽器快取卡住舊版（朋友一般視窗卡舊版、Z/X/V 無效，無痕才拿到新版）；app-* 靠 ?v= 版本戳繞快取，index 每次重新驗證才看得到新版本戳 -->
 <meta http-equiv="Cache-Control" content="no-cache">
 <!-- 首繪防白閃樣式在 assets/app-boot.css，head 第一個載入 -->
-<link rel="stylesheet" href="assets/app-boot.css?v=20261223v122">
+<link rel="stylesheet" href="assets/app-boot.css?v=20261223v123">
 <!-- 圖示 base64 資料在 assets/app-icon.js，同步掛上 -->
-<script src="assets/app-icon.js?v=20261223v122"></script>
+<script src="assets/app-icon.js?v=20261223v123"></script>
 <title>聊聊基地</title>
 <meta name="theme-color" content="#F1E3C6">
 <link rel="manifest" href="assets/manifest.json">
@@ -34,7 +34,7 @@
        app-pixel.js   高清手繪像素場景（大廳／個人房場景圖／碰撞遮擋／史萊姆圖片角色繪製入口／夏日夏夜冬日冬夜依系統時間每 10 分鐘輪換）
        bin-data/pxart-*.txt  場景／遮擋圖片 base64 內嵌（分批每檔 <800KB，app-pixel 抓取組回）
        app-scene.js   場景邏輯（碰撞／尋路／視角／標籤／生物／隱形碰撞）
-       app-actions.js 移動／攻擊／指標／鍵盤（s130：V 後互動接續追打、Z/X/C/V 雙方表情；s133：互動丟棄只認 hidden／偽裝，失焦可見與久未操作照常即時播放；s134：互動硬化——判定成功產生單一事件物件 evtId＋seq，本機／被害者／旁觀者共用 playAttackEvent 播放入口、命中共用 playAttackHit，接收端以 evtId 去重、seq 判新舊不靠跨機時鐘，丟棄只留 hidden／偽裝；s136：個人房內也能攻擊——目標搜尋／右鍵指定／追打／接續出招改認 charVisibleInScene 同場景，自己房與參觀房打同房的人、不同場景打不到；s160：抓取主體判定放大為全身體橢圓、人物優先於場景拖曳、按下鎖定候選後拖曳不改判平移，沒按到人物／中鍵／留言簿拖曳照舊平移場景；v1.0.0 預覽：鍵盤 Z/X/V 無效修復——四鍵判定 attackKindForKey 一致（e.code/e.key/CapsLock/注音、聊天框空注音可觸發）、追打站位保底 chaseGoalFor＋無路徑直線接近、路徑卡住重規劃不靜默取消追打、低 FPS 不靜默取消追打/出招、hop/falling 按鍵排隊、切走清方向鍵、遠端懸空保險絲 stepWorld 接線）
+       app-actions.js 移動／攻擊／指標／鍵盤（s130：V 後互動接續追打、Z/X/C/V 雙方表情；s133：互動丟棄只認 hidden／偽裝，失焦可見與久未操作照常即時播放；s134：互動硬化——判定成功產生單一事件物件 evtId＋seq，本機／被害者／旁觀者共用 playAttackEvent 播放入口、命中共用 playAttackHit，接收端以 evtId 去重、seq 判新舊不靠跨機時鐘，丟棄只留 hidden／偽裝；s136：個人房內也能攻擊——目標搜尋／右鍵指定／追打／接續出招改認 charVisibleInScene 同場景，自己房與參觀房打同房的人、不同場景打不到；s160：抓取主體判定放大為全身體橢圓、人物優先於場景拖曳、按下鎖定候選後拖曳不改判平移，沒按到人物／中鍵／留言簿拖曳照舊平移場景；v1.0.0 預覽：鍵盤 Z/X/V 無效修復——四鍵判定 attackKindForKey 一致（e.code/e.key/CapsLock/注音、聊天框空注音可觸發）、追打站位保底 chaseGoalFor＋無路徑直線接近、路徑卡住重規劃不靜默取消追打、低 FPS 不靜默取消追打/出招、hop/falling 按鍵排隊、切走清方向鍵、遠端懸空保險絲 stepWorld 接線；v1.2.3 輸入框打字不觸發 Z/X/C/V——焦點在輸入框四鍵一律打字、空聊天框也一樣，空框只剩方向鍵/空白鍵是遊戲鍵）
        app-room.js    個人房＋參觀（進出／presence room 值／重載生物位置與視角還原／s150 上鎖留人＋請離：房主上鎖只擋新訪客、房內訪客留下來繼續互動，右鍵訪客可請離單一人回大廳；後端名單授權 assets/room-kick.sql，SQL 未跑時本機保存＋廣播降級）
        app-chat.js    聊天／貼圖／在線狀態／重載聊天內容捲動草稿保留（s145 大廳只呈現最近4小時；s146 房內對話：同一面板依場景切換，進房空白、離房清空、只給同房的人看、不寫資料庫；v1.2.2 切換分頁／失焦不再自動偽裝，切走時大廳＋房內新訊息以標題 (X) 前綴＋橘紅 favicon 約每秒閃色提示，回前景還原，手動 Esc 偽裝期間不閃不顯示未讀）
        app-ui.js      UI 動作／連線燈／聊天面板開合
@@ -51,16 +51,16 @@
        app-update.js  新版提醒更新（每 5 秒檢查 index 版本戳，伺服器版本戳與手上這頁不同才跳提示按鈕、玩家點了才重整，不自動重新整理；標頭變化不算新版，不誤報；v1.2.1 修一般視窗卡舊版：刷過只冷卻 2 分鐘永不永久封鎖、載入後 1.5 秒先檢查、bfcache 還原立刻檢查）
      改任何 app-* 檔後推送前，務必把下面所有 ?v= 版本戳一起換新
      （同一組），自動更新靠它判斷新版、也靠它繞過瀏覽器快取。 -->
-<script src="assets/app-boot.js?v=20261223v122"></script>
-<link rel="stylesheet" href="assets/app-base.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-chat.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-style.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-auth.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-panels.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-float.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-room.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-admin.css?v=20261223v122">
-<link rel="stylesheet" href="assets/app-game.css?v=20261223v122">
+<script src="assets/app-boot.js?v=20261223v123"></script>
+<link rel="stylesheet" href="assets/app-base.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-chat.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-style.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-auth.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-panels.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-float.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-room.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-admin.css?v=20261223v123">
+<link rel="stylesheet" href="assets/app-game.css?v=20261223v123">
 </head>
 <body>
 <!-- 浮動中原分頁的佔位：偽裝成 Google 新分頁。大廳本體已
@@ -89,7 +89,7 @@
   <div id="main">
     <section id="sceneWrap" aria-label="大廳場景">
       <div id="scene" tabindex="0" aria-label="大廳客廳：拖曳空白處移動大廳，點地板走動，抓起史萊姆可放到沙發桌椅上，右鍵點史萊姆開選單，滾輪縮放，雙擊置中。鍵盤攻擊自動鎖定最近的人：Z 巴頭、X 踹人、C 丟大便、V 抓起來甩一圈丟出去"></div>
-      <script src="assets/app-snapshot.js?v=20261223v122"></script>
+      <script src="assets/app-snapshot.js?v=20261223v123"></script>
       <div id="labels"></div>
       <div id="guestbookTip" hidden>📖 留言簿</div>
       <div id="fireplaceTip" hidden>洞口裡好像隱藏著什麼...</div>
@@ -282,7 +282,7 @@
      有存下的登入狀態時首繪直接是大廳，這裡先藏起來，
      背景驗證失敗才露出） -->
 <div class="overlay show" id="entryOverlay" role="dialog" aria-modal="true" aria-label="進入大廳">
-  <div class="entry-version" aria-hidden="true">v1.2.2</div>
+  <div class="entry-version" aria-hidden="true">v1.2.3</div>
   <div class="card" id="entryCard">
     <h1>歡迎來到<span class="hl">聊聊基地</span> 🛋️</h1>
     <p class="sub">第一次登入，將會載入所需資料，請耐心等待。</p>
@@ -636,24 +636,24 @@
 <script src="assets/gsap.min.js"></script>
 <script src="assets/lucide.min.js"></script>
 <script src="assets/confetti.min.js"></script>
-<script src="assets/app-core.js?v=20261223v122"></script>
-<script src="assets/app-slime.js?v=20261223v122"></script>
-<script src="assets/app-pixel.js?v=20261223v122"></script>
-<script src="assets/app-scene.js?v=20261223v122"></script>
-<script src="assets/app-actions.js?v=20261223v122"></script>
-<script src="assets/app-room.js?v=20261223v122"></script>
-<script src="assets/app-chat.js?v=20261223v122"></script>
-<script src="assets/app-ui.js?v=20261223v122"></script>
-<script src="assets/app-float.js?v=20261223v122"></script>
-<script src="assets/app-panels.js?v=20261223v122"></script>
-<script src="assets/app-net.js?v=20261223v122"></script>
-<script src="assets/app-auth.js?v=20261223v122"></script>
-<script src="assets/app-admin.js?v=20261223v122"></script>
-<script src="assets/app-npc.js?v=20261223v122"></script>
-<script src="assets/app-tree.js?v=20261223v122"></script>
-<script src="assets/app-guestbook.js?v=20261223v122"></script>
-<script src="assets/app-game.js?v=20261223v122"></script>
-<script src="assets/app-init.js?v=20261223v122"></script>
-<script src="assets/app-update.js?v=20261223v122"></script>
+<script src="assets/app-core.js?v=20261223v123"></script>
+<script src="assets/app-slime.js?v=20261223v123"></script>
+<script src="assets/app-pixel.js?v=20261223v123"></script>
+<script src="assets/app-scene.js?v=20261223v123"></script>
+<script src="assets/app-actions.js?v=20261223v123"></script>
+<script src="assets/app-room.js?v=20261223v123"></script>
+<script src="assets/app-chat.js?v=20261223v123"></script>
+<script src="assets/app-ui.js?v=20261223v123"></script>
+<script src="assets/app-float.js?v=20261223v123"></script>
+<script src="assets/app-panels.js?v=20261223v123"></script>
+<script src="assets/app-net.js?v=20261223v123"></script>
+<script src="assets/app-auth.js?v=20261223v123"></script>
+<script src="assets/app-admin.js?v=20261223v123"></script>
+<script src="assets/app-npc.js?v=20261223v123"></script>
+<script src="assets/app-tree.js?v=20261223v123"></script>
+<script src="assets/app-guestbook.js?v=20261223v123"></script>
+<script src="assets/app-game.js?v=20261223v123"></script>
+<script src="assets/app-init.js?v=20261223v123"></script>
+<script src="assets/app-update.js?v=20261223v123"></script>
 </body>
 </html>

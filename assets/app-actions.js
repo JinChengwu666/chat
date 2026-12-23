@@ -308,8 +308,9 @@ let pendingAttack=null; /* 攻擊動畫／冷卻／追打中先按的下一招�
    換電腦登同帳號鍵盤有效）：四鍵判定與追打保底。
    attackKindForKey：e.code（實體鍵位）與 e.key（字元）
    任一命中即可，CapsLock 大寫、注音輸入法（e.key 是
-   ㄈㄌㄏㄒ 或 Process、e.code 仍是 KeyZ 等）四鍵一致；
-   聊天框空時也用同一判定，注音下不再四鍵全被擋。
+   ㄈㄌㄏㄒ 或 Process、e.code 仍是 KeyZ 等）四鍵一致
+   （v1.2.3：焦點在輸入框時四鍵是打字、不走此判定，
+   空聊天框也一樣，見下方 keydown isTyping 分支）。
    pausedDecision：動畫進度與真實時間差太多時分兩種——
    單一幀間隔就跳超過 2.5 秒＝視窗被隱藏凍結，回來
    收掉不重播（s130）；幀間隔小但累積差超過 2.5 秒＝
@@ -1980,19 +1981,19 @@ onDocument("keydown",e=>{
     return; }
   if(!inHall()) return;
   if(isTyping()){
-    /* 聊天框是空的時候，Z／X／C／V、方向鍵、空白鍵是
-       遊戲鍵不是打字：送出訊息後焦點留在空輸入框，以前
-       按鍵全沒反應、要先點地板移動史萊姆才恢復。框裡
-       有字或輸入法組字中照常打字不搶鍵。v1.0.0 預覽：
-       四鍵用 attackKindForKey 同一判定（e.code 或
-       e.key 任一命中），注音輸入法下 e.key 是ㄈㄌㄏㄒ
-       或 Process、e.code 仍命中，聊天框空時四鍵一致
-       觸發，不再注音下全被擋。 */
+    /* v1.2.3：焦點在輸入框時 Z／X／C／V 一律是打字、
+       不出招——聊天框是空的也一樣（使用者回報：在輸入
+       框打字會觸發動作 ZXCV；舊版空框四鍵當遊戲鍵，
+       打第一個字就出招還被搶走焦點，注音ㄈㄌㄏㄒ同樣
+       中招）。只有方向鍵與空白鍵在空聊天框維持遊戲鍵：
+       送出訊息後焦點留在空輸入框，不用先點地板就能
+       移動／跳躍；框裡有字或輸入法組字中全部照常
+       打字不搶鍵。要出招先點場景把焦點移出輸入框。 */
     const a=appDoc().activeElement;
     const chatEmpty=a&&a.id==="chatInput"&&!a.value&&!e.isComposing
       &&!e.ctrlKey&&!e.metaKey&&!e.altKey;
     const gameKey=chatEmpty&&(ARROW_KEYS.includes(e.key)
-      ||e.key===" "||attackKindForKey(e.code,e.key));
+      ||e.key===" ");
     if(!gameKey) return;
     try{ sceneEl.focus({preventScroll:true}); }catch(err){}
     /* 落到下面一般按鍵處理 */

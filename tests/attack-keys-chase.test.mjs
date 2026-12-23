@@ -1,7 +1,8 @@
 /* v1.0.0 預覽（2026-12-23，未發布）：鍵盤 Z/X/V 無效、
    C 有效、右鍵指定有效修復測試。
-   覆蓋：四鍵 e.code/e.key/CapsLock/注音判定一致、聊天框
-   空注音可觸發且有字/組字不搶、射程外追打站位保底與
+   覆蓋：四鍵 e.code/e.key/CapsLock/注音判定一致、輸入框
+   打字不觸發四鍵（v1.2.3：空聊天框也一樣，只有方向鍵
+   與空白鍵在空框維持遊戲鍵）、射程外追打站位保底與
    無路徑直線接近、追打失敗揮空提示不靜默、低 FPS 不
    靜默取消追打、閒置回來第一次按鍵有效、C 遠距照常、
    鍵盤與右鍵路徑差異（range/maxT）不變、傷害/冷卻/
@@ -125,10 +126,15 @@ assert.deepEqual([mePath.path[0].x, mePath.path[0].z],
   [0.8, 0], "有路徑照常用 A* 站位");
 
 /* --- 接線守門 --- */
-/* 鍵盤：聊天框空用同一判定；有字/組字不搶 */
+/* 鍵盤 v1.2.3：焦點在輸入框時 Z/X/C/V 是打字、不出招
+   （空聊天框也一樣）；空框只剩方向鍵/空白鍵是遊戲鍵 */
 assert.ok(actions.includes(
-  "||e.key===\" \"||attackKindForKey(e.code,e.key))"),
-  "聊天框空四鍵用 attackKindForKey（注音也觸發）");
+  "const gameKey=chatEmpty&&(ARROW_KEYS.includes(e.key)\n"
+  + "      ||e.key===\" \");"),
+  "空聊天框只有方向鍵/空白鍵是遊戲鍵");
+assert.ok(!actions.includes(
+  "||attackKindForKey(e.code,e.key))"),
+  "輸入框打字不觸發 Z/X/C/V（空框/注音第一字也不出招）");
 assert.ok(actions.includes(
   "const chatEmpty=a&&a.id===\"chatInput\"&&!a.value"
   + "&&!e.isComposing"),
@@ -203,7 +209,7 @@ assert.ok(actions.includes(
 assert.ok(actions.includes("maxT:forced?9:4.5"),
   "右鍵追打 9 秒、鍵盤 4.5 秒不變");
 
-assert.ok((index.match(/20261223v122/g) || []).length >= 28,
-  "版本戳 20261223v122（併入 v1.0.0 預覽）");
+assert.ok((index.match(/20261223v123/g) || []).length >= 28,
+  "版本戳 20261223v123（併入 v1.0.0 預覽）");
 
 console.log("attack-keys-chase ok");
