@@ -62,7 +62,7 @@ assert.ok(admin.includes("itemIconSvg(x.icon||x.item_id)"),
   "後台目錄圖示走 SVG（舊 emoji 自動對應）");
 assert.ok(index.includes('class="item-svg"'),
   "金幣藥丸內嵌 SVG");
-assert.ok((index.match(/20261223v150/g) || []).length >= 28,
+assert.ok((index.match(/20261223v151/g) || []).length >= 28,
   "版本戳 s175");
 
 console.log("item-icons ok");

@@ -32,8 +32,8 @@ vm.runInContext(m[0]
   + "novelAdjacent};", pctx);
 const N = pctx.__n;
 assert.deepEqual([...N.BOOKSHELF_RECT],
-  [0.505, 0.245, 0.115, 0.200],
-  "書櫃熱區只認後牆書格區（四景底圖量測）");
+  [0.5338, 0.295, 0.0575, 0.100],
+  "v1.5.1 書櫃判定寬高縮小一半、中心不變（只認中央書格區）");
 
 const hallMap = { plateW: 23.16, plateH: 19.524, offY: -3.36 };
 function plateScreenRect(map, S, ox, oy) {
@@ -44,8 +44,12 @@ const plate = plateScreenRect(hallMap, 40, 500, 400);
 const at = (fx, fy, pl) => N.bookshelfHitPoint(
   pl.x0 + fx * pl.w, pl.y0 + fy * pl.h, pl);
 assert.ok(at(0.562, 0.34, plate), "書櫃中央書格命中");
-assert.ok(at(0.51, 0.25, plate), "書櫃左上命中");
-assert.ok(at(0.615, 0.44, plate), "書櫃右下命中");
+assert.ok(at(0.535, 0.30, plate), "縮小後熱區左上命中");
+assert.ok(at(0.59, 0.39, plate), "縮小後熱區右下命中");
+assert.ok(!at(0.51, 0.25, plate), "v1.5.0 熱區左上不再命中");
+assert.ok(!at(0.615, 0.44, plate), "v1.5.0 熱區右下不再命中");
+assert.ok(!at(0.562, 0.27, plate), "中央上方櫃層不再命中");
+assert.ok(!at(0.562, 0.42, plate), "中央下方櫃層不再命中");
 assert.ok(!at(0.44, 0.40, plate), "左邊沙發不命中");
 assert.ok(!at(0.66, 0.42, plate), "右邊鋼琴不命中");
 assert.ok(!at(0.562, 0.20, plate), "櫃頂植物／吊燈不命中");
@@ -241,19 +245,19 @@ assert.equal(els["#novelBody"].scrollTop, 321,
 assert.ok(index.includes('id="novelOverlay"'), "閱讀面板 DOM");
 assert.ok(index.includes('id="bookshelfTip"'), "書櫃 hover 提示");
 assert.ok(index.includes("📚 書櫃・讀小說"), "提示文字");
-assert.ok(index.includes('href="assets/app-novel.css?v=20261223v150"'),
+assert.ok(index.includes('href="assets/app-novel.css?v=20261223v151"'),
   "小說樣式載入＋版本戳");
-assert.ok(index.includes('src="assets/app-novel-chapters.js?v=20261223v150"'),
+assert.ok(index.includes('src="assets/app-novel-chapters.js?v=20261223v151"'),
   "章節資料載入＋版本戳");
-assert.ok(index.includes('src="assets/app-novel.js?v=20261223v150"'),
+assert.ok(index.includes('src="assets/app-novel.js?v=20261223v151"'),
   "小說程式載入＋版本戳");
 assert.ok(index.indexOf("app-novel-chapters.js")
   < index.indexOf("app-novel.js"), "資料檔先於程式載入");
 assert.ok(index.includes("點大廳書櫃讀史萊姆小說"),
   "說明面板書櫃列");
 assert.ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.5.0</div>'),
-  "登入口 v1.5.0 小字");
+  '<div class="entry-version" aria-hidden="true">v1.5.1</div>'),
+  "登入口 v1.5.1 小字");
 assert.ok(!/https?:\/\//.test(novel + chaptersSrc),
   "小說程式與資料不連外部連結（不開分享連結）");
 assert.ok(!index.includes('id="novelOverlay"')

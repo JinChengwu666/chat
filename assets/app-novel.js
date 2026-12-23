@@ -14,9 +14,11 @@
 /* v150 pure:start */
 /* 書櫃熱區在大廳底圖上的比例矩形 [fx,fy,fw,fh]：
    依底圖 1720x1450 量測，後牆高書櫃約 x .502–.632、
-   y .232–.482，四景同幾何；熱區內縮避開左邊沙發、
-   右邊鋼琴與櫃頂植物，只認書櫃本體書格區 */
-const BOOKSHELF_RECT=[0.505,0.245,0.115,0.200];
+   y .232–.482，四景同幾何。v1.5.1 使用者改定判定
+   縮小一半：以 v1.5.0 熱區（x .505–.620、y .245–.445）
+   中心不變，寬高各縮為一半，只認書櫃中央書格區，
+   櫃邊與上下層不再命中、hover 提示同步縮小 */
+const BOOKSHELF_RECT=[0.5338,0.295,0.0575,0.100];
 function bookshelfHitPoint(px,py,plate){
   const b=BOOKSHELF_RECT;
   return px>=plate.x0+b[0]*plate.w
