@@ -1,5 +1,6 @@
-/* 聊聊基地 — app-game.js（v1.1.0 壁爐恐怖遊戲）
-   點大廳壁爐開單人恐怖遊戲《逃離廢棄醫院》：遊戲在
+/* 聊聊基地 — app-game.js（v1.1.0 壁爐恐怖遊戲；
+   v1.1.1 熱區縮到爐口孔洞火堆處）
+   點大廳壁爐爐口開單人恐怖遊戲《逃離廢棄醫院》：遊戲在
    公司那邊的 GitHub Pages 維護（sj1113qwe-art/
    escape-hospital），這裡只 iframe 內嵌、不複製遊戲
    檔案，存檔在玩家自己瀏覽器的 localStorage（遊戲
@@ -11,13 +12,15 @@
    房間狀態照常連線，關閉回到原畫面原位置。 */
 "use strict";
 
-/* v110 pure:start */
+/* v111 pure:start */
 /* 壁爐熱區在大廳底圖上的比例矩形 [fx,fy,fw,fh]
-   （石砌壁爐＋爐台＋爐火，四景同一幾何；依底圖
-   1720x1450 量測：壁爐本體約 x .688–.889、
-   y .272–.615，熱區略內縮避開左邊鋼琴與右邊
-   大盆栽、下緣停在爐邊坐墊與柴籃上方） */
-const FIREPLACE_RECT=[0.705,0.30,0.175,0.30];
+   v1.1.1 使用者回報舊熱區太大（整座壁爐都算），
+   改為只限爐口孔洞的火堆處：依底圖 1720x1450
+   四景逐張量測，孔洞內火焰／柴堆約 x .752–.812、
+   y .515–.575；石牆、煙囪、檯面、左右石柱與
+   爐前石板都不命中，hover 提示也只在孔洞上出現
+   （點擊與 hover 共用同一 fireplaceHitTest） */
+const FIREPLACE_RECT=[0.752,0.515,0.060,0.060];
 const HORROR_GAME_URL="https://sj1113qwe-art.github.io/escape-hospital/";
 const HORROR_GAME_NAME="逃離廢棄醫院";
 /* 底圖在畫面上的矩形（與 app-pixel plateRect、
@@ -58,7 +61,7 @@ function horrorGameKeyAction(key,code,buttonFocus){
   if(k==="z"||k==="x"||k==="c"||k==="v") return "block";
   return "pass";
 }
-/* v110 pure:end */
+/* v111 pure:end */
 
 let horrorGameFrame=null, horrorGameTimer=null;
 function horrorGameOpen(){
