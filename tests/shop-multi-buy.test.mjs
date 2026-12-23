@@ -76,7 +76,7 @@ assert.ok(!panels.includes("尚未擁有的市集史萊姆")
   "舊未擁有敘述清除");
 
 /* 版本戳 s172 */
-assert.ok((index.match(/20261223v120/g) || []).length >= 28,
+assert.ok((index.match(/20261223v121/g) || []).length >= 28,
   "版本戳 s172 全站一致");
 assert.ok(!index.includes("20261222s171"), "舊版本戳無殘留");
 

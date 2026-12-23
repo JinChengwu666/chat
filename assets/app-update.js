@@ -34,12 +34,22 @@
    參數，就算 CDN 還沒同步、刷完仍是舊版，也不會
    反覆跳提示；但若 10 分鐘後伺服器版本戳仍比
    手上這頁新（證明上次沒刷到新版），允許再試，
-   同一版最多 3 次。 */
+   同一版最多 3 次。
+   v1.2.1：朋友回報一般視窗 Z/X/V 仍無效、無痕才可以
+   ——無痕拿到的是新版，一般視窗卡在舊版頁面（瀏覽器
+   快取／分頁還原的舊 index），新版提醒又被「同一版
+   刷過 3 次永久不再提醒」擋住，人就一直停在舊版。
+   改為永遠不永久封鎖：刷過只冷卻 2 分鐘，伺服器版本
+   仍比手上這頁新就再跳提示按鈕（仍不自動重整）；
+   第一次檢查提前到載入後 1.5 秒，bfcache 還原
+   （pageshow persisted）強制立刻檢查，卡舊版的頁面
+   一回前景就跳更新提示。升版號本身也讓舊頁面的
+   防迴圈紀錄（舊版本戳）失效、重新跳提示。 */
 (function(){
   if(!/^https?:$/.test(location.protocol)) return;
   const CHECK_MS=5000; /* 閒置時每 5 秒檢查一次新版本 */
   const CONFIRM_MS=1000;
-  const FETCH_TIMEOUT_MS=10000, RETRY_AFTER_MS=600000, MAX_ATTEMPTS=3;
+  const FETCH_TIMEOUT_MS=10000, RETRY_AFTER_MS=120000;
   const INDEX_PATH=new URL(location.href).pathname;
   /* 手上這頁載入的版本戳集合（index 裡全部 app-*
      網址的 ?v=，排序後以逗號串接；正常只有一組） */
@@ -156,12 +166,14 @@
     if(head) baseIndexSig=head.sig;
     return {sig:serverVer,changed:serverVer!==loadedVers};
   }
-  /* 這版刷過了嗎：刷過且還在冷卻期、或已達次數上限，
-     就不重刷；冷卻過後伺服器仍比手上這頁新，代表上次
-     沒拿到新版，允許再試（有次數上限，不會迴圈）。 */
+  /* 這版刷過了嗎：刷過且還在冷卻期就先不重跳提示；
+     冷卻過後伺服器仍比手上這頁新，代表上次沒拿到
+     新版，再跳提示讓玩家自己點。永遠不永久封鎖
+     （v1.2.1：舊版刷滿 3 次就不再提醒，一般視窗
+     卡舊版的人永遠等不到提示、只能開無痕）。提示
+     只跳按鈕、不自動重整，不會迴圈刷頁。 */
   function attemptBlocked(v){
     if(!attempted.sig||attempted.sig!==v.sig) return false;
-    if(attempted.count>=MAX_ATTEMPTS) return true;
     return Date.now()-attempted.at<RETRY_AFTER_MS;
   }
   async function check(){
@@ -249,7 +261,7 @@
        永遠不自動重新整理。 */
     if(!pendingSig&&Date.now()-lastCheck>=CHECK_MS) check();
   }
-  setTimeout(check,4000);
+  setTimeout(check,1500);
   setInterval(check,CHECK_MS);
   setInterval(tick,1000);
   document.addEventListener("visibilitychange",()=>{
@@ -259,8 +271,10 @@
   window.addEventListener("focus",()=>{
     if(Date.now()-lastCheck>CHECK_MS) check();
   });
-  window.addEventListener("pageshow",()=>{
-    if(Date.now()-lastCheck>CHECK_MS) check();
+  window.addEventListener("pageshow",e=>{
+    /* bfcache 還原的是舊頁面本體（可能已是舊版），
+       不等間隔、立刻檢查，卡舊版馬上跳更新提示 */
+    if(e.persisted||Date.now()-lastCheck>CHECK_MS) check();
   });
   window.addEventListener("online",()=>{
     if(Date.now()-lastCheck>CHECK_MS) check();

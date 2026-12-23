@@ -165,10 +165,10 @@ assert.equal(JSON.stringify(
 
 /* --- 版本與文件 --- */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.2.0</div>'),
+  '<div class="entry-version" aria-hidden="true">v1.2.1</div>'),
   "登入口 v1.2.0 小字");
-ok((index.match(/20261223v120/g) || []).length >= 30,
-  "版本戳 20261223v120 全站同步");
+ok((index.match(/20261223v121/g) || []).length >= 30,
+  "版本戳 20261223v121 全站同步");
 ok(!index.includes("20261223v112"), "index 無舊版本戳");
 ok(sql.includes("backend-canonical v10"), "後端總冊 v9");
 ok(sql.includes("B20 活動閘門"), "總冊 B20 登記");
