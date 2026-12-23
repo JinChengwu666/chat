@@ -1,7 +1,8 @@
 /* 聊聊基地 — app-admin.js（s162 新增、s163 修健康即時更新、
    s164／s165 修非管理員看得到後台鈕、v1.2.0 後台工具：
    最後登入／在線、派發、全員禮物、序號、重設數字、
-   公告、管理紀錄，載入順序見 index.html，勿調換） */
+   公告、管理紀錄，載入順序見 index.html，勿調換；
+   v1.3.0 會員分頁重置狀態） */
 "use strict";
 /* ================= 管理員後台（s162） =================
    市集上架／下架／改價、看會員、解鎖帳號、備份、
@@ -59,7 +60,17 @@
    連點，後端驗 is_admin 並寫帳本／audit；SQL 未跑時
    新分頁明講尚未啟用、公告靜默不擋畫面。派發／公告
    後廣播 wallet-refresh／announcement-refresh 只觸發
-   對方重讀後端，不信任廣播內容（偽造也只能觸發重讀）。 */
+   對方重讀後端，不信任廣播內容（偽造也只能觸發重讀）。
+   v1.3.0 重置狀態（後端 B22、增量
+   assets/reset-state.sql）：會員分頁對單一會員重置
+   狀態，保留資產（金幣／背包道具／已擁有史萊姆／
+   暱稱／造型／留言簿不動），只清登入鎖定計數、
+   狀態回 online、個人房上鎖解除、room_guests 中
+   該會員 owner／guest 殘留，並嘗試撤銷 auth
+   sessions 強制登出（撤不到明講下次登入生效）。
+   兩段確認先列保留／清除清單，後端驗 is_admin、
+   request_id 防連點、寫 audit；SQL 未跑明講尚未
+   啟用，不假裝成功。 */
 
 /* s163 pure:start */
 function adminPriceError(v){
@@ -143,7 +154,8 @@ function adminAuditLabel(action){
     grant_all:"全員禮物",create_redeem_code:"建立序號",
     disable_redeem_code:"停用序號",reset_pin:"重設數字",
     publish_announcement:"發布公告",
-    unpublish_announcement:"下架公告"}[action]||action;
+    unpublish_announcement:"下架公告",
+    reset_member_state:"重置狀態"}[action]||action;
 }
 function adminAuditDetailText(a){
   const d=(a&&a.detail)||{};
@@ -164,6 +176,12 @@ function adminAuditDetailText(a){
   if(d.note) parts.push("備註："+String(d.note));
   if(d.old_price!==undefined)
     parts.push(d.old_price+" → "+d.new_price);
+  if(a&&a.action==="reset_member_state"){
+    if(d.room_guests_cleared!==undefined)
+      parts.push("房間殘留清除 "+d.room_guests_cleared+" 筆");
+    parts.push(d.sessions_revoked
+      ?"已強制登出":"未強制登出（下次登入生效）");
+  }
   return parts.join("・");
 }
 function adminBackupFileName(iso){
@@ -217,6 +235,7 @@ let adminCodes=[], adminAnnouncements=[], adminAudit=null;
 let adminConfirm=null; /* 兩段確認 {type,summary,requestId,payload} */
 let adminCreatedCode=null; /* 剛建立序號明碼，只放記憶體 */
 let adminResetLetter=null;
+let adminStateResetLetter=null; /* v1.3.0 待重置狀態的英文 */
 let adminGrantForm={letter:"",kind:"coin",
   item_id:"summon-ticket",qty:100,note:""};
 let adminGrantAllForm={kind:"coin",
@@ -305,7 +324,7 @@ function resetAdminState(){
   adminOnlineLetters=new Set();
   adminCodes=[]; adminAnnouncements=[]; adminAudit=null;
   adminConfirm=null; adminCreatedCode=null;
-  adminResetLetter=null;
+  adminResetLetter=null; adminStateResetLetter=null;
   announcementCurrent=null;
   announcementDismissed=new Set();
   const ann=$("#announcementOverlay");
@@ -417,6 +436,7 @@ function openAdmin(){
   if(!adminState.isAdmin) return;
   adminUnlockConfirm=null;
   adminConfirm=null;
+  adminStateResetLetter=null;
   setAdminStatus("");
   renderAdmin();
   $("#adminOverlay").classList.add("show");
@@ -651,6 +671,48 @@ function adminResetHtml(){
     +adminConfirmHtml("reset")
     +"</div>";
 }
+/* v1.3.0 重置狀態確認卡：先把保留什麼、清什麼
+   一項一項列清楚，管理員看完按「重置狀態」進
+   第二段確認（adminConfirm），確認才呼叫後端 */
+function adminStateResetHtml(){
+  if(!adminStateResetLetter) return "";
+  const m=adminMembers.find(
+    x=>x.letter===adminStateResetLetter);
+  if(!m) return "";
+  const keep=["金幣 "+Number(m.coins||0).toLocaleString("zh-TW"),
+    "背包道具 "+(m.item_count||0)+" 格",
+    "已擁有史萊姆 "+(m.owned_count||0)+" 隻",
+    "暱稱與造型","留言簿留言","身分證數字（密碼）"];
+  const clear=["登入失敗次數與鎖定（fail_count／locked_until）",
+    "當日鎖定次數與管理員鎖定",
+    "在線狀態回到 online",
+    "個人房上鎖解除",
+    "房間訪客名單中與他相關的殘留（房主／訪客）",
+    "登入工作階段（嘗試強制登出所有裝置）"];
+  const list=(title,items,cls)=>'<div class="admin-reset-col '+cls+'">'
+    +"<h4>"+title+"</h4><ul>"
+    +items.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul></div>";
+  return '<div class="admin-form-card">'
+    +'<h3 class="admin-group">重置狀態：'
+    +esc(String(m.nickname||""))+"（"+esc(String(m.letter))
+    +"）</h3>"
+    +'<p class="admin-hint">帳號卡住（被鎖、狀態異常、'
+    +"房間進不去）時用：資產全部保留，只把狀態清回"
+    +"剛登入的樣子。強制登出若撤不到已登入的畫面，"
+    +"狀態會在對方下次登入時生效，結果會明講。</p>"
+    +'<div class="admin-reset-cols">'
+    +list("保留不動",keep,"keep")
+    +list("清除重置",clear,"clear")
+    +"</div>"
+    +'<div class="admin-actions">'
+    +'<button type="button" class="admin-btn"'
+    +' id="adminStateResetPrepare"'
+    +(adminPending?" disabled":"")+">重置狀態</button>"
+    +'<button type="button" class="admin-btn ghost"'
+    +' id="adminStateResetCancel">取消</button></div>'
+    +adminConfirmHtml("resetState")
+    +"</div>";
+}
 function adminMembersHtml(){
   if(adminPending&&!adminMembers.length)
     return '<div class="admin-empty">載入會員中…</div>';
@@ -662,8 +724,10 @@ function adminMembersHtml(){
     +" 位會員，依最近登入排序；目前在線 "+onlineCount
     +" 人（綠色標示）。最後登入為台北時間；"
     +"在線查不到時只顯示最後登入。解鎖會清掉失敗次數"
-    +"與鎖定，當日重新計數。</p>"
+    +"與鎖定，當日重新計數；重置狀態保留資產、只清"
+    +"鎖定／狀態／房間殘留並嘗試強制登出。</p>"
     +adminResetHtml()
+    +adminStateResetHtml()
     +adminMembers.map(m=>{
       const lockedUntil=m.locked_until
         &&new Date(m.locked_until)>new Date();
@@ -709,6 +773,9 @@ function adminMembersHtml(){
         +'<button type="button" class="admin-btn ghost"'
         +' data-admin-reset="'+esc(String(m.letter))+'"'
         +(adminPending?" disabled":"")+">重設數字</button>"
+        +'<button type="button" class="admin-btn ghost"'
+        +' data-admin-state-reset="'+esc(String(m.letter))+'"'
+        +(adminPending?" disabled":"")+">重置狀態</button>"
         +"</div>";
     }).join("");
 }
@@ -1081,6 +1148,22 @@ function bindAdminBody(){
   };
   const resetPrepare=$("#adminResetPrepare");
   if(resetPrepare) resetPrepare.onclick=adminPrepareReset;
+  $$("[data-admin-state-reset]").forEach(b=>b.onclick=()=>{
+    adminStateResetLetter=b.dataset.adminStateReset;
+    adminResetLetter=null;
+    adminConfirm=null;
+    renderAdmin();
+    const btn=$("#adminStateResetPrepare");
+    if(btn) btn.focus();
+  });
+  const stateResetCancel=$("#adminStateResetCancel");
+  if(stateResetCancel) stateResetCancel.onclick=()=>{
+    adminStateResetLetter=null; adminConfirm=null;
+    renderAdmin();
+  };
+  const stateResetPrepare=$("#adminStateResetPrepare");
+  if(stateResetPrepare)
+    stateResetPrepare.onclick=adminPrepareStateReset;
   ["resetPin1","resetPin2"].forEach(id=>{
     const el=$("#"+id);
     if(el) el.addEventListener("input",adminClearConfirmDom);
@@ -1269,6 +1352,19 @@ function adminPrepareReset(){
     {letter:adminResetLetter,pin,
      nickname:m?m.nickname:""});
 }
+function adminPrepareStateReset(){
+  if(adminPending||!adminStateResetLetter) return;
+  const m=adminMembers.find(
+    x=>x.letter===adminStateResetLetter);
+  adminSetConfirm("resetState",
+    "確定重置 "+(m?m.nickname:"")+"（"+adminStateResetLetter
+    +"）的狀態？金幣、背包道具、已擁有史萊姆、暱稱、"
+    +"造型、留言簿與身分證數字全部保留；只清登入鎖定、"
+    +"狀態回 online、個人房解鎖、房間訪客殘留，並嘗試"
+    +"強制登出所有裝置。",
+    {letter:adminStateResetLetter,
+     nickname:m?m.nickname:""});
+}
 function adminPrepareCode(){
   if(adminPending) return;
   const f=adminCodeForm;
@@ -1348,6 +1444,10 @@ async function adminExecuteConfirm(){
     r=await adminRpc("admin_reset_pin",{
       p_letter:p.letter,p_pin:p.pin,
       p_request_id:confirm.requestId});
+  else if(confirm.type==="resetState")
+    r=await adminRpc("admin_reset_member_state",{
+      p_letter:p.letter,
+      p_request_id:confirm.requestId});
   else if(confirm.type==="createCode")
     r=await adminRpc("admin_create_redeem_code",{
       p_code:p.code,p_mode:p.mode,p_kind:p.kind,
@@ -1367,7 +1467,11 @@ async function adminExecuteConfirm(){
   adminPending=false;
   adminConfirm=null;
   if(!r||!r.ok){
-    setAdminStatus(adminErrText(r&&r.error),"err");
+    setAdminStatus(r&&r.error==="not_enabled"
+      &&confirm.type==="resetState"
+      ?"重置狀態尚未啟用，請先在 Supabase SQL Editor "
+        +"整份跑 assets/reset-state.sql。"
+      :adminErrText(r&&r.error),"err");
     SFX.err(); renderAdmin(); return;
   }
   SFX.pop();
@@ -1399,6 +1503,17 @@ async function adminExecuteConfirm(){
     setAdminStatus("已重設 "+(r.nickname||p.nickname)
       +" 的身分證數字，舊數字已失效；請把新數字親口"
       +"告訴對方，下次登入用新數字。","ok");
+  }else if(confirm.type==="resetState"){
+    adminStateResetLetter=null;
+    await loadAdminTab("members");
+    setAdminStatus("已重置 "+(r.nickname||p.nickname)
+      +" 的狀態，資產保留；房間殘留清除 "
+      +(r.room_guests_cleared||0)+" 筆。"
+      +(r.sessions_revoked
+        ?"已撤銷登入工作階段，請他重新登入。"
+        :"已登入的畫面不會被踢下線，狀態下次登入生效；"
+          +"請他重新整理或重新登入。"),
+      r.sessions_revoked?"ok":"warn");
   }else if(confirm.type==="createCode"){
     if(r.code) adminCreatedCode=r;
     await loadAdminTab("codes");
@@ -1632,6 +1747,7 @@ $$("[data-admin-tab]").forEach(b=>b.onclick=()=>{
   adminTab=b.dataset.adminTab;
   adminUnlockConfirm=null;
   adminConfirm=null;
+  adminStateResetLetter=null;
   setAdminStatus("");
   SFX.pop();
   renderAdmin();

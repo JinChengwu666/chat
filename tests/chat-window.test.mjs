@@ -76,7 +76,7 @@ assert.doesNotMatch(net + chat,
   /from\("messages"\)\s*\.delete/, "不刪資料庫訊息");
 
 /* --- 版本戳 s152、無 s145 殘留 --- */
-assert.match(index, /20261223v123/);
+assert.match(index, /20261223v130/);
 assert.doesNotMatch(index, /20261220s145/);
 assert.match(read("assets/app-tree.js"), /20261221s154/);
 

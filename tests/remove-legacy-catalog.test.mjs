@@ -27,7 +27,7 @@ for (const id of ["moon", "ruby", "summon-ticket", "coin-jar-small"])
 assert.ok(auth.includes('"布丁"'), "暱稱布丁保留");
 
 /* 後端總冊 v8：種子八列刪除（只剩 delete 語句提到 id） */
-assert.ok(sql.includes("backend-canonical v10"), "後端總冊 v8");
+assert.ok(sql.includes("backend-canonical v11"), "後端總冊 v8");
 for (const id of GONE_SLIMES)
   assert.ok(!sql.includes(`('slime', '${id}'`), `總冊種子已刪 ${id}`);
 for (const id of GONE_ITEMS)
@@ -55,7 +55,7 @@ assert.ok(inc.includes("= 12"), "驗證共 12 列");
 assert.equal((inc.match(/'✅'/g) || []).length, 2, "驗證 2 列 ✅");
 
 /* 版本戳 s172、舊戳零殘留（index） */
-assert.ok((index.match(/20261223v123/g) || []).length >= 28,
+assert.ok((index.match(/20261223v130/g) || []).length >= 28,
   "版本戳 s172 全站一致");
 assert.ok(!index.includes("20261222s171"), "舊版本戳無殘留");
 

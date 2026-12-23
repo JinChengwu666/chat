@@ -229,3 +229,25 @@ body.float-mode .composer #chatInput{padding-right:13px}
 .sticker-opt{background:transparent}
 .sticker-opt:hover{background:color-mix(in srgb,var(--pal-cream) 65%,var(--pal-snow-white));filter:none}
 .sticker-opt:active{background:color-mix(in srgb,var(--pal-warm-yellow) 35%,var(--pal-cream))}
+
+/* ---------- v1.3.0 浮動小視窗動作按鈕（縮小版） ----------
+   窄浮動：右下、輸入列上方 48px 圓鈕；聊天底抽屜
+   開著時抽屜（z 12）蓋住它，收合聊天就露出。
+   寬浮動（>821px，聊天回到右側面板）：貼面板左側，
+   收合後回右緣，與主頁同一口徑。極矮浮動場景整組
+   隱藏（#sceneWrap display:none）時按鈕跟著不見。 */
+body.float-mode #actionDock{right:10px;
+  bottom:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  grid-template-columns:repeat(2,48px);gap:7px}
+body.float-mode #app.chat-collapsed #actionDock{right:10px}
+body.float-mode .act-btn{width:48px;height:48px}
+body.float-mode .act-btn .act-ico svg{width:19px;height:19px}
+body.float-mode .act-btn .act-label{font-size:10.5px}
+body.float-mode .act-btn .act-key{min-width:18px;height:18px;
+  top:-4px;right:-4px;font-size:10px;padding:0 4px}
+@media (min-width:821px){
+  body.float-mode #actionDock{
+    right:calc(min(320px,44vw) + 26px);
+    bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  body.float-mode #app.chat-collapsed #actionDock{right:12px}
+}

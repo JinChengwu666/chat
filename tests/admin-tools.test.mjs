@@ -104,7 +104,7 @@ ok(!A.adminAuditDetailText({ action: "reset_pin",
     inc.indexOf("-- backup_table_list 全文重申"));
   const b21Sql = sql.slice(
     sql.indexOf("-- B21 後台工具（v1.2.0 新增"),
-    sql.indexOf("-- ============================================================\n-- C 段"));
+    sql.indexOf("-- ------------------------------------------------------------\n-- B22 後台重置狀態"));
   assert.equal(b21Inc.trim(), b21Sql.trim(),
     "增量與總冊 B21 逐字一致"); n++;
   const redeemInc = fnSegment(inc, "redeem_code(p_code text)",
@@ -326,14 +326,14 @@ ok(!admin.includes("service_role"), "前端不碰 service_role");
 
 /* --- 版本與文件 --- */
 ok(index.includes(
-  '<div class="entry-version" aria-hidden="true">v1.2.3</div>'),
+  '<div class="entry-version" aria-hidden="true">v1.3.0</div>'),
   "登入口 v1.2.0 小字");
-ok((index.match(/20261223v123/g) || []).length >= 30,
-  "版本戳 20261223v123 全站同步");
+ok((index.match(/20261223v130/g) || []).length >= 30,
+  "版本戳 20261223v130 全站同步");
 ok(!index.includes("20261223v113"), "index 無舊版本戳");
-ok(sql.includes("backend-canonical v10"), "後端總冊 v10");
+ok(sql.includes("backend-canonical v11"), "後端總冊 v10");
 ok(sql.includes("B21 後台工具"), "總冊 B21 登記");
-ok(spec.includes("正規化總冊 v11"), "正規化總冊 v11");
+ok(spec.includes("正規化總冊 v12"), "正規化總冊 v11");
 ok(spec.includes("admin-tools.sql"), "總冊登記增量 SQL");
 ok(log.includes("v1.2.0") && log.includes("待發布")
   && log.includes("admin-tools.sql"), "工作日誌 v1.2.0 待發布");

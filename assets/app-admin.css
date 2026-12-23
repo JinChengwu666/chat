@@ -165,3 +165,19 @@
   .admin-form-grid{grid-template-columns:1fr 1fr}
   .admin-field textarea{min-height:84px}
 }
+
+/* v1.3.0 重置狀態確認卡：保留／清除兩欄清單，
+   窄畫面改上下疊，不橫向捲動 */
+.admin-reset-cols{display:grid;grid-template-columns:1fr 1fr;
+  gap:10px 16px;margin-bottom:12px}
+.admin-reset-col{padding:10px 14px;border-radius:14px;
+  border:1.5px solid var(--line);
+  background:var(--pal-snow-white)}
+.admin-reset-col.keep{border-color:color-mix(in srgb,var(--pal-mint) 65%,var(--pal-teal-sofa))}
+.admin-reset-col.clear{border-color:color-mix(in srgb,var(--pal-coral-orange) 60%,var(--pal-red-carpet))}
+.admin-reset-col h4{margin:0 0 6px;font-size:13.5px;font-weight:900}
+.admin-reset-col ul{margin:0;padding-left:18px;
+  font-size:13px;font-weight:700;line-height:1.7;color:var(--ink2)}
+@media (max-width:640px){
+  .admin-reset-cols{grid-template-columns:1fr}
+}

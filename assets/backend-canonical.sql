@@ -1,6 +1,16 @@
 -- ============================================================
 -- 聊聊基地：後端權威總冊 backend-canonical.sql
--- 版本：backend-canonical v10（2026-12-23，對應前端 v1.2.0）
+-- 版本：backend-canonical v11（2026-12-23，對應前端 v1.3.0）
+-- v11 新增：後台重置狀態（B22，v1.3.0）：管理員對
+-- 單一會員重置狀態，保留資產（金幣／背包／已擁有
+-- 史萊姆／暱稱／造型／留言簿／數字），只清登入鎖定
+-- 計數、status 回 online、room_locked 解除、
+-- room_guests 殘留，並嘗試撤銷 auth sessions 強制
+-- 登出（撤不到誠實回 sessions_revoked=false）；
+-- 後端驗 is_admin、request_id 防連點、寫 audit。
+-- 增量小段 assets/reset-state.sql 同步（整份跑一次）。
+-- 同版前端另有畫面動作按鈕＋可自訂按鍵（純前端、
+-- 不動後端）。
 -- v10 新增：後台工具（B21，v1.2.0）：會員最後登入＋
 -- 在線標示、派發金幣／消耗品給單人與全員禮物、後台
 -- 建立／停用兌換序號、重設身分證數字、公告欄（登入
@@ -115,6 +125,8 @@
 --     assets/activity-gate.sql（整份跑一次）
 --   B21 後台工具 → v1.2.0 新增，增量小段
 --     assets/admin-tools.sql（整份跑一次）
+--   B22 後台重置狀態 → v1.3.0 新增，增量小段
+--     assets/reset-state.sql（整份跑一次）
 --   account-rescue.sql → 不收錄（診斷與一次性修復；
 --     修復 D 的判定函數／政策權威版已在 B5＋B6＋C）
 --   同名函數多處定義時，段落順序即最新版勝出，
@@ -7510,6 +7522,118 @@ revoke execute on function public.admin_list_audit(int)
 grant execute on function public.admin_list_audit(int)
   to authenticated;
 
+-- ------------------------------------------------------------
+-- B22 後台重置狀態（v1.3.0 新增；規格見正規化總冊
+-- 第 7、14 類，增量 assets/reset-state.sql 同步）
+-- ------------------------------------------------------------
+-- 管理員：重置單一會員狀態（v1.3.0，B22）。
+-- 保留資產：coins／items／owned_slimes／nickname／
+-- avatar（造型）／留言簿（room_guestbook）／pin_hash／
+-- pin_cipher／approved／is_admin 一律不動。
+-- 只清狀態：fail_count、locked_until、daily_lock_count、
+-- daily_lock_date、admin_locked、status 回 'online'、
+-- room_locked 解除、room_guests 中該會員 owner／guest
+-- 殘留全刪，並嘗試刪除 auth.sessions 撤銷登入工作
+-- 階段（refresh token 隨 session 失效；已發出的
+-- access token 到期前仍有效，撤不到時回
+-- sessions_revoked=false，前端明講下次登入生效，
+-- 不假裝已踢下線）。重置自己時不撤自己的 session，
+-- 免得管理員操作到一半被登出。
+-- 後端驗 admin_actor_letter（is_admin），request_id
+-- 防連點重送，成功寫 admin_audit_log。
+create or replace function public.admin_reset_member_state(
+  p_letter text, p_request_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor char(1) := public.admin_actor_letter();
+  v_letter text := upper(btrim(coalesce(p_letter, '')));
+  v_claim jsonb;
+  v_result jsonb;
+  r public.members%rowtype;
+  v_guests int := 0;
+  v_sessions int := 0;
+  v_revoked boolean := false;
+begin
+  if v_actor is null then
+    return jsonb_build_object('ok', false, 'error', 'not_admin');
+  end if;
+  if v_letter !~ '^[A-Z]$' then
+    return jsonb_build_object('ok', false, 'error', 'invalid');
+  end if;
+  v_claim := public.admin_claim_operation(
+    v_actor, p_request_id, 'reset_member_state');
+  if v_claim is not null and v_claim ? 'error' then
+    return v_claim;
+  end if;
+  if v_claim is not null then
+    if v_claim->>'action' <> 'reset_member_state'
+       or v_claim->>'target' <> v_letter then
+      return jsonb_build_object(
+        'ok', false, 'error', 'request_conflict');
+    end if;
+    return (v_claim->'result')
+      || jsonb_build_object('duplicate', true);
+  end if;
+  select * into r from public.members
+   where letter = v_letter::char(1)
+   for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  update public.members
+     set fail_count = 0,
+         locked_until = null,
+         daily_lock_count = 0,
+         daily_lock_date = null,
+         admin_locked = false,
+         status = 'online',
+         room_locked = false
+   where letter = v_letter::char(1)
+   returning * into r;
+  delete from public.room_guests
+   where owner_letter = v_letter::char(1)
+      or guest_letter = v_letter::char(1);
+  get diagnostics v_guests = row_count;
+  if r.auth_uid is not null
+     and v_letter::char(1) <> v_actor then
+    begin
+      delete from auth.sessions where user_id = r.auth_uid;
+      get diagnostics v_sessions = row_count;
+      v_revoked := true;
+    exception when others then
+      /* auth schema 權限或結構不如預期：狀態照樣
+         重置完成，誠實回未強制登出，不整筆失敗 */
+      v_sessions := 0;
+      v_revoked := false;
+    end;
+  end if;
+  v_result := jsonb_build_object(
+    'ok', true, 'letter', r.letter, 'nickname', r.nickname,
+    'room_guests_cleared', v_guests,
+    'sessions_revoked', v_revoked,
+    'sessions_cleared', v_sessions);
+  perform public.admin_log(v_actor, 'reset_member_state',
+    v_letter, jsonb_build_object(
+      'nickname', r.nickname,
+      'room_guests_cleared', v_guests,
+      'sessions_revoked', v_revoked,
+      'sessions_cleared', v_sessions));
+  perform public.admin_finish_operation(
+    v_actor, p_request_id, 'reset_member_state',
+    v_letter, v_result);
+  return v_result;
+end;
+$$;
+
+-- B22 權限：authenticated 可呼叫（函數內驗管理員）
+revoke execute on function public.admin_reset_member_state(text, text)
+  from public, anon;
+grant execute on function public.admin_reset_member_state(text, text)
+  to authenticated;
 
 -- ============================================================
 -- C 段：權限與政策統一重申（整理段最後防線）
@@ -7635,6 +7759,9 @@ revoke execute on function public.admin_unpublish_announcement(bigint, text) fro
 grant execute on function public.admin_unpublish_announcement(bigint, text) to authenticated;
 revoke execute on function public.admin_list_audit(int) from public, anon;
 grant execute on function public.admin_list_audit(int) to authenticated;
+-- B22 後台重置狀態：authenticated 可呼叫（函數內驗管理員）
+revoke execute on function public.admin_reset_member_state(text, text) from public, anon;
+grant execute on function public.admin_reset_member_state(text, text) to authenticated;
 
 -- 判定函數政策裡也會呼叫，service_role 一併給
 grant execute on function public.is_approved_member()
@@ -7820,7 +7947,7 @@ create policy "approved members can insert messages"
 -- 截圖給明希看哪一項沒定案。
 -- ============================================================
 select "檢查", "結果" from (values
-  ('版本', 'backend-canonical v10（2026-12-23）'),
+  ('版本', 'backend-canonical v11（2026-12-23）'),
   ('my_member_letter authenticated 可執行',
     case when has_function_privilege('authenticated',
       'public.my_member_letter()', 'execute')
@@ -7921,6 +8048,17 @@ select "檢查", "結果" from (values
            'public.create_redeem_code(int,jsonb,text,int,text,text,text)',
            'execute')
       then '⚠️ 前端能繞過管理員驗證' else '✅' end),
+  ('後台重置狀態 B22 函數與權限',
+    case when exists (select 1 from pg_proc
+           where pronamespace = 'public'::regnamespace
+             and proname = 'admin_reset_member_state')
+          and not has_function_privilege('anon',
+            'public.admin_reset_member_state(text,text)',
+            'execute')
+          and has_function_privilege('authenticated',
+            'public.admin_reset_member_state(text,text)',
+            'execute')
+      then '✅' else '⚠️ 重置狀態未定案' end),
   ('members 筆數（整理前後應相同）',
     (select count(*)::text from public.members)),
   ('messages 筆數（整理不會刪）',

@@ -130,10 +130,10 @@ assert.doesNotMatch(chat,
   /new Notification|Notification\.requestPermission/,
   "不用系統通知");
 /* 版本戳與登入口版本 */
-assert.ok((index.match(/20261223v123/g) || []).length >= 30,
-  "版本戳 20261223v123 全站同步");
+assert.ok((index.match(/20261223v130/g) || []).length >= 30,
+  "版本戳 20261223v130 全站同步");
 assert.ok(index.includes(
-  'entry-version" aria-hidden="true">v1.2.3<'),
+  'entry-version" aria-hidden="true">v1.3.0<'),
   "登入口版本 v1.2.2");
 
 console.log("tab-unread-flash: all assertions passed");

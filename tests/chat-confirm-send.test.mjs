@@ -153,7 +153,7 @@ assert.match(read("assets/app-chat.css"),
   "已連線標籤隱藏");
 
 /* --- 版本戳 --- */
-assert.match(index, /20261223v123/);
+assert.match(index, /20261223v130/);
 assert.doesNotMatch(index, /20261221s154/);
 assert.doesNotMatch(index, /20261221s153/);
 

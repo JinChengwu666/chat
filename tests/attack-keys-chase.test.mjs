@@ -140,7 +140,7 @@ assert.ok(actions.includes(
   + "&&!e.isComposing"),
   "框裡有字或組字中不搶鍵");
 assert.ok(actions.includes(
-  "const atkKey=attackKindForKey(e.code,e.key);"),
+  "const atkKey=attackKindForKey(e.code,e.key,atkKeys);"),
   "一般按鍵四鍵同一判定");
 assert.ok(actions.includes(
   "if(atkKey&&!e.repeat&&!e.ctrlKey&&!e.metaKey"
@@ -209,7 +209,7 @@ assert.ok(actions.includes(
 assert.ok(actions.includes("maxT:forced?9:4.5"),
   "右鍵追打 9 秒、鍵盤 4.5 秒不變");
 
-assert.ok((index.match(/20261223v123/g) || []).length >= 28,
-  "版本戳 20261223v123（併入 v1.0.0 預覽）");
+assert.ok((index.match(/20261223v130/g) || []).length >= 28,
+  "版本戳 20261223v130（併入 v1.0.0 預覽）");
 
 console.log("attack-keys-chase ok");

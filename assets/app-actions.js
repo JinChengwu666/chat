@@ -303,14 +303,23 @@ let chasePathing=false;
 let pendingAttack=null; /* 攻擊動畫／冷卻／追打中先按的下一招（s130）：
    V 還沒收完就按 Z/X/C/V 不再被吞掉，等我空下來自動接續；
    指定目標（右鍵）沿用那個人，鍵盤則執行當下重新找最近的人 */
-/* v1.0.0 預覽 pure:start（tests/attack-keys-chase.test.mjs 抽測）
+/* v1.0.0 預覽 pure:start（tests/attack-keys-chase.test.mjs 抽測；
+   v1.3.0 擴充自訂按鍵，tests/action-dock-keys.test.mjs 抽測）
    鍵盤 Z/X/V 無效、C 有效、右鍵指定有效（使用者回報，
    換電腦登同帳號鍵盤有效）：四鍵判定與追打保底。
-   attackKindForKey：e.code（實體鍵位）與 e.key（字元）
-   任一命中即可，CapsLock 大寫、注音輸入法（e.key 是
-   ㄈㄌㄏㄒ 或 Process、e.code 仍是 KeyZ 等）四鍵一致
+   attackKindForKey：以 e.code（實體鍵位）對目前綁定表
+   判定，CapsLock 大寫、注音輸入法（e.key 是ㄈㄌㄏㄒ
+   或 Process、e.code 仍是 KeyZ 等）四鍵一致
    （v1.2.3：焦點在輸入框時四鍵是打字、不走此判定，
    空聊天框也一樣，見下方 keydown isTyping 分支）。
+   v1.3.0 可自訂按鍵（繞過擴充功能攔 Z/X/V）：綁定存
+   自己瀏覽器（store atkKeys），預設仍 Z/X/C/V；改綁後
+   舊鍵不再觸發（e.code 有值就只認綁定表，不回頭認
+   字元），只有 e.code 缺失時才用 e.key 字元／注音
+   對回「仍綁預設鍵」的那一招。保留鍵（Esc／Enter／
+   空白／方向鍵／Tab／Backspace／Delete／F1–F12／
+   修飾鍵）不能綁，避免跟偽裝、跳躍、移動、打字打架；
+   綁到另一招的鍵＝兩招交換，不會出現兩招同鍵。
    pausedDecision：動畫進度與真實時間差太多時分兩種——
    單一幀間隔就跳超過 2.5 秒＝視窗被隱藏凍結，回來
    收掉不重播（s130）；幀間隔小但累積差超過 2.5 秒＝
@@ -318,13 +327,69 @@ let pendingAttack=null; /* 攻擊動畫／冷卻／追打中先按的下一招�
    舊版會把追打／出招靜默取消（近距 Z/X/V 追不到就
    沒反應、遠距 C 不用追所以正常），改為把 startedAt
    對齊目前進度、照常推進不取消。 */
-function attackKindForKey(code,key){
-  const byCode={KeyZ:"slap",KeyX:"kick",KeyC:"poop",
-    KeyV:"throw"}[code];
-  if(byCode) return byCode;
-  return {z:"slap",x:"kick",c:"poop",v:"throw",
+const ATK_KINDS=["slap","kick","poop","throw"];
+const ATK_DEFAULT_KEYS={slap:"KeyZ",kick:"KeyX",
+  poop:"KeyC",throw:"KeyV"};
+const ATK_PUNCT_LABELS={Minus:"-",Equal:"=",
+  BracketLeft:"[",BracketRight:"]",Semicolon:";",
+  Quote:"'",Comma:",",Period:".",Slash:"/",
+  Backslash:"\\",Backquote:"`"};
+function isBindableAtkCode(code){
+  return /^(Key[A-Z]|Digit[0-9]|Numpad[0-9])$/
+      .test(String(code||""))
+    ||Object.prototype.hasOwnProperty.call(
+      ATK_PUNCT_LABELS,code);
+}
+function atkKeyLabel(code){
+  const c=String(code||"");
+  if(/^Key[A-Z]$/.test(c)) return c.slice(3);
+  if(/^Digit[0-9]$/.test(c)) return c.slice(5);
+  if(/^Numpad[0-9]$/.test(c)) return "Num"+c.slice(6);
+  return ATK_PUNCT_LABELS[c]||c||"?";
+}
+/* 存下的綁定正規化：只收可綁且不重複的鍵，缺的招
+   補預設鍵（預設被別招占走時依序補沒人用的字母鍵），
+   保證四招永遠各有一顆不同的鍵，壞資料不弄壞出招 */
+function normalizeAtkKeys(saved){
+  const out={},used=new Set();
+  const src=(saved&&typeof saved==="object")?saved:{};
+  for(const kind of ATK_KINDS){
+    const code=src[kind];
+    if(isBindableAtkCode(code)&&!used.has(code)){
+      out[kind]=code; used.add(code);
+    }
+  }
+  for(const kind of ATK_KINDS){
+    if(out[kind]) continue;
+    let code=ATK_DEFAULT_KEYS[kind];
+    if(used.has(code))
+      code="QWERTYUIOPASDFGHJKLZXCVBNM".split("")
+        .map(ch=>"Key"+ch).find(c=>!used.has(c));
+    out[kind]=code; used.add(code);
+  }
+  return out;
+}
+function rebindAtkKey(binds,kind,code){
+  if(!ATK_KINDS.includes(kind)
+     ||!isBindableAtkCode(code)) return null;
+  const next=normalizeAtkKeys(binds);
+  const other=ATK_KINDS.find(k=>k!==kind&&next[k]===code);
+  if(other) next[other]=next[kind]; /* 撞鍵＝交換 */
+  next[kind]=code;
+  return next;
+}
+function attackKindForKey(code,key,binds){
+  const table=normalizeAtkKeys(binds||ATK_DEFAULT_KEYS);
+  if(code){
+    const hit=ATK_KINDS.find(k=>table[k]===code);
+    return hit||null;
+  }
+  const kind={z:"slap",x:"kick",c:"poop",v:"throw",
     "ㄈ":"slap","ㄌ":"kick","ㄏ":"poop","ㄒ":"throw"}
     [String(key||"").toLowerCase()]||null;
+  /* 改綁過的招不認舊字元，免得換了鍵舊鍵還能打 */
+  return kind&&table[kind]===ATK_DEFAULT_KEYS[kind]
+    ?kind:null;
 }
 function pausedDecision(startedAt,progressSec,now,lastWall){
   if(!startedAt) return "ok";
@@ -333,6 +398,108 @@ function pausedDecision(startedAt,progressSec,now,lastWall){
   return "resync";
 }
 /* v1.0.0 預覽 pure:end */
+/* v1.3.0 畫面動作按鈕＋可自訂按鍵：朋友一般視窗
+   Z/X/V 被擴充功能攔截、無痕正常、帳號查核正常，
+   永久解法是滑鼠點按鈕出招（完全繞過鍵盤）＋誰的
+   鍵被攔就換一顆。按鈕與鍵盤共用 tryAttack（自動
+   鎖最近的人、追打、冷卻、排隊、廣播全同一套），
+   不另寫一套出招邏輯。綁定存自己瀏覽器 localStorage
+   （store atkKeys），換電腦要重設、不進帳號資料。 */
+let atkKeys=normalizeAtkKeys(
+  typeof store!=="undefined"?store.get("atkKeys",null):null);
+let atkRebindKind=null; /* 按鍵說明裡等待按新鍵的那招 */
+const ATK_LABELS={slap:"巴頭",kick:"踹人",
+  poop:"丟大便",throw:"抓起來甩"};
+function syncAtkKeyLabels(){
+  if(typeof $$!=="function") return;
+  $$("[data-atk-keycap]").forEach(el=>{
+    el.textContent=atkKeyLabel(atkKeys[el.dataset.atkKeycap]);
+  });
+  $$("#actionDock [data-atk]").forEach(b=>{
+    const kind=b.dataset.atk;
+    b.title=ATK_LABELS[kind]+"：打最近的人（按鍵 "
+      +atkKeyLabel(atkKeys[kind])+"）";
+    b.setAttribute("aria-label",ATK_LABELS[kind]
+      +"，打最近的人，按鍵 "+atkKeyLabel(atkKeys[kind]));
+  });
+  syncAtkRebindUi();
+}
+function syncAtkRebindUi(){
+  if(typeof $$!=="function") return;
+  if(typeof $$==="function") $$("[data-atk-rebind]").forEach(b=>{
+    const kind=b.dataset.atkRebind;
+    const listening=atkRebindKind===kind;
+    b.classList.toggle("listening",listening);
+    b.setAttribute("aria-pressed",listening?"true":"false");
+    const label=b.querySelector(".atk-rebind-label");
+    if(label) label.textContent=listening
+      ?"按新鍵…":atkKeyLabel(atkKeys[kind]);
+  });
+}
+function setAtkRebindHint(msg){
+  const el=$("#atkRebindHint");
+  if(el) el.textContent=msg;
+}
+function saveAtkKeys(){
+  if(typeof store!=="undefined") store.set("atkKeys",atkKeys);
+  syncAtkKeyLabels();
+}
+if(typeof $$==="function") $$("#actionDock [data-atk]").forEach(b=>{
+  /* 按下不讓場景收到 pointerdown（不拖曳、不走路） */
+  b.addEventListener("pointerdown",e=>e.stopPropagation());
+  b.onclick=e=>{
+    e.preventDefault();
+    ac(); tryAttack(b.dataset.atk);
+    syncActionDock();
+    /* 焦點還給場景：之後空白跳躍／方向鍵／自訂鍵
+       直接有效，空白鍵也不會誤按這顆按鈕 */
+    try{ sceneEl.focus({preventScroll:true}); }catch(err){}
+  };
+});
+if(typeof $$==="function") $$("[data-atk-rebind]").forEach(b=>{
+  b.onclick=e=>{
+    e.stopPropagation();
+    const kind=b.dataset.atkRebind;
+    atkRebindKind=atkRebindKind===kind?null:kind;
+    setAtkRebindHint(atkRebindKind
+      ?"按下要綁給「"+ATK_LABELS[kind]
+        +"」的新鍵（Esc 取消；綁到另一招的鍵會交換）"
+      :"點鍵帽再按新鍵就能換，設定存在自己瀏覽器。");
+    syncAtkRebindUi();
+  };
+});
+const atkKeysResetBtn=$("#atkKeysReset");
+if(atkKeysResetBtn) atkKeysResetBtn.onclick=e=>{
+  e.stopPropagation();
+  atkKeys={...ATK_DEFAULT_KEYS};
+  atkRebindKind=null;
+  saveAtkKeys();
+  setAtkRebindHint("已還原預設 Z／X／C／V。");
+  SFX.pop();
+};
+onDocument("click",e=>{
+  /* 點按鍵說明以外的地方，取消等待按新鍵 */
+  if(atkRebindKind&&!(e.target.closest
+     &&e.target.closest("[data-atk-rebind]"))){
+    atkRebindKind=null; syncAtkRebindUi();
+  }
+});
+/* 冷卻／出招／追打中按鈕變灰，排隊中的下一招亮框；
+   只在狀態改變時動 DOM，不每幀重畫 */
+let atkDockState="";
+function syncActionDock(){
+  const busy=!!(me.atkT>0||atkChase||me.atkCool>0);
+  const queued=pendingAttack?pendingAttack.kind:"";
+  const state=(busy?"busy":"")+"|"+queued;
+  if(state===atkDockState) return;
+  atkDockState=state;
+  if(typeof $$!=="function") return;
+  $$("#actionDock [data-atk]").forEach(b=>{
+    b.classList.toggle("cooling",busy);
+    b.classList.toggle("queued",b.dataset.atk===queued);
+  });
+}
+syncAtkKeyLabels();
 let lastAtkWall=0; /* updateAttacks 上一幀真實時間，判凍結用 */
 function settleExpiredThrow(c){
   /* s130 根源修復：真人被 V 丟出後，位置由對方廣播驅動
@@ -888,6 +1055,7 @@ function projectilePos(pr,p){
 }
 function updateAttacks(dt){
   if(me.atkCool>0) me.atkCool=Math.max(0,me.atkCool-dt);
+  syncActionDock(); /* v1.3.0 動作按鈕冷卻變灰同步 */
   /* s130 過期收尾：飛行期限到了清狀態；出招／被甩／追打
      中途被隱藏凍結太久的，回來直接收掉不續播舊動作。
      v1.0.0 預覽：低 FPS 電腦 dt 被上限截斷、遊戲時間
@@ -1926,6 +2094,32 @@ onDocument("keydown",e=>{
   if(floatWin&&!floatWin.closed
      &&((e.target&&e.target.ownerDocument)||document)===document)
     return;
+  /* v1.3.0 自訂按鍵等待中：下一顆鍵就是新綁定，
+     不觸發出招／偽裝／打字；Esc 取消等待（不切
+     偽裝），保留鍵不收、繼續等下一顆 */
+  if(atkRebindKind){
+    e.preventDefault();
+    if(e.key==="Escape"){
+      const keep=atkKeyLabel(atkKeys[atkRebindKind]);
+      atkRebindKind=null; syncAtkRebindUi();
+      setAtkRebindHint("已取消換鍵，維持 "+keep+"。");
+      return;
+    }
+    if(e.repeat||e.isComposing) return;
+    const kind=atkRebindKind;
+    const next=rebindAtkKey(atkKeys,kind,e.code);
+    if(!next){
+      setAtkRebindHint("這顆鍵不能綁（Esc／Enter／空白／"
+        +"方向鍵等保留給其他操作），換一顆試試。");
+      SFX.err(); return;
+    }
+    atkKeys=next; atkRebindKind=null;
+    saveAtkKeys();
+    setAtkRebindHint("「"+ATK_LABELS[kind]+"」已換成 "
+      +atkKeyLabel(atkKeys[kind])+"，立刻生效。");
+    SFX.pop();
+    return;
+  }
   /* 偽裝只用 Esc 往返：偽裝中按 Esc 回大廳；大廳按 Esc 進偽裝，
      但有面板／選單開著時先關面板，下一次 Esc 才切偽裝。
      長按重複與輸入法組字中的 Esc 不觸發。 */
@@ -2016,7 +2210,7 @@ onDocument("keydown",e=>{
     }
     return;
   }
-  const atkKey=attackKindForKey(e.code,e.key);
+  const atkKey=attackKindForKey(e.code,e.key,atkKeys);
   if(atkKey&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing
      &&!$(".overlay.show")){
     e.preventDefault(); ac(); tryAttack(atkKey); return;
